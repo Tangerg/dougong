@@ -916,6 +916,7 @@ it.each([false, true])(
     });
     expect(result.interrupted.status).toBe(1);
     expect(result.interrupted.stderr).toContain("@dougongjs/platform failed to publish");
+    expect(result.interrupted.stderr).toContain("npm publish exited with 1");
     expect(Object.keys(result.publishedAfterFirstAttempt)).toEqual(["reactive", "dougong"]);
     const uploads = result.calls.filter(
       ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",

@@ -436,15 +436,29 @@ export class ReleaseSession {
   }
 }
 
+// The subcommand names a command; global options such as npm registry selectors and git -c pairs,
+// whose value is a separate argument, precede it.
+function describeCommand(command, commandArguments) {
+  for (let index = 0; index < commandArguments.length; index++) {
+    const argument = commandArguments[index];
+    if (argument === "-c") index++;
+    else if (!argument.startsWith("-")) return `${command} ${argument}`;
+  }
+  return command;
+}
+
 function assertCommandSucceeded(command, commandArguments, result) {
   if (result.error)
-    throw new Error(`${command} could not complete: ${result.error.message}`, {
-      cause: result.error,
-    });
+    throw new Error(
+      `${describeCommand(command, commandArguments)} could not complete: ${result.error.message}`,
+      { cause: result.error },
+    );
   if (result.status !== 0) {
     const outcome = result.signal ? `signal ${result.signal}` : String(result.status);
     const detail = result.stderr?.length ? `\n${result.stderr}` : "";
-    throw new Error(`${command} ${commandArguments[0]} exited with ${outcome}${detail}`);
+    throw new Error(
+      `${describeCommand(command, commandArguments)} exited with ${outcome}${detail}`,
+    );
   }
 }
 
