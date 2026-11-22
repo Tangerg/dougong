@@ -12,3 +12,4 @@
 | 0.11.0 | [迁移到 0.11.0](./migrating-to-0.11.md) | [0.11.0 Release Notes](../reference/release-0.11.0.md) |
 | 0.12.0 | [迁移到 0.12.0](./migrating-to-0.12.md) | [0.12.0 Release Notes](../reference/release-0.12.0.md) |
 | 0.13.0 | No declaration migration; optional cancellation and authoring adoption | [0.13.0 release notes](../reference/release-0.13.0.md) |
+| 0.14.0 | [迁移到 0.14.0](./migrating-to-0.14.md) | [0.14.0 Release Notes](../reference/release-0.14.0.md) |
