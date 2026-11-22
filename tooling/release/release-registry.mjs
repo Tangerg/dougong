@@ -7,6 +7,8 @@ import { packageArchiveIn, readPackageFiles } from "../package-archive.mjs";
 
 // npm's error code for a package version absent from the registry.
 const npmNotFoundCode = "E404";
+// npm pack's error code when the package exists but its metadata does not list the version.
+const npmNoMatchingVersionCode = "ETARGET";
 const registryVisibilityTimeoutMinutes = 30;
 const millisecondsPerSecond = 1_000;
 const millisecondsPerMinute = 60_000;
@@ -228,8 +230,9 @@ class ReleaseRegistry {
     } catch (cause) {
       unavailable("npm pack returned invalid JSON", cause);
     }
-    // npm can expose version metadata before its immutable tarball reaches the registry edge.
-    if (response?.error?.code === npmNotFoundCode) return false;
+    // An accepted upload stays unlisted while npm processes it, and its metadata can appear
+    // before the immutable tarball reaches the registry edge. Both are pending, not failed.
+    if ([npmNoMatchingVersionCode, npmNotFoundCode].includes(response?.error?.code)) return false;
     unavailable(`npm pack failed (${response?.error?.code ?? result.status})`);
   }
 

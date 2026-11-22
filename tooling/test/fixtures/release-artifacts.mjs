@@ -398,15 +398,14 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
       const interrupted = advanceRegistryRead(commandArguments[1], timeoutMilliseconds);
       if (interrupted) return interrupted;
       source = packageAt("published", commandArguments[1]);
-      if (!source)
-        return {
-          status: 1,
-          stdout: JSON.stringify({
-            error: {
-              code: ["unreadable", "archive-unreadable"].includes(visibility) ? "E503" : "E404",
-            },
-          }),
-        };
+      if (!source) {
+        // Like npm: a version absent from the metadata is ETARGET; a listed version whose
+        // tarball has not reached the registry edge is E404.
+        let code = "ETARGET";
+        if (["unreadable", "archive-unreadable"].includes(visibility)) code = "E503";
+        else if (visibility.startsWith("archive-")) code = "E404";
+        return { status: 1, stdout: JSON.stringify({ error: { code } }) };
+      }
     }
     const archive = join(stage, basename(name === "pnpm" ? options.cwd : source) + ".tgz");
     const prefix = name === "npm" ? process.env.DOUGONG_RELEASE_PUBLISHED_ARCHIVE_PREFIX : "";
