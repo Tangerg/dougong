@@ -1,15 +1,8 @@
-// Manifest policy must run before import so denied code cannot execute during admission.
-
 import { valid, validRange } from "semver";
 import { z } from "zod";
 import { captureConfiguration } from "dougong";
-import { normalizePlainRecord } from "dougong/advanced";
+import { capturePlainRecord, isTrimmedText } from "dougong/advanced";
 import { PlatformError, manifestInvalidCode } from "../errors.js";
-
-// Platform names compare by exact string, so surrounding whitespace would create look-alike identities.
-export function isTrimmedText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value === value.trim();
-}
 
 // Both components of an Installation ID are URI encoded; malformed UTF-16 cannot identify a Registration.
 export function isRegistrationIdPart(value: unknown): value is string {
@@ -38,6 +31,7 @@ const dependencyRanges = z
   )
   .transform((dependencies) => Object.fromEntries(dependencies));
 
+// Manifest policy must run before import so denied code cannot execute during admission.
 const manifestSchema = z
   .strictObject({
     name: registrationName,
@@ -56,8 +50,13 @@ export function isConcreteVersion(version: string) {
   return isTrimmedText(version) && valid(version) !== null;
 }
 
-// Untrusted manifests can crash validators; preserve the cause under one public failure code.
 export function defineManifest(input: ManifestInput): Manifest {
+  return captureManifest(input);
+}
+
+// Persisted origins arrive as untrusted data, not authored input. Untrusted manifests can crash
+// validators, so every failure preserves its cause under one public failure code.
+export function captureManifest(input: unknown): Manifest {
   let failure: PlatformError | undefined;
   const declarationError = (message: string) =>
     (failure = Object.freeze(new PlatformError(manifestInvalidCode, message)));
@@ -97,7 +96,7 @@ function validateManifest(declaration: Readonly<Record<string, unknown>>): Manif
 
 // Own the validated data so the supplier cannot mutate it between validation and storage.
 function snapshotManifestDeclaration(input: unknown, createError: (message: string) => Error) {
-  const declaration = normalizePlainRecord(input, "Manifest declaration", {
+  const declaration = capturePlainRecord(input, "Manifest declaration", {
     createError,
   });
   const collections = {
@@ -105,7 +104,7 @@ function snapshotManifestDeclaration(input: unknown, createError: (message: stri
     permissions: captureConfiguration(declaration.permissions),
   };
   if (declaration.dependencies !== undefined) {
-    const dependencies = normalizePlainRecord(declaration.dependencies, "Manifest dependencies", {
+    const dependencies = capturePlainRecord(declaration.dependencies, "Manifest dependencies", {
       createError,
     });
     return { ...declaration, ...collections, dependencies };

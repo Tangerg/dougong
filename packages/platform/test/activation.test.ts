@@ -715,7 +715,7 @@ it("plans deep delivery closures without consuming the JS call stack or copying 
             dependencies: index + 1 === count ? {} : { [String(index + 1)]: "*" },
           },
         }),
-        { installation: () => undefined, operation: () => undefined },
+        { operation: () => undefined },
       ),
     );
   }

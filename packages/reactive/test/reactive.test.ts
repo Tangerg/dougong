@@ -1,7 +1,7 @@
 import budget from "../../../tooling/architecture/public-api.json" with { type: "json" };
 import { describe, expect, it, vi } from "vitest";
 import * as reactive from "../src/index";
-import { assertPromiseRuntime, resolveDisposalSymbol } from "../src/protocol";
+import { assertPromiseRuntime, resolveDisposalSymbol } from "../src/disposal-runtime";
 
 const { batch, computed, signal } = reactive;
 

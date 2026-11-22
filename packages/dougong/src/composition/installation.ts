@@ -1,11 +1,15 @@
 import { DougongError, installationConflictCode } from "../contracts/errors.js";
 import type { Installation, InstallationOrigin, InstallationState } from "./declarations.js";
-import { normalizePlugin, type AnyPlugin, type NormalizedPlugin } from "./plugin.js";
-import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
+import { capturePlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
+import {
+  captureConfiguration,
+  captureConfigurationRecord,
+  type ConfigurationValue,
+} from "./configuration.js";
 import type { GroupNode } from "./group.js";
 
 export interface InstallationDeclaration {
-  readonly plugin: NormalizedPlugin;
+  readonly plugin: CapturedPlugin;
   readonly configuration: ConfigurationValue | undefined;
   readonly origin: InstallationOrigin | undefined;
 }
@@ -22,19 +26,14 @@ export function captureInstallationDeclaration(
   origin: unknown,
 ): InstallationDeclaration {
   return Object.freeze({
-    plugin: normalizePlugin(plugin),
+    plugin: capturePlugin(plugin),
     configuration: captureConfiguration(configuration),
     origin: captureOrigin(origin),
   });
 }
 
 export function captureOrigin(value: unknown): InstallationOrigin | undefined {
-  const captured = captureConfiguration(value);
-  if (captured === undefined) return undefined;
-  if (captured === null || Array.isArray(captured) || typeof captured !== "object") {
-    throw new TypeError("Installation origin must be a data record");
-  }
-  return captured as InstallationOrigin;
+  return value === undefined ? undefined : captureConfigurationRecord(value, "Installation origin");
 }
 
 export interface InstallationProjection {

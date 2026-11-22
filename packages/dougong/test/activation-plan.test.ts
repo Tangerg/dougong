@@ -320,11 +320,29 @@ it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
   expect(() => change.remove(installation)).toThrow("only once");
   await expect(other.plan(change)).rejects.toMatchObject({ code: "CHANGE_FOREIGN" });
   await host.plan(change);
-  expect(() => change.install(provider(2), { id: "b" })).toThrow("already been planned");
-  await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_FOREIGN" });
+  expect(() => change.install(provider(2), { id: "b" })).toThrowError(
+    expect.objectContaining({ code: "CHANGE_CONSUMED" }),
+  );
+  await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
   expect(() => foreign.remove(installation)).toThrowError(
     expect.objectContaining({ code: "INSTALLATION_FOREIGN" }),
   );
+});
+
+it("rejects changes to Installations that are not committed", async () => {
+  const host = createHost({ resourceAuthority });
+  const staged = host.change();
+  const pending = staged.install(provider(1), { id: "pending" });
+  const premature = host.change();
+  premature.remove(pending);
+  await expect(host.plan(premature)).rejects.toMatchObject({ code: "INSTALLATION_UNCOMMITTED" });
+  await host.apply(await host.plan(staged));
+  const removal = host.change();
+  removal.remove(pending);
+  await host.apply(await host.plan(removal));
+  const repeated = host.change();
+  repeated.update(pending, { configuration: undefined });
+  await expect(host.plan(repeated)).rejects.toMatchObject({ code: "INSTALLATION_UNCOMMITTED" });
 });
 
 it("reports validation failure without changing the running generation", async () => {

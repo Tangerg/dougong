@@ -1,4 +1,4 @@
-import { normalizeContract, type ContractIdentity, type Event } from "../contracts/contracts.js";
+import { captureContract, type ContractIdentity, type Event } from "../contracts/contracts.js";
 import { DougongError, eventBeforeCommitCode, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Disposable, type Publication } from "../contracts/resource.js";
@@ -55,6 +55,7 @@ class ListenerRegistration<T> implements Publication {
   }
 }
 
+// Plugins may pass these operations around detached; the owner's cleanup revokes them.
 class EventScope implements EventOperations {
   #binding:
     | {
@@ -72,16 +73,18 @@ class EventScope implements EventOperations {
     Object.freeze(this);
   }
 
-  on<T>(token: Event<T>, listener: EventListener<T>, options?: LifetimeOwnership) {
+  readonly on = <T>(token: Event<T>, listener: EventListener<T>, options?: LifetimeOwnership) => {
     const binding = this.#requireBinding();
     if (typeof listener !== "function") throw new TypeError("Event listener must be a function");
-    const identity = normalizeContract(token, "event");
+    const identity = captureContract(token, "event");
     const owner = binding.owner.resolveOwner(options);
     binding.remember(identity);
     return binding.hub.stage(identity.id, listener, owner);
-  }
+  };
 
-  async emit<T>(token: Event<T>, ...payload: EventArguments<T>) {
+  readonly emit = async <T>(token: Event<T>, ...payload: EventArguments<T>) => {
+    this.#requireBinding();
+    const identity = captureContract(token, "event");
     const binding = this.#requireBinding();
     if (!binding.owner.published) {
       throw new DougongError(
@@ -89,11 +92,9 @@ class EventScope implements EventOperations {
         "Candidate setup cannot emit into the committed event graph",
       );
     }
-    const identity = normalizeContract(token, "event");
-    this.#requireBinding();
     binding.remember(identity);
     await binding.hub.emit(identity.id, payload[0] as T);
-  }
+  };
 
   #requireBinding() {
     const binding = this.#binding;

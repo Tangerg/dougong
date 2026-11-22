@@ -1,5 +1,6 @@
 import { assertListener, disposeSymbol, type Disposable, type Readable } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
+import { combineFailures } from "./failures.js";
 
 declare const dougongSignal: unique symbol;
 
@@ -73,7 +74,7 @@ function flushPendingListeners() {
     pendingSlots.clear();
     flushing = false;
   }
-  throwListenerFailures(errors);
+  if (errors.length) throw combineFailures(errors, "Reactive subscribers failed");
 }
 
 function publish(slots: ReadonlySet<ListenerSlot>) {
@@ -111,13 +112,6 @@ function subscribeSlot(
     slot.listener = undefined;
     listeners.delete(slot);
   });
-}
-
-function throwListenerFailures(errors: unknown[]) {
-  if (errors.length === 1) throw errors[0];
-  if (errors.length > 1) {
-    throw new AggregateError(errors, "Reactive subscribers failed");
-  }
 }
 
 // Queue subscriptions rather than callbacks so distinct subscriptions are never merged.

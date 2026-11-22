@@ -466,7 +466,7 @@ describe("public API surface", () => {
       "logger",
       "metadata",
     ]);
-    expect(Object.keys(surfaces.view).sort()).toEqual(["get", "subscribe", "use"]);
+    expect(Object.keys(surfaces.view).sort()).toEqual(["get", "retain", "subscribe", "use"]);
     expect(Object.keys(surfaces.listener)).toEqual([]);
     expect(Object.keys(surfaces.contribution)).toEqual(["update"]);
     expect(Object.keys(surfaces.cleanup)).toEqual([]);
@@ -475,6 +475,7 @@ describe("public API surface", () => {
       "child",
       "defer",
       "interrupt",
+      "run",
       "signal",
       "spawn",
       "use",

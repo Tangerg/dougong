@@ -268,6 +268,7 @@ describe("loaders and permission policy", () => {
     expect(loader.load("one", signal)).toEqual({ value: 1 });
     expect(() => loader.load("missing", signal)).toThrow("Unknown module");
     expect(() => new MemoryLoader({} as never)).toThrow("ReadonlyMap");
+    expect(() => new MemoryLoader({ get() {}, has: () => false } as never)).toThrow("ReadonlyMap");
   });
 
   it("imports trusted ESM and honors cancellation before evaluating", async () => {

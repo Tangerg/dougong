@@ -2,14 +2,13 @@ import {
   DougongError,
   changeConflictCode,
   groupConflictCode,
-  groupMissingCode,
-  groupRemovedCode,
-  installationRemovedCode,
+  groupUncommittedCode,
+  installationUncommittedCode,
 } from "../contracts/errors.js";
 import type { ContractRegistry } from "../contracts/contract-registry.js";
 import { InstallationGraph } from "./installation-graph.js";
 import { resolvePluginConfiguration, type ConfigurationValue } from "./configuration.js";
-import type { ChangeOperation, NormalizedInstallationUpdate } from "./change-set.js";
+import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.js";
 import type { GroupNode } from "./group.js";
 import {
   claimInstallationId,
@@ -27,7 +26,6 @@ import {
 } from "./plan.js";
 
 export interface CompositionState {
-  readonly phase: "stopped" | "running" | "quarantined";
   readonly revision: number;
   readonly groups: ReadonlyMap<string, GroupNode>;
   readonly graph: InstallationGraph;
@@ -41,13 +39,18 @@ const lifecycleImpact: Readonly<Record<LifecycleIntent, DirectImpactKind>> = Obj
   stop: "stopped",
 });
 
-export async function compileTransition(
-  current: CompositionState,
-  operations: ReadonlyArray<ChangeOperation>,
-  intent: TransitionIntent,
-  contracts: ContractRegistry,
-  validity?: AbortSignal,
-): Promise<PreparedTransition> {
+// Planning sees whether the committed graph runs, never how execution reached that state.
+export interface TransitionRequest {
+  readonly current: CompositionState;
+  readonly running: boolean;
+  readonly operations: ReadonlyArray<ChangeOperation>;
+  readonly intent: TransitionIntent;
+  readonly contracts: ContractRegistry;
+  readonly validity: AbortSignal | undefined;
+}
+
+export async function compileTransition(request: TransitionRequest): Promise<PreparedTransition> {
+  const { current, operations, intent, contracts, validity } = request;
   const draft = new CompositionDraft(current);
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
@@ -61,7 +64,7 @@ export async function compileTransition(
   const configurations = await resolveConfigurations(current, draft, intent, validity);
   if (intent !== "change")
     for (const record of affected) draft.direct.set(record, lifecycleImpact[intent]);
-  const report = describeTransition(current, operations, intent, graph, affected, draft.direct);
+  const report = describeTransition(request, graph, affected, draft.direct);
   return Object.freeze({ groups: draft.groups, graph, affected, configurations, report });
 }
 
@@ -130,7 +133,7 @@ class CompositionDraft {
 
   #removeGroup(group: GroupNode) {
     if (this.#committed.groups.get(group.id) !== group)
-      throw new DougongError(groupRemovedCode, "Group is not committed: " + group.id);
+      throw new DougongError(groupUncommittedCode, "Group is not committed: " + group.id);
     this.#removedGroups.add(group);
   }
 
@@ -140,7 +143,7 @@ class CompositionDraft {
     this.direct.set(record, "installed");
   }
 
-  #update(record: InstallationRecord, update: NormalizedInstallationUpdate) {
+  #update(record: InstallationRecord, update: CapturedInstallationUpdate) {
     const previous = this.#declared(record);
     this.declarations.set(
       record,
@@ -148,8 +151,8 @@ class CompositionDraft {
         update.kind === "replace"
           ? {
               plugin: update.plugin,
-              configuration: Object.hasOwn(update, "configuration")
-                ? update.configuration
+              configuration: update.configuration
+                ? update.configuration.value
                 : previous.configuration,
               origin: update.origin,
             }
@@ -169,7 +172,7 @@ class CompositionDraft {
     const declaration = this.declarations.get(record);
     if (!declaration)
       throw new DougongError(
-        installationRemovedCode,
+        installationUncommittedCode,
         "Installation is not committed: " + record.id,
       );
     return declaration;
@@ -180,12 +183,12 @@ class CompositionDraft {
     for (const group of this.groups.values()) {
       const parent = group.parent;
       if (parent && this.groups.get(parent.id) !== parent)
-        throw new DougongError(groupMissingCode, "Group parent is not committed: " + parent.id);
+        throw new DougongError(groupUncommittedCode, "Group parent is not committed: " + parent.id);
     }
     for (const record of this.declarations.keys()) {
       if (record.group && this.groups.get(record.group.id) !== record.group)
         throw new DougongError(
-          groupMissingCode,
+          groupUncommittedCode,
           "Installation Group is not committed: " + record.group.id,
         );
     }
@@ -225,14 +228,12 @@ async function resolveConfigurations(
 }
 
 function describeTransition(
-  current: CompositionState,
-  operations: ReadonlyArray<ChangeOperation>,
-  intent: TransitionIntent,
+  { current, running, operations, intent }: TransitionRequest,
   graph: InstallationGraph,
   affected: ReadonlySet<InstallationRecord>,
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): PlanReport {
-  const prepares = intent === "start" || (intent === "change" && current.phase !== "stopped");
+  const prepares = intent === "start" || (intent === "change" && running);
   const ordered = (order: ReadonlyArray<InstallationRecord>) =>
     order.filter((record) => affected.has(record)).map((record) => record.id);
   return Object.freeze({
@@ -245,9 +246,7 @@ function describeTransition(
     }),
     affectedInstallations: Object.freeze([...affected].map((record) => record.id)),
     reasons: describeImpact(current.graph, graph, affected, direct),
-    stopOrder: Object.freeze(
-      current.phase === "running" ? ordered(current.graph.order).reverse() : [],
-    ),
+    stopOrder: Object.freeze(running ? ordered(current.graph.order).reverse() : []),
     prepareOrder: Object.freeze(prepares ? ordered(graph.order) : []),
     execution: Object.freeze({
       atomicPublication: true as const,

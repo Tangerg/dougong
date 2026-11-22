@@ -1,14 +1,9 @@
-import { asyncDisposeSymbol, disposeSymbol } from "../internal/disposal-runtime.js";
-import { assertSynchronous } from "../internal/async-result.js";
+import { asyncDisposeSymbol, disposeSymbol } from "../primitives/disposal-runtime.js";
+import { assertSynchronous } from "../primitives/async-result.js";
 
 export type Awaitable<T> = T | PromiseLike<T>;
 
-export {
-  assertPromiseRuntime,
-  resolveDisposalSymbol,
-  asyncDisposeSymbol,
-  disposeSymbol,
-} from "../internal/disposal-runtime.js";
+export { asyncDisposeSymbol, disposeSymbol } from "../primitives/disposal-runtime.js";
 
 export interface Disposable {
   [Symbol.dispose](): void;

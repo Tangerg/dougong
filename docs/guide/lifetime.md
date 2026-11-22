@@ -27,7 +27,8 @@ Lifetime 句柄先确立所有者身份，再调用控制句柄登记协议。�
 | `use(resource)` | 捕获标准释放方法，成功登记后返回原资源 |
 | `defer(cleanup)` | 登记最终释放函数，返回可提前释放的句柄 |
 | `child(label)` | 创建由父树拥有的子 Lifetime |
-| `spawn(task)` | 启动可取消后台任务；`result` 以冻结的 `{ value }` 回执完成 |
+| `spawn(task)` | 启动可取消后台任务；`result` 以冻结的 `{ value }` 回执完成，失败同时交给 Host 报告器 |
+| `run(task, signal?)` | 为调用方运行受所有者管理的工作；关闭或调用方的 `signal` 都会取消它，关闭时还会等待它。以冻结的 `{ value }` 回执完成；失败（包括准入失败）只通过返回的 Promise 拒绝，不会交给 Host 报告器 |
 | `acquire(factory)` | 创建前登记义务；返回的 Promise 以冻结的 `{ resource }` 回执完成 |
 | `interrupt(interruptWork)` | 登记排空工作之前必须执行的中断操作 |
 | `signal` | 合作式取消信号 |

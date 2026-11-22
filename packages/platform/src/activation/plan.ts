@@ -3,6 +3,7 @@ import { describeArtifact, type ArtifactDescriptor } from "../artifacts/artifact
 import type { Registration, RegistrationRecord, Selection } from "../catalog/registration.js";
 import {
   PlatformError,
+  artifactPlanningPhase,
   registrationDependencyMissingCode,
   registrationDependencyIncompatibleCode,
   registrationDependencyInactiveCode,
@@ -252,7 +253,7 @@ function assertNoBlockers(blockers: ReadonlyArray<ActivationBlocker>) {
       new PlatformError(item.code, item.message, {
         details: {
           outcome: "rejected",
-          phase: "artifactPlanning",
+          phase: artifactPlanningPhase,
           dependencyPath: item.dependencyPath,
         },
       }),

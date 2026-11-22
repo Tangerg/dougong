@@ -13,3 +13,5 @@ type Execution =
 // Only the Engine advances this record; unavailable states cannot retain an active execution map.
 export type CommittedState = CompositionState & Execution;
 export type NextCommittedState = Omit<CompositionState, "revision"> & Execution;
+export type HealthyState = Exclude<CommittedState, { readonly phase: "quarantined" }>;
+export type RunningState = Extract<CommittedState, { readonly phase: "running" }>;

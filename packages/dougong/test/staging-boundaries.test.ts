@@ -45,7 +45,7 @@ it.each(["install", "update"])(
     await host.apply(plan);
     expect(host.diagnostics.get().installations).toHaveLength(1);
     expect(installation.status).toBe("running");
-    await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_FOREIGN" });
+    await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
     await host.stop();
   },
 );

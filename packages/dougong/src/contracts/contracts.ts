@@ -1,4 +1,4 @@
-import { assertTrimmedText, isTrimmedText } from "../internal/text.js";
+import { assertTrimmedText, isTrimmedText } from "../primitives/text.js";
 
 declare const contractBrand: unique symbol;
 declare const contractValueSlot: unique symbol;
@@ -99,17 +99,17 @@ function readContractIdentity(value: object, kind: unknown): ContractIdentity | 
   return { id, kind };
 }
 
-export function normalizeContract<T extends ContractIdentity>(
+export function captureContract<T extends ContractIdentity>(
   value: T,
   expected?: ContractKind,
   message?: string,
 ): T;
-export function normalizeContract(
+export function captureContract(
   value: unknown,
   expected?: ContractKind,
   message?: string,
 ): ContractIdentity;
-export function normalizeContract(
+export function captureContract(
   value: unknown,
   expected?: ContractKind,
   message?: string,
@@ -139,11 +139,11 @@ export function extensionPoint<T>(id: string): ExtensionPoint<T> {
 export function optional<T>(token: Service<T>): OptionalService<T> {
   return Object.freeze({
     kind: "optional",
-    service: normalizeContract(token, "service", "optional() expects a Service"),
+    service: captureContract(token, "service", "optional() expects a Service"),
   }) as OptionalService<T>;
 }
 
-export function normalizeRequirement(
+export function captureRequirement(
   value: unknown,
   message = "Expected a Service or ExtensionPoint",
   optionalMessage = expectedContract("service"),
@@ -153,7 +153,7 @@ export function normalizeRequirement(
   if (kind === "optional") {
     return Object.freeze({
       kind,
-      service: normalizeContract(readDataProperty(value, "service"), "service", optionalMessage),
+      service: captureContract(readDataProperty(value, "service"), "service", optionalMessage),
     }) as Requirement;
   }
   const identity = readContractIdentity(value, kind);

@@ -1,27 +1,41 @@
 import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
+import { requiredContract } from "../contracts/contracts.js";
 import { DougongError, providesInvalidCode, serviceUnavailableCode } from "../contracts/errors.js";
 import type { Logger } from "../contracts/logging.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime, type ReleaseFailure } from "../lifetime/lifetime.js";
+import type { InstallationGraph } from "../composition/installation-graph.js";
 import type { InstallationRecord, InstallationDeclaration } from "../composition/installation.js";
 import type { InstanceContext } from "../composition/plugin.js";
-import { normalizePlainRecord } from "../internal/record.js";
+import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable, ResourceAuthority } from "../contracts/resource.js";
 import { ScopedLogger } from "./scoped-logger.js";
+
+// One generation's actual bindings: release must follow these, not a candidate graph or another
+// generation that happens to share an Installation id.
+export interface ExecutionScope {
+  readonly graph: InstallationGraph;
+  readonly instances: ReadonlyMap<InstallationRecord, Instance>;
+}
 
 export interface InstanceEnvironment {
   readonly resourceAuthority: ResourceAuthority;
   readonly hostName: string;
   readonly logger: Logger<unknown>;
-  readonly report: (error: unknown) => void;
-  readonly releaseFailed: (failure: ReleaseFailure) => void;
-  readonly changed: () => void;
   readonly events: EventHub;
   readonly contributions: ContributionRegistry;
-  readonly contracts: ContractRegistryWriter;
-  readonly startupSignal: AbortSignal;
   readonly shutdownTimeoutMilliseconds: number | undefined;
+  readonly report: (error: unknown) => void;
+  readonly releaseFailed: (instance: Instance, failure: ReleaseFailure) => void;
+  readonly changed: (instance: Instance) => void;
+}
+
+// A candidate generation's contract claims commit or discard together; cancellation spans its layer.
+export interface InstanceStartup {
+  readonly generation: number;
+  readonly contracts: ContractRegistryWriter;
+  readonly signal: AbortSignal;
 }
 
 export class Instance {
@@ -31,25 +45,27 @@ export class Instance {
   readonly lifetime: Lifetime;
   readonly settled: Promise<void>;
   readonly #environment: InstanceEnvironment;
+  readonly #contracts: ContractRegistryWriter;
   readonly #services = new Map<string, unknown>();
 
   constructor(
     installation: InstallationRecord,
     declaration: InstallationDeclaration,
-    generation: number,
     environment: InstanceEnvironment,
+    startup: InstanceStartup,
   ) {
     this.installation = installation;
     this.declaration = declaration;
-    this.generation = generation;
+    this.generation = startup.generation;
     this.#environment = environment;
+    this.#contracts = startup.contracts;
     this.lifetime = new Lifetime({
       resourceAuthority: environment.resourceAuthority,
-      label: `${installation.id}@${generation}`,
+      label: `${installation.id}@${startup.generation}`,
       report: environment.report,
-      releaseFailed: environment.releaseFailed,
-      changed: environment.changed,
-      startupSignal: environment.startupSignal,
+      releaseFailed: (failure) => environment.releaseFailed(this, failure),
+      changed: () => environment.changed(this),
+      startupSignal: startup.signal,
       ...(environment.shutdownTimeoutMilliseconds === undefined
         ? {}
         : { shutdownTimeoutMilliseconds: environment.shutdownTimeoutMilliseconds }),
@@ -58,7 +74,13 @@ export class Instance {
     void this.settled.catch(() => undefined);
   }
 
-  async prepare(dependencies: Readonly<Record<string, unknown>>, configuration: unknown) {
+  // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
+  prepare(scope: ExecutionScope, configuration: unknown): Promise<void> {
+    AbortSignal.prototype.throwIfAborted.call(this.lifetime.signal);
+    return this.#setup(this.#resolveDependencies(scope), configuration);
+  }
+
+  async #setup(dependencies: Readonly<Record<string, unknown>>, configuration: unknown) {
     const signal = this.lifetime.signal;
     const environment = this.#environment;
     const metadata = Object.freeze({
@@ -68,19 +90,34 @@ export class Instance {
       generation: this.generation,
       groupId: this.installation.groupId,
     });
-    const remember = environment.contracts.remember.bind(environment.contracts);
+    const remember = this.#contracts.remember.bind(this.#contracts);
     const context: InstanceContext = Object.freeze({
       dependencies,
       lifetime: this.lifetime.handle,
       events: environment.events.scope(this.lifetime, remember),
       contributions: environment.contributions.scope(this.lifetime, this.installation.id, remember),
       metadata,
-      logger: this.lifetime.use(new ScopedLogger(environment.logger, metadata)).handle,
+      logger: new ScopedLogger(environment.logger, metadata, this.lifetime).handle,
     });
     const { setup } = this.declaration.plugin;
     const { value: output } = await this.lifetime.run(() => setup(context, configuration));
     AbortSignal.prototype.throwIfAborted.call(signal);
     this.#provide(output, signal);
+  }
+
+  // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.
+  #resolveDependencies({ graph, instances }: ExecutionScope) {
+    const dependencies: Record<string, unknown> = Object.create(null);
+    for (const [alias, requirement] of Object.entries(this.declaration.plugin.requires)) {
+      if (requirement.kind === "extensionPoint") {
+        dependencies[alias] = this.#environment.contributions.view(requirement, this.lifetime);
+        continue;
+      }
+      const contract = requiredContract(requirement).id;
+      const provider = graph.providers.get(contract);
+      dependencies[alias] = provider ? instances.get(provider)?.read(contract) : undefined;
+    }
+    return Object.freeze(dependencies);
   }
 
   // Setup output is plugin data: capture the declared aliases once, then publish them together.
@@ -98,7 +135,7 @@ export class Instance {
     }
     let values: Readonly<Record<string, unknown>>;
     try {
-      values = normalizePlainRecord(output, "Provided Services", {
+      values = capturePlainRecord(output, "Provided Services", {
         fields: new Set(entries.map(([alias]) => alias)),
       });
     } catch (cause) {
@@ -119,10 +156,5 @@ export class Instance {
 
   use<T, Result>(serviceId: string, callback: (value: T) => Awaitable<Result>) {
     return this.lifetime.borrow(() => callback(this.read(serviceId) as T));
-  }
-
-  publish() {
-    this.lifetime.detachStartupSignal();
-    this.lifetime.publish();
   }
 }

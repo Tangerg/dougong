@@ -1,15 +1,19 @@
 import {
-  normalizeContract,
+  captureContract,
   type ContractIdentity,
   type ExtensionPoint,
   type ExtensionPointIdentity,
 } from "../contracts/contracts.js";
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
-import { assertTrimmedText } from "../internal/text.js";
-import { combineFailures } from "../internal/failures.js";
+import { assertTrimmedText } from "../primitives/text.js";
+import { combineFailures } from "../primitives/failures.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
-import { ContributionStore, type Contribution } from "./contribution-store.js";
+import {
+  ContributionStore,
+  type Contribution,
+  type SnapshotBatchMember,
+} from "./contribution-store.js";
 import { ContributionViewHandle, type ContributionView } from "./contribution-view.js";
 
 export interface ContributionOperations {
@@ -23,7 +27,7 @@ export interface ContributionOperations {
 
 export class ContributionRegistry {
   readonly #stores = new Map<string, ContributionStore<unknown>>();
-  readonly #invalidated = new Set<ContributionStore<unknown>>();
+  readonly #invalidated = new Set<SnapshotBatchMember>();
   readonly #report: (error: unknown) => void;
   #batchDepth = 0;
   #hostViewsSealed = false;
@@ -107,7 +111,7 @@ export class ContributionRegistry {
     });
   }
 
-  #invalidate(store: ContributionStore<unknown>) {
+  #invalidate(store: SnapshotBatchMember) {
     this.#invalidated.add(store);
     if (this.#batchDepth) return;
     this.#invalidated.delete(store);
@@ -124,6 +128,7 @@ function escapeIdPart(value: string) {
   return value.replaceAll("%", "%25").replaceAll("/", "%2F");
 }
 
+// Plugins may pass this operation around detached; the owner's cleanup revokes it.
 class ContributionScope implements ContributionOperations {
   #binding:
     | {
@@ -147,17 +152,17 @@ class ContributionScope implements ContributionOperations {
     Object.freeze(this);
   }
 
-  add<T>(
+  readonly add = <T>(
     token: ExtensionPoint<T>,
     key: string,
     value: T,
     options?: LifetimeOwnership,
-  ): Contribution<T> {
+  ): Contribution<T> => {
     const binding = this.#binding;
     if (!binding || !binding.owner.acceptsWork) {
       throw new DougongError(lifetimeDisposedCode, "Contribution scope is closed");
     }
-    const identity = normalizeContract(token, "extensionPoint");
+    const identity = captureContract(token, "extensionPoint");
     assertTrimmedText(key, "Contribution key");
     const owner = binding.owner.resolveOwner(options);
     return binding.registry
@@ -165,5 +170,5 @@ class ContributionScope implements ContributionOperations {
       .stage(contributionId(binding.installationId, key), value, owner, () =>
         binding.remember(identity),
       );
-  }
+  };
 }

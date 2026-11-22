@@ -1,6 +1,6 @@
 import { createResourceAuthority } from "dougong";
 import { describe, expect, it, vi } from "vitest";
-import { event, extensionPoint } from "../src/contracts/contracts";
+import { event, extensionPoint, service, type Event } from "../src/contracts/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
 import { EventHub } from "../src/events/event-hub";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
@@ -158,6 +158,14 @@ describe("structured work boundaries", () => {
     expect(listener).toHaveBeenCalledOnce();
     await owner.dispose();
     await expect(events.emit(notice)).rejects.toMatchObject({ code: "LIFETIME_DISPOSED" });
+  });
+
+  it("validates the emitted token before rejecting candidate emission", async () => {
+    const owner = lifetime();
+    const events = new EventHub().scope(owner, () => undefined);
+    const mistaken = service<void>("mistaken-event") as unknown as Event<void>;
+    await expect(events.emit(mistaken)).rejects.toThrow(TypeError);
+    await owner.dispose();
   });
 
   it("attributes explicit child event ownership to the child borrow", async () => {

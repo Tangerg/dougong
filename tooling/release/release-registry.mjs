@@ -5,6 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { differingFile } from "../consumer/package-candidates.mjs";
 import { packageArchiveIn, readPackageFiles } from "../package-archive.mjs";
 
+// npm's error code for a package version absent from the registry.
+const npmNotFoundCode = "E404";
 const registryVisibilityTimeoutMinutes = 30;
 const millisecondsPerSecond = 1_000;
 const millisecondsPerMinute = 60_000;
@@ -227,11 +229,11 @@ class ReleaseRegistry {
       unavailable("npm pack returned invalid JSON", cause);
     }
     // npm can expose version metadata before its immutable tarball reaches the registry edge.
-    if (response?.error?.code === "E404") return false;
+    if (response?.error?.code === npmNotFoundCode) return false;
     unavailable(`npm pack failed (${response?.error?.code ?? result.status})`);
   }
 
-  // Explicit E404 proves absence; every other observation failure leaves publication unknown.
+  // Explicit absence is proof; every other observation failure leaves publication unknown.
   async #hasVersion(name) {
     const version = this.#request.version;
     const result = await this.#session.execute(
@@ -243,22 +245,24 @@ class ReleaseRegistry {
         killSignal: "SIGKILL",
       },
     );
-    const unreadable = (reason) => {
-      throw new Error(`Cannot determine whether ${name}@${version} is published: ${reason}`);
+    const unreadable = (reason, cause) => {
+      throw new Error(`Cannot determine whether ${name}@${version} is published: ${reason}`, {
+        cause,
+      });
     };
-    if (result.error) unreadable(result.error.message);
+    if (result.error) unreadable(result.error.message, result.error);
     if (result.signal) unreadable(`npm query terminated by ${result.signal}`);
     let response;
     try {
       response = JSON.parse(result.stdout);
-    } catch {
-      unreadable("npm query returned invalid JSON");
+    } catch (cause) {
+      unreadable("npm query returned invalid JSON", cause);
     }
     if (result.status === 0) {
       if (response !== version) unreadable("npm query returned an unexpected version");
       return true;
     }
-    if (response?.error?.code === "E404") return false;
+    if (response?.error?.code === npmNotFoundCode) return false;
     unreadable(`npm query failed (${response?.error?.code ?? result.status})`);
   }
 }

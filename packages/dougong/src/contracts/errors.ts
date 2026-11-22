@@ -1,9 +1,10 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { abortReason, isAborted } from "../internal/abort.js";
-import { captureDataArray } from "../internal/data-array.js";
-import { assertTrimmedText } from "../internal/text.js";
+import { abortReason, isAborted } from "../primitives/abort.js";
+import { captureDataArray } from "../primitives/data-array.js";
+import { assertTrimmedText } from "../primitives/text.js";
 
 export const changeConflictCode = "CHANGE_CONFLICT";
+export const changeConsumedCode = "CHANGE_CONSUMED";
 export const changeForeignCode = "CHANGE_FOREIGN";
 const configurationInvalidCode = "CONFIGURATION_INVALID";
 export const contractConflictCode = "CONTRACT_CONFLICT";
@@ -13,12 +14,12 @@ export const groupConflictCode = "GROUP_CONFLICT";
 export const groupCycleCode = "GROUP_CYCLE";
 export const groupForeignCode = "GROUP_FOREIGN";
 export const groupMissingCode = "GROUP_MISSING";
-export const groupRemovedCode = "GROUP_REMOVED";
+export const groupUncommittedCode = "GROUP_UNCOMMITTED";
 export const hostBusyCode = "HOST_BUSY";
 export const hostQuarantinedCode = "HOST_QUARANTINED";
 export const installationConflictCode = "INSTALLATION_CONFLICT";
 export const installationForeignCode = "INSTALLATION_FOREIGN";
-export const installationRemovedCode = "INSTALLATION_REMOVED";
+export const installationUncommittedCode = "INSTALLATION_UNCOMMITTED";
 export const lifetimeBusyCode = "LIFETIME_BUSY";
 export const lifetimeDisposedCode = "LIFETIME_DISPOSED";
 export const planConsumedCode = "PLAN_CONSUMED";
@@ -31,6 +32,8 @@ export const serviceMissingCode = "SERVICE_MISSING";
 export const serviceUnavailableCode = "SERVICE_UNAVAILABLE";
 export const shutdownTimeoutCode = "SHUTDOWN_TIMEOUT";
 export const transitionFailedCode = "TRANSITION_FAILED";
+
+export const configurationPhase = "configuration";
 
 // One schema serves both strict construction and bounded diagnostic projection.
 export const detailKinds = Object.freeze({

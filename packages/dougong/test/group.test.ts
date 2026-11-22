@@ -132,10 +132,10 @@ it("rejects late plans targeting removed Group identity", async () => {
   const remove = host.change();
   remove.removeGroup(group);
   await host.apply(await host.plan(remove));
-  await expect(host.plan(pending)).rejects.toMatchObject({ code: "GROUP_MISSING" });
+  await expect(host.plan(pending)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
   const repeated = host.change();
   repeated.removeGroup(group);
-  await expect(host.plan(repeated)).rejects.toMatchObject({ code: "GROUP_REMOVED" });
+  await expect(host.plan(repeated)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
 });
 
 it("rejects conflicting edits inside a removed subtree", async () => {

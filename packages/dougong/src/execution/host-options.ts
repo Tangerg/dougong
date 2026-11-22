@@ -9,10 +9,11 @@ import {
   type InstallationRecord,
 } from "../composition/installation.js";
 import type { InitialInstallation } from "../composition/declarations.js";
-import { captureDataArray } from "../internal/data-array.js";
-import { normalizePlainRecord, recordFields } from "../internal/record.js";
-import { assertTrimmedText } from "../internal/text.js";
-import { captureTimerDelay } from "../internal/timer.js";
+import { captureDataArray } from "../primitives/data-array.js";
+import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import { assertTrimmedText } from "../primitives/text.js";
+import { captureTimerDelay } from "../primitives/timer.js";
+import { resolveValue } from "../primitives/async-result.js";
 import type { HostOptions } from "./host-api.js";
 import { captureResourceAuthority, type ResourceAuthority } from "../contracts/resource.js";
 
@@ -43,7 +44,7 @@ export interface CapturedHostOptions {
   readonly resourceAuthority: ResourceAuthority;
   readonly name: string;
   readonly logger: Logger<unknown>;
-  readonly onError: ((error: unknown) => unknown) | undefined;
+  readonly report: (error: unknown) => void;
   readonly shutdownTimeoutMilliseconds: number | undefined;
   readonly restorationTimeoutMilliseconds: number | undefined;
   readonly groups: ReadonlyMap<string, GroupNode>;
@@ -55,7 +56,7 @@ export function captureHostOptions(
   options: HostOptions,
   identities: HostIdentities,
 ): CapturedHostOptions {
-  const input = normalizePlainRecord(options, "Host options", { fields: hostOptionFields });
+  const input = capturePlainRecord(options, "Host options", { fields: hostOptionFields });
   const resourceAuthority = captureResourceAuthority(input.resourceAuthority);
   const name = input.name === undefined ? defaultHostName : input.name;
   assertTrimmedText(name, "Host name");
@@ -84,7 +85,7 @@ export function captureHostOptions(
     resourceAuthority,
     name,
     logger,
-    onError: input.onError as ((error: unknown) => unknown) | undefined,
+    report: createReporter(input.onError as ((error: unknown) => unknown) | undefined, logger),
     shutdownTimeoutMilliseconds,
     restorationTimeoutMilliseconds,
     groups,
@@ -92,10 +93,35 @@ export function captureHostOptions(
   });
 }
 
+// The reporter is the lowest boundary: its own failure falls back to the logger, and a failing
+// logger is contained because observing a failure must not rewrite the outcome being reported.
+function createReporter(
+  onError: ((error: unknown) => unknown) | undefined,
+  logger: Logger<unknown>,
+): (error: unknown) => void {
+  const report = onError ?? ((error: unknown) => logger.error(error));
+  const fallback = (error: unknown, failure: unknown) => {
+    try {
+      void resolveValue(
+        logger.error(new AggregateError([error, failure], "Host error reporter failed")),
+      ).catch(() => undefined);
+    } catch {
+      // There is no lower reporting boundary.
+    }
+  };
+  return (error) => {
+    try {
+      void resolveValue(report(error)).catch((failure: unknown) => fallback(error, failure));
+    } catch (failure) {
+      fallback(error, failure);
+    }
+  };
+}
+
 function captureInitialGroups(input: ReadonlyArray<InitialGroup>, identities: HostIdentities) {
   const parents = new Map<string, string | undefined>();
   for (const raw of input) {
-    const group = normalizePlainRecord(raw, "Initial Group", { fields: initialGroupFields });
+    const group = capturePlainRecord(raw, "Initial Group", { fields: initialGroupFields });
     assertTrimmedText(group.id, "Group id");
     if (group.parentId !== undefined) assertTrimmedText(group.parentId, "Parent Group id");
     if (parents.has(group.id))
@@ -113,7 +139,7 @@ function captureInitialInstallations(
   const declarations = new Map<InstallationRecord, InstallationDeclaration>();
   const ids = new Set<string>();
   for (const raw of input) {
-    const initial = normalizePlainRecord(raw, "Initial Installation", {
+    const initial = capturePlainRecord(raw, "Initial Installation", {
       fields: initialInstallationFields,
     });
     assertTrimmedText(initial.id, "Installation id");

@@ -3,6 +3,9 @@ import { relative, sep } from "node:path";
 import typescript from "typescript";
 import { abortListenerPort } from "../packages.mjs";
 
+// Shipped and example runtime code lives under each workspace's src directory.
+const runtimeSource = /^(?:packages\/[^/]+|examples)\/src\//;
+
 export class ModuleImportPolicy {
   #checker;
   #compilerOptions;
@@ -56,11 +59,10 @@ export class ModuleImportPolicy {
     if (!target) return;
     const targetFile = relative(this.#workspace, target.resolvedFileName).split(sep).join("/");
     if (
-      /^(?:packages\/[^/]+|examples)\/src\//.test(file) &&
+      runtimeSource.test(file) &&
       (runtimePort
         ? targetFile !== `packages/${owner.package}/${abortListenerPort.targets.types.slice(2)}`
-        : !/^(?:packages\/[^/]+|examples)\/src\//.test(targetFile) &&
-          !targetFile.split("/").includes("node_modules"))
+        : !runtimeSource.test(targetFile) && !targetFile.split("/").includes("node_modules"))
     )
       report(
         "ownership.module",

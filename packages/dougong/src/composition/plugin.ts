@@ -1,8 +1,8 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import {
   contractKindName,
-  normalizeContract,
-  normalizeRequirement,
+  captureContract,
+  captureRequirement,
   requiredContract,
   type ContractIdentity,
   type ContractKind,
@@ -18,11 +18,9 @@ import type { LifetimeContext } from "../lifetime/lifetime.js";
 import type { Logger } from "../contracts/logging.js";
 import type { EventOperations } from "../events/event-hub.js";
 import type { Awaitable } from "../contracts/resource.js";
-import { normalizePlainRecord, recordFields } from "../internal/record.js";
-import { assertTrimmedText } from "../internal/text.js";
+import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import { assertTrimmedText } from "../primitives/text.js";
 import type { ReadonlyConfiguration } from "./configuration.js";
-
-export type { Awaitable } from "../contracts/resource.js";
 
 export type Requirements = Readonly<Record<string, Requirement>>;
 
@@ -178,7 +176,7 @@ export type InstanceContext = Omit<PluginContext<{}>, "dependencies"> & {
   readonly dependencies: Readonly<Record<string, unknown>>;
 };
 
-export interface NormalizedPlugin {
+export interface CapturedPlugin {
   readonly name: string;
   readonly configuration?: PluginSchema<unknown, unknown>;
   readonly requires: Requirements;
@@ -212,7 +210,7 @@ export function definePlugin<
 >(
   plugin: PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput>,
 ): NoInfer<Plugin<Configuration, Requires, Provides, ConfigurationInput>> {
-  return capturePluginDeclaration(plugin) as Plugin<
+  return capturePlugin(plugin) as unknown as Plugin<
     Configuration,
     Requires,
     Provides,
@@ -221,45 +219,43 @@ export function definePlugin<
 }
 
 // Freezing alone does not prove a declaration was validated by this copy of Core.
-const capturedDeclarations = new WeakMap<object, AnyPlugin>();
+const capturedPlugins = new WeakSet<object>();
 
-export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
-  const known =
-    plugin !== null && typeof plugin === "object" ? capturedDeclarations.get(plugin) : undefined;
-  if (known) return known;
-  const declaration = normalizePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
+export function capturePlugin(plugin: unknown): CapturedPlugin {
+  if (plugin !== null && typeof plugin === "object" && capturedPlugins.has(plugin))
+    return plugin as CapturedPlugin;
+  const declaration = capturePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
   const { name, configuration, setup } = declaration;
   assertTrimmedText(name, "Plugin name");
-  if (!isPluginSetup(setup)) {
-    throw new TypeError(`Plugin '${name}' must define setup()`);
-  }
+  if (typeof setup !== "function") throw new TypeError(`Plugin '${name}' must define setup()`);
   const capturedSchema =
     configuration === undefined ? undefined : captureSchema(configuration, name);
   const declaredRequirements =
     declaration.requires === undefined
       ? undefined
-      : normalizePlainRecord(declaration.requires, `Plugin '${name}' requires`);
+      : capturePlainRecord(declaration.requires, `Plugin '${name}' requires`);
   const declaredProvisions =
     declaration.provides === undefined
       ? undefined
-      : normalizePlainRecord(declaration.provides, `Plugin '${name}' provides`);
+      : capturePlainRecord(declaration.provides, `Plugin '${name}' provides`);
   const contracts = new PluginContracts(name);
-  const requires = contracts.normalizeRequirements(declaredRequirements ?? {});
-  const provides = contracts.normalizeProvisions(declaredProvisions ?? {});
+  const requires = contracts.captureRequirements(declaredRequirements ?? {});
+  const provides = contracts.captureProvisions(declaredProvisions ?? {});
 
-  const captured = Object.freeze({
+  const captured: CapturedPlugin = Object.freeze({
     name,
     ...(capturedSchema === undefined ? {} : { configuration: capturedSchema }),
     requires,
     provides,
-    setup,
+    setup: setup as CapturedPlugin["setup"],
   });
-  capturedDeclarations.set(captured, captured);
+  capturedPlugins.add(captured);
   return captured;
 }
 
-function isPluginSetup(value: unknown): value is AnyPlugin["setup"] {
-  return typeof value === "function";
+// Dynamic ingress receives the same capture with its callback contract explicitly erased.
+export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
+  return capturePlugin(plugin);
 }
 
 // Composed declarations can reuse our frozen protocol without chaining another validator or exporter.
@@ -317,11 +313,11 @@ class PluginContracts {
     this.#pluginName = pluginName;
   }
 
-  normalizeRequirements(declarations: Readonly<Record<string, unknown>>): Requirements {
+  captureRequirements(declarations: Readonly<Record<string, unknown>>): Requirements {
     const requires: Record<string, Requirement> = Object.create(null);
     for (const [alias, value] of Object.entries(declarations)) {
-      this.#assertAlias(alias, "requirement");
-      const requirement = normalizeRequirement(
+      assertTrimmedText(alias, "Plugin requirement alias");
+      const requirement = captureRequirement(
         value,
         `Plugin requirement '${alias}' must be a Service or ExtensionPoint`,
         `Optional requirement '${alias}' must wrap a Service`,
@@ -332,14 +328,14 @@ class PluginContracts {
     return Object.freeze(requires);
   }
 
-  normalizeProvisions(declarations: Readonly<Record<string, unknown>>): Provisions {
+  captureProvisions(declarations: Readonly<Record<string, unknown>>): Provisions {
     const provides: Record<string, Provisions[string]> = Object.create(null);
     for (const [alias, value] of Object.entries(declarations)) {
-      this.#assertAlias(alias, "provision");
+      assertTrimmedText(alias, "Plugin provision alias");
       if (alias === "then") {
         throw new TypeError("Plugin provision alias 'then' conflicts with the Promise protocol");
       }
-      const provision = normalizeContract(
+      const provision = captureContract(
         value,
         "service",
         `Plugin provision '${alias}' must be a Service`,
@@ -348,10 +344,6 @@ class PluginContracts {
       provides[alias] = provision;
     }
     return Object.freeze(provides);
-  }
-
-  #assertAlias(alias: string, role: PluginContractDeclaration["role"]) {
-    assertTrimmedText(alias, `Plugin ${role} alias`);
   }
 
   #remember(role: PluginContractDeclaration["role"], alias: string, contract: ContractIdentity) {
@@ -375,9 +367,4 @@ class PluginContracts {
       `Plugin '${this.#pluginName}' ${role} aliases '${previous.alias}' and '${alias}' reference the same ${label} '${contract.id}'`,
     );
   }
-}
-
-export function normalizePlugin(plugin: unknown): NormalizedPlugin {
-  // Authoring generics are erased only after the declaration has passed validation.
-  return capturePluginDeclaration(plugin) as unknown as NormalizedPlugin;
 }

@@ -5,11 +5,11 @@ import {
   shutdownTimeoutCode,
 } from "../contracts/errors.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
-import { abortReason, isAborted, onAbort } from "../internal/abort.js";
-import { normalizePlainRecord, recordFields } from "../internal/record.js";
-import { assertTrimmedText } from "../internal/text.js";
-import { captureTimerDelay } from "../internal/timer.js";
-import { assertSynchronous, resolveValue, type ResolvedValue } from "../internal/async-result.js";
+import { abortReason, isAborted, onAbort } from "../primitives/abort.js";
+import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import { assertTrimmedText } from "../primitives/text.js";
+import { captureTimerDelay } from "../primitives/timer.js";
+import { assertSynchronous, resolveValue, type ResolvedValue } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type {
   LifetimePhase,
@@ -40,13 +40,6 @@ import {
   type ResourceAuthority,
 } from "../contracts/resource.js";
 
-export type {
-  LifetimePhase,
-  LifetimeSnapshot,
-  UnresolvedObligation,
-} from "./lifetime-diagnostics.js";
-export type { BackgroundTask, Cleanup, Task } from "./obligations.js";
-
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
 
 export interface LifetimeContext {
@@ -55,6 +48,10 @@ export interface LifetimeContext {
   readonly defer: (cleanup: Cleanup) => AsyncDisposable;
   readonly child: (label: string) => ChildLifetime;
   readonly spawn: <T>(task: BackgroundTask<T>) => Task<Awaited<T>>;
+  readonly run: <T>(
+    task: BackgroundTask<T>,
+    signal?: AbortSignal,
+  ) => Promise<ResolvedValue<Awaited<T>>>;
   readonly acquire: <T>(
     factory: (signal: AbortSignal) => AcquisitionResult<T>,
   ) => Promise<{ readonly resource: Awaited<T> }>;
@@ -172,12 +169,13 @@ export class Lifetime {
       defer: (cleanup: Cleanup) => this.defer(cleanup),
       child: (label: string) => this.child(label),
       spawn: <T>(task: BackgroundTask<T>) => this.spawn(task),
+      run: <T>(task: BackgroundTask<T>, signal?: AbortSignal) => this.run(task, signal),
       acquire: <T>(factory: (signal: AbortSignal) => AcquisitionResult<T>) => this.acquire(factory),
       interrupt: (callback: Cleanup) => this.interrupt(callback),
     });
     // Authority callbacks can use this ownership capability before registration returns.
     lifetimeAuthorities.set(handle, this);
-    this.resourceAuthority.markControlHandle(handle);
+    this.#resourceAuthority.markControlHandle(handle);
     return handle;
   }
 
@@ -185,7 +183,7 @@ export class Lifetime {
     const context =
       options === undefined
         ? undefined
-        : normalizePlainRecord(options, "Lifetime ownership", { fields: ownershipFields }).lifetime;
+        : capturePlainRecord(options, "Lifetime ownership", { fields: ownershipFields }).lifetime;
     this.#requireActive();
     if (context === undefined) return this;
     const owner = lifetimeAuthorities.get(context);
@@ -209,7 +207,7 @@ export class Lifetime {
     return false;
   }
 
-  get resourceAuthority() {
+  get #resourceAuthority() {
     const binding = this.#binding;
     if (!binding) throw new DougongError(lifetimeDisposedCode, "Lifetime has been disposed");
     return binding.resourceAuthority;
@@ -283,7 +281,7 @@ export class Lifetime {
   #adopt(resource: Resource, reservedAcquisition = false) {
     if (!reservedAcquisition) this.#requireActive();
     // A protocol getter may reenter adoption before the release record exists.
-    const releaseClaim = this.resourceAuthority.claim(resource);
+    const releaseClaim = this.#resourceAuthority.claim(resource);
     let release: Cleanup;
     try {
       release = captureDisposer(resource);
@@ -315,7 +313,7 @@ export class Lifetime {
     if (typeof cleanup !== "function") throw new TypeError("Cleanup must be a function");
     const record = this.#own(cleanup, "cleanup");
     const handle = Object.freeze({ [asyncDisposeSymbol]: () => record.dispose() });
-    this.resourceAuthority.markControlHandle(handle);
+    this.#resourceAuthority.markControlHandle(handle);
     return handle;
   }
 
@@ -343,7 +341,7 @@ export class Lifetime {
     if (typeof callback !== "function") throw new TypeError("Interrupt must be a function");
     const record = this.#own(callback, "interrupt");
     const handle = Object.freeze({ [disposeSymbol]: () => record.forget() });
-    this.resourceAuthority.markControlHandle(handle);
+    this.#resourceAuthority.markControlHandle(handle);
     return handle;
   }
 
@@ -351,7 +349,7 @@ export class Lifetime {
     const { report, releaseFailed, changed } = this.#requireActive();
     const child = new Lifetime(
       {
-        resourceAuthority: this.resourceAuthority,
+        resourceAuthority: this.#resourceAuthority,
         label,
         report,
         ...(releaseFailed && { releaseFailed }),
@@ -379,16 +377,26 @@ export class Lifetime {
   }
 
   spawn<T>(task: BackgroundTask<T>): Task<Awaited<T>> {
-    return this.#startTask(task, (error) => this.#reportError(error));
+    return this.#startTask(task, (error) => this.#reportError(error)).handle;
   }
 
-  // The caller receives the failure, so it is not also sent to the error reporter.
-  run<T>(task: BackgroundTask<T>): Promise<ResolvedValue<Awaited<T>>> {
-    // Authority callbacks see the public receipt before this internal preparation observer starts.
-    return resolveValue(this.#startTask(task).result).then(({ value }) => value);
+  // The caller receives the failure, so it is not also sent to the error reporter. Its signal
+  // cancels only this work; shutdown still cancels and joins it.
+  run<T>(task: BackgroundTask<T>, signal?: AbortSignal): Promise<ResolvedValue<Awaited<T>>> {
+    try {
+      if (signal !== undefined) AbortSignal.prototype.throwIfAborted.call(signal);
+      const record = this.#startTask(task);
+      const detach =
+        signal === undefined ? undefined : onAbort(signal, (reason) => record.cancel(reason));
+      if (detach) void record.settled.then(detach);
+      // Authority callbacks see the public receipt before this internal preparation observer starts.
+      return resolveValue(record.handle.result).then(({ value }) => value);
+    } catch (error) {
+      return Promise.reject(error);
+    }
   }
 
-  #startTask<T>(task: BackgroundTask<T>, report?: (error: unknown) => void): Task<Awaited<T>> {
+  #startTask<T>(task: BackgroundTask<T>, report?: (error: unknown) => void): TaskRecord<T> {
     this.#requireActive();
     if (typeof task !== "function") throw new TypeError("Task must be a function");
     const record: TaskRecord<T> = new TaskRecord(task, report, () => {
@@ -397,14 +405,14 @@ export class Lifetime {
     });
     this.#tasks.add(record);
     try {
-      this.resourceAuthority.markControlHandle(record.handle);
+      this.#resourceAuthority.markControlHandle(record.handle);
       this.#changed();
       record.start();
     } catch (error) {
       record.failStart(error);
       throw error;
     }
-    return record.handle;
+    return record;
   }
 
   acquire<T>(
@@ -447,7 +455,7 @@ export class Lifetime {
     this.#publications.add(record);
     try {
       // Registration is application code; shutdown must already own what it can revoke.
-      this.resourceAuthority.markControlHandle(record.handle);
+      this.#resourceAuthority.markControlHandle(record.handle);
     } catch (error) {
       record.withdraw();
       const failure = record.failure;
@@ -468,13 +476,7 @@ export class Lifetime {
   borrow<T>(callback: () => Awaitable<T>): Promise<ResolvedValue<Awaited<T>>> {
     this.#requireActive();
     if (typeof callback !== "function") throw new TypeError("Borrow callback must be a function");
-    const obligation = Promise.withResolvers<void>();
-    this.#foreground.add(obligation.promise);
-    const release = () => {
-      this.#foreground.delete(obligation.promise);
-      obligation.resolve();
-      this.#changed();
-    };
+    const release = this.#hold();
     try {
       this.#changed();
       const result = resolveValue(callback());
@@ -485,6 +487,38 @@ export class Lifetime {
       release();
       return Promise.reject(error);
     }
+  }
+
+  // A lease is the foreground obligation of a borrow whose holder, not a callback, decides its end.
+  // Shutdown joins it, so its holder must release it when the leased publication is withdrawn.
+  lease<Handle extends Disposable>(create: (release: () => void) => Handle): Handle {
+    this.#requireActive();
+    let hold: (() => void) | undefined = this.#hold();
+    const release = () => {
+      const end = hold;
+      hold = undefined;
+      end?.();
+    };
+    try {
+      const handle = create(release);
+      // Adopting a lease into its own owner would make shutdown wait on its own cleanup.
+      this.#resourceAuthority.markControlHandle(handle);
+      this.#changed();
+      return handle;
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+
+  #hold(): () => void {
+    const obligation = Promise.withResolvers<void>();
+    this.#foreground.add(obligation.promise);
+    return () => {
+      this.#foreground.delete(obligation.promise);
+      obligation.resolve();
+      this.#changed();
+    };
   }
 
   seal() {
@@ -505,7 +539,9 @@ export class Lifetime {
     }
   }
 
+  // Publication ends startup: a later startup cancellation can no longer revoke committed work.
   publish() {
+    this.#detachStartupSignal();
     this.#requireActive();
     if (this.#detachFromParent)
       throw new TypeError("Only the root Lifetime may publish declarations");
@@ -516,7 +552,7 @@ export class Lifetime {
     }
   }
 
-  detachStartupSignal() {
+  #detachStartupSignal() {
     this.#detachStartupAbort?.();
     this.#detachStartupAbort = undefined;
   }
@@ -564,7 +600,7 @@ export class Lifetime {
 
   #beginShutdown(errors: unknown[]) {
     this.#phase = "disposing";
-    this.detachStartupSignal();
+    this.#detachStartupSignal();
     void Promise.resolve()
       .then(() => this.#finishShutdown(errors))
       .then(this.#settlement.resolve, this.#settlement.reject);

@@ -13,7 +13,7 @@ import type { Awaitable, ResourceAuthority } from "../contracts/resource.js";
 import type { Plan } from "../composition/plan.js";
 import type { BindingReport } from "../composition/installation-graph.js";
 import type { AnyPlugin } from "../composition/plugin.js";
-import type { ResolvedValue } from "../internal/async-result.js";
+import type { ResolvedValue } from "../primitives/async-result.js";
 
 export interface HostOptions<
   Declarations extends ReadonlyArray<AnyPlugin> = ReadonlyArray<AnyPlugin>,

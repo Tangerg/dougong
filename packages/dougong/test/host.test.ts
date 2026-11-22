@@ -12,6 +12,8 @@ import {
   type Service,
   type PluginContext,
   type Logger,
+  type EventOperations,
+  type Resource,
 } from "../src/index";
 
 const resourceAuthority = createResourceAuthority();
@@ -618,6 +620,45 @@ describe("Host execution", () => {
     expect(() => retainedContext.logger.info("late")).toThrowError(
       expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
     );
+  });
+
+  it("lends detached event and contribution operations without claiming Core scopes as resources", async () => {
+    const claim = vi.fn<(resource: Resource) => () => void>((resource) =>
+      resourceAuthority.claim(resource),
+    );
+    const notice = event<string>("host/detached-notice");
+    const items = extensionPoint<number>("host/detached-items");
+    const heard: string[] = [];
+    let detachedEmit!: EventOperations["emit"];
+    const host = createHost({
+      resourceAuthority: {
+        claim,
+        markControlHandle: (handle) => resourceAuthority.markControlHandle(handle),
+      },
+      installations: [
+        {
+          id: "detached",
+          plugin: definePlugin({
+            name: "detached",
+            setup({ events, contributions }) {
+              const { on, emit } = events;
+              const { add } = contributions;
+              on(notice, (payload) => {
+                heard.push(payload);
+              });
+              add(items, "first", 1);
+              detachedEmit = emit;
+            },
+          }),
+        },
+      ],
+    });
+    await host.start();
+    await detachedEmit(notice, "published");
+    expect(heard).toEqual(["published"]);
+    expect(host.contributions(items).get()).toEqual(["detached/first"]);
+    expect(claim).not.toHaveBeenCalled();
+    await host.stop();
   });
 
   it.each([

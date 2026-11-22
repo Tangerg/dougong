@@ -15,7 +15,7 @@ pnpm add dougong@0.9.0
 | `@dougongjs/core` 的契约、插件、Host 和资源协议 | `dougong` |
 | 从 `dougong` 汇总导入的 Platform API | `@dougongjs/platform` |
 | 从 `dougong` 汇总导入的响应式 API | `@dougongjs/reactive` |
-| Core 的 `SnapshotPublisher`、`ReadonlyMapSnapshot`、`SerialQueue`、`normalizePlainRecord` | `dougong/advanced` |
+| Core 的 `SnapshotPublisher`、`ReadonlyMapSnapshot`、`SerialQueue`、`capturePlainRecord` | `dougong/advanced` |
 
 使用交付层或响应式能力时，按需安装对应的 0.9.0 包并直接导入。主包不再汇总转发它们。
 

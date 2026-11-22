@@ -1,14 +1,20 @@
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import type { ResolvedValue } from "../internal/async-result.js";
+import type { ResolvedValue } from "../primitives/async-result.js";
 import type { Awaitable, Disposable } from "../contracts/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
+
+// A synchronous borrow for readers that hold a value across renders instead of inside a callback.
+export interface ContributionLease<T> extends Disposable {
+  readonly value: T;
+}
 
 export interface ContributionView<T> extends SnapshotView<ReadonlyArray<string>> {
   use<Result>(
     id: string,
     callback: (value: T) => Awaitable<Result>,
   ): Promise<ResolvedValue<Awaited<Result>>>;
+  retain(id: string): ContributionLease<T>;
 }
 
 export interface ContributionSource<T> {
@@ -18,6 +24,7 @@ export interface ContributionSource<T> {
     id: string,
     callback: (value: T) => Awaitable<Result>,
   ): Promise<ResolvedValue<Awaited<Result>>>;
+  retain(id: string): ContributionLease<T>;
 }
 
 interface ActiveViewBinding<T> {
@@ -44,6 +51,7 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
     id: string,
     callback: (value: T) => Awaitable<Result>,
   ) => Promise<ResolvedValue<Awaited<Result>>>;
+  readonly retain: (id: string) => ContributionLease<T>;
 
   constructor(state: ContributionViewState<T>) {
     this.#state = state;
@@ -59,6 +67,7 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
         return Promise.reject(error);
       }
     };
+    this.retain = (id) => this.#requireBinding().source.retain(id);
     Object.freeze(this);
   }
 

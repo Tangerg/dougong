@@ -1,9 +1,10 @@
 export { SnapshotPublisher, batchSnapshotNotifications } from "./observation/snapshot-view.js";
 export { ReadonlyMapSnapshot } from "./observation/readonly-map.js";
-export { SerialQueue } from "./internal/serial-queue.js";
-export { normalizePlainRecord, recordFields } from "./internal/record.js";
-export { captureDataArray } from "./internal/data-array.js";
-export { onAbort } from "./internal/abort.js";
+export { SerialQueue } from "./primitives/serial-queue.js";
+export { capturePlainRecord, recordFields } from "./primitives/record.js";
+export { captureDataArray } from "./primitives/data-array.js";
+export { isTrimmedText } from "./primitives/text.js";
+export { onAbort } from "./primitives/abort.js";
 export { captureLogger } from "./contracts/logging.js";
-export { assertSynchronous, resolveValue } from "./internal/async-result.js";
+export { assertSynchronous, resolveValue } from "./primitives/async-result.js";
 export { capturePluginDeclaration } from "./composition/plugin.js";

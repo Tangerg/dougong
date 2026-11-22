@@ -7,7 +7,8 @@ import {
   type AsyncDisposable,
   type Disposable,
 } from "../src/contracts/resource";
-import { Lifetime, type Task } from "../src/lifetime/lifetime";
+import { Lifetime } from "../src/lifetime/lifetime";
+import type { Task } from "../src/lifetime/obligations";
 import { EventHub } from "../src/events/event-hub";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { createHost } from "../src/execution/host";

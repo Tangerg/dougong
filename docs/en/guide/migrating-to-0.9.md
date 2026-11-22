@@ -15,7 +15,7 @@ Applications that directly depend on `@dougongjs/core` should remove it from the
 | Contracts, plugins, Host and resource protocols from `@dougongjs/core` | `dougong` |
 | Platform APIs re-exported by `dougong` | `@dougongjs/platform` |
 | Reactive APIs re-exported by `dougong` | `@dougongjs/reactive` |
-| Core's `SnapshotPublisher`, `ReadonlyMapSnapshot`, `SerialQueue`, `normalizePlainRecord` | `dougong/advanced` |
+| Core's `SnapshotPublisher`, `ReadonlyMapSnapshot`, `SerialQueue`, `capturePlainRecord` | `dougong/advanced` |
 
 Install the matching 0.9.0 delivery or reactive package when needed and import it directly. The main package no longer re-exports either layer.
 

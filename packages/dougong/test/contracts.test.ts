@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  normalizeContract,
+  captureContract,
   event,
   extensionPoint,
   optional,
@@ -59,10 +59,10 @@ describe("Contract validation", () => {
     ["extensionPoint", service("contract/not-point"), "Expected an ExtensionPoint"],
     ["event", extensionPoint("contract/not-event"), "Expected an Event"],
   ] as const)("describes an expected %s precisely", (kind, value, message) => {
-    expect(() => normalizeContract(value, kind)).toThrowError(new TypeError(message));
+    expect(() => captureContract(value, kind)).toThrowError(new TypeError(message));
   });
 
   it("distinguishes an invalid Contract from a kind mismatch", () => {
-    expect(() => normalizeContract(null)).toThrowError(new TypeError("Invalid contract"));
+    expect(() => captureContract(null)).toThrowError(new TypeError("Invalid contract"));
   });
 });

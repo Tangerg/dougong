@@ -9,6 +9,7 @@ for (const filename of [
   "abort.ts",
   "async-result.ts",
   "disposal-runtime.ts",
+  "failures.ts",
   ...Object.values(abortListenerPort.targets).map((target) => basename(target)),
 ]) {
   const source = readFileSync(new URL(`tooling/internal/${filename}`, root), "utf8");
@@ -17,7 +18,7 @@ for (const filename of [
   for (const name of abortListenerPort.packages) {
     const directory = filename.endsWith(".ts")
       ? name === "dougong"
-        ? "src/internal"
+        ? "src/primitives"
         : "src"
       : "runtime";
     const target = new URL(`packages/${name}/${directory}/${filename}`, root);

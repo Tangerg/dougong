@@ -6,6 +6,8 @@ Type exports: `Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `
 
 ## Catalog, selection and execution
 
+Platform and Catalog operations are standalone functions, like the Host operations; callers may destructure them or pass them to another function.
+
 | Entry | Behavior |
 | --- | --- |
 | `catalog.add(input)` | Captures immutable delivery declarations and configuration |
@@ -87,4 +89,4 @@ An activation waiting in the admission or commit queue can be withdrawn immediat
 
 If another Host command advances the revision during final admission, the Core Plan is obsolete. Platform cancels the policy wait and reports a quarantined Host or a removed Group. If the destination remains available, [`ACTIVATION_STALE`](errors.md) includes the expected and current revisions so a new activation can plan against the current Host.
 
-Load admission and module loading also observe destination validity. Removing the Group or quarantining the Host ends the wait immediately, even if the adapter never returns. These failures report [`REGISTRATION_UNAVAILABLE`](errors.md) or [`PLATFORM_UNAVAILABLE`](errors.md) respectively and remain visible in failure diagnostics. Loading has not yet captured a Core Plan revision, so unrelated Host commits do not invalidate a shared load.
+Load admission and module loading also observe destination validity. Removing the Group or quarantining the Host ends the wait immediately, even if the adapter never returns. Both report [`PLATFORM_UNAVAILABLE`](errors.md), because the Platform has permanently lost its destination, and remain visible in failure diagnostics. Loading has not yet captured a Core Plan revision, so unrelated Host commits do not invalidate a shared load.

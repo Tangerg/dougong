@@ -13,7 +13,8 @@ import {
 import {
   batchSnapshotNotifications,
   captureDataArray,
-  normalizePlainRecord,
+  capturePlainRecord,
+  isTrimmedText,
   recordFields,
   resolveValue,
   SerialQueue,
@@ -27,7 +28,6 @@ import {
   type Artifact,
   type ArtifactDescriptor,
 } from "../artifacts/artifact.js";
-import { isTrimmedText } from "../artifacts/manifest.js";
 import { ArtifactCatalog, type Catalog } from "../catalog/catalog.js";
 import {
   RegistrationRecord,
@@ -36,9 +36,11 @@ import {
 } from "../catalog/registration.js";
 import {
   PlatformError,
+  admissionPhase,
   artifactIdentityCode,
   platformBusyCode,
   platformUnavailableCode,
+  registrationForeignCode,
   registrationUnavailableCode,
   activationStaleCode,
 } from "../errors.js";
@@ -56,7 +58,6 @@ import {
 import {
   diagnosticView,
   projectPlatformSnapshot,
-  terminalReporter,
   type PlatformSnapshot,
   type PlatformStatus,
 } from "./platform-diagnostics.js";
@@ -69,9 +70,9 @@ export interface Platform<Reference> extends AsyncDisposable {
   readonly catalog: Catalog<Reference>;
   readonly diagnostics: SnapshotView<PlatformSnapshot>;
   registrations(): ReadonlyArray<Registration<Reference>>;
-  readonly select: <const Artifacts extends ReadonlyArray<Artifact<Reference>>>(
+  select<const Artifacts extends ReadonlyArray<Artifact<Reference>>>(
     artifacts: Artifacts,
-  ) => Promise<{ readonly [Index in keyof Artifacts]: Registration<Reference> }>;
+  ): Promise<{ readonly [Index in keyof Artifacts]: Registration<Reference> }>;
   preview(
     registrations: ReadonlyArray<Registration<Reference>>,
     options?: ActivationPreviewOptions<Reference>,
@@ -127,7 +128,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
-    installation: (installationId) => this.#ports().host.installation(installationId),
     operation: (registration, revision) => {
       const command = this.#executing;
       if (command?.kind === "disposal") return "removing";
@@ -148,7 +148,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #state: PlatformState;
 
   constructor(options: PlatformOptions<Reference>) {
-    const { id, apiVersion, host, group, loader, authorizer, logger } =
+    const { id, apiVersion, host, group, loader, authorizer, report } =
       capturePlatformOptions(options);
     this.id = id;
     this.apiVersion = apiVersion;
@@ -156,7 +156,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       host,
       group,
       authorizer,
-      reportNotificationFailure: terminalReporter(logger),
+      reportNotificationFailure: report,
     });
     this.#state = { phase: "active", ports };
     this.#catalog = new ArtifactCatalog(apiVersion);
@@ -181,9 +181,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     return this.#state.phase;
   }
 
-  registrations(): ReadonlyArray<Registration<Reference>> {
-    return Object.freeze([...this.#registrations.values()].map((record) => record.facade));
-  }
+  // Every operation is a standalone function, like the Host facade, so callers may pass it around.
+  readonly registrations: Platform<Reference>["registrations"] = () =>
+    Object.freeze([...this.#registrations.values()].map((record) => record.facade));
 
   readonly select: Platform<Reference>["select"] = async (artifacts) => {
     this.#assertActive();
@@ -212,12 +212,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     });
   };
 
-  preview(
-    registrations: ReadonlyArray<Registration<Reference>>,
-    options: ActivationPreviewOptions<Reference> = {},
-  ) {
+  readonly preview: Platform<Reference>["preview"] = (registrations, options = {}) => {
     this.#assertActive();
-    const declaration = normalizePlainRecord(options, "Activation preview options", {
+    const declaration = capturePlainRecord(options, "Activation preview options", {
       fields: previewOptionFields,
     });
     return new ActivationPlan(
@@ -225,28 +222,28 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#resolveAll(registrations),
       this.#resolveRemoval(declaration.remove),
     ).report;
-  }
+  };
 
-  async activate(
-    registrations: ReadonlyArray<Registration<Reference>>,
-    options: ActivationOptions<Reference> = {},
-  ) {
+  readonly activate: Platform<Reference>["activate"] = async (registrations, options = {}) => {
     this.#assertActive();
     return this.#activate(this.#resolveAll(registrations), options);
-  }
+  };
 
-  async trigger(event: string, options: ActivationOptions<Reference> = {}) {
+  readonly trigger: Platform<Reference>["trigger"] = async (event, options = {}) => {
     this.#assertActive();
     if (!isTrimmedText(event))
       throw new TypeError("Activation event must be a non-empty trimmed string");
     return this.#activate(event, options);
-  }
+  };
+
+  readonly remove: Platform<Reference>["remove"] = (...registrations) =>
+    this.activate([], { remove: registrations });
 
   async #activate(
     target: ReadonlyArray<RegistrationRecord<Reference>> | string,
     options: ActivationOptions<Reference>,
   ) {
-    const declaration = normalizePlainRecord(options, "Activation options", {
+    const declaration = capturePlainRecord(options, "Activation options", {
       fields: activationOptionFields,
     });
     const signal = declaration.signal;
@@ -291,11 +288,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     }
   }
 
-  remove(...registrations: ReadonlyArray<Registration<Reference>>) {
-    return this.activate([], { remove: registrations });
-  }
-
-  #startDisposal() {
+  readonly [asyncDisposeSymbol] = (): Promise<void> => {
     const state = this.#state;
     if (state.phase === "disposed") return state.completion;
     const command = this.#executing;
@@ -311,11 +304,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       for (const operation of operations) operation.cancel();
     });
     return completion;
-  }
-
-  [asyncDisposeSymbol]() {
-    return this.#startDisposal();
-  }
+  };
 
   #beginActivation(
     roots: ReadonlyArray<RegistrationRecord<Reference>>,
@@ -465,7 +454,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       if (expectedRevision !== undefined && stateRevision !== expectedRevision)
         invalidated.abort(
           new PlatformError(activationStaleCode, "Host changed during activation admission", {
-            details: { outcome: "rejected", phase: "admission", expectedRevision, stateRevision },
+            details: {
+              outcome: "rejected",
+              phase: admissionPhase,
+              expectedRevision,
+              stateRevision,
+            },
           }),
         );
     };
@@ -590,7 +584,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         registration && typeof registration === "object"
           ? this.#handles.get(registration)
           : undefined;
-      if (!record) throw new TypeError("Registration belongs to a different Platform");
+      if (!record)
+        throw new PlatformError(
+          registrationForeignCode,
+          "Registration belongs to a different Platform",
+        );
       this.#assertRegistration(record);
       return record;
     });
@@ -614,10 +612,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const { host, group } = this.#ports();
     if (host.status === "quarantined")
       return new PlatformError(platformUnavailableCode, "Activation Host is quarantined", {
-        details: { outcome: "rejected", phase: "admission", stateRevision: host.stateRevision },
+        details: { outcome: "rejected", phase: admissionPhase, stateRevision: host.stateRevision },
       });
     if (group && host.group(group.id) !== group)
-      return new PlatformError(registrationUnavailableCode, "Platform Group has been removed");
+      return new PlatformError(platformUnavailableCode, "Platform Group has been removed", {
+        details: { outcome: "rejected", phase: admissionPhase },
+      });
     return undefined;
   }
 

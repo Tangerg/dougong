@@ -1,4 +1,4 @@
-import { captureLogger, normalizePlainRecord, recordFields } from "dougong/advanced";
+import { captureLogger, capturePlainRecord, recordFields, resolveValue } from "dougong/advanced";
 import type { Group, Host, Logger } from "dougong";
 import { captureAuthorizer, PermissionSet, type Authorizer } from "../admission/permissions.js";
 import { isConcreteVersion, isRegistrationIdPart } from "../artifacts/manifest.js";
@@ -21,7 +21,7 @@ export interface CapturedPlatformOptions<Reference> {
   readonly group: Group | undefined;
   readonly loader: Loader<Reference>;
   readonly authorizer: Authorizer;
-  readonly logger: Logger<unknown>;
+  readonly report: (error: unknown) => void;
 }
 
 const optionFields = recordFields<PlatformOptions<unknown>>()(
@@ -38,7 +38,7 @@ const optionFields = recordFields<PlatformOptions<unknown>>()(
 export function capturePlatformOptions<Reference>(
   options: PlatformOptions<Reference>,
 ): CapturedPlatformOptions<Reference> {
-  const declaration = normalizePlainRecord(options, "Platform options", { fields: optionFields });
+  const declaration = capturePlainRecord(options, "Platform options", { fields: optionFields });
   const { id, host, group, apiVersion, loader, authorizer, logger } = declaration;
   if (!isRegistrationIdPart(id))
     throw new TypeError("Platform id must be a non-empty trimmed Unicode identifier");
@@ -49,7 +49,7 @@ export function capturePlatformOptions<Reference>(
     typeof host.change !== "function" ||
     typeof host.plan !== "function" ||
     typeof host.apply !== "function" ||
-    typeof host.installation !== "function" ||
+    typeof host.group !== "function" ||
     !host.diagnostics
   ) {
     throw new TypeError("Platform host must implement planning, execution and inspection");
@@ -68,6 +68,18 @@ export function capturePlatformOptions<Reference>(
         Reflect.apply(load, loader, [reference, signal]),
     }),
     authorizer: captureAuthorizer(authorizer === undefined ? new PermissionSet() : authorizer),
-    logger: captureLogger(logger === undefined ? console : logger),
+    report: createReporter(captureLogger(logger === undefined ? console : logger)),
   });
+}
+
+// Platform logging is a terminal sink: its failure is contained because observing a failure must
+// not change the outcome of a committed operation, but its rejection must still be observed.
+function createReporter(logger: Logger<unknown>): (error: unknown) => void {
+  return (error) => {
+    try {
+      void resolveValue(logger.error(error)).catch(() => undefined);
+    } catch {
+      // There is no lower reporting boundary.
+    }
+  };
 }

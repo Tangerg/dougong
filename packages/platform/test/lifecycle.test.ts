@@ -6,6 +6,24 @@ import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixture
 const resourceAuthority = createResourceAuthority();
 
 describe("Platform lifecycle", () => {
+  it("exposes every operation as a standalone function", async () => {
+    const { host, platform } = fixture(
+      resourceAuthority,
+      new Map([["sample", emptyPlugin("sample")]]),
+    );
+    const { registrations, preview, activate, remove, [Symbol.asyncDispose]: dispose } = platform;
+    const registration = await select(platform, "sample", "sample");
+    await host.start();
+    expect(registrations()).toEqual([registration]);
+    expect(preview([registration]).blockers).toEqual([]);
+    await activate([registration]);
+    expect(registration.status).toBe("installed");
+    await remove(registration);
+    expect(registration.status).toBe("removed");
+    await dispose();
+    expect(platform.status).toBe("disposed");
+  });
+
   it("disposes through the standard resource protocol and detaches its views", async () => {
     const { host, platform } = fixture(
       resourceAuthority,
@@ -193,7 +211,7 @@ describe("Platform lifecycle", () => {
     await host.apply(await host.plan(change));
     const calls = load.mock.calls.length;
     await expect(platform.activate([registration])).rejects.toMatchObject({
-      code: "REGISTRATION_UNAVAILABLE",
+      code: "PLATFORM_UNAVAILABLE",
     });
     expect(load).toHaveBeenCalledTimes(calls);
     await platform.remove(registration);
@@ -316,7 +334,9 @@ describe("Platform lifecycle", () => {
     const one = fixture(resourceAuthority).platform;
     const two = fixture(resourceAuthority).platform;
     const registration = await select(one, "sample", "one");
-    await expect(two.activate([registration])).rejects.toThrow("different Platform");
+    await expect(two.activate([registration])).rejects.toMatchObject({
+      code: "REGISTRATION_FOREIGN",
+    });
     await expect(one.activate([registration], { signal: {} } as never)).rejects.toThrow(
       "AbortSignal",
     );
@@ -337,6 +357,7 @@ describe("Platform lifecycle", () => {
     { unknown: true },
     { id: "" },
     { host: {} },
+    { host: { ...createHost({ resourceAuthority }), group: undefined } },
     { loader: {} },
     { authorizer: {} },
     { logger: {} },

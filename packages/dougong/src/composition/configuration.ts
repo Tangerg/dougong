@@ -1,9 +1,9 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { onAbort } from "../internal/abort.js";
-import { resolveValue, type ResolvedValue } from "../internal/async-result.js";
-import { normalizePlainRecord } from "../internal/record.js";
-import { captureDataArray } from "../internal/data-array.js";
-import { ConfigurationValidationError } from "../contracts/errors.js";
+import { onAbort } from "../primitives/abort.js";
+import { resolveValue, type ResolvedValue } from "../primitives/async-result.js";
+import { capturePlainRecord } from "../primitives/record.js";
+import { captureDataArray } from "../primitives/data-array.js";
+import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
 
 export type ConfigurationValue =
   | null
@@ -54,7 +54,7 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
       const items = captureDataArray(value, `Configuration array at ${path}`);
       result = Object.freeze(items.map((item, index) => member(item, `${path}[${index}]`)));
     } else {
-      const fields = normalizePlainRecord(value, path);
+      const fields = capturePlainRecord(value, path);
       const record: Record<string, ConfigurationValue> = Object.create(null);
       for (const [key, field] of Object.entries(fields)) {
         if (field !== undefined) record[key] = member(field, `${path}.${key}`);
@@ -67,6 +67,16 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
     return entry;
   };
   return input === undefined ? undefined : visit(input, "configuration").value;
+}
+
+export function captureConfigurationRecord(
+  input: unknown,
+  label: string,
+): Readonly<Record<string, ConfigurationValue>> {
+  const captured = captureConfiguration(input);
+  if (captured === null || typeof captured !== "object" || Array.isArray(captured))
+    throw new TypeError(`${label} must be a data record`);
+  return captured as Readonly<Record<string, ConfigurationValue>>;
 }
 
 // Validator results are untrusted. The envelope separates async validation from Promise-shaped configuration values.
@@ -97,7 +107,7 @@ export async function resolvePluginConfiguration(
       );
     }
     throw new ConfigurationValidationError(issues as ReadonlyArray<StandardSchemaV1.Issue>, {
-      details: { installation: installationId, phase: "configuration", outcome: "rejected" },
+      details: { installation: installationId, phase: configurationPhase, outcome: "rejected" },
     });
   }
   if (!("value" in result)) {

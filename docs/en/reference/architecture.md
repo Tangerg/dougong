@@ -91,7 +91,7 @@ Admission permits an attempt; it does not sandbox same-realm JavaScript. A Loade
 | Directory | Responsibility |
 | --- | --- |
 | `packages/dougong/src/contracts` | Identity, protocols, error and logging contracts |
-| `packages/dougong/src/internal` | Shared low-level record, queue and protocol primitives |
+| `packages/dougong/src/primitives` | Shared low-level record, queue and protocol primitives |
 | `packages/dougong/src/observation` | Stable snapshots and publication |
 | `packages/dougong/src/lifetime` | Resource ownership and shutdown |
 | `packages/dougong/src/events` | Owned event listeners and awaited broadcast |

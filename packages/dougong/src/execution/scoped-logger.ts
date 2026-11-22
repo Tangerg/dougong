@@ -1,26 +1,25 @@
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Logger } from "../contracts/logging.js";
-import { disposeSymbol, type Disposable } from "../contracts/resource.js";
-import { assertSynchronous } from "../internal/async-result.js";
+import type { InstanceMetadata } from "../composition/plugin.js";
+import type { Lifetime } from "../lifetime/lifetime.js";
+import { assertSynchronous } from "../primitives/async-result.js";
 
 // Plugins may pass logging functions around; the Instance alone revokes them when its Lifetime ends.
-export class ScopedLogger implements Disposable {
+// Revocation runs as an ordinary cleanup, so cleanups registered later may still log.
+export class ScopedLogger {
   readonly handle: Logger = Object.freeze<Logger>({
     debug: (message, ...details) => this.#write("debug", message, details),
     info: (message, ...details) => this.#write("info", message, details),
     warn: (message, ...details) => this.#write("warn", message, details),
     error: (message, ...details) => this.#write("error", message, details),
   });
-  #binding:
-    | { readonly logger: Logger<unknown>; readonly metadata: Readonly<Record<string, unknown>> }
-    | undefined;
+  #binding: { readonly logger: Logger<unknown>; readonly metadata: InstanceMetadata } | undefined;
 
-  constructor(logger: Logger<unknown>, metadata: Readonly<Record<string, unknown>>) {
+  constructor(logger: Logger<unknown>, metadata: InstanceMetadata, owner: Lifetime) {
     this.#binding = { logger, metadata };
-  }
-
-  [disposeSymbol]() {
-    this.#binding = undefined;
+    owner.defer(() => {
+      this.#binding = undefined;
+    });
   }
 
   #write(level: keyof Logger, message: unknown, details: ReadonlyArray<unknown>) {

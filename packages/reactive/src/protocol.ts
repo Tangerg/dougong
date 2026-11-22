@@ -1,12 +1,7 @@
 import { asyncDisposeSymbol, disposeSymbol } from "./disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 
-export {
-  assertPromiseRuntime,
-  resolveDisposalSymbol,
-  asyncDisposeSymbol,
-  disposeSymbol,
-} from "./disposal-runtime.js";
+export { asyncDisposeSymbol, disposeSymbol } from "./disposal-runtime.js";
 
 export interface Disposable {
   [Symbol.dispose](): void;

@@ -1,10 +1,9 @@
-// Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
-
 import { disposeSymbol, type Disposable } from "../contracts/resource.js";
-import { assertSynchronous, type SynchronousResult } from "../internal/async-result.js";
+import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
-import { combineFailures } from "../internal/failures.js";
+import { combineFailures } from "../primitives/failures.js";
 
+// Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
 export interface SnapshotView<T> {
   get(): T;
   subscribe<Result>(listener: () => SynchronousResult<Result>): Disposable;

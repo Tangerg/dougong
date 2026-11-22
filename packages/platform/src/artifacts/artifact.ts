@@ -1,8 +1,8 @@
 import { captureConfiguration, type ConfigurationValue } from "dougong";
-import { normalizePlainRecord, recordFields } from "dougong/advanced";
+import { capturePlainRecord, isTrimmedText, recordFields } from "dougong/advanced";
 import { satisfies } from "semver";
 import { PlatformError, apiIncompatibleCode, manifestInvalidCode } from "../errors.js";
-import { defineManifest, isTrimmedText, type Manifest, type ManifestInput } from "./manifest.js";
+import { captureManifest, type Manifest, type ManifestInput } from "./manifest.js";
 
 export interface ArtifactInput<Reference> {
   readonly revision: string;
@@ -79,7 +79,7 @@ export function captureArtifact<Reference>(
   apiVersion: string,
   input: ArtifactInput<Reference>,
 ): Artifact<Reference> {
-  const declaration = normalizePlainRecord(input, "Artifact declaration", {
+  const declaration = capturePlainRecord(input, "Artifact declaration", {
     fields: artifactFields,
   });
   const revision = declaration.revision;
@@ -88,7 +88,7 @@ export function captureArtifact<Reference>(
   if (!Object.hasOwn(declaration, "reference")) {
     throw new TypeError("Artifact declaration must define reference");
   }
-  const manifest = defineManifest(declaration.manifest);
+  const manifest = captureManifest(declaration.manifest);
   assertCompatibleManifest(apiVersion, manifest);
   return Object.freeze({
     revision,
@@ -127,7 +127,7 @@ export function readArtifactOrigin(
   const existing = originProjections.get(value);
   if (existing) return existing.manifest.name === name ? existing : undefined;
   try {
-    const manifest = defineManifest(value.manifest as unknown as ManifestInput);
+    const manifest = captureManifest(value.manifest);
     if (manifest.name !== name) return undefined;
     const origin = Object.freeze({
       kind: "artifact",

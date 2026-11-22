@@ -72,7 +72,7 @@ it.each([
           ? { stateRevision: host.stateRevision }
           : { code: "HOST_QUARANTINED" },
       );
-      const code = destination === "group" ? "REGISTRATION_UNAVAILABLE" : "PLATFORM_UNAVAILABLE";
+      const code = "PLATFORM_UNAVAILABLE";
       expect(await Promise.race([attempt, nextTurn().then(() => "still loading")])).toMatchObject({
         code,
       });

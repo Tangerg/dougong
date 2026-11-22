@@ -1,8 +1,7 @@
 import type { Awaitable } from "dougong";
-import { captureDataArray, resolveValue } from "dougong/advanced";
+import { captureDataArray, isTrimmedText, resolveValue } from "dougong/advanced";
 import type { ArtifactDescriptor } from "../artifacts/artifact.js";
-import { isTrimmedText } from "../artifacts/manifest.js";
-import { PlatformError, permissionDeniedCode } from "../errors.js";
+import { PlatformError, admissionPhase, permissionDeniedCode } from "../errors.js";
 
 export interface AdmissionRequest {
   readonly artifact: ArtifactDescriptor;
@@ -38,7 +37,7 @@ export class PermissionDeniedError extends PlatformError {
     super(
       permissionDeniedCode,
       `Manifest '${manifestName}' was denied permissions: ${immutableDenied.join(", ")}`,
-      { details: { outcome: "rejected", phase: "admission" } },
+      { details: { outcome: "rejected", phase: admissionPhase } },
     );
     this.manifestName = manifestName;
     this.denied = immutableDenied;

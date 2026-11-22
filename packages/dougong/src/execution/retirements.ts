@@ -1,13 +1,4 @@
-import type { InstallationGraph } from "../composition/installation-graph.js";
-import type { InstallationRecord } from "../composition/installation.js";
-import type { Instance } from "./instance.js";
-
-// One generation's actual bindings: release must follow these, not a candidate graph or another
-// generation that happens to share an Installation id.
-export interface ExecutionScope {
-  readonly graph: InstallationGraph;
-  readonly instances: ReadonlyMap<InstallationRecord, Instance>;
-}
+import type { ExecutionScope, Instance } from "./instance.js";
 
 interface Retirement {
   readonly receipt: Promise<void>;

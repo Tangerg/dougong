@@ -527,7 +527,7 @@ it("does not let a removed Group handle address a new Group with the same id", a
     id: "candidate",
     group: original,
   });
-  await expect(host.plan(addition)).rejects.toMatchObject({ code: "GROUP_MISSING" });
+  await expect(host.plan(addition)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
   expect(candidate.status).toBe("removed");
   expect(host.group("group")).toBe(replacement);
   expect(host.installation("candidate")).toBeUndefined();

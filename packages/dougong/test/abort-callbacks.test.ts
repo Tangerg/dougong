@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 
 it("rejects asynchronous abort callbacks on both entry paths without losing their rejections", () => {
-  const abortSource = new URL("../src/internal/abort.ts", import.meta.url).href;
-  const resultSource = new URL("../src/internal/async-result.ts", import.meta.url).href;
+  const abortSource = new URL("../src/primitives/abort.ts", import.meta.url).href;
+  const resultSource = new URL("../src/primitives/async-result.ts", import.meta.url).href;
   // Native EventTarget reports listener throws outside the caller; isolate that channel from Vitest.
   const program = `
     import { registerHooks } from "node:module";

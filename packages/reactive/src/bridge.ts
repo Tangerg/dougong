@@ -10,6 +10,7 @@ import {
 } from "./protocol.js";
 import { batch, signal, type ReadonlySignal, type Signal } from "./signals.js";
 import { resolveValue } from "./async-result.js";
+import { combineFailures } from "./failures.js";
 
 export interface BridgeOwner {
   readonly defer: (dispose: () => unknown) => AsyncDisposable;
@@ -156,10 +157,7 @@ class ReadableBridge<T> implements Disposable {
       errors.push(error);
     }
     if (errors.length) {
-      const failure =
-        errors.length === 1
-          ? errors[0]
-          : new AggregateError(errors, "Readable bridge cleanup failed");
+      const failure = combineFailures(errors, "Readable bridge cleanup failed");
       this.#failure = { value: failure };
       throw failure;
     }

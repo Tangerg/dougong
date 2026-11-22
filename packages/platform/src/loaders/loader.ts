@@ -18,15 +18,16 @@ export class MemoryLoader<Reference> implements Loader<Reference> {
   readonly #modules: ReadonlyMap<unknown, unknown>;
 
   constructor(modules: ReadonlyMap<Reference, unknown>) {
-    if (
-      !modules ||
-      (typeof modules !== "object" && typeof modules !== "function") ||
-      typeof modules.get !== "function" ||
-      typeof modules.has !== "function"
-    ) {
+    const entries =
+      modules && (typeof modules === "object" || typeof modules === "function")
+        ? modules[Symbol.iterator]
+        : undefined;
+    if (typeof entries !== "function")
       throw new TypeError("MemoryLoader modules must be a ReadonlyMap");
-    }
-    this.#modules = new Map<unknown, unknown>(modules);
+    // Iterate through the one captured lookup; a getter cannot swap the table after validation.
+    this.#modules = new Map<unknown, unknown>({
+      [Symbol.iterator]: () => Reflect.apply(entries, modules, []),
+    });
   }
 
   readonly load = (reference: Reference, signal: AbortSignal) => {

@@ -1,4 +1,4 @@
-import { captureDataArray } from "../internal/data-array.js";
+import { captureDataArray } from "../primitives/data-array.js";
 import {
   detailKinds,
   isDetailRevision,

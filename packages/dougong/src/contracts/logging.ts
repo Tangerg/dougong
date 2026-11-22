@@ -1,4 +1,4 @@
-import type { SynchronousResult } from "../internal/async-result.js";
+import type { SynchronousResult } from "../primitives/async-result.js";
 
 export interface Logger<Result = SynchronousResult<void>> {
   readonly debug: (message: unknown, ...details: unknown[]) => Result;

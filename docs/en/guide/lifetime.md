@@ -27,7 +27,8 @@ Lifetime handles establish their owner identity before control registration call
 | `use(resource)` | Captures the standard disposer and returns the resource after registration |
 | `defer(cleanup)` | Registers final cleanup and returns an early-disposal handle |
 | `child(label)` | Creates a child owned by the parent tree |
-| `spawn(task)` | Starts cancellable background work; `result` fulfills with a frozen `{ value }` receipt |
+| `spawn(task)` | Starts cancellable background work; `result` fulfills with a frozen `{ value }` receipt, and a failure also reaches the Host reporter |
+| `run(task, signal?)` | Runs owned work for its caller; shutdown or the caller's `signal` cancels it, and shutdown joins it. It fulfills with a frozen `{ value }` receipt; only the returned Promise rejects, including when admission fails, and the Host reporter never sees the failure |
 | `acquire(factory)` | Reserves ownership before creation; resolves to a frozen `{ resource }` receipt |
 | `interrupt(interruptWork)` | Registers an interruption required before draining work |
 | `signal` | Cooperative cancellation |

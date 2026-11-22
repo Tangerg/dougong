@@ -26,6 +26,7 @@
 | `ARTIFACT_UNAVAILABLE` | Artifact 不属于可用 Catalog 或已被移除。 |
 | `LIFETIME_BUSY` | 该资源所有者仍有前台借用，不能同步封闭此操作。 |
 | `CHANGE_CONFLICT` | 同一变更声明包含冲突意图。 |
+| `CHANGE_CONSUMED` | ChangeSet 已经规划过；请暂存新的 ChangeSet。 |
 | `CHANGE_FOREIGN` | ChangeSet 不属于该 Host。 |
 | `CONFIGURATION_INVALID` | Standard Schema 验证失败，读取 issues 修正输入。 |
 | `CONTRACT_CONFLICT` | 同一 Contract ID 被赋予不同契约类别。 |
@@ -34,13 +35,13 @@
 | `GROUP_CONFLICT` | 分组 ID 或声明重复冲突。 |
 | `GROUP_CYCLE` | 分组父子声明形成环。 |
 | `GROUP_FOREIGN` | Group 句柄不属于该 Host。 |
-| `GROUP_MISSING` | 引用的父分组或目标分组不存在。 |
-| `GROUP_REMOVED` | 变更试图使用已经移除的 Group。 |
+| `GROUP_MISSING` | 初始 Group 或 Installation 引用了未声明的 Group id。 |
+| `GROUP_UNCOMMITTED` | 变更要移除、扩展或安装到的 Group 句柄在结果状态中未提交。 |
 | `HOST_BUSY` | 正在转换或受影响代次仍有前台借用；等待工作完成，基线未变时可重用尚未消费的 Plan。 |
 | `HOST_QUARANTINED` | 整个 Host 已终止可用性；检查 status、error 与 unresolved，按[隔离处置流程](../guide/transactions.md#quarantine) 处理。 |
 | `INSTALLATION_CONFLICT` | 安装 ID 或声明重复冲突。 |
 | `INSTALLATION_FOREIGN` | Installation 句柄不属于该 Host。 |
-| `INSTALLATION_REMOVED` | 变更试图使用已经移除的 Installation。 |
+| `INSTALLATION_UNCOMMITTED` | 变更要更新或移除的 Installation 句柄未提交：它可能已被移除，也可能仍待定于另一个变更中。 |
 | `LIFETIME_DISPOSED` | 资源所有者已封闭，不能接收新的资源或任务。 |
 | `MANIFEST_INVALID` | 发行声明不符合 Manifest 协议。 |
 | `MODULE_INVALID` | 模块没有提供有效的 Plugin 声明。 |
@@ -50,13 +51,14 @@
 | `PLAN_FOREIGN` | Plan 没有由此 Host 签发。 |
 | `PLAN_STALE` | 计划的基线版本已过期；重新规划。 |
 | `PLATFORM_BUSY` | 最终激活转换或释放正在执行；待返回后再发起新的 Platform 变更。 |
-| `PLATFORM_UNAVAILABLE` | Platform 或 Catalog 已不可用，或目标 Host 已被隔离。 |
+| `PLATFORM_UNAVAILABLE` | Platform 或 Catalog 已不可用，或目标已失效：Host 已被隔离，或 Platform 的 Group 已被移除。 |
 | `PROVIDES_INVALID` | setup 返回值无法读取、结构不合法，或返回的服务别名与 provides 声明不一致。读取该错误的 `details.installation` 可定位出错的安装；捕获输出时抛出的原始错误保留在 `cause`。 |
 | `REGISTRATION_CYCLE` | 选择的发行依赖图包含循环。 |
 | `REGISTRATION_DEPENDENCY_INACTIVE` | 所需发行依赖没有可激活的选择。 |
 | `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | 依赖选择的版本不满足 Manifest 范围。 |
 | `REGISTRATION_DEPENDENCY_MISSING` | 缺少 Manifest 声明的发行依赖。 |
-| `REGISTRATION_UNAVAILABLE` | Registration 不可用或不属于此 Platform。 |
+| `REGISTRATION_FOREIGN` | Registration 句柄属于另一个 Platform。 |
+| `REGISTRATION_UNAVAILABLE` | Registration 已不再被此 Platform 选择。 |
 | `SELECTION_SUPERSEDED` | 等待期间用户选择已更新；旧结果不能覆盖它。 |
 | `SERVICE_CONFLICT` | 同一装配域存在重复 Service 提供者。 |
 | `SERVICE_CYCLE` | 必需 Service 绑定形成循环。 |

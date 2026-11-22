@@ -64,6 +64,14 @@ export const retiredVocabulary = Object.freeze([
   "PLUGIN_DEPENDENCY_INCOMPATIBLE",
   "PLUGIN_DEPENDENCY_MISSING",
   "PLUGIN_DUPLICATE",
+  "normalizePlainRecord",
+  "normalizeContract",
+  "normalizeRequirement",
+  "normalizePlugin",
+  "NormalizedPlugin",
+  "NormalizedInstallationUpdate",
+  "INSTALLATION_REMOVED",
+  "GROUP_REMOVED",
 ]);
 
 const abbreviations = new Map([

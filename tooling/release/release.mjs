@@ -3,6 +3,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { styleText } from "node:util";
 import { candidateOutput } from "../consumer/package-candidates.mjs";
 import { ReleaseRequest } from "./release-request.mjs";
 import { inspectReleaseRepository } from "./release-repository.mjs";
@@ -10,7 +11,7 @@ import { captureReleaseRegistry } from "./release-registry.mjs";
 import { ReleaseSession } from "./release-session.mjs";
 
 function step(message) {
-  console.log(`\n\u001b[1m▸ ${message}\u001b[0m`);
+  console.log(`\n${styleText("bold", `▸ ${message}`)}`);
 }
 
 function showCandidates(candidates, version) {
@@ -149,7 +150,7 @@ async function release(session) {
   // Waiting for uploads or approval can outlive an earlier channel observation.
   for (const entry of packages) await registry.assertDistributionTag(entry);
   await repository.record();
-  console.log(`\n\u001b[32m✓ Dougong ${version} released\u001b[0m`);
+  console.log(`\n${styleText("green", `✓ Dougong ${version} released`)}`);
   for (const { name } of packages)
     console.log(`    ${name}@${version} (${registry.destinationFor(name)})`);
   console.log();

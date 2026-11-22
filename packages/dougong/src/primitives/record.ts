@@ -42,17 +42,17 @@ function hasPlainPrototype(value: object): boolean {
 }
 
 // Capture inert descriptors so accessors and Proxy reads cannot replace already-validated declaration values.
-export function normalizePlainRecord<T extends object>(
+export function capturePlainRecord<T extends object>(
   value: T,
   label: string,
   options?: PlainRecordOptions,
 ): Readonly<T>;
-export function normalizePlainRecord(
+export function capturePlainRecord(
   value: unknown,
   label: string,
   options?: PlainRecordOptions,
 ): Readonly<Record<string, unknown>>;
-export function normalizePlainRecord(
+export function capturePlainRecord(
   value: unknown,
   label: string,
   options: PlainRecordOptions = {},

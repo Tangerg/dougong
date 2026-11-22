@@ -1,5 +1,5 @@
-import type { HostSnapshot, Logger, SnapshotView } from "dougong";
-import { ReadonlyMapSnapshot, resolveValue } from "dougong/advanced";
+import type { HostSnapshot, SnapshotView } from "dougong";
+import { ReadonlyMapSnapshot } from "dougong/advanced";
 import type { RegistrationRecord, RegistrationSnapshot } from "../catalog/registration.js";
 import type { HostObservation } from "./host-observation.js";
 
@@ -68,15 +68,4 @@ export function diagnosticView<T>(
       });
     },
   });
-}
-
-export function terminalReporter(logger: Logger<unknown>) {
-  return (error: unknown) => {
-    try {
-      // The terminal sink has no lower reporter, but its rejection must still be observed.
-      void resolveValue(logger.error(error)).catch(() => undefined);
-    } catch {
-      // Observer failures must not change the outcome of a committed operation.
-    }
-  };
 }

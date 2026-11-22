@@ -5,7 +5,7 @@ import {
   batchSnapshotNotifications,
   captureLogger,
   capturePluginDeclaration,
-  normalizePlainRecord,
+  capturePlainRecord,
   onAbort,
   recordFields,
   resolveValue,
@@ -30,7 +30,7 @@ expectTypeOf(new SerialQueue().run<Promise<number>>(() => Promise.resolve(42))).
   Promise<core.ResolvedValue<number>>
 >();
 
-const capturedDeclaration = normalizePlainRecord(
+const capturedDeclaration = capturePlainRecord(
   { name: "declared", payload: { value: 1 } },
   "Declaration",
 );

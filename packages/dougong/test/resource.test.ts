@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertPromiseRuntime, resolveDisposalSymbol } from "../src/contracts/resource";
+import { assertPromiseRuntime, resolveDisposalSymbol } from "../src/primitives/disposal-runtime";
 
 describe("resource runtime", () => {
   it("fails explicitly when Promise.withResolvers is unavailable", () => {

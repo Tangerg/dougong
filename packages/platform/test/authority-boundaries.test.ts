@@ -222,7 +222,7 @@ it("rechecks the destination Group after asynchronous admission and before execu
   change.removeGroup(group);
   await host.apply(await host.plan(change));
   resume.resolve();
-  expect(await attempt).toMatchObject({ code: "REGISTRATION_UNAVAILABLE" });
+  expect(await attempt).toMatchObject({ code: "PLATFORM_UNAVAILABLE" });
   expect(load).not.toHaveBeenCalled();
   await platform[Symbol.asyncDispose]();
 });

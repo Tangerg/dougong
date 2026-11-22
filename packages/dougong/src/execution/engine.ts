@@ -10,24 +10,23 @@ import {
 } from "../contracts/errors.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
 import {
-  normalizeContract,
-  normalizeRequirement,
+  captureContract,
+  captureRequirement,
   requiredContract,
   type ExtensionPoint,
   type OptionalService,
   type Service,
 } from "../contracts/contracts.js";
-import type { Logger } from "../contracts/logging.js";
-import { disposeSymbol, type Awaitable, type ResourceAuthority } from "../contracts/resource.js";
+import { disposeSymbol, type Awaitable } from "../contracts/resource.js";
 import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
-import { onAbort } from "../internal/abort.js";
-import { SerialQueue } from "../internal/serial-queue.js";
-import { combineFailures } from "../internal/failures.js";
-import { resolveValue, type ResolvedValue } from "../internal/async-result.js";
+import { onAbort } from "../primitives/abort.js";
+import { SerialQueue } from "../primitives/serial-queue.js";
+import { combineFailures } from "../primitives/failures.js";
+import { resolveValue, type ResolvedValue } from "../primitives/async-result.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
-import { ChangeSets, type ChangeOperation } from "../composition/change-set.js";
+import { ChangeSets } from "../composition/change-set.js";
 import { HostIdentities } from "../composition/identities.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import { InstallationGraph } from "../composition/installation-graph.js";
@@ -37,57 +36,39 @@ import {
   stalePlan,
   type Plan,
   type PreparedTransition,
+  type ResolvedConfigurations,
 } from "../composition/plan.js";
-import type {
-  ChangeSet,
-  Group,
-  Installation,
-  InstallationState,
-} from "../composition/declarations.js";
+import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
 import type { ApplyResult, HostOptions } from "./host-api.js";
-import type { CommittedState, NextCommittedState } from "./committed-state.js";
+import type {
+  CommittedState,
+  HealthyState,
+  NextCommittedState,
+  RunningState,
+} from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
 import { installationExecution, projectHostSnapshot } from "./host-snapshot.js";
-import { Instance } from "./instance.js";
-import { Retirements, type ExecutionScope } from "./retirements.js";
+import { Instance, type ExecutionScope, type InstanceEnvironment } from "./instance.js";
+import { Retirements } from "./retirements.js";
+import { PreparationFailures } from "./preparation-failures.js";
 import { ExecutionTransition } from "./transition.js";
 
 type FailurePhase = "stop" | "prepare" | "restore" | "publish" | "release";
 
 const quarantineFailureMessage = "Execution could not establish a healthy state";
 
-// Failures inside one preparation attempt are returned together; later ones go to the reporter.
-class PreparationFailures {
-  #pending: unknown[] | undefined = [];
-  readonly #report: (error: unknown) => void;
-
-  constructor(report: (error: unknown) => void) {
-    this.#report = report;
-  }
-
-  add(error: unknown) {
-    if (this.#pending) this.#pending.push(error);
-    else this.#report(error);
-  }
-
-  seal(fallback?: unknown): unknown {
-    const failures = this.#pending;
-    this.#pending = undefined;
-    if (!failures?.length) return fallback;
-    return combineFailures(failures, "Plugin preparation failed");
-  }
-}
+// A preparation attempt fills the generation it publishes; release still reads it as a scope.
+type PreparationScope = ExecutionScope & {
+  readonly instances: Map<InstallationRecord, Instance>;
+};
 
 export class Engine {
   readonly name: string;
-  readonly #resourceAuthority: ResourceAuthority;
-  readonly #logger: Logger<unknown>;
-  readonly #onError: (error: unknown) => unknown;
-  readonly #shutdownTimeoutMilliseconds: number | undefined;
+  readonly #report: (error: unknown) => void;
   readonly #restorationTimeoutMilliseconds: number | undefined;
+  readonly #environment: InstanceEnvironment;
   readonly #contracts = new ContractRegistry();
-  readonly #events = new EventHub();
   readonly #contributions: ContributionRegistry;
   readonly #commands = new SerialQueue();
   readonly #plans = new PlanAuthority();
@@ -107,13 +88,22 @@ export class Engine {
 
   constructor(options: HostOptions) {
     const captured = captureHostOptions(options, this.#identities);
-    this.#resourceAuthority = captured.resourceAuthority;
     this.name = captured.name;
-    this.#logger = captured.logger;
-    this.#onError = captured.onError ?? ((error: unknown) => this.#logger.error(error));
-    this.#shutdownTimeoutMilliseconds = captured.shutdownTimeoutMilliseconds;
+    this.#report = captured.report;
     this.#restorationTimeoutMilliseconds = captured.restorationTimeoutMilliseconds;
-    this.#contributions = new ContributionRegistry((error) => this.#report(error));
+    this.#contributions = new ContributionRegistry(this.#report);
+    this.#environment = Object.freeze({
+      resourceAuthority: captured.resourceAuthority,
+      hostName: captured.name,
+      logger: captured.logger,
+      events: new EventHub(),
+      contributions: this.#contributions,
+      shutdownTimeoutMilliseconds: captured.shutdownTimeoutMilliseconds,
+      report: this.#report,
+      releaseFailed: (instance: Instance, failure: ReleaseFailure) =>
+        this.#releaseFailed(instance, failure),
+      changed: (instance: Instance) => this.#instanceChanged(instance),
+    });
     this.#retirements = new Retirements((instance, error) =>
       this.#reportReleaseFailure(instance, error),
     );
@@ -124,10 +114,7 @@ export class Engine {
       configurations: new Map(),
       phase: "stopped",
     });
-    this.#publisher = new SnapshotPublisher(
-      () => this.#snapshot(),
-      (error) => this.#report(error),
-    );
+    this.#publisher = new SnapshotPublisher(() => this.#snapshot(), this.#report);
     this.#contracts.commit(this.#state.graph.contractKinds);
     for (const record of captured.declarations.keys()) this.#attachInstallation(record);
     Object.freeze(this);
@@ -158,12 +145,12 @@ export class Engine {
   }
 
   change(): ChangeSet {
-    this.#assertHealthy();
+    this.#requireHealthy();
     return this.#drafts.create(this.#identities);
   }
 
   async plan(change: ChangeSet, signal?: AbortSignal): Promise<Plan> {
-    this.#assertHealthy();
+    const current = this.#requireHealthy();
     const operations = this.#drafts.take(change);
     let validity = this.#plans.validationSignal;
     let detachCaller: (() => void) | undefined;
@@ -177,19 +164,24 @@ export class Engine {
         validity = request.signal;
         validity.throwIfAborted();
       }
-      const prepared = await compileTransition(
-        this.#state,
+      const prepared = await compileTransition({
+        current,
+        running: current.phase === "running",
         operations,
-        "change",
-        this.#contracts,
+        intent: "change",
+        contracts: this.#contracts,
         validity,
-      );
+      });
       validity.throwIfAborted();
       // Validation is application code; a Contract kind claimed meanwhile still rejects the Plan.
       this.#contracts.assertKinds(prepared.graph.contractKinds);
       return this.#plans.issue(prepared, this.#state);
     } catch (error) {
-      this.#discardPending(operations);
+      this.#detachUncommitted(
+        operations.flatMap((operation) =>
+          operation.kind === "install" ? [operation.installation] : [],
+        ),
+      );
       throw error;
     } finally {
       detachRevision?.();
@@ -198,9 +190,7 @@ export class Engine {
   }
 
   apply(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
-    if (this.#isQuarantined()) return Promise.reject(quarantinedHost(this.#state.revision));
-    if (this.#transition) return Promise.reject(this.#busyTransition());
-    return this.#commands.run(() => this.#execute(plan, signal), signal).then(({ value }) => value);
+    return this.#enqueue(() => this.#execute(plan, signal), signal);
   }
 
   start(signal?: AbortSignal): Promise<ApplyResult> {
@@ -217,16 +207,16 @@ export class Engine {
     try {
       if (typeof callback !== "function")
         throw new TypeError("Service callback must be a function");
-      const normalized = normalizeRequirement(requirement);
-      if (normalized.kind === "extensionPoint") throw new TypeError("Expected a Service");
-      const token = requiredContract(normalized);
+      const captured = captureRequirement(requirement);
+      if (captured.kind === "extensionPoint") throw new TypeError("Expected a Service");
+      const token = requiredContract(captured);
       this.#contracts.assertCompatible(token);
-      this.#assertHealthy();
+      this.#requireHealthy();
       if (this.#state.phase !== "running")
         throw new DougongError(serviceUnavailableCode, "Host is not running");
       const provider = this.#state.graph.providers.get(token.id);
       if (!provider) {
-        if (normalized.kind === "optional") return resolveValue(callback(undefined));
+        if (captured.kind === "optional") return resolveValue(callback(undefined));
         throw new DougongError(serviceUnavailableCode, "No provider for " + token.id);
       }
       if (this.#transition?.affected.has(provider))
@@ -241,62 +231,62 @@ export class Engine {
   }
 
   contributions<T>(point: ExtensionPoint<T>) {
-    const token = normalizeContract(point, "extensionPoint");
+    const token = captureContract(point, "extensionPoint");
     this.#contracts.remember(token);
     return this.#contributions.view<T>(token);
   }
 
-  #lifecycle(intent: "start" | "stop", signal?: AbortSignal) {
+  // A callback inside a transition cannot await a command queued behind that transition.
+  #enqueue(command: () => Promise<ApplyResult>, signal?: AbortSignal): Promise<ApplyResult> {
     if (this.#isQuarantined()) return Promise.reject(quarantinedHost(this.#state.revision));
     if (this.#transition) return Promise.reject(this.#busyTransition());
-    return this.#commands
-      .run(async () => {
-        this.#assertHealthy();
-        if (
-          (intent === "start" && this.#state.phase === "running") ||
-          (intent === "stop" && this.#state.phase === "stopped")
-        ) {
-          return this.#result([]);
-        }
-        // Validation is user code too: reserve the same transition before entering it.
-        if (intent === "start") {
-          this.#transition = new ExecutionTransition(
-            "starting",
-            new Set(this.#state.graph.declarations.keys()),
-            signal,
-          );
+    return this.#commands.run(command, signal).then(({ value }) => value);
+  }
+
+  #lifecycle(intent: "start" | "stop", signal?: AbortSignal) {
+    return this.#enqueue(async () => {
+      const current = this.#requireHealthy();
+      const running = current.phase === "running";
+      const reached = intent === "start" ? running : !running;
+      if (reached) return this.#result([]);
+      // Validation is user code too: reserve the same transition before entering it.
+      if (intent === "start") {
+        this.#transition = new ExecutionTransition(
+          "starting",
+          new Set(this.#state.graph.declarations.keys()),
+          signal,
+        );
+        this.#notify();
+      }
+      try {
+        const prepared = await compileTransition({
+          current,
+          running,
+          operations: [],
+          intent,
+          contracts: this.#contracts,
+          validity: this.#transition?.signal,
+        });
+        this.#transition?.checkpoint();
+        return await this.#execute(this.#plans.issue(prepared, this.#state), signal);
+      } finally {
+        if (this.#transition) {
+          this.#transition.close();
+          this.#transition = undefined;
           this.#notify();
         }
-        try {
-          const prepared = await compileTransition(
-            this.#state,
-            [],
-            intent,
-            this.#contracts,
-            this.#transition?.signal,
-          );
-          this.#transition?.checkpoint();
-          return await this.#execute(this.#plans.issue(prepared, this.#state), signal);
-        } finally {
-          if (this.#transition) {
-            this.#transition.close();
-            this.#transition = undefined;
-            this.#notify();
-          }
-        }
-      }, signal)
-      .then(({ value }) => value);
+      }
+    }, signal);
   }
 
   async #execute(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
-    this.#assertHealthy();
+    const previous = this.#requireHealthy();
     if (signal) AbortSignal.prototype.throwIfAborted.call(signal);
-    const prepared = this.#plans.read(plan, this.#state.revision);
+    const prepared = this.#plans.read(plan, previous.revision);
     if (prepared.report.intent === "change" && prepared.report.operations.length === 0) {
       this.#plans.consume(plan);
       return this.#result([]);
     }
-    const previous = this.#state;
     const reserved = this.#transition;
     const transition =
       reserved ??
@@ -308,7 +298,7 @@ export class Engine {
     let affectedInstances: ReadonlyArray<Instance>;
     try {
       // Native cancellation registration can reject or reenter application code before admission.
-      this.#assertHealthy();
+      this.#requireHealthy();
       transition.checkpoint();
       affectedInstances = this.#idleAffectedInstances(previous, prepared);
     } catch (error) {
@@ -352,7 +342,7 @@ export class Engine {
   }
 
   // Busy rejects before the Plan is consumed, so the caller may retry the same Plan.
-  #idleAffectedInstances(previous: CommittedState, prepared: PreparedTransition) {
+  #idleAffectedInstances(previous: HealthyState, prepared: PreparedTransition) {
     if (previous.phase !== "running") return [];
     const instances = previous.graph.order
       .filter((record) => prepared.affected.has(record))
@@ -377,7 +367,7 @@ export class Engine {
   }
 
   async #stopAffected(
-    previous: CommittedState,
+    previous: HealthyState,
     affectedInstances: ReadonlyArray<Instance>,
     prepared: PreparedTransition,
     writer: ContractRegistryWriter,
@@ -396,18 +386,25 @@ export class Engine {
 
   async #startCandidate(
     prepared: PreparedTransition,
-    previous: CommittedState,
+    previous: HealthyState,
     writer: ContractRegistryWriter,
     transition: ExecutionTransition,
   ): Promise<ApplyResult> {
     const retained = new Map(previous.phase === "running" ? previous.instances : []);
     for (const record of prepared.affected) retained.delete(record);
     const instances = new Map(retained);
-    const scope: ExecutionScope = { graph: prepared.graph, instances };
+    const scope = { graph: prepared.graph, instances };
     transition.scopes.push(scope);
-    const failures = new PreparationFailures((error) => this.#report(error));
+    const failures = new PreparationFailures(this.#report);
     try {
-      await this.#prepare(prepared, instances, writer, failures, transition);
+      await this.#prepare(
+        scope,
+        prepared.affected,
+        prepared.configurations,
+        writer,
+        failures,
+        transition,
+      );
       transition.checkpoint();
       // A concurrent durable claim can still reject this candidate without publishing anything.
       writer.commit();
@@ -437,7 +434,7 @@ export class Engine {
   // Resolves to the rejection for the failed operation; it is "restored" only when the previous
   // declarations run again, and otherwise the Host is quarantined.
   async #recoverPreparation(
-    previous: CommittedState,
+    previous: HealthyState,
     retained: Map<InstallationRecord, Instance>,
     prepared: PreparedTransition,
     scope: ExecutionScope,
@@ -467,7 +464,6 @@ export class Engine {
       this.#failure = new RecordedFailure(failure);
       return this.#transitionError("Startup failed", failure, "restored", affected, "prepare");
     }
-    if (previous.phase === "quarantined") return quarantinedHost(this.#state.revision);
     await this.#restore(previous, retained, prepared, failure, transition);
     return this.#transitionError(
       "Change failed; previous declarations were restored",
@@ -479,15 +475,16 @@ export class Engine {
   }
 
   async #prepare(
-    prepared: Pick<PreparedTransition, "graph" | "affected" | "configurations">,
-    execution: Map<InstallationRecord, Instance>,
+    scope: PreparationScope,
+    affected: ReadonlySet<InstallationRecord>,
+    configurations: ResolvedConfigurations,
     writer: ContractRegistryWriter,
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ) {
     const generation = ++this.#generation;
-    for (const layer of prepared.graph.layers) {
-      this.#assertHealthy();
+    for (const layer of scope.graph.layers) {
+      this.#requireHealthy();
       transition.checkpoint();
       // Prepared providers must stay available until their consumers finish cleanup.
       const layerCancellation = new AbortController();
@@ -496,59 +493,22 @@ export class Engine {
       );
       try {
         const instances = layer
-          .filter((record) => prepared.affected.has(record))
+          .filter((record) => affected.has(record))
           .map((record) => {
             const instance = new Instance(
               record,
-              prepared.graph.declarationFor(record),
-              generation,
-              {
-                resourceAuthority: this.#resourceAuthority,
-                hostName: this.name,
-                logger: this.#logger,
-                report: (error) => this.#report(error),
-                releaseFailed: (failure) => this.#releaseFailed(instance, failure),
-                changed: () => {
-                  if (
-                    (this.#state.phase === "running" &&
-                      this.#state.instances.get(record) === instance) ||
-                    this.#unresolved.includes(instance)
-                  )
-                    this.#notify();
-                },
-                events: this.#events,
-                contributions: this.#contributions,
-                contracts: writer,
-                startupSignal: layerCancellation.signal,
-                shutdownTimeoutMilliseconds: this.#shutdownTimeoutMilliseconds,
-              },
+              scope.graph.declarationFor(record),
+              this.#environment,
+              { generation, contracts: writer, signal: layerCancellation.signal },
             );
-            execution.set(record, instance);
+            scope.instances.set(record, instance);
             return instance;
           });
         const preparation = Promise.all(
           instances.map(async (instance) => {
             const signal = instance.lifetime.signal;
             try {
-              AbortSignal.prototype.throwIfAborted.call(signal);
-              const dependencies: Record<string, unknown> = Object.create(null);
-              for (const [alias, requirement] of Object.entries(
-                instance.declaration.plugin.requires,
-              )) {
-                if (requirement.kind === "extensionPoint") {
-                  dependencies[alias] = this.#contributions.view(requirement, instance.lifetime);
-                  continue;
-                }
-                const contract = requiredContract(requirement).id;
-                const provider = prepared.graph.providers.get(contract);
-                dependencies[alias] = provider
-                  ? execution.get(provider)?.read(contract)
-                  : undefined;
-              }
-              await instance.prepare(
-                Object.freeze(dependencies),
-                prepared.configurations.get(instance.installation)?.value,
-              );
+              await instance.prepare(scope, configurations.get(instance.installation)?.value);
             } catch (error) {
               if (!isCancellationReason(signal, error)) failures.add(error);
               layerCancellation.abort(error);
@@ -557,7 +517,7 @@ export class Engine {
           }),
         );
         await transition.waitFor(preparation);
-        this.#assertHealthy();
+        this.#requireHealthy();
         for (const instance of instances)
           AbortSignal.prototype.throwIfAborted.call(instance.lifetime.signal);
       } catch (error) {
@@ -570,27 +530,24 @@ export class Engine {
   }
 
   async #restore(
-    previous: Extract<CommittedState, { readonly phase: "running" }>,
+    previous: RunningState,
     retained: Map<InstallationRecord, Instance>,
     failed: PreparedTransition,
     error: unknown,
     transition: ExecutionTransition,
   ) {
-    this.#assertHealthy();
+    this.#requireHealthy();
     const instances = new Map(retained);
-    const scope: ExecutionScope = { graph: previous.graph, instances };
+    const scope = { graph: previous.graph, instances };
     transition.scopes.push(scope);
-    const failures = new PreparationFailures((failure) => this.#report(failure));
+    const failures = new PreparationFailures(this.#report);
     const writer = this.#contracts.writer(previous.graph.contractKinds);
     try {
       transition.beginRestoration(this.#restorationTimeoutMilliseconds);
       await this.#prepare(
-        {
-          graph: previous.graph,
-          affected: failed.affected,
-          configurations: previous.configurations,
-        },
-        instances,
+        scope,
+        failed.affected,
+        previous.configurations,
         writer,
         failures,
         transition,
@@ -603,8 +560,8 @@ export class Engine {
       this.#advance({ ...previous, instances });
       this.#failure = recorded;
       for (const [record, instance] of instances) {
-        if (failed.affected.has(record)) instance.publish();
-        this.#assertHealthy();
+        if (failed.affected.has(record)) instance.lifetime.publish();
+        this.#requireHealthy();
       }
     } catch (restoreError) {
       transition.close();
@@ -629,7 +586,6 @@ export class Engine {
   }
 
   #commit(prepared: PreparedTransition, instances?: ReadonlyMap<InstallationRecord, Instance>) {
-    const previous = this.#state;
     this.#advance({
       groups: prepared.groups,
       graph: prepared.graph,
@@ -639,32 +595,39 @@ export class Engine {
         : { phase: "running" as const, instances }),
     });
     this.#failure = undefined;
-    this.#assertHealthy();
-    for (const record of prepared.graph.declarations.keys()) {
-      if (!previous.graph.declarations.has(record)) this.#attachInstallation(record);
-    }
-    for (const record of previous.graph.declarations.keys()) {
-      if (!prepared.graph.declarations.has(record))
-        record.detach({ status: "removed", origin: undefined });
-    }
+    this.#requireHealthy();
     for (const [record, instance] of instances ?? []) {
-      if (prepared.affected.has(record)) instance.publish();
-      this.#assertHealthy();
+      if (prepared.affected.has(record)) instance.lifetime.publish();
+      this.#requireHealthy();
     }
   }
 
   #advance(next: NextCommittedState) {
-    this.#assertHealthy();
-    const revision = this.#state.revision + 1;
+    const previous = this.#requireHealthy();
+    const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
-    if (next.phase !== "quarantined") {
+    this.#projectInstallations(previous.graph);
+    if (next.phase === "quarantined") {
+      this.#plans.invalidate(quarantinedHost(revision));
+      this.#drafts.close(revision);
+    } else {
       this.#plans.invalidate(stalePlan(revision - 1, revision));
+    }
+  }
+
+  // Handles follow the committed graph in the same step that advances it, before any invalidation
+  // can observe them; a quarantined graph leaves terminal projections that no longer reach the Engine.
+  #projectInstallations(previous: InstallationGraph) {
+    const { graph } = this.#state;
+    if (this.#isQuarantined()) {
+      for (const [record, declaration] of graph.declarations)
+        record.detach({ status: "quarantined", origin: declaration.origin });
       return;
     }
-    this.#plans.invalidate(quarantinedHost(revision));
-    this.#drafts.close(revision);
-    for (const [record, declaration] of next.graph.declarations)
-      record.detach({ status: "quarantined", origin: declaration.origin });
+    for (const record of graph.declarations.keys())
+      if (!previous.declarations.has(record)) this.#attachInstallation(record);
+    for (const record of previous.declarations.keys())
+      if (!graph.declarations.has(record)) record.detach({ status: "removed", origin: undefined });
   }
 
   #releaseFailed(instance: Instance, failure: ReleaseFailure) {
@@ -760,8 +723,8 @@ export class Engine {
   #reportReleaseFailure(instance: Instance, error: unknown) {
     if (!this.#isQuarantined()) {
       void this.#quarantine(this.#state, [error], undefined, "release").then(
-        (failure) => this.#report(failure),
-        (failure) => this.#report(failure),
+        this.#report,
+        this.#report,
       );
       return;
     }
@@ -808,8 +771,10 @@ export class Engine {
     return this.#state.phase === "quarantined";
   }
 
-  #assertHealthy() {
-    if (this.#isQuarantined()) throw quarantinedHost(this.#state.revision);
+  #requireHealthy(): HealthyState {
+    const state = this.#state;
+    if (state.phase === "quarantined") throw quarantinedHost(state.revision);
+    return state;
   }
 
   #busyTransition() {
@@ -818,10 +783,11 @@ export class Engine {
     });
   }
 
+  // Only committed records are attached, and they are detached in the step that removes them.
   #attachInstallation(record: InstallationRecord) {
     record.attach(() => ({
-      status: this.#installationStatus(record),
-      origin: this.#state.graph.declarations.get(record)?.origin,
+      status: installationExecution(record, this.#state, this.#transition?.affected).status,
+      origin: this.#state.graph.declarationFor(record).origin,
     }));
   }
 
@@ -830,19 +796,6 @@ export class Engine {
       if (!this.#state.graph.declarations.has(record))
         record.detach({ status: "removed", origin: undefined });
     }
-  }
-
-  #discardPending(operations: ReadonlyArray<ChangeOperation>) {
-    this.#detachUncommitted(
-      operations.flatMap((operation) =>
-        operation.kind === "install" ? [operation.installation] : [],
-      ),
-    );
-  }
-
-  #installationStatus(record: InstallationRecord): InstallationState {
-    if (!this.#state.graph.declarations.has(record)) return "pending";
-    return installationExecution(record, this.#state, this.#transition?.affected).status;
   }
 
   #snapshot(): HostSnapshot {
@@ -856,18 +809,22 @@ export class Engine {
     });
   }
 
-  #notify() {
-    if (this.#unresolved.some((instance) => instance.lifetime.phase === "disposed")) {
-      this.#unresolved = Object.freeze(
-        this.#unresolved.filter((instance) => instance.lifetime.phase !== "disposed"),
-      );
+  #instanceChanged(instance: Instance) {
+    if (this.#unresolved.includes(instance)) {
+      if (instance.lifetime.phase === "disposed")
+        this.#unresolved = Object.freeze(this.#unresolved.filter((entry) => entry !== instance));
+      this.#notify();
+      return;
     }
+    const state = this.#state;
+    if (state.phase === "running" && state.instances.get(instance.installation) === instance)
+      this.#notify();
+  }
+
+  #notify() {
     if (this.#observationPhase === "closed") return;
     try {
-      batchSnapshotNotifications(
-        () => this.#publisher.invalidate(),
-        (error) => this.#report(error),
-      );
+      batchSnapshotNotifications(() => this.#publisher.invalidate(), this.#report);
     } catch (error) {
       this.#report(error);
     }
@@ -900,24 +857,5 @@ export class Engine {
       }
       if (errors.length) this.#report(combineFailures(errors, "Host observation sealing failed"));
     });
-  }
-
-  #report(error: unknown) {
-    const logger = this.#logger;
-    const fallback = (failure: unknown) => {
-      try {
-        void resolveValue(
-          logger.error(new AggregateError([error, failure], "Host error reporter failed")),
-        ).catch(() => undefined);
-      } catch {
-        // There is no lower reporting boundary; observer errors must not rewrite a committed outcome.
-      }
-    };
-    try {
-      const report = this.#onError;
-      void resolveValue(report(error)).catch(fallback);
-    } catch (failure) {
-      fallback(failure);
-    }
   }
 }

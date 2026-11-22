@@ -13,7 +13,7 @@ export {
 } from "./contracts/contracts.js";
 export { createHost } from "./execution/host.js";
 export type { Host, HostOptions, ApplyResult } from "./execution/host-api.js";
-export type { ResolvedValue } from "./internal/async-result.js";
+export type { ResolvedValue } from "./primitives/async-result.js";
 export type {
   ChangeSet,
   Group,
@@ -60,19 +60,15 @@ export type {
   GroupSnapshot,
 } from "./inspection/diagnostics.js";
 export type { SnapshotView } from "./observation/snapshot-view.js";
+export type { LifetimeContext, ChildLifetime, LifetimeOwnership } from "./lifetime/lifetime.js";
+export type { Task, Cleanup, BackgroundTask } from "./lifetime/obligations.js";
 export type {
-  LifetimeContext,
-  ChildLifetime,
-  LifetimeOwnership,
-  Task,
-  Cleanup,
-  BackgroundTask,
   LifetimePhase,
   LifetimeSnapshot,
   UnresolvedObligation,
-} from "./lifetime/lifetime.js";
+} from "./lifetime/lifetime-diagnostics.js";
 export type { Contribution } from "./contributions/contribution-store.js";
-export type { ContributionView } from "./contributions/contribution-view.js";
+export type { ContributionLease, ContributionView } from "./contributions/contribution-view.js";
 export type { ContributionOperations } from "./contributions/contribution-registry.js";
 export type { EventListener, EventOperations, EventArguments } from "./events/event-hub.js";
 export { isLogger, type Logger } from "./contracts/logging.js";

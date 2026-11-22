@@ -88,6 +88,44 @@ describe("Plugin configuration validation", () => {
     },
   );
 
+  it.each([[[]], ["origin"], [null], [1]])(
+    "rejects an Installation origin %j that is not a data record",
+    (origin) => {
+      const change = createHost({ resourceAuthority }).change();
+      const plugin = definePlugin({ name: "configuration.origin", setup: () => undefined });
+      expect(() => change.install(plugin, { id: "origin", origin: origin as never })).toThrow(
+        "Installation origin must be a data record",
+      );
+    },
+  );
+
+  it("retains captured input when a Plugin replacement omits configuration", async () => {
+    const received: unknown[] = [];
+    const declare = (name: string) =>
+      definePlugin<string>({
+        name,
+        setup(_context, configuration) {
+          received.push(configuration);
+        },
+      });
+    const host = createHost({ resourceAuthority });
+    const change = host.change();
+    const installation = change.install(declare("configuration.first"), {
+      id: "retained",
+      configuration: "captured",
+    });
+    try {
+      await host.apply(await host.plan(change));
+      await host.start();
+      const update = host.change();
+      update.update(installation, { plugin: declare("configuration.second") });
+      await host.apply(await host.plan(update));
+      expect(received).toEqual(["captured", "captured"]);
+    } finally {
+      await host.stop();
+    }
+  });
+
   it.each([
     ["promise", Promise.resolve(1)],
     ["function", () => 1],

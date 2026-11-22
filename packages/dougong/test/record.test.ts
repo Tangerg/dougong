@@ -1,10 +1,10 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { normalizePlainRecord } from "../src/advanced";
+import { capturePlainRecord } from "../src/advanced";
 
-describe("normalizePlainRecord", () => {
+describe("capturePlainRecord", () => {
   it("uses TypeError for ordinary caller mistakes", () => {
-    expect(() => normalizePlainRecord([], "Options")).toThrowError(
+    expect(() => capturePlainRecord([], "Options")).toThrowError(
       new TypeError("Options must be a plain record"),
     );
   });
@@ -18,7 +18,7 @@ describe("normalizePlainRecord", () => {
       })),
     ]`) as unknown[];
     for (const value of values) {
-      expect(() => normalizePlainRecord(value, "Options")).toThrow(
+      expect(() => capturePlainRecord(value, "Options")).toThrow(
         new TypeError("Options must be a plain record"),
       );
     }
@@ -28,7 +28,7 @@ describe("normalizePlainRecord", () => {
     class BoundaryError extends Error {}
 
     expect(() =>
-      normalizePlainRecord({ unexpected: true }, "Options", {
+      capturePlainRecord({ unexpected: true }, "Options", {
         fields: new Set(["expected"]),
         createError: (message) => new BoundaryError(message),
       }),
@@ -45,7 +45,7 @@ describe("normalizePlainRecord", () => {
       },
     });
 
-    expect(() => normalizePlainRecord(options, "Options")).toThrowError(
+    expect(() => capturePlainRecord(options, "Options")).toThrowError(
       new TypeError("Options field 'value' must be a data property"),
     );
     expect(accessed).toBe(false);
@@ -54,7 +54,7 @@ describe("normalizePlainRecord", () => {
   it("owns the captured fields while leaving opaque values with their callers", () => {
     const payload = { current: 1 };
     const input = { name: "original", payload };
-    const declaration = normalizePlainRecord(input, "Options");
+    const declaration = capturePlainRecord(input, "Options");
     input.name = "replacement";
 
     expect(declaration.name).toBe("original");
@@ -67,7 +67,7 @@ describe("normalizePlainRecord", () => {
   it("captures each descriptor once and preserves special own keys as data", () => {
     const input = Object.fromEntries([["__proto__", "data"]]);
     let reads = 0;
-    const declaration = normalizePlainRecord(
+    const declaration = capturePlainRecord(
       new Proxy(input, {
         getOwnPropertyDescriptor(target, key) {
           reads++;

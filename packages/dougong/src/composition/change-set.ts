@@ -1,8 +1,13 @@
-import { DougongError, quarantinedHost, changeForeignCode } from "../contracts/errors.js";
+import {
+  DougongError,
+  quarantinedHost,
+  changeConsumedCode,
+  changeForeignCode,
+} from "../contracts/errors.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
-import { normalizePlugin, type AnyPlugin, type NormalizedPlugin } from "./plugin.js";
-import { normalizePlainRecord, recordFields } from "../internal/record.js";
-import { assertTrimmedText } from "../internal/text.js";
+import { capturePlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
+import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import { assertTrimmedText } from "../primitives/text.js";
 import type {
   ChangeSet,
   Group,
@@ -33,19 +38,15 @@ const installationUpdateFields = recordFields<InstallationUpdate>()(
   "origin",
 );
 
-export type NormalizedInstallationUpdate =
+export type CapturedInstallationUpdate =
   | {
       readonly kind: "replace";
-      readonly plugin: NormalizedPlugin;
-      readonly configuration?: ConfigurationValue | undefined;
+      readonly plugin: CapturedPlugin;
       readonly origin: InstallationOrigin | undefined;
+      // Absence retains the captured input; an envelope holding undefined clears it.
+      readonly configuration: { readonly value: ConfigurationValue | undefined } | undefined;
     }
-  | {
-      readonly kind: "configure";
-      readonly configuration: ConfigurationValue | undefined;
-      readonly plugin?: never;
-      readonly origin?: never;
-    };
+  | { readonly kind: "configure"; readonly configuration: ConfigurationValue | undefined };
 
 export type ChangeOperation =
   | {
@@ -56,7 +57,7 @@ export type ChangeOperation =
   | {
       readonly kind: "update";
       readonly installation: InstallationRecord;
-      readonly update: NormalizedInstallationUpdate;
+      readonly update: CapturedInstallationUpdate;
     }
   | { readonly kind: "remove"; readonly installation: InstallationRecord }
   | { readonly kind: "group"; readonly group: GroupNode }
@@ -69,11 +70,17 @@ export interface ChangePort {
   readonly resolveGroup: (group: object) => GroupNode;
 }
 
-interface DraftState {
-  readonly port: ChangePort;
-  readonly operations: ChangeOperation[];
-  readonly targets: Set<object>;
-}
+// A planned draft keeps only its marker so reuse is distinguishable from a foreign ChangeSet.
+type DraftState =
+  | {
+      readonly phase: "open";
+      readonly port: ChangePort;
+      readonly operations: ChangeOperation[];
+      readonly targets: Set<object>;
+    }
+  | { readonly phase: "planned" };
+
+const plannedDraft: DraftState = Object.freeze({ phase: "planned" });
 
 type ChangeSetsState =
   | { readonly phase: "open"; readonly drafts: WeakMap<ChangeSet, DraftState> }
@@ -85,25 +92,27 @@ export class ChangeSets {
 
   create(port: ChangePort): ChangeSet {
     const draft = new ChangeSetDraft(this);
-    this.#drafts().set(draft.handle, { port, operations: [], targets: new Set() });
+    this.#drafts().set(draft.handle, {
+      phase: "open",
+      port,
+      operations: [],
+      targets: new Set(),
+    });
     return draft.handle;
   }
 
   take(change: ChangeSet): ReadonlyArray<ChangeOperation> {
     const drafts = this.#drafts();
     const state = drafts.get(change);
-    if (!state)
-      throw new DougongError(
-        changeForeignCode,
-        "ChangeSet belongs to another Host or was already planned",
-      );
-    drafts.delete(change);
+    if (!state) throw new DougongError(changeForeignCode, "ChangeSet belongs to another Host");
+    if (state.phase === "planned") throw changeSetPlanned();
+    drafts.set(change, plannedDraft);
     return Object.freeze(state.operations);
   }
 
   requireOpen(change: ChangeSet) {
     const state = this.#drafts().get(change);
-    if (!state) throw new TypeError("ChangeSet has already been planned");
+    if (state?.phase !== "open") throw changeSetPlanned();
     return state;
   }
 
@@ -121,6 +130,10 @@ export class ChangeSets {
     if (state.phase === "closed") throw quarantinedHost(state.revision);
     return state.drafts;
   }
+}
+
+function changeSetPlanned() {
+  return new DougongError(changeConsumedCode, "ChangeSet has already been planned");
 }
 
 class ChangeSetDraft {
@@ -142,7 +155,7 @@ class ChangeSetDraft {
     ...[plugin, options]: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
   ): Installation<Arguments[0]> {
     const { port } = this.#requireOpen();
-    const input = normalizePlainRecord(options, "Installation options", {
+    const input = capturePlainRecord(options, "Installation options", {
       fields: installationOptionFields,
     });
     assertTrimmedText(input.id, "Installation id");
@@ -156,7 +169,7 @@ class ChangeSetDraft {
 
   update(installation: object, update: unknown) {
     const { port } = this.#requireOpen();
-    const input = normalizePlainRecord(update, "Installation update", {
+    const input = capturePlainRecord(update, "Installation update", {
       fields: installationUpdateFields,
     });
     const hasPlugin = Object.hasOwn(input, "plugin");
@@ -165,12 +178,14 @@ class ChangeSetDraft {
       throw new TypeError("Installation update requires plugin or configuration");
     if (!hasPlugin && Object.hasOwn(input, "origin"))
       throw new TypeError("Origin can only change with its Plugin");
-    const replacement: NormalizedInstallationUpdate = hasPlugin
+    const replacement: CapturedInstallationUpdate = hasPlugin
       ? {
           kind: "replace",
-          plugin: normalizePlugin(input.plugin),
+          plugin: capturePlugin(input.plugin),
           origin: captureOrigin(input.origin),
-          ...(hasConfiguration ? { configuration: captureConfiguration(input.configuration) } : {}),
+          configuration: hasConfiguration
+            ? Object.freeze({ value: captureConfiguration(input.configuration) })
+            : undefined,
         }
       : { kind: "configure", configuration: captureConfiguration(input.configuration) };
     const record = port.resolveInstallation(installation);

@@ -7,7 +7,7 @@ import {
   type Awaitable,
   type Publication,
 } from "../contracts/resource.js";
-import { assertSynchronous, resolveValue, type ResolvedValue } from "../internal/async-result.js";
+import { assertSynchronous, resolveValue, type ResolvedValue } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type { ObligationKind } from "./lifetime-diagnostics.js";
 
@@ -29,13 +29,16 @@ export function createDisposalReason() {
   return Object.freeze(reason);
 }
 
-interface CleanupBinding {
+interface ReleaseObserver {
+  readonly releaseFailed: (error: unknown) => void;
+  readonly changed: () => void;
+}
+
+interface CleanupBinding extends ReleaseObserver {
   readonly cleanup: Cleanup;
   readonly protocol: CleanupProtocol;
   readonly releaseClaim?: () => void;
   readonly detach: () => void;
-  readonly releaseFailed: (error: unknown) => void;
-  readonly changed: () => void;
 }
 
 interface ReleaseFailureRecord {
@@ -43,8 +46,20 @@ interface ReleaseFailureRecord {
   recorded: RecordedFailure | undefined;
 }
 
+// Availability closes before Core reads the error: its accessors may reenter application code.
+function recordReleaseFailure(
+  error: unknown,
+  observer: ReleaseObserver,
+  retain: (failure: ReleaseFailureRecord) => void,
+) {
+  const failure: ReleaseFailureRecord = { reason: error, recorded: undefined };
+  retain(failure);
+  observer.releaseFailed(error);
+  failure.recorded = new RecordedFailure(error);
+  observer.changed();
+}
+
 // A failed release keeps its record: retrying an arbitrary callback could repeat external effects.
-// The availability authority hears of a failure before Core reads the error, whose accessors may run.
 type CleanupState =
   | { readonly phase: "owned"; readonly binding: CleanupBinding }
   | { readonly phase: "releasing"; readonly completion: Promise<void> }
@@ -147,23 +162,15 @@ export class CleanupRecord {
   }
 
   #fail(binding: CleanupBinding, completion: PromiseWithResolvers<void>, error: unknown) {
-    const failure: ReleaseFailureRecord = { reason: error, recorded: undefined };
-    this.#state = {
-      phase: "failed",
-      completion: completion.promise,
-      failure,
-    };
-    binding.releaseFailed(error);
-    failure.recorded = new RecordedFailure(error);
-    binding.changed();
+    recordReleaseFailure(error, binding, (failure) => {
+      this.#state = { phase: "failed", completion: completion.promise, failure };
+    });
     completion.reject(error);
   }
 }
 
-interface PublicationBinding {
+interface PublicationBinding extends ReleaseObserver {
   readonly detach: () => void;
-  readonly changed: () => void;
-  readonly releaseFailed: (error: unknown) => void;
   readonly report: (error: unknown) => void;
 }
 
@@ -219,12 +226,9 @@ export class PublicationRecord<Handle extends object = object> {
           "Publication withdrawal must be synchronous",
         );
       } catch (error) {
-        // Availability must close before diagnostic accessors can reenter application code.
-        const failure: ReleaseFailureRecord = { reason: error, recorded: undefined };
-        this.#state = { phase: "failed", publication: state.publication, failure };
-        state.binding.releaseFailed(error);
-        failure.recorded = new RecordedFailure(error);
-        state.binding.changed();
+        recordReleaseFailure(error, state.binding, (failure) => {
+          this.#state = { phase: "failed", publication: state.publication, failure };
+        });
         return;
       }
       this.#state = { phase: "withdrawn" };

@@ -62,7 +62,6 @@ export type RegistrationSnapshot = {
 } & RegistrationStateSnapshot;
 
 export interface RegistrationPort<Reference> {
-  readonly installation: (id: string) => Installation | undefined;
   readonly operation: (
     registration: RegistrationRecord<Reference>,
     revision: number,
@@ -159,13 +158,12 @@ export class RegistrationRecord<Reference> {
     return this.#state.revision;
   }
 
+  // The bound identity drives this Registration only while Core still commits it.
   get installation() {
     const state = this.#state;
-    return state.phase === "selected" &&
-      state.installation &&
-      state.port.installation(this.id) === state.installation
-      ? state.installation
-      : undefined;
+    if (state.phase !== "selected" || !state.installation) return undefined;
+    const { status } = state.installation;
+    return status === "pending" || status === "removed" ? undefined : state.installation;
   }
 
   bindInstallation(installation: Installation) {

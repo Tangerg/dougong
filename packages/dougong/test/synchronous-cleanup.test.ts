@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createResourceAuthority, type Disposable } from "../src";
 import { captureResourceAuthority, type Resource } from "../src/contracts/resource";
-import { Lifetime, type Cleanup, type ReleaseFailure } from "../src/lifetime/lifetime";
+import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
+import type { Cleanup } from "../src/lifetime/obligations";
 
 function fixture() {
   const authority = createResourceAuthority();

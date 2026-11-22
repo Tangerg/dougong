@@ -1,6 +1,6 @@
 import type { InstallationRecord } from "../composition/installation.js";
-import { onAbort } from "../internal/abort.js";
-import type { ExecutionScope } from "./retirements.js";
+import { onAbort } from "../primitives/abort.js";
+import type { ExecutionScope } from "./instance.js";
 
 type CancellationSource =
   | { readonly phase: "request"; readonly controller: AbortController; readonly detach: () => void }

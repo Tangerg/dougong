@@ -1,12 +1,10 @@
-// A store stays reachable while claims, views or subscriptions can still use it.
-
 import {
   DougongError,
   contributionUnavailableCode,
   lifetimeDisposedCode,
 } from "../contracts/errors.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import type { ResolvedValue } from "../internal/async-result.js";
+import type { ResolvedValue } from "../primitives/async-result.js";
 import {
   disposeSymbol,
   type Disposable,
@@ -16,6 +14,7 @@ import {
 import { batchSnapshotNotifications, SnapshotPublisher } from "../observation/snapshot-view.js";
 import {
   ContributionViewHandle,
+  type ContributionLease,
   type ContributionSource,
   type ContributionView,
   type ContributionViewState,
@@ -25,9 +24,14 @@ export interface Contribution<T> extends Disposable {
   readonly update: (value: T) => void;
 }
 
+// The registry batches snapshot publication and forgets released stores; it needs nothing else.
+export interface SnapshotBatchMember {
+  publishSnapshot(): void;
+}
+
 interface StoreCallbacks {
-  readonly invalidate: (store: ContributionStore<unknown>) => void;
-  readonly release: (store: ContributionStore<unknown>) => void;
+  readonly invalidate: (store: SnapshotBatchMember) => void;
+  readonly release: (store: SnapshotBatchMember) => void;
 }
 
 type ContributionState<T> =
@@ -80,11 +84,20 @@ class ContributionRecord<T> implements Publication {
   }
 
   use<Result>(callback: (value: T) => Awaitable<Result>): Promise<ResolvedValue<Awaited<Result>>> {
+    const { owner, value } = this.#requireActive();
+    return owner.borrow(() => callback(value));
+  }
+
+  retain(): ContributionLease<T> {
+    const { owner, value } = this.#requireActive();
+    return owner.lease((release) => Object.freeze({ value, [disposeSymbol]: release }));
+  }
+
+  #requireActive() {
     const state = this.#state;
     if (state.phase === "disposed")
       throw new DougongError(contributionUnavailableCode, "Contribution is no longer available");
-    const { owner, value } = state;
-    return owner.borrow(() => callback(value));
+    return state;
   }
 
   update(value: T) {
@@ -110,7 +123,7 @@ class ContributionRecord<T> implements Publication {
 // A staged claim is invisible; pending marks a published claim whose snapshot entry is stale.
 type ClaimPhase = "staged" | "pending" | "published";
 
-export class ContributionStore<T> implements ContributionSource<T> {
+export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatchMember {
   readonly #callbacks: StoreCallbacks;
   #report: ((error: unknown) => void) | undefined;
   readonly #claims = new Map<
@@ -183,10 +196,18 @@ export class ContributionStore<T> implements ContributionSource<T> {
     id: string,
     callback: (value: T) => Awaitable<Result>,
   ): Promise<ResolvedValue<Awaited<Result>>> {
+    return this.#requirePublished(id).contribution.use(callback);
+  }
+
+  retain(id: string): ContributionLease<T> {
+    return this.#requirePublished(id).contribution.retain();
+  }
+
+  #requirePublished(id: string) {
     const claim = this.#claims.get(id);
     if (claim?.phase !== "published")
       throw new DougongError(contributionUnavailableCode, `Contribution '${id}' is not available`);
-    return claim.contribution.use(callback);
+    return claim;
   }
 
   snapshot() {
@@ -216,21 +237,21 @@ export class ContributionStore<T> implements ContributionSource<T> {
     // Publication order is snapshot order, so a newly published claim moves behind earlier ones.
     this.#claims.delete(id);
     this.#claims.set(id, claim);
-    this.#callbacks.invalidate(this as ContributionStore<unknown>);
+    this.#callbacks.invalidate(this);
   }
 
   valueChanged(id: string, contribution: ContributionRecord<T>) {
     const claim = this.#requireClaim(id, contribution);
     if (claim.phase === "staged") return;
     claim.phase = "pending";
-    this.#callbacks.invalidate(this as ContributionStore<unknown>);
+    this.#callbacks.invalidate(this);
   }
 
   removeContribution(id: string, contribution: ContributionRecord<T>) {
     const claim = this.#requireClaim(id, contribution);
     try {
       this.#claims.delete(id);
-      if (claim.phase !== "staged") this.#callbacks.invalidate(this as ContributionStore<unknown>);
+      if (claim.phase !== "staged") this.#callbacks.invalidate(this);
     } finally {
       this.#releaseIfUnused();
     }
@@ -259,7 +280,8 @@ export class ContributionStore<T> implements ContributionSource<T> {
     return claim;
   }
 
-  // Seal release before disposing the publisher because disposal can reenter the release check.
+  // A store stays reachable while claims, views or subscriptions can still use it. Seal release
+  // before disposing the publisher because disposal can reenter the release check.
   #releaseIfUnused() {
     if (
       this.#released ||
@@ -275,7 +297,7 @@ export class ContributionStore<T> implements ContributionSource<T> {
       this.#publisher[disposeSymbol]();
     } finally {
       this.#report = undefined;
-      this.#callbacks.release(this as ContributionStore<unknown>);
+      this.#callbacks.release(this);
     }
   }
 }

@@ -6,6 +6,8 @@
 
 ## 目录、选择、执行
 
+与 Host 操作一样，Platform 与 Catalog 的操作都是独立函数，调用方可以解构或单独传递。
+
 | 入口 | 行为 |
 | --- | --- |
 | `catalog.add(input)` | 捕获不可变的发行声明和配置 |
@@ -87,4 +89,4 @@ Core 规划、最终准入、应用或释放期间，新的选择和激活命令
 
 最终准入期间，其他 Host 命令一旦推进提交版本，本次 Core Plan 即失效。Platform 会取消对授权回调的等待，并在目标 Host 被隔离或 Group 已移除时报告对应的目标错误。如果目标仍然可用，[`ACTIVATION_STALE`](errors.md) 会给出预期版本和当前版本，调用方可以重新激活。
 
-加载授权和模块加载阶段也订阅目标有效性：Group 删除或 Host 隔离立即结束等待，即使适配器永不返回。此时分别报告 [`REGISTRATION_UNAVAILABLE`](errors.md) 或 [`PLATFORM_UNAVAILABLE`](errors.md)，并保留真实失败诊断。加载尚未绑定 Core Plan 的提交版本，所以不相关的 Host 提交不会令共享加载失效。
+加载授权和模块加载阶段也订阅目标有效性：Group 删除或 Host 隔离立即结束等待，即使适配器永不返回。两者都报告 [`PLATFORM_UNAVAILABLE`](errors.md)，因为 Platform 已永久失去目标，并保留真实失败诊断。加载尚未绑定 Core Plan 的提交版本，所以不相关的 Host 提交不会令共享加载失效。

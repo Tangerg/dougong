@@ -13,8 +13,7 @@ import {
   resolveValue,
   type SynchronousResult,
 } from "./async-result.js";
-
-// Serialize replacement so the previous resource owner finishes before the next observer begins.
+import { combineFailures } from "./failures.js";
 
 export interface ObservationTask extends AsyncDisposable {
   readonly result: PromiseLike<unknown>;
@@ -50,6 +49,7 @@ type ObservationState<T, Child extends AsyncDisposable> =
     }
   | { readonly phase: "stopped" | "disposed" };
 
+// Serialize replacement so the previous resource owner finishes before the next observer begins.
 class Observation<T, Child extends AsyncDisposable> {
   #state: ObservationState<T, Child>;
   #unsubscribe: (() => void) | undefined;
@@ -154,8 +154,7 @@ class Observation<T, Child extends AsyncDisposable> {
     } catch (error) {
       errors.push(error);
     }
-    if (errors.length === 1) throw errors[0];
-    if (errors.length > 1) throw new AggregateError(errors, "Observation cleanup failed");
+    if (errors.length) throw combineFailures(errors, "Observation cleanup failed");
   }
 
   #invalidate() {
@@ -193,8 +192,7 @@ class Observation<T, Child extends AsyncDisposable> {
         errors.push(error);
       }
     }
-    if (errors.length === 1) throw errors[0];
-    if (errors.length > 1) throw new AggregateError(errors, "Observation drain and cleanup failed");
+    if (errors.length) throw combineFailures(errors, "Observation drain and cleanup failed");
   }
 
   // Clear the observed marker during replacement so interruption cannot leave a value without its owner.

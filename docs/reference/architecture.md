@@ -91,7 +91,7 @@ Platform 负责发现发行物、记录选择、准入和加载，然后把依�
 | Directory | Responsibility |
 | --- | --- |
 | `packages/dougong/src/contracts` | Identity, protocols, error and logging contracts |
-| `packages/dougong/src/internal` | Shared low-level record, queue and protocol primitives |
+| `packages/dougong/src/primitives` | Shared low-level record, queue and protocol primitives |
 | `packages/dougong/src/observation` | Stable snapshots and publication |
 | `packages/dougong/src/lifetime` | Resource ownership and shutdown |
 | `packages/dougong/src/events` | Owned event listeners and awaited broadcast |
