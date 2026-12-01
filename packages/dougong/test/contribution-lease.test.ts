@@ -4,11 +4,55 @@ import {
   createResourceAuthority,
   definePlugin,
   extensionPoint,
+  type ChildLifetime,
   type LifetimeContext,
 } from "../src/index";
 
 const resourceAuthority = createResourceAuthority();
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
+
+it("withdraws a child's subtree before waiting for its retained leases", async () => {
+  let child!: ChildLifetime;
+  let grandchild!: ChildLifetime;
+  let released = false;
+  const host = createHost({
+    resourceAuthority,
+    installations: [
+      {
+        id: "producer",
+        plugin: definePlugin({
+          name: "lease.nested",
+          setup({ contributions, lifetime }) {
+            child = lifetime.child("child");
+            grandchild = child.child("grandchild");
+            grandchild.defer(() => {
+              released = true;
+            });
+            contributions.add(labels, "title", { title: "Ready" }, { lifetime: grandchild });
+          },
+        }),
+      },
+    ],
+  });
+  await host.start();
+  const view = host.contributions(labels);
+  const lease = view.retain(view.get()[0]!);
+  const snapshots: string[][] = [];
+  const observer = view.subscribe(() => {
+    snapshots.push([...view.get()]);
+  });
+  const closing = child[Symbol.asyncDispose]();
+  expect(snapshots).toEqual([[]]);
+  expect(child[Symbol.asyncDispose]()).toBe(closing);
+  expect(() => grandchild.defer(() => undefined)).toThrow("closed");
+  await Promise.resolve();
+  expect(released).toBe(false);
+  lease[Symbol.dispose]();
+  await closing;
+  expect(released).toBe(true);
+  observer[Symbol.dispose]();
+  await host.stop();
+});
 
 function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
   return createHost({

@@ -16,6 +16,8 @@
 
 插件上下文的 `LifetimeContext` 只授予工作与资源登记能力；`child(label)` 返回可以提前释放的 `ChildLifetime`。关闭整个 Instance 始终经过 Engine。
 
+`LifetimeContext.track(start)` 同步调用 `start(signal)`，返回原 Promise 及其操作方法。退出会取消该信号，并在普通资源清理前等待操作结算。操作失败由调用方接收。
+
 `LifetimeContext.acquire(factory)` 返回的 Promise 以冻结的 `{ resource }` 回执完成；解构即可取得实际被接管的资源。
 
 契约身份取自令牌自身的数据字段。来自另一个 JavaScript Realm 的令牌，可凭相同的 `kind` 和 `id` 声明服务提供、声明依赖和借用服务。
@@ -87,7 +89,7 @@ await host.stop();
 
 Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`quarantined`。隔离是整个 Host 的终止状态，不提供原地恢复；操作边界与替换前提见[隔离后的应用处理](../guide/transactions.md#quarantine)。`Plan.report` 可序列化，不包含模块、函数、真实配置载荷或可变运行对象。`HostSnapshot` 中 Lifetime 也是普通数据快照。
 
-订阅统一 `get/subscribe`，不重放，使用标准 Disposable 取消。`ContributionView.use(id, callback)` 借用贡献所有者，同样返回 `Promise<ResolvedValue<Awaited<Result>>>`；`get()` 仅给出冻结的有序 ID 数组；调用处理函数通过 `use`。需要跨同步渲染持有值的读取方调用 `retain(id)`，得到带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`；ID 未发布时抛出 `CONTRIBUTION_UNAVAILABLE`。租约与未完成的 `use` 一样让所有者保持忙碌：影响该所有者的 Host 变更以 `HOST_BUSY` 拒绝，释放所属 Lifetime 以 `LIFETIME_BUSY` 拒绝。`subscribe` 报告新快照时，以及停止或变更 Host 之前，应释放租约。租约是控制句柄，不能用 `lifetime.use` 认领。`EventOperations.on/emit` 支持同步或异步监听，emit 等待所有监听结果并汇总失败；每次监听调用借用其所有者。`ContributionOperations.add` 登记带 owner 的贡献。
+订阅统一 `get/subscribe`，不重放，使用标准 Disposable 取消。`ContributionView.use(id, callback)` 借用贡献所有者，同样返回 `Promise<ResolvedValue<Awaited<Result>>>`；`get()` 仅给出冻结的有序 ID 数组；调用处理函数通过 `use`。需要跨同步渲染持有值的读取方调用 `retain(id)`，得到带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`；ID 未发布时抛出 `CONTRIBUTION_UNAVAILABLE`。租约与未完成的 `use` 一样让所有者保持忙碌：影响该所有者的 Host 变更以 `HOST_BUSY` 拒绝，显式释放子 Lifetime 会立即撤回子树，再等待未归还的租约。读者观察到贡献退出快照时应归还租约。租约是控制句柄，不能用 `lifetime.use` 认领。`EventOperations.on/emit` 支持同步或异步监听，emit 等待所有监听结果并汇总失败；每次监听调用借用其所有者。`ContributionOperations.add` 登记带 owner 的贡献。
 
 `SnapshotView.subscribe` 与 `batchSnapshotNotifications` 的回调必须同步完成。公开类型拒绝直接返回 Promise、PromiseLike、可能带有可调用 `then` 的对象，以及包含这些异步分支的联合结果；普通同步返回值与包含 Promise 的数据对象仍然允许。动态输入或已经被上游声明为 `() => void` 的回调仍由运行时校验，已经开始的异步续体无法撤回。需要后台工作时，在同步通知中显式调用 `Lifetime.spawn`。
 

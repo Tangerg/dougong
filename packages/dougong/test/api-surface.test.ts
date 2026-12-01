@@ -478,6 +478,7 @@ describe("public API surface", () => {
       "run",
       "signal",
       "spawn",
+      "track",
       "use",
     ]);
     expect(Object.keys(surfaces.task)).toEqual(["result"]);

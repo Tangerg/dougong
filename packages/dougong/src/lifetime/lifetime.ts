@@ -48,6 +48,7 @@ export interface LifetimeContext {
   readonly defer: (cleanup: Cleanup) => AsyncDisposable;
   readonly child: (label: string) => ChildLifetime;
   readonly spawn: <T>(task: BackgroundTask<T>) => Task<Awaited<T>>;
+  readonly track: <P extends Promise<unknown>>(start: (signal: AbortSignal) => P) => P;
   readonly run: <T>(
     task: BackgroundTask<T>,
     signal?: AbortSignal,
@@ -112,7 +113,7 @@ export class Lifetime {
   readonly #cleanups = new Set<CleanupRecord>();
   readonly #interrupts = new Set<CleanupRecord>();
   readonly #publications = new Set<PublicationRecord>();
-  readonly #tasks = new Set<TaskRecord<unknown>>();
+  readonly #tasks = new Set<{ readonly settled: Promise<void>; cancel?(reason: unknown): void }>();
   readonly #acquisitions = new Set<Promise<void>>();
   readonly #foreground = new Set<Promise<void>>();
   readonly #settlement = Promise.withResolvers<void>();
@@ -169,6 +170,7 @@ export class Lifetime {
       defer: (cleanup: Cleanup) => this.defer(cleanup),
       child: (label: string) => this.child(label),
       spawn: <T>(task: BackgroundTask<T>) => this.spawn(task),
+      track: <P extends Promise<unknown>>(start: (signal: AbortSignal) => P) => this.track(start),
       run: <T>(task: BackgroundTask<T>, signal?: AbortSignal) => this.run(task, signal),
       acquire: <T>(factory: (signal: AbortSignal) => AcquisitionResult<T>) => this.acquire(factory),
       interrupt: (callback: Cleanup) => this.interrupt(callback),
@@ -366,7 +368,7 @@ export class Lifetime {
     this.#children.add(child);
     try {
       this.#changed();
-      const handle = child.#context({ [asyncDisposeSymbol]: child.dispose.bind(child) });
+      const handle = child.#context({ [asyncDisposeSymbol]: child.stop.bind(child) });
       child.#handle = handle;
       return handle;
     } catch (error) {
@@ -378,6 +380,28 @@ export class Lifetime {
 
   spawn<T>(task: BackgroundTask<T>): Task<Awaited<T>> {
     return this.#startTask(task, (error) => this.#reportError(error)).handle;
+  }
+
+  // The caller owns the operation's receipt. Shutdown owns only its settlement.
+  track<P extends Promise<unknown>>(start: (signal: AbortSignal) => P): P {
+    this.#requireActive();
+    const completion = Promise.withResolvers<void>();
+    const task = { settled: completion.promise };
+    this.#tasks.add(task);
+    const settle = () => {
+      this.#tasks.delete(task);
+      completion.resolve();
+      this.#changed();
+    };
+    try {
+      this.#changed();
+      const original = start(this.signal);
+      void Promise.prototype.then.call(original, settle, settle);
+      return original;
+    } catch (error) {
+      settle();
+      throw error;
+    }
   }
 
   // The caller receives the failure, so it is not also sent to the error reporter. Its signal
@@ -535,7 +559,7 @@ export class Lifetime {
     // The owner broadcasts over its records. A listener on a public signal may stop DOM event propagation.
     for (const scope of this.#tree()) {
       scope.#cancellation.abort?.(reason);
-      for (const task of scope.#tasks) task.cancel(reason);
+      for (const task of scope.#tasks) task.cancel?.(reason);
     }
   }
 

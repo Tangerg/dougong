@@ -113,11 +113,12 @@ it("keeps an entered event callback borrowed until it settles before closing its
   });
   await host.start();
   const emission = emit();
-  await expect(child[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
-  expect(child.signal.aborted).toBe(false);
+  const closed = child[Symbol.asyncDispose]();
+  expect(child.signal.aborted).toBe(true);
+  expect(child[Symbol.asyncDispose]()).toBe(closed);
   finish.resolve();
   await emission;
-  await child[Symbol.asyncDispose]();
+  await closed;
   await emit();
   expect(listener).toHaveBeenCalledOnce();
   await host.stop();

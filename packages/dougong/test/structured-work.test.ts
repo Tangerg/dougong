@@ -182,14 +182,39 @@ describe("structured work boundaries", () => {
     events.on(notice, () => pending.promise, { lifetime: child });
     owner.publish();
     const delivery = events.emit(notice);
-    await expect(child[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
+    const closed = child[Symbol.asyncDispose]();
     expect(owner.busy).toBe(true);
     expect(released).toBe(false);
     pending.resolve();
     await delivery;
-    await child[Symbol.asyncDispose]();
+    await closed;
     expect(released).toBe(true);
     await owner.dispose();
+  });
+
+  it("returns the original operation and joins it before releasing later resources", async () => {
+    const report = vi.fn<(error: unknown) => void>();
+    const child = lifetime({ report }).child("io");
+    const pending = Promise.withResolvers<void>();
+    const original = Object.assign(pending.promise, { retry: () => "same-command" });
+    const returned = child.track((signal) => {
+      expect(signal).toBe(child.signal);
+      return original;
+    });
+    expect(returned).toBe(original);
+    expect(returned.retry()).toBe("same-command");
+    const release = vi.fn<() => void>();
+    child.defer(release);
+    const closing = child[Symbol.asyncDispose]();
+    expect(child.signal.aborted).toBe(true);
+    await Promise.resolve();
+    expect(release).not.toHaveBeenCalled();
+    const failure = new Error("operation failed");
+    pending.reject(failure);
+    await expect(returned).rejects.toBe(failure);
+    await closing;
+    expect(release).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("rejects forged and unrelated lifetime ownership", async () => {
