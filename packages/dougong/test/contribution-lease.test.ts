@@ -4,6 +4,7 @@ import {
   createResourceAuthority,
   definePlugin,
   extensionPoint,
+  retainContributions,
   type ChildLifetime,
   type LifetimeContext,
 } from "../src/index";
@@ -112,5 +113,46 @@ it("refuses to adopt a lease as a resource of any Lifetime", async () => {
   const lease = view.retain(view.get()[0]!);
   expect(() => owner.use(lease)).toThrow("cannot be adopted");
   lease[Symbol.dispose]();
+  await host.stop();
+});
+
+it("keeps only selected registration leases and refreshes the same ID after republishing", async () => {
+  let replace!: () => void;
+  const shared = { title: "same value" };
+  const host = createHost({
+    resourceAuthority,
+    installations: ["first", "second"].map((id) => ({
+      id,
+      plugin: definePlugin({
+        name: "lease." + id,
+        setup({ contributions }) {
+          const current = contributions.add(labels, "title", shared);
+          if (id === "second")
+            replace = () => {
+              current[Symbol.dispose]();
+              contributions.add(labels, "title", { title: "replacement" });
+            };
+        },
+      }),
+    })),
+  });
+  await host.start();
+  const source = host.contributions(labels);
+  const retained = retainContributions(
+    source,
+    (values) => [...values.keys()].slice(-1),
+    () => {},
+  );
+  const first = retained.get();
+  expect(retained.get()).toBe(first);
+  expect(first).toEqual([shared]);
+  const remove = host.change();
+  remove.remove(host.installation("first")!);
+  await host.apply(await host.plan(remove));
+  expect(retained.get()).toEqual([shared]);
+  replace();
+  expect(retained.get()).toEqual([{ title: "replacement" }]);
+  expect(retained.get()).not.toBe(first);
+  retained[Symbol.dispose]();
   await host.stop();
 });

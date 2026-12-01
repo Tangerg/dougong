@@ -68,6 +68,10 @@ export type {
   UnresolvedObligation,
 } from "./lifetime/lifetime-diagnostics.js";
 export type { Contribution } from "./contributions/contribution-store.js";
+export {
+  retainContributions,
+  type RetainedContributions,
+} from "./contributions/retained-contributions.js";
 export type { ContributionLease, ContributionView } from "./contributions/contribution-view.js";
 export type { ContributionOperations } from "./contributions/contribution-registry.js";
 export type { EventListener, EventOperations, EventArguments } from "./events/event-hub.js";

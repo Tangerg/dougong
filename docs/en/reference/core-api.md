@@ -14,6 +14,8 @@ The main `dougong` package is the actual kernel. Its default surface exposes one
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
 | 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `isLogger`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
+A shared reader can call `retainContributions(view, select, onChange)`. Its `RetainedContributions` handle keeps a stable array until the source publishes. The selector returns the IDs to keep, in display order. Disposing the handle returns all selected leases.
+
 A plugin receives a `LifetimeContext` with work and resource registration capabilities. Its `child(label)` returns a `ChildLifetime` the caller may dispose. Only the Engine can stop the entire Instance.
 
 `LifetimeContext.track(start)` calls `start(signal)` synchronously and returns the original Promise, including any operation-specific methods. Shutdown aborts the signal and waits for settlement before releasing ordinary resources. The caller receives operation failures.
