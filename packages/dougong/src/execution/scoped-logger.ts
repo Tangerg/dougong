@@ -1,4 +1,5 @@
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
+import type { HostLogRecord } from "./host-api.js";
 import type { Logger } from "../contracts/logging.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
@@ -13,10 +14,16 @@ export class ScopedLogger {
     warn: (message, ...details) => this.#write("warn", message, details),
     error: (message, ...details) => this.#write("error", message, details),
   });
-  #binding: { readonly logger: Logger<unknown>; readonly metadata: InstanceMetadata } | undefined;
+  #binding:
+    | { readonly log: (record: HostLogRecord) => unknown; readonly metadata: InstanceMetadata }
+    | undefined;
 
-  constructor(logger: Logger<unknown>, metadata: InstanceMetadata, owner: Lifetime) {
-    this.#binding = { logger, metadata };
+  constructor(
+    log: (record: HostLogRecord) => unknown,
+    metadata: InstanceMetadata,
+    owner: Lifetime,
+  ) {
+    this.#binding = { log, metadata };
     owner.defer(() => {
       this.#binding = undefined;
     });
@@ -26,7 +33,7 @@ export class ScopedLogger {
     const binding = this.#binding;
     if (!binding) throw new DougongError(lifetimeDisposedCode, "Logger scope has ended");
     assertSynchronous(
-      binding.logger[level](message, binding.metadata, ...details),
+      binding.log({ level, message, instance: binding.metadata, details }),
       "Logger methods must be synchronous",
     );
   }

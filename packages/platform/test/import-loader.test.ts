@@ -93,7 +93,9 @@ function importFixture(initialRevision: string) {
   const info = vi.fn<(message: unknown) => void>();
   const host = createHost({
     resourceAuthority,
-    logger: { debug() {}, info, warn() {}, error() {} },
+    log: ({ level, message }) => {
+      if (level === "info") info(message);
+    },
   });
   const platform = createPlatform({
     id: "imports",

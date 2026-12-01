@@ -95,7 +95,7 @@ export class Engine {
     this.#environment = Object.freeze({
       resourceAuthority: captured.resourceAuthority,
       hostName: captured.name,
-      logger: captured.logger,
+      log: captured.log,
       events: new EventHub(),
       contributions: this.#contributions,
       shutdownTimeoutMilliseconds: captured.shutdownTimeoutMilliseconds,

@@ -4,7 +4,7 @@ import {
   createHost,
   definePlugin,
   DougongError,
-  type Logger,
+  type HostLogRecord,
 } from "dougong";
 import {
   observe,
@@ -65,12 +65,13 @@ class ControlledReadable<T> implements Readable<T> {
   }
 }
 
-function createTestLogger(): Logger & { error: ReturnType<typeof vi.fn> } {
+function observeHostErrors() {
+  const error = vi.fn<(failure: unknown) => void>();
   return {
-    debug: vi.fn<Logger["debug"]>(),
-    info: vi.fn<Logger["info"]>(),
-    warn: vi.fn<Logger["warn"]>(),
-    error: vi.fn<Logger["error"]>(),
+    error,
+    log: (record: HostLogRecord) => {
+      if (record.level === "error") error(record.message);
+    },
   };
 }
 
@@ -546,7 +547,7 @@ describe("observe composition", () => {
   it("stops and releases current resources after a read failure", async () => {
     const source = new ControlledReadable(1);
     const trace: string[] = [];
-    const logger = createTestLogger();
+    const logger = observeHostErrors();
     const plugin = definePlugin({
       name: "observe.read-retry",
       setup(context) {
@@ -556,7 +557,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, logger });
+    const host = createHost({ resourceAuthority, log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -692,7 +693,7 @@ describe("observe composition", () => {
   it("stops permanently when the previous resources cannot be released", async () => {
     const source = new ControlledReadable(1);
     const trace: string[] = [];
-    const logger = createTestLogger();
+    const logger = observeHostErrors();
     const plugin = definePlugin({
       name: "observe.cleanup-failure",
       setup(context) {
@@ -705,7 +706,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, logger });
+    const host = createHost({ resourceAuthority, log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -743,7 +744,7 @@ describe("observe composition", () => {
   it("cleans a failed replacement and stops the observation", async () => {
     const source = new ControlledReadable(1);
     const trace: string[] = [];
-    const logger = createTestLogger();
+    const logger = observeHostErrors();
     let fail = true;
     const plugin = definePlugin({
       name: "observe.callback-retry",
@@ -758,7 +759,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, logger });
+    const host = createHost({ resourceAuthority, log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -804,7 +805,7 @@ describe("observe composition", () => {
   it("stops when a failed replacement cannot clean its partial resources", async () => {
     const source = new ControlledReadable(1);
     const trace: string[] = [];
-    const logger = createTestLogger();
+    const logger = observeHostErrors();
     const observerFailure = new Error("observer failed");
     const cleanupFailure = new Error("partial cleanup failed");
     const plugin = definePlugin({
@@ -820,7 +821,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, logger });
+    const host = createHost({ resourceAuthority, log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -868,7 +869,7 @@ async function createStoppedObservationRetentionFixture() {
     source: ControlledReadable<object | undefined> | undefined;
     observer: ((value: object | undefined) => void) | undefined;
   } = { source, observer };
-  const host = createHost({ resourceAuthority, logger: createTestLogger() });
+  const host = createHost({ resourceAuthority, log: observeHostErrors().log });
   const change = host.change();
   change.install(
     definePlugin({

@@ -4,6 +4,7 @@ import type {
   Installation,
   InitialInstallation,
 } from "../composition/declarations.js";
+import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Logger } from "../contracts/logging.js";
 import type { Service, OptionalService, ExtensionPoint } from "../contracts/contracts.js";
 import type { ContributionView } from "../contributions/contribution-view.js";
@@ -13,7 +14,14 @@ import type { Awaitable, ResourceAuthority } from "../contracts/resource.js";
 import type { Plan } from "../composition/plan.js";
 import type { BindingReport } from "../composition/installation-graph.js";
 import type { AnyPlugin } from "../composition/plugin.js";
-import type { ResolvedValue } from "../primitives/async-result.js";
+import type { ResolvedValue, SynchronousResult } from "../primitives/async-result.js";
+
+export interface HostLogRecord {
+  readonly level: keyof Logger;
+  readonly message: unknown;
+  readonly instance?: InstanceMetadata;
+  readonly details: readonly unknown[];
+}
 
 export interface HostOptions<
   Declarations extends ReadonlyArray<AnyPlugin> = ReadonlyArray<AnyPlugin>,
@@ -27,7 +35,7 @@ export interface HostOptions<
     } & NoInfer<InitialInstallation<Declarations[Index]>>;
   };
   readonly groups?: ReadonlyArray<{ readonly id: string; readonly parentId?: string }>;
-  readonly logger?: Logger;
+  readonly log?: (record: HostLogRecord) => SynchronousResult<void>;
   readonly onError?: (error: unknown) => Awaitable<void>;
   readonly shutdownTimeoutMilliseconds?: number;
   readonly restorationTimeoutMilliseconds?: number;

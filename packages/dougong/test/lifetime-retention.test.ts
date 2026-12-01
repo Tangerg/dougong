@@ -342,7 +342,7 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
   };
   const host = createHost({
     resourceAuthority,
-    logger: { debug: write, info: write, warn: write, error: write },
+    log: write,
     installations: [{ id: "retained", plugin }],
   });
   references.set("Host", new WeakRef(host));

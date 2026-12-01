@@ -812,36 +812,12 @@ expectTypeOf<NarrowLogger extends core.Logger ? true : false>().toEqualTypeOf<fa
 
 function verifyLoggerReturns(dynamicLogger: unknown) {
   const synchronousMethod: () => void = () => undefined;
-  const synchronousLogger: core.Logger = {
-    debug: synchronousMethod,
-    info: synchronousMethod,
-    warn: synchronousMethod,
-    error: synchronousMethod,
-  };
   const asynchronousMethod = async () => undefined;
-  core.createHost({ resourceAuthority, logger: synchronousLogger });
-  core.createHost({ resourceAuthority, logger: captureLogger(synchronousLogger) });
-  core.createHost({ resourceAuthority, logger: console });
-  core.createHost({ resourceAuthority, logger: captureLogger(console) });
+  core.createHost({ resourceAuthority, log: synchronousMethod });
   core.createHost({
     resourceAuthority,
-    // @ts-expect-error Instance debug calls cannot return an asynchronous result.
-    logger: { ...synchronousLogger, debug: asynchronousMethod },
-  });
-  core.createHost({
-    resourceAuthority,
-    // @ts-expect-error Instance info calls cannot return an asynchronous result.
-    logger: { ...synchronousLogger, info: asynchronousMethod },
-  });
-  core.createHost({
-    resourceAuthority,
-    // @ts-expect-error Instance warning calls cannot return an asynchronous result.
-    logger: { ...synchronousLogger, warn: asynchronousMethod },
-  });
-  core.createHost({
-    resourceAuthority,
-    // @ts-expect-error Instance error calls cannot return an asynchronous result.
-    logger: { ...synchronousLogger, error: asynchronousMethod },
+    // @ts-expect-error Instance logging must complete synchronously.
+    log: asynchronousMethod,
   });
 
   const captured = captureLogger({
@@ -856,16 +832,16 @@ function verifyLoggerReturns(dynamicLogger: unknown) {
   // @ts-expect-error Captured methods do not retain the backend function's own properties.
   void captured.info.backend;
   // @ts-expect-error Capturing mixed methods must not erase an asynchronous return to void.
-  core.createHost({ resourceAuthority, logger: captured });
+  core.createHost({ resourceAuthority, log: captured.error });
 
   const capturedDynamic = captureLogger(dynamicLogger);
   expectTypeOf<ReturnType<typeof capturedDynamic.error>>().toEqualTypeOf<unknown>();
   // @ts-expect-error Capturing method shape cannot prove unknown calls will be synchronous.
-  core.createHost({ resourceAuthority, logger: capturedDynamic });
+  core.createHost({ resourceAuthority, log: capturedDynamic.error });
   if (core.isLogger(dynamicLogger)) {
     expectTypeOf<ReturnType<typeof dynamicLogger.error>>().toEqualTypeOf<unknown>();
     // @ts-expect-error A shape guard cannot prove unknown calls will be synchronous.
-    core.createHost({ resourceAuthority, logger: dynamicLogger });
+    core.createHost({ resourceAuthority, log: dynamicLogger.error });
   }
 }
 void verifyLoggerReturns;

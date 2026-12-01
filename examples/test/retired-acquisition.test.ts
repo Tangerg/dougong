@@ -9,7 +9,6 @@ import {
   type Cleanup,
   type ChildLifetime,
   type LifetimeContext,
-  type Logger,
 } from "dougong";
 import { observe, signal } from "@dougongjs/reactive";
 import { SerialQueue } from "dougong/advanced";
@@ -602,15 +601,12 @@ describe("acquisition failure ownership", () => {
     const reporter = vi.fn<(error: unknown) => Promise<never>>(() =>
       Promise.reject(reporterFailure),
     );
-    const logger = {
-      debug: vi.fn<Logger["debug"]>(),
-      info: vi.fn<Logger["info"]>(),
-      warn: vi.fn<Logger["warn"]>(),
-      error: vi.fn<Logger<Promise<never>>["error"]>(() => Promise.reject(terminalFailure)),
-    } satisfies Logger<unknown>;
+    const logError = vi.fn<(error: unknown) => Promise<never>>(() =>
+      Promise.reject(terminalFailure),
+    );
     const { host, generation, operations } = await createFixture({
       onError: reporter,
-      logger: logger as never,
+      log: (({ message }: { message: unknown }) => logError(message)) as never,
     });
     const operation = Promise.withResolvers<object>();
     const started = Promise.withResolvers<void>();
@@ -636,7 +632,7 @@ describe("acquisition failure ownership", () => {
       await setImmediate();
 
       expect(reporter).toHaveBeenCalledExactlyOnceWith(failure);
-      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           message: "Host error reporter failed",
           errors: [reporter.mock.calls[0]?.[0], reporterFailure],

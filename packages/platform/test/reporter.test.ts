@@ -82,15 +82,10 @@ it.each(promiseDecorations)(
         reportError(error);
         return reporting.promise;
       },
-      logger: {
-        debug() {},
-        info() {},
-        warn() {},
-        error(error: unknown) {
-          logError(error);
-          return logging.promise;
-        },
-      } as never,
+      log: (({ message }: { message: unknown }) => {
+        logError(message);
+        return logging.promise;
+      }) as never,
     });
     const platform = createPlatform({
       id: "reporter",

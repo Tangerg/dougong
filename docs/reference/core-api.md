@@ -111,7 +111,7 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装列表或分组列表会被拒绝。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获只读取共享输入对象一次并冻结结果；循环引用和过深嵌套仍然拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不会作为资源经 `ResourceAuthority` 认领。Host 创建时一次性捕获日志方法，保留原后端作为接收者；错误兜底同样使用捕获的方法。
 
-经 `context.logger` 写出的日志以 `(message, metadata, ...details)` 到达 Host 日志器，第一个 detail 是该 Instance 的 `InstanceMetadata`；Core 自身的报告调用 `logger.error(error)`，不带元数据。`Logger<Result>` 描述四个日志方法的返回合同，默认要求同步完成且无业务返回值。`HostOptions.logger` 与 `context.logger` 使用这个默认合同；异步的 Host 错误报告应交给 `onError`。Platform 的日志仅用于终端错误接收，使用 `Logger<unknown>`，允许异步或其它被忽略的返回值，并观察其失败而不改写已提交结果。Core 的终端兜底同样防御动态输入产生的异步失败，但这不放宽插件作用域的同步要求。
+宿主通过 `HostOptions.log(record)` 接收日志。`HostLogRecord` 保存级别、消息和业务参数。插件日志的 `instance` 来自原始 `InstanceMetadata`，Core 日志省略这个字段。插件继续调用 `context.logger` 的四个同步方法。宿主通过 `onError` 接收异步错误报告。Platform 拥有自己的终端日志接收方。
 
 `isLogger` 只确认四个方法的形状，收窄到 `Logger<unknown>`，不能证明它们同步。`captureLogger` 保留已知输入逐个方法的返回类型；未知输入得到 `Logger<unknown>`。两者都不能把未知或异步后端转换成同步后端。上游已经擦除为 `void` 的返回信息仍由作用域日志的运行时检查保护。
 

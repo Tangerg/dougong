@@ -137,7 +137,7 @@ it("provides callable logging methods without authority to retire the Instance l
   let logger!: Logger;
   const host = createHost({
     resourceAuthority,
-    logger: { debug: output, info: output, warn: output, error: output },
+    log: output,
     installations: [
       {
         id: "owner",
@@ -153,11 +153,12 @@ it("provides callable logging methods without authority to retire the Instance l
     ],
   });
   await host.start();
-  expect(output).toHaveBeenCalledWith(
-    "started",
-    expect.objectContaining({ installationId: "owner" }),
-    1,
-  );
+  expect(output).toHaveBeenCalledWith({
+    level: "info",
+    message: "started",
+    instance: expect.objectContaining({ installationId: "owner" }),
+    details: [1],
+  });
   expect(Symbol.dispose in logger).toBe(false);
   await host.stop();
   expect(() => logger.info("late")).toThrowError(
@@ -277,26 +278,16 @@ it.each(["start", "change"] as const)(
   },
 );
 
-it("adopts logger methods once, preserving the backend receiver for both plugin and Host errors", async () => {
+it("keeps the admitted log sink for both the original plugin and Host errors", async () => {
   const calls: string[] = [];
-  let reads = 0;
-  const logger = {
-    debug() {},
-    warn() {},
-    get info() {
-      reads++;
-      return function (this: object) {
-        expect(this).toBe(logger);
-        calls.push("info");
-      };
-    },
-    error() {
-      calls.push("error");
+  const options = {
+    resourceAuthority,
+    log: ({ level }: { level: string }) => {
+      calls.push(level);
     },
   };
   const host = createHost({
-    resourceAuthority,
-    logger,
+    ...options,
     installations: [
       {
         id: "logging",
@@ -312,16 +303,10 @@ it("adopts logger methods once, preserving the backend receiver for both plugin 
       },
     ],
   });
-  Object.defineProperty(logger, "info", {
-    value() {
-      calls.push("replaced");
-    },
-  });
-  logger.error = () => {
-    calls.push("replaced");
+  options.log = () => {
+    calls.push("replacement");
   };
   await host.start();
   await host.stop();
-  expect(reads).toBe(1);
   expect(calls).toEqual(["info", "error"]);
 });

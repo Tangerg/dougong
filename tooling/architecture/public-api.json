@@ -70,6 +70,7 @@
       "Group",
       "GroupSnapshot",
       "Host",
+      "HostLogRecord",
       "HostOptions",
       "HostSnapshot",
       "HostStatus",

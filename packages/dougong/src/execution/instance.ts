@@ -1,7 +1,7 @@
 import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
 import { requiredContract } from "../contracts/contracts.js";
 import { DougongError, providesInvalidCode, serviceUnavailableCode } from "../contracts/errors.js";
-import type { Logger } from "../contracts/logging.js";
+import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime, type ReleaseFailure } from "../lifetime/lifetime.js";
@@ -22,7 +22,7 @@ export interface ExecutionScope {
 export interface InstanceEnvironment {
   readonly resourceAuthority: ResourceAuthority;
   readonly hostName: string;
-  readonly logger: Logger<unknown>;
+  readonly log: (record: HostLogRecord) => unknown;
   readonly events: EventHub;
   readonly contributions: ContributionRegistry;
   readonly shutdownTimeoutMilliseconds: number | undefined;
@@ -97,7 +97,7 @@ export class Instance {
       events: environment.events.scope(this.lifetime, remember),
       contributions: environment.contributions.scope(this.lifetime, this.installation.id, remember),
       metadata,
-      logger: new ScopedLogger(environment.logger, metadata, this.lifetime).handle,
+      logger: new ScopedLogger(environment.log, metadata, this.lifetime).handle,
     });
     const { setup } = this.declaration.plugin;
     const { value: output } = await this.lifetime.run(() => setup(context, configuration));

@@ -1,5 +1,5 @@
 import { DougongError, groupConflictCode, groupMissingCode } from "../contracts/errors.js";
-import { captureLogger, type Logger } from "../contracts/logging.js";
+import type { HostLogRecord } from "./host-api.js";
 import { buildInitialGroups, type GroupNode } from "../composition/group.js";
 import type { HostIdentities } from "../composition/identities.js";
 import {
@@ -26,7 +26,7 @@ const hostOptionFields = recordFields<HostOptions>()(
   "name",
   "installations",
   "groups",
-  "logger",
+  "log",
   "onError",
   "shutdownTimeoutMilliseconds",
   "restorationTimeoutMilliseconds",
@@ -43,7 +43,7 @@ const initialInstallationFields = recordFields<InitialInstallation>()(
 export interface CapturedHostOptions {
   readonly resourceAuthority: ResourceAuthority;
   readonly name: string;
-  readonly logger: Logger<unknown>;
+  readonly log: (record: HostLogRecord) => unknown;
   readonly report: (error: unknown) => void;
   readonly shutdownTimeoutMilliseconds: number | undefined;
   readonly restorationTimeoutMilliseconds: number | undefined;
@@ -62,7 +62,9 @@ export function captureHostOptions(
   assertTrimmedText(name, "Host name");
   if (input.onError !== undefined && typeof input.onError !== "function")
     throw new TypeError("Host onError must be a function");
-  const logger = captureLogger(input.logger === undefined ? console : input.logger);
+  if (input.log !== undefined && typeof input.log !== "function")
+    throw new TypeError("Host log must be a function");
+  const log = (input.log ?? consoleLog) as (record: HostLogRecord) => unknown;
   const shutdownTimeoutMilliseconds = captureTimerDelay(
     input.shutdownTimeoutMilliseconds,
     "shutdownTimeoutMilliseconds",
@@ -84,8 +86,8 @@ export function captureHostOptions(
   return Object.freeze({
     resourceAuthority,
     name,
-    logger,
-    report: createReporter(input.onError as ((error: unknown) => unknown) | undefined, logger),
+    log,
+    report: createReporter(input.onError as ((error: unknown) => unknown) | undefined, log),
     shutdownTimeoutMilliseconds,
     restorationTimeoutMilliseconds,
     groups,
@@ -93,17 +95,27 @@ export function captureHostOptions(
   });
 }
 
+function consoleLog({ level, message, instance, details }: HostLogRecord): void {
+  if (instance) console[level](message, instance, ...details);
+  else console[level](message, ...details);
+}
+
 // The reporter is the lowest boundary: its own failure falls back to the logger, and a failing
 // logger is contained because observing a failure must not rewrite the outcome being reported.
 function createReporter(
   onError: ((error: unknown) => unknown) | undefined,
-  logger: Logger<unknown>,
+  log: (record: HostLogRecord) => unknown,
 ): (error: unknown) => void {
-  const report = onError ?? ((error: unknown) => logger.error(error));
+  const report =
+    onError ?? ((error: unknown) => log({ level: "error", message: error, details: [] }));
   const fallback = (error: unknown, failure: unknown) => {
     try {
       void resolveValue(
-        logger.error(new AggregateError([error, failure], "Host error reporter failed")),
+        log({
+          level: "error",
+          message: new AggregateError([error, failure], "Host error reporter failed"),
+          details: [],
+        }),
       ).catch(() => undefined);
     } catch {
       // There is no lower reporting boundary.

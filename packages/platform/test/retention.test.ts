@@ -215,8 +215,8 @@ async function abandonPreparation(
     entered.resolve();
     return pending;
   };
-  const logger = { debug() {}, info() {}, warn() {}, error() {} };
-  const host = createHost({ resourceAuthority, logger });
+  const logger = () => {};
+  const host = createHost({ resourceAuthority, log: logger });
   const loader = {
     load(_reference: object, signal: AbortSignal) {
       signal.addEventListener("abort", (event) => event.stopImmediatePropagation());

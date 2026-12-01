@@ -11,7 +11,7 @@ import {
   type AnyPlugin,
   type Service,
   type PluginContext,
-  type Logger,
+  type HostLogRecord,
   type EventOperations,
   type Resource,
 } from "../src/index";
@@ -564,10 +564,10 @@ describe("Host execution", () => {
   });
 
   it("observes failing asynchronous error reporters through the terminal logger", async () => {
-    const logger: Logger = { debug() {}, info() {}, warn() {}, error: vi.fn<Logger["error"]>() };
+    const log = vi.fn<(record: HostLogRecord) => void>();
     const host = createHost({
       resourceAuthority,
-      logger,
+      log,
       onError: async () => {
         throw new Error("report");
       },
@@ -576,22 +576,23 @@ describe("Host execution", () => {
       throw new Error("observer");
     });
     await host.start();
-    await vi.waitFor(() => expect(logger.error).toHaveBeenCalled());
+    await vi.waitFor(() =>
+      expect(log).toHaveBeenCalledWith({
+        level: "error",
+        message: expect.any(AggregateError),
+        details: [],
+      }),
+    );
     await host.stop();
   });
 
   it("adds immutable instance identity to log records and revokes a retained logger", async () => {
-    const logger: Logger = {
-      debug: vi.fn<Logger["debug"]>(),
-      info: vi.fn<Logger["info"]>(),
-      warn: vi.fn<Logger["warn"]>(),
-      error: vi.fn<Logger["error"]>(),
-    };
+    const log = vi.fn<(record: HostLogRecord) => void>();
     let retainedContext!: PluginContext<{}>;
     const host = createHost({
       resourceAuthority,
       name: "demo",
-      logger,
+      log,
       installations: [
         {
           id: "a",
@@ -600,7 +601,7 @@ describe("Host execution", () => {
             setup(context) {
               retainedContext = context;
               for (const level of ["debug", "info", "warn", "error"] as const)
-                context.logger[level]("ready");
+                context.logger[level]("ready", { pluginName: "business detail" });
               context.lifetime.defer(() => context.logger.info("closing"));
             },
           }),
@@ -608,12 +609,17 @@ describe("Host execution", () => {
       ],
     });
     await host.start();
-    expect(logger.info).toHaveBeenCalledWith("ready", {
-      hostName: "demo",
-      installationId: "a",
-      pluginName: "a",
-      generation: 1,
-      groupId: undefined,
+    expect(log).toHaveBeenCalledWith({
+      level: "info",
+      message: "ready",
+      details: [{ pluginName: "business detail" }],
+      instance: {
+        hostName: "demo",
+        installationId: "a",
+        pluginName: "a",
+        generation: 1,
+        groupId: undefined,
+      },
     });
     expect(Object.isFrozen(retainedContext.metadata)).toBe(true);
     await host.stop();
@@ -664,7 +670,7 @@ describe("Host execution", () => {
   it.each([
     { name: " " },
     { name: " padded " },
-    { logger: {} },
+    { log: {} },
     { onError: 1 },
     { shutdownTimeoutMilliseconds: 0 },
     { restorationTimeoutMilliseconds: 0 },
