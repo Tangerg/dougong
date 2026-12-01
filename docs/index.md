@@ -21,6 +21,7 @@ TypeScript 的显式能力组合、不可变计划与结构化资源所有权。
 - [Platform API](./reference/platform.md)
 - [错误码](./reference/errors.md)
 - [机械守卫](./reference/guards.md)
+- [0.15.0 发布说明与迁移](./reference/release-0.15.0.md)
 - [0.14.0 Release Notes](./reference/release-0.14.0.md)
 - [0.13.0 release notes](./reference/release-0.13.0.md)
 - [0.12.0 Release Notes](./reference/release-0.12.0.md)

@@ -21,6 +21,7 @@ Explicit capability composition, immutable plans and structured resource ownersh
 - [Platform API](./reference/platform.md)
 - [Error codes](./reference/errors.md)
 - [Mechanical guards](./reference/guards.md)
+- [0.15.0 release notes and migration](./reference/release-0.15.0.md)
 - [0.14.0 release notes](./reference/release-0.14.0.md)
 - [0.13.0 release notes](./reference/release-0.13.0.md)
 - [0.12.0 release notes](./reference/release-0.12.0.md)
