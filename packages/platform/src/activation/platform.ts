@@ -660,7 +660,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #publish() {
     if (this.#state.phase === "disposed") return;
-    batchSnapshotNotifications(() => this.#publisher.invalidate());
+    this.#publisher.invalidate();
   }
 
   #synchronize() {

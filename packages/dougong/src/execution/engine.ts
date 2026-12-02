@@ -810,7 +810,7 @@ export class Engine {
 
   #notify() {
     if (this.#observationPhase === "closed") return;
-    batchSnapshotNotifications(() => this.#publisher.invalidate());
+    this.#publisher.invalidate();
     this.#sealObservationsWhenComplete();
   }
 

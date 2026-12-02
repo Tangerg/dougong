@@ -10,7 +10,7 @@ import {
   type Publication,
   type Awaitable,
 } from "../contracts/resource.js";
-import { batchSnapshotNotifications, SnapshotPublisher } from "../observation/snapshot-view.js";
+import { SnapshotPublisher } from "../observation/snapshot-view.js";
 import {
   ContributionViewHandle,
   type ContributionLease,
@@ -263,7 +263,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     if (!changed && ids.length === this.#snapshot.length) return;
     // A snapshot may outlive the generation. Only the store lends its executable values.
     this.#snapshot = Object.freeze(ids);
-    batchSnapshotNotifications(() => this.#publisher.invalidate());
+    this.#publisher.invalidate();
   }
 
   #requireClaim(id: string, contribution: ContributionRecord<T>) {

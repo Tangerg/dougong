@@ -1,7 +1,6 @@
 import { disposeSymbol, type Disposable } from "../contracts/resource.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
-import { combineFailures } from "../primitives/failures.js";
 
 // Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
 export interface SnapshotView<T> {
@@ -30,22 +29,12 @@ class SnapshotNotificationQueue {
 
   batch<Result>(operation: () => SynchronousResult<Result>) {
     this.#batchDepth++;
-    const errors: unknown[] = [];
     try {
       assertSynchronous(operation(), "Snapshot notification batches must be synchronous");
-    } catch (error) {
-      errors.push(error);
     } finally {
       this.#batchDepth--;
+      if (!this.#batchDepth) this.#flush();
     }
-    if (!this.#batchDepth) {
-      try {
-        this.#flush();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length) throw combineFailures(errors, "Snapshot batch failed");
   }
 
   enqueue(subscriptions: ReadonlySet<SnapshotSubscription>) {
