@@ -669,11 +669,11 @@ it("plans deep delivery closures without consuming the JS call stack or copying 
     );
   }
   const root = records.get("0")!;
-  const plan = new ActivationPlan(records, [root]);
-  expect(() => plan.assertValid(records)).not.toThrow();
-  expect(plan.selections).toHaveLength(count);
-  expect(plan.selections[0]?.registration.name).toBe(String(count - 1));
-  expect(plan.selections.at(-1)?.registration).toBe(root);
+  const preview = new ActivationPlan(records, [root]).preview(records);
+  expect(preview.blockers).toEqual([]);
+  expect(preview.selections).toHaveLength(count);
+  expect(preview.selections[0]?.registrationId).toBe(records.get(String(count - 1))!.id);
+  expect(preview.selections.at(-1)?.registrationId).toBe(root.id);
   const last = records.get(String(count - 1))!;
   const artifact = last.selectedArtifact;
   last.select(

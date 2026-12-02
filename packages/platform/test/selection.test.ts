@@ -61,6 +61,43 @@ it("accepts a whole selection before notifying observers or cancelling supersede
   }
 });
 
+it("keeps a pending removal superseded after the original artifact is selected again", async () => {
+  const entered = deferred();
+  const release = deferred();
+  const platform = createPlatform({
+    id: "reselection",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    loader: {
+      async load(name: string) {
+        entered.resolve();
+        await release.promise;
+        return { default: emptyPlugin(name) };
+      },
+    },
+  });
+  const old = add(platform, "retiring", "retiring");
+  const next = add(platform, "retiring", "retiring", "2.0.0");
+  const [root, retiring] = await platform.select([add(platform, "root", "root"), old]);
+  const activation = platform.activate([root], { remove: [retiring] });
+  const rejection = expect(activation).rejects.toMatchObject({ code: "SELECTION_SUPERSEDED" });
+  try {
+    await entered.promise;
+    expect([root.status, retiring.status]).toEqual(["activating", "removing"]);
+    await platform.select([next]);
+    await platform.select([old]);
+    release.resolve();
+    await rejection;
+    expect(retiring.selectedArtifact).toBe(old);
+    expect(retiring.selectionRevision).toBe(3);
+    expect(retiring.status).toBe("selected");
+    expect(root.installation).toBeUndefined();
+  } finally {
+    release.resolve();
+    await platform[Symbol.asyncDispose]();
+  }
+});
+
 it("rejects an unavailable member without advancing any selected revision", async () => {
   const { platform } = fixture();
   const foreign = fixture().platform;

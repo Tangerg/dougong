@@ -9,19 +9,11 @@ export class ActivationOperation<Reference> {
   #phase: "preparing" | "executing" | "settled" = "preparing";
   readonly #completion = Promise.withResolvers<void>();
   readonly plan: ActivationPlan<Reference>;
-  readonly #roles = new Map<
-    RegistrationRecord<Reference>,
-    { readonly revision: number; readonly status: "activating" | "removing" }
-  >();
 
   constructor(plan: ActivationPlan<Reference>, caller: AbortSignal | undefined) {
     const owned = this.#controller.signal;
     this.signal = caller === undefined ? owned : AbortSignal.any([owned, caller]);
     this.plan = plan;
-    for (const { registration, revision } of plan.selections)
-      this.#roles.set(registration, { revision, status: "activating" });
-    for (const { registration, revision } of plan.removals)
-      this.#roles.set(registration, { revision, status: "removing" });
   }
 
   get handedOff() {
@@ -42,12 +34,16 @@ export class ActivationOperation<Reference> {
   }
 
   statusFor(registration: RegistrationRecord<Reference>, revision: number) {
-    const role = this.#roles.get(registration);
-    return role?.revision === revision ? role.status : undefined;
+    if (this.plan.removals.get(registration) === revision) return "removing";
+    if (this.plan.selections.get(registration)?.revision === revision) return "activating";
+    return undefined;
   }
 
   supersede(registration: RegistrationRecord<Reference>) {
-    if (this.#phase === "preparing" && this.#roles.has(registration)) {
+    if (
+      this.#phase === "preparing" &&
+      (this.plan.selections.has(registration) || this.plan.removals.has(registration))
+    ) {
       this.#controller.abort(
         new PlatformError(
           selectionSupersededCode,

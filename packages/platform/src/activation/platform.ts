@@ -261,9 +261,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return admittedOperation;
       }, signal);
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
-      for (const selection of operation.plan.selections) {
+      for (const selection of operation.plan.selections.values()) {
         operation.checkpoint();
-        selection.registration.assertCurrent(selection);
+        selection.registration.assertCurrent(selection.revision);
         if (selection.registration.actionFor(selection.artifact) !== "reuse") {
           loaded.set(
             selection.artifact,
@@ -346,17 +346,15 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   ): Promise<ApplyResult | undefined> {
     const activation = operation.plan;
     this.#assertActive();
-    if (activation.selections.length) this.#assertPlacement();
+    if (activation.selections.size) this.#assertPlacement();
     operation.checkpoint();
     activation.assertCurrent();
     activation.assertValid(this.#registrations);
     const { host, group, authorize } = this.#ports();
-    const pending = activation.selections.filter(
+    const pending = [...activation.selections.values()].filter(
       (selection) => selection.registration.actionFor(selection.artifact) !== "reuse",
     );
-    const removedInstallations = ownedInstallations(
-      activation.removals.map(({ registration }) => registration),
-    );
+    const removedInstallations = ownedInstallations([...activation.removals.keys()]);
     if (!pending.length && !removedInstallations.length) {
       this.#commitSelections(activation);
       return undefined;
@@ -523,9 +521,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #commitSelections(plan: ActivationPlan<Reference>) {
-    for (const selection of plan.selections)
+    for (const selection of plan.selections.values())
       selection.registration.clearFailure(selection.revision);
-    const removed = plan.removals.map(({ registration }) => registration);
+    const removed = [...plan.removals.keys()];
     this.#commitRemovals(removed);
     if (removed.length) this.#supersede(removed);
   }

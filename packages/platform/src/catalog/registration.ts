@@ -209,13 +209,9 @@ export class RegistrationRecord<Reference> {
     });
   }
 
-  assertCurrent(selection: Selection<Reference>) {
+  assertCurrent(revision: number) {
     const state = this.#state;
-    if (
-      state.phase !== "selected" ||
-      state.revision !== selection.revision ||
-      state.artifact !== selection.artifact
-    ) {
+    if (state.phase !== "selected" || state.revision !== revision) {
       throw new PlatformError(
         selectionSupersededCode,
         `Selection for '${this.name}' changed during activation`,

@@ -20,7 +20,7 @@ export function recordActivationFailure<Reference>(
         cause: error,
       });
   let recorded: RecordedFailure | undefined;
-  for (const selection of plan.selections) {
+  for (const selection of plan.selections.values()) {
     if (selection.registration.actionFor(selection.artifact) !== "reuse") {
       selection.registration.fail(
         selection.revision,

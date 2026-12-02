@@ -46,9 +46,8 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
 }
 
 export class ActivationPlan<Reference> {
-  readonly selections: ReadonlyArray<Selection<Reference>>;
-  readonly removals: ReadonlyArray<Selection<Reference>>;
-  readonly #removed: ReadonlySet<RegistrationRecord<Reference>>;
+  readonly selections: ReadonlyMap<RegistrationRecord<Reference>, Selection<Reference>>;
+  readonly removals: ReadonlyMap<RegistrationRecord<Reference>, number>;
   readonly #parents: ReadonlyMap<string, string | undefined>;
   readonly #rootBlockers: ReadonlyArray<ActivationBlocker>;
 
@@ -57,12 +56,12 @@ export class ActivationPlan<Reference> {
     roots: ReadonlyArray<RegistrationRecord<Reference>>,
     removing: ReadonlyArray<RegistrationRecord<Reference>> = [],
   ) {
-    const selections: Selection<Reference>[] = [];
+    const selections = new Map<RegistrationRecord<Reference>, Selection<Reference>>();
     const blockers: ActivationBlocker[] = [];
-    const removed = new Set(removing);
+    const removals = new Map(removing.map((record) => [record, record.selectionRevision]));
     const parents = new Map<string, string | undefined>();
     const admitted = roots.filter((root) => {
-      if (!removed.has(root)) return true;
+      if (!removals.has(root)) return true;
       blockers.push(
         blocker(
           registrationDependencyMissingCode,
@@ -77,17 +76,16 @@ export class ActivationPlan<Reference> {
       function* (registration) {
         for (const name of Object.keys(registration.selectedArtifact.manifest.dependencies)) {
           const dependency = registrations.get(name);
-          if (dependency && !removed.has(dependency)) yield dependency;
+          if (dependency && !removals.has(dependency)) yield dependency;
         }
       },
       {
         enter: (registration, parent) => parents.set(registration.name, parent?.name),
-        leave: (registration) => selections.push(registration.capture()),
+        leave: (registration) => selections.set(registration, registration.capture()),
       },
     );
-    this.selections = Object.freeze(selections);
-    this.removals = Object.freeze(removing.map((registration) => registration.capture()));
-    this.#removed = removed;
+    this.selections = selections;
+    this.removals = removals;
     this.#parents = parents;
     this.#rootBlockers = Object.freeze(blockers);
     Object.freeze(this);
@@ -96,15 +94,15 @@ export class ActivationPlan<Reference> {
   preview(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(
-        this.removals.map((selection) =>
+        Array.from(this.removals, ([registration, revision]) =>
           Object.freeze({
-            registrationId: selection.registration.id,
-            selectionRevision: selection.revision,
+            registrationId: registration.id,
+            selectionRevision: revision,
           }),
         ),
       ),
       selections: Object.freeze(
-        this.selections.map((selection) =>
+        Array.from(this.selections.values(), (selection) =>
           Object.freeze({
             registrationId: selection.registration.id,
             selectionRevision: selection.revision,
@@ -122,19 +120,20 @@ export class ActivationPlan<Reference> {
   }
 
   assertCurrent() {
-    for (const selection of [...this.selections, ...this.removals])
-      selection.registration.assertCurrent(selection);
+    for (const selection of this.selections.values())
+      selection.registration.assertCurrent(selection.revision);
+    for (const [registration, revision] of this.removals) registration.assertCurrent(revision);
   }
 
   // Selection revisions are fixed for this activation. Committed origins can change while it loads.
   #blockers(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>) {
     const candidate = new Map<string, ArtifactDescriptor>();
     for (const registration of registrations.values()) {
-      if (this.#removed.has(registration)) continue;
+      if (this.removals.has(registration)) continue;
       const origin = registration.activeOrigin;
       if (origin) candidate.set(registration.name, origin);
     }
-    for (const selection of this.selections)
+    for (const selection of this.selections.values())
       candidate.set(selection.registration.name, selection.artifact);
     const blockers = [...this.#rootBlockers];
     validateArtifacts(candidate, this.#parents, blockers);
