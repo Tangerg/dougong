@@ -417,7 +417,10 @@ describe("SnapshotPublisher", () => {
   });
 
   it("releases a withdrawn listener while other subscriptions remain live", async () => {
-    using publisher = new SnapshotPublisher(() => 1, () => undefined);
+    using publisher = new SnapshotPublisher(
+      () => 1,
+      () => undefined,
+    );
     const other = vi.fn<() => void>();
     using _active = publisher.view.subscribe(other);
     function withdraw() {
