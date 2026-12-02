@@ -19,8 +19,8 @@ export interface CapturedPlatformOptions<Reference> {
   readonly apiVersion: string;
   readonly host: Host;
   readonly group: Group | undefined;
-  readonly loader: Loader<Reference>;
-  readonly authorizer: Authorizer;
+  readonly load: Loader<Reference>["load"];
+  readonly authorize: Authorizer["authorize"];
   readonly report: (error: unknown) => void;
 }
 
@@ -55,18 +55,19 @@ export function capturePlatformOptions<Reference>(
   }
   if (group !== undefined && host.group(group.id) !== group)
     throw new TypeError("Platform Group must be committed in its Host");
-  if (typeof loader?.load !== "function")
-    throw new TypeError("Platform loader must implement load()");
+  const load = loader?.load;
+  if (typeof load !== "function") throw new TypeError("Platform loader must implement load()");
   const policy = authorizer === undefined ? new PermissionSet() : authorizer;
-  if (typeof policy?.authorize !== "function")
+  const authorize = policy?.authorize;
+  if (typeof authorize !== "function")
     throw new TypeError("Platform authorizer must implement authorize()");
-  return Object.freeze({
+  return Object.freeze<CapturedPlatformOptions<Reference>>({
     id,
     apiVersion,
     host,
     group,
-    loader,
-    authorizer: policy,
+    load: (reference, signal) => Reflect.apply(load, loader, [reference, signal]),
+    authorize: (request, signal) => Reflect.apply(authorize, policy, [request, signal]),
     report: createReporter(captureLogger(logger === undefined ? console : logger)),
   });
 }

@@ -452,3 +452,41 @@ it("uses the adapter receivers and supplies the Artifact descriptor in both admi
   expect(platformOptions.loader.load).toHaveBeenCalledOnce();
   await platform[Symbol.asyncDispose]();
 });
+
+it("keeps the admitted adapter methods for loading and final authorization", async () => {
+  const refusal = new Error("Refused final admission");
+  const replacementAuthorize = vi.fn<Authorizer["authorize"]>();
+  const authorize = vi.fn<Authorizer["authorize"]>(({ operation }) => {
+    if (operation === "activate") throw refusal;
+    authorizer.authorize = replacementAuthorize;
+  });
+  const authorizer = { authorize };
+  const loadModule = (name: string) => ({ default: emptyPlugin(name) });
+  const load = vi.fn<typeof loadModule>(loadModule);
+  const replacementLoad = vi.fn<typeof loadModule>(loadModule);
+  const loader = { load };
+  const host = createHost();
+  const platform = createPlatform({
+    id: "adapters",
+    host,
+    apiVersion: "1.0.0",
+    loader,
+    authorizer,
+  });
+  const registration = await select(platform, "sample", "sample");
+  loader.load = replacementLoad;
+
+  try {
+    await expect(platform.activate([registration])).rejects.toBe(refusal);
+    expect(authorize.mock.calls.map(([request]) => request.operation)).toEqual([
+      "load",
+      "activate",
+    ]);
+    expect(load).toHaveBeenCalledOnce();
+    expect(replacementAuthorize).not.toHaveBeenCalled();
+    expect(replacementLoad).not.toHaveBeenCalled();
+    expect(registration.installation).toBeUndefined();
+  } finally {
+    await platform[Symbol.asyncDispose]();
+  }
+});

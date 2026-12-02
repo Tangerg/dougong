@@ -94,9 +94,8 @@ export interface Platform<Reference> extends AsyncDisposable {
 
 interface PlatformPorts {
   readonly host: Host;
-  readonly authorizer: Authorizer;
+  readonly authorize: Authorizer["authorize"];
   readonly group: Group | undefined;
-  readonly reportNotificationFailure: (error: unknown) => void;
 }
 
 type PlatformState =
@@ -152,29 +151,24 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #state: PlatformState;
 
   constructor(options: PlatformOptions<Reference>) {
-    const { id, apiVersion, host, group, loader, authorizer, report } =
+    const { id, apiVersion, host, group, load, authorize, report } =
       capturePlatformOptions(options);
     this.id = id;
     this.apiVersion = apiVersion;
-    const ports: PlatformPorts = Object.freeze({
-      host,
-      group,
-      authorizer,
-      reportNotificationFailure: report,
-    });
+    const ports = Object.freeze({ host, group, authorize });
     this.#state = { phase: "active", ports };
     this.#catalog = new ArtifactCatalog(apiVersion);
     this.catalog = this.#catalog.facade;
     this.#modules = new LoadedModules({
-      loader,
-      authorizer,
+      load,
+      authorize,
       assertPlacement: () => this.#assertPlacement(),
     });
     this.#hostSnapshot = host.diagnostics.get();
     this.#projection = this.#snapshot();
     this.#publisher = new SnapshotPublisher(
       () => (this.#projection = this.#snapshot(this.#projection)),
-      ports.reportNotificationFailure,
+      report,
     );
     this.#hostObservation = new HostObservation(host.diagnostics, this.#synchronize.bind(this));
     this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
@@ -358,7 +352,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const removing = operation.plan.removals.map(({ registration }) => registration);
     const candidate = new ActivationPlan(this.#registrations, roots, removing);
     candidate.assertValid();
-    const { host, group, authorizer } = this.#ports();
+    const { host, group, authorize } = this.#ports();
     const pending = candidate.selections.filter(
       (selection) => selection.registration.actionFor(selection.artifact) !== "reuse",
     );
@@ -374,7 +368,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       operation.signal,
       async (signal) => {
         for (const artifact of admission)
-          await authorizeArtifact(authorizer, artifact, "activate", signal);
+          await authorizeArtifact(authorize, artifact, "activate", signal);
       },
       plan,
     );

@@ -23,6 +23,8 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 
 `PlatformOptions.id` distinguishes delivery namespaces in a shared Host. Optional `group` must already be committed in the given Host. Application code supplies the application API version through `PlatformOptions.apiVersion`. Platform captures that version and checks the compatibility range declared by `Manifest.apiVersion`. Host is the Core execution boundary.
 
+Platform captures `Loader.load` and `Authorizer.authorize` at construction and invokes each with its original object as `this`. Load and activation admission use the same captured method. Application code can update policy through state owned by the Authorizer.
+
 An Artifact's `revision` is a caller-supplied content or release identity, never a clock-generated version. Reuse requires the revision and validated Manifest of the same committed Installation to match the selection. The order of dependencies, activation events and permissions does not affect that match. Registration's `selectionRevision` rejects stale activation. `activeOrigin` derives from Installation origin, which is already correct inside Core commit notifications.
 
 Artifact configuration is input for installing or updating that release, not desired state that continually overrides Core. If application code updates configuration directly through Core while the origin still matches, later activation reuses the Installation and preserves its current configuration. Deliver a new configuration by adding and selecting a new Artifact revision. Platform does not maintain another independently mutable runtime configuration.

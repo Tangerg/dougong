@@ -3,7 +3,7 @@ import { describeArtifact, type ArtifactDescriptor } from "../artifacts/artifact
 import { Preparation } from "./preparation.js";
 
 export function authorizeArtifact(
-  authorizer: Authorizer,
+  authorize: Authorizer["authorize"],
   artifact: ArtifactDescriptor,
   operation: AdmissionRequest["operation"],
   signal: AbortSignal,
@@ -11,7 +11,7 @@ export function authorizeArtifact(
   return Preparation.waitFor(
     (admissionSignal) =>
       requireApproval(
-        authorizer.authorize(
+        authorize(
           Object.freeze({ artifact: describeArtifact(artifact), operation }),
           admissionSignal,
         ),
