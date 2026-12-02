@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { batchSnapshotNotifications, SnapshotPublisher } from "../src/advanced";
 
-const RELEASE_PASSES = 8;
 const NOTIFICATION_CHAIN_LENGTH = 4096;
 
 describe("snapshot notification error boundaries", () => {
@@ -225,8 +225,6 @@ describe("snapshot notification error boundaries", () => {
   it.each(["delivered", "cancelled"] as const)(
     "releases a boundary capture after its notification is %s while the publisher is retained",
     async (outcome) => {
-      const forceGc = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-      if (!forceGc) throw new TypeError("Retention tests require Node.js --expose-gc");
       using publisher = new SnapshotPublisher(
         () => 0,
         () => undefined,
@@ -237,13 +235,7 @@ describe("snapshot notification error boundaries", () => {
         outcome === "cancelled" ? () => subscription[Symbol.dispose]() : undefined,
       );
 
-      for (let pass = 0; pass < RELEASE_PASSES && reference.deref(); pass++) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        forceGc();
-        forceGc();
-      }
-
-      expect(reference.deref()).toBeUndefined();
+      await expectCollected({ capture: reference });
       expect(publisher.view.get()).toBe(0);
     },
   );

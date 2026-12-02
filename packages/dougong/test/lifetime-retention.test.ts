@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { event, extensionPoint, service } from "../src/contracts/contracts";
 import { createResourceAuthority, type Resource } from "../src/contracts/resource";
 import { ContractRegistry } from "../src/contracts/contract-registry";
@@ -12,7 +13,6 @@ import type { Host } from "../src/execution/host-api";
 const resourceAuthority = createResourceAuthority();
 
 const RESOURCE_COUNT = 64;
-const RELEASE_PASSES = 8;
 const HANDLE_KINDS = [
   "cleanup",
   "child",
@@ -27,25 +27,6 @@ const HANDLE_KINDS = [
 ] as const;
 const empty = definePlugin({ name: "empty", setup() {} });
 
-function forceGc() {
-  const collect = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-  if (!collect) throw new TypeError("Retention tests require Node.js --expose-gc");
-  collect();
-  collect();
-}
-
-async function collect(references: readonly WeakRef<object>[]) {
-  for (
-    let pass = 0;
-    pass < RELEASE_PASSES && references.some((reference) => reference.deref());
-    pass++
-  ) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    forceGc();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-}
-
 async function release(resource: Resource) {
   if (Symbol.asyncDispose in resource) await resource[Symbol.asyncDispose]();
   else resource[Symbol.dispose]();
@@ -59,8 +40,7 @@ describe("lifetime retention", () => {
       const reference = await rejectedTaskAdoption(owner, other);
       expect(owner.snapshot().tasks).toBe(0);
       expect(other.snapshot().cleanups).toBe(0);
-      await collect([reference]);
-      expect(reference.deref()).toBeUndefined();
+      await expectCollected({ reference: reference });
       expect(other.phase).toBe("active");
     } finally {
       await Promise.all([owner.stop(), other.stop()]);
@@ -78,33 +58,28 @@ describe("lifetime retention", () => {
     const baseline = owner.snapshot();
     const references = await createAndReleaseResources(owner, events, contributions, view);
     expect(owner.snapshot()).toEqual(baseline);
-    await collect(references);
-    for (const reference of references) expect.soft(reference.deref()).toBeUndefined();
+    await expectCollected(references);
     await owner.stop();
   });
 
   it("releases an empty ContributionStore after its final owner", async () => {
     const registry = new ContributionRegistry(() => undefined);
     const reference = await releasedStore(registry);
-    await collect([reference]);
-    expect(reference.deref()).toBeUndefined();
+    await expectCollected({ reference: reference });
   });
 
   it.each(HANDLE_KINDS)(
     "does not retain a Host or payload through a released %s handle",
     async (kind) => {
       const fixture = await retainedHandle(kind);
-      await collect([...fixture.references.values()]);
-      for (const [name, reference] of fixture.references)
-        expect.soft(reference.deref(), `${kind} retained ${name}`).toBeUndefined();
+      await expectCollected(Object.fromEntries(fixture.references));
       expect(fixture.handle).toBeDefined();
     },
   );
 
   it("does not retain an active Host through a released child scope", async () => {
     const fixture = await releasedChild();
-    await collect([fixture.host]);
-    expect(fixture.host.deref()).toBeUndefined();
+    await expectCollected({ host: fixture.host });
     expect(fixture.child.signal.aborted).toBe(true);
     expect(fixture.child.signal.reason).toMatchObject({
       name: "AbortError",
@@ -117,18 +92,14 @@ describe("lifetime retention", () => {
     "detaches structural authority callbacks from a released %s handle",
     async (kind) => {
       const fixture = await releasedAuthorityScope(kind);
-      await collect([...fixture.references.values()]);
-      for (const [name, reference] of fixture.references)
-        expect.soft(reference.deref(), `Released ${kind} retained ${name}`).toBeUndefined();
+      await expectCollected(Object.fromEntries(fixture.references));
       expect(fixture.handle.signal.aborted).toBe(true);
     },
   );
 
   it("detaches terminal views and root handles after deferred provider retirement", async () => {
     const fixture = await completedLateRetirement();
-    await collect([...fixture.references.values()]);
-    for (const [name, reference] of fixture.references)
-      expect.soft(reference.deref(), `Late retirement retained ${name}`).toBeUndefined();
+    await expectCollected(Object.fromEntries(fixture.references));
     expect(fixture.view.get()).toMatchObject({ status: "quarantined", unresolved: [] });
     expect(fixture.owner.signal.aborted).toBe(true);
     expect(fixture.subscription).toBeDefined();
@@ -136,22 +107,19 @@ describe("lifetime retention", () => {
 
   it("keeps historical lifetime values without retaining their Host", async () => {
     const fixture = await historicalSnapshot(false);
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(fixture.snapshot.installations[0]?.lifetime?.phase).toBe("active");
   });
 
   it("captures historical failures without retaining Error causes or their Host", async () => {
     const fixture = await historicalSnapshot(true);
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(fixture.snapshot.error).toBeDefined();
   });
 
   it("collects an abandoned active Host without retained capabilities", async () => {
     const reference = await abandonedHost();
-    await collect([reference]);
-    expect(reference.deref()).toBeUndefined();
+    await expectCollected({ reference: reference });
   });
 
   it.each([
@@ -163,10 +131,7 @@ describe("lifetime retention", () => {
     "releases execution through a terminal $kind view (created after quarantine: $afterQuarantine)",
     async ({ kind, afterQuarantine }) => {
       const fixture = await terminalView(kind, afterQuarantine);
-      await collect([...fixture.references.values()]);
-      for (const [name, reference] of fixture.references) {
-        expect.soft(reference.deref(), `Terminal view retained ${name}`).toBeUndefined();
-      }
+      await expectCollected(Object.fromEntries(fixture.references));
       expect(fixture.view.get()).toBeDefined();
       fixture.subscription?.[Symbol.dispose]();
     },
@@ -174,15 +139,13 @@ describe("lifetime retention", () => {
 
   it("releases registry authority from a discarded Contract writer", async () => {
     const fixture = discardedWriter();
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(() => fixture.writer.remember(event("retention/discarded"))).toThrow("discarded");
   });
 
   it("does not retain a Host through a removed Installation", async () => {
     const fixture = await removedInstallation();
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(fixture.installation.status).toBe("removed");
   });
 
@@ -190,8 +153,7 @@ describe("lifetime retention", () => {
     "does not retain a Host through a rejected candidate handle (stack: %s)",
     async (stack) => {
       const fixture = await rejectedCandidate(stack);
-      await collect([fixture.reference]);
-      expect(fixture.reference.deref()).toBeUndefined();
+      await expectCollected({ reference: fixture.reference });
       expect(fixture.installation.status).not.toBe("running");
       expect(fixture.error).toBeDefined();
     },
@@ -199,15 +161,13 @@ describe("lifetime retention", () => {
 
   it("does not retain a Host through a removed ownership Group", async () => {
     const fixture = await removedGroup();
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(fixture.group.id).toBe("parent");
   });
 
   it("does not grant late Group declarations authority during ancestor removal", async () => {
     const fixture = await lateGroup();
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(fixture.group.id).toBe("late");
   });
 
@@ -215,16 +175,14 @@ describe("lifetime retention", () => {
     "a pending Installation alone cannot retain the Engine (planned: %s)",
     async (planned) => {
       const fixture = await abandonedInstallation(planned);
-      await collect([fixture.reporter]);
-      expect(fixture.reporter.deref()).toBeUndefined();
+      await expectCollected({ reporter: fixture.reporter });
       expect(fixture.installation.status).toBe("pending");
     },
   );
 
   it("does not retain configuration authority through an unapplied Group declaration", async () => {
     const fixture = unappliedGroup();
-    await collect([fixture.reference]);
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reference: fixture.reference });
     expect(fixture.group.id).toBe("unapplied");
   });
 });
@@ -243,21 +201,39 @@ async function createAndReleaseResources(
   contributions: ReturnType<ContributionRegistry["scope"]>,
   view: ReturnType<ContributionRegistry["view"]>,
 ) {
-  const references: WeakRef<object>[] = [];
-  const remember = <T extends object>(value: T) => {
-    references.push(new WeakRef(value));
+  const references: Record<string, WeakRef<object>> = {};
+  const remember = <T extends object>(name: string, value: T) => {
+    references[name] = new WeakRef(value);
     return value;
   };
   const pending: PromiseLike<unknown>[] = [];
   const notice = event<void>("retention/notice");
   const items = extensionPoint<number>("retention/items");
   for (let index = 0; index < RESOURCE_COUNT; index++) {
-    pending.push(remember(owner.child(`child-${index}`))[Symbol.asyncDispose]());
-    pending.push(remember(owner.defer(() => undefined))[Symbol.asyncDispose]());
-    remember(contributions.add(items, `item-${index}`, index))[Symbol.dispose]();
-    remember(events.on(notice, () => undefined))[Symbol.dispose]();
-    remember(view.subscribe(remember(() => undefined)))[Symbol.dispose]();
-    pending.push(remember(owner.spawn(() => undefined)).result);
+    pending.push(remember(`child ${index}`, owner.child(`child-${index}`))[Symbol.asyncDispose]());
+    pending.push(
+      remember(
+        `cleanup ${index}`,
+        owner.defer(() => undefined),
+      )[Symbol.asyncDispose](),
+    );
+    remember(`contribution ${index}`, contributions.add(items, `item-${index}`, index))[
+      Symbol.dispose
+    ]();
+    remember(
+      `listener ${index}`,
+      events.on(notice, () => undefined),
+    )[Symbol.dispose]();
+    remember(
+      `subscription ${index}`,
+      view.subscribe(remember(`subscriber ${index}`, () => undefined)),
+    )[Symbol.dispose]();
+    pending.push(
+      remember(
+        `task ${index}`,
+        owner.spawn(() => undefined),
+      ).result,
+    );
   }
   await Promise.all(pending);
   return references;
@@ -701,8 +677,7 @@ it("keeps stale Plan reports and pending identities without retaining their plug
   await entered.promise;
   await host.start();
   try {
-    await collect([reference]);
-    expect(reference.deref()).toBeUndefined();
+    await expectCollected({ reference: reference });
   } finally {
     finish.resolve();
     expect(await validation).toMatchObject({ code: "PLAN_STALE" });
@@ -779,9 +754,7 @@ async function terminalHandles() {
 
 it("a quarantined Installation or pre-quarantine draft cannot retain or advance execution", async () => {
   const fixture = await terminalHandles();
-  await collect([fixture.reporter, fixture.payload]);
-  expect(fixture.reporter.deref()).toBeUndefined();
-  expect(fixture.payload.deref()).toBeUndefined();
+  await expectCollected({ reporter: fixture.reporter, payload: fixture.payload });
   expect(fixture.owner.status).toBe("quarantined");
   expect(fixture.owner.origin).toEqual({ revision: "v1" });
   expect(fixture.unresolved.status).toBe("removed");
@@ -830,8 +803,7 @@ it("a stalled validator cannot retain a Host once its revision has ended", async
   const finish = Promise.withResolvers<void>();
   const fixture = await obsoleteValidation(finish.promise);
   try {
-    await collect([fixture.reporter]);
-    expect(fixture.reporter.deref()).toBeUndefined();
+    await expectCollected({ reporter: fixture.reporter });
   } finally {
     finish.resolve();
     await fixture.planning;

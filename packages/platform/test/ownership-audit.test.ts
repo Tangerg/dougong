@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { createResourceAuthority, createHost, definePlugin, type AnyPlugin } from "dougong";
 import { createPlatform, defineManifest, type Platform, type Registration } from "../src";
 import { add, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
@@ -170,7 +171,11 @@ it("does not pin withdrawn artifact references or loaded plugins for a live Plat
     await platform.activate([registration]);
     await platform.remove(registration);
     platform.catalog.remove(artifact);
-    return [new WeakRef(reference), new WeakRef(plugin), new WeakRef(artifact)];
+    return {
+      reference: new WeakRef(reference),
+      plugin: new WeakRef(plugin),
+      artifact: new WeakRef(artifact),
+    };
   }
   await expectCollected(await retired());
   expect(platform.status).toBe("active");
@@ -207,26 +212,13 @@ it("detaches an aborted caller while a different caller still waits on a shared 
     return new WeakRef(reason);
   }
   try {
-    await expectCollected([await cancelled()]);
+    await expectCollected({ reason: await cancelled() });
   } finally {
     resume.resolve();
     await pending;
     await platform[Symbol.asyncDispose]();
   }
 });
-
-async function expectCollected(references: ReadonlyArray<WeakRef<object>>) {
-  const collectGarbage = globalThis.gc;
-  if (!collectGarbage) throw new TypeError("Retention tests require Node.js --expose-gc");
-  for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-    await nextTurn();
-    collectGarbage();
-    collectGarbage();
-  }
-  expect(references.map((reference) => reference.deref() === undefined)).toEqual(
-    references.map(() => true),
-  );
-}
 
 it("validates cycles in retained committed origins as well as the selected closure", async () => {
   const { host, platform } = fixture(

@@ -153,7 +153,7 @@ export async function planetScenario(): Promise<ExampleResult> {
     },
   });
 
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "planet-example",
     installations: [
@@ -168,7 +168,7 @@ export async function planetScenario(): Promise<ExampleResult> {
 
   const remoteReference = "remote";
   const remoteActivation = "media:remote";
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "media-providers",
     host,
     apiVersion: "1.0.0",
@@ -205,9 +205,6 @@ export async function planetScenario(): Promise<ExampleResult> {
   await superseded;
   await platform.remove(remote);
   await host.use(PLAYER, (player) => player.play("outro"));
-
-  await platform[asyncDisposeSymbol]();
-  await host.stop();
 
   return exampleResult({
     id: "09",

@@ -118,7 +118,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
       workspaceRoot = dependencies.workspace.root;
     },
   });
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "lynx-example",
     groups: [{ id: workspaceGroupId }],
@@ -130,7 +130,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
     ],
   });
   await host.start();
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "workspace-extensions",
     host,
     apiVersion: "1.0.0",
@@ -182,7 +182,6 @@ export async function lynxScenario(): Promise<ExampleResult> {
     async (commands) => (await commands.list()).length,
   );
   const closedView = await expectFailure("LIFETIME_DISPOSED", workspacePanels.get);
-  await host.stop();
   return exampleResult({
     id: "10",
     title: "Lynx: a domain catalog, workspace ownership and updates in place",

@@ -1,10 +1,4 @@
-import {
-  createResourceAuthority,
-  asyncDisposeSymbol,
-  createHost,
-  definePlugin,
-  service,
-} from "dougong";
+import { createResourceAuthority, createHost, definePlugin, service } from "dougong";
 import { MemoryLoader } from "@dougongjs/platform";
 import { DeploymentController } from "./deployment-controller.js";
 import { exampleResult, expectFailure, type ExampleResult } from "./example.js";
@@ -40,9 +34,9 @@ export async function declarativePlan(): Promise<ExampleResult> {
       toolStarts++;
     },
   });
-  const host = createHost({ resourceAuthority, name: "declarative-plan-example" });
+  await using host = createHost({ resourceAuthority, name: "declarative-plan-example" });
   await host.start();
-  const deployment = new DeploymentController({
+  await using deployment = new DeploymentController({
     id: "deployment",
     host,
     apiVersion: "1.0.0",
@@ -77,8 +71,6 @@ export async function declarativePlan(): Promise<ExampleResult> {
   const { value: afterCommit } = await host.use(GREETER, (greeter) => greeter.greet());
   const legacyAfterCommit = legacyDisposals;
   const deployed = [...deployment.diagnostics.get().registrations.keys()].sort().join(", ");
-  await deployment[asyncDisposeSymbol]();
-  await host.stop();
   return exampleResult({
     id: "11",
     title: "A desired-state controller compiled into one activation Plan",

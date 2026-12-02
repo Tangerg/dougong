@@ -1,6 +1,5 @@
 import {
   createResourceAuthority,
-  asyncDisposeSymbol,
   createHost,
   definePlugin,
   extensionPoint,
@@ -145,13 +144,13 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
     ["theme-v1", { default: viewPlugin(THEME, "theme", "Theme v1") }],
     ["theme-v2", { default: viewPlugin(THEME, "theme", "Theme v2") }],
   ]);
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "hot-module-replacement-example",
     installations: [{ id: "observer", plugin: observer }],
   });
   await host.start();
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "workbench-extensions",
     host,
     apiVersion: "1.0.0",
@@ -199,9 +198,6 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
 
   const after = await labels(views, ", ");
   const publishedSnapshots = await Promise.all(snapshots);
-
-  await platform[asyncDisposeSymbol]();
-  await host.stop();
 
   return exampleResult({
     id: "12",

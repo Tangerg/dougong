@@ -1,6 +1,7 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../tooling/testing/garbage";
 import type { ResolvedValue } from "dougong";
 import { abandonOnAbort } from "../src/abandon-on-abort";
 
@@ -249,29 +250,11 @@ it("keeps waiting after a synthetic abort and rejects with the controller's real
 });
 
 it("detaches a cancelled waiter while its external operation remains pending", async () => {
-  const collectGarbage = globalThis.gc;
-  if (!collectGarbage) throw new TypeError("Retention tests require Node.js --expose-gc");
   const operation = Promise.withResolvers<never>();
   const references = await abandonPendingWait(operation.promise);
 
   try {
-    for (
-      let pass = 0;
-      pass < 12 && Object.values(references).some((reference) => reference.deref());
-      pass++
-    ) {
-      await setImmediate();
-      collectGarbage();
-      collectGarbage();
-    }
-    expect(
-      Object.fromEntries(
-        Object.entries(references).map(([name, reference]) => [
-          name,
-          reference.deref() === undefined,
-        ]),
-      ),
-    ).toEqual({ signal: true, reason: true, result: true, start: true });
+    await expectCollected(references);
   } finally {
     operation.reject(new Error("late failure remains observed"));
     await setImmediate();

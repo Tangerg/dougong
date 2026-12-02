@@ -22,7 +22,7 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
     },
   });
 
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "reactive-lifetime",
     installations: [{ id: "connection", plugin: connectionPlugin }],

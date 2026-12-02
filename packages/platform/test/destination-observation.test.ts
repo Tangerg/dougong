@@ -1,7 +1,8 @@
 import { createHost, createResourceAuthority, definePlugin, type Disposable } from "dougong";
 import { describe, expect, it } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { createPlatform } from "../src";
-import { nextTurn, select, withDiagnosticsSubscription } from "./fixtures";
+import { select, withDiagnosticsSubscription } from "./fixtures";
 
 const resourceAuthority = createResourceAuthority();
 
@@ -99,26 +100,17 @@ describe.each(["load", "activate"] as const)("%s destination observation", (phas
         await platform[Symbol.asyncDispose]();
         return {
           view: platform.diagnostics,
-          references: [
-            new WeakRef(platform),
-            new WeakRef(loader),
-            new WeakRef(authorizer),
-            new WeakRef(logger),
-          ],
+          references: {
+            platform: new WeakRef(platform),
+            loader: new WeakRef(loader),
+            authorizer: new WeakRef(authorizer),
+            logger: new WeakRef(logger),
+          },
         };
       }
       try {
         const { view, references } = await rejectActivation();
-        for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-          await nextTurn();
-          globalThis.gc!();
-        }
-        expect(references.map((reference) => reference.deref())).toEqual([
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-        ]);
+        await expectCollected(references);
         expect(view.get().status).toBe("disposed");
         await host.start();
         expect(reports).toEqual([]);

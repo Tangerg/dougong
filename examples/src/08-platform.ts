@@ -1,6 +1,5 @@
 import {
   createResourceAuthority,
-  asyncDisposeSymbol,
   createHost,
   definePlugin,
   extensionPoint,
@@ -33,13 +32,13 @@ export async function lazyPlatform(): Promise<ExampleResult> {
         contributions.add(COMMANDS, action.id, { ...action, run: () => "loaded" });
     },
   });
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "lazy-platform",
     installations: [{ id: "shell", plugin: shell }],
   });
   await host.start();
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "commands",
     host,
     apiVersion: "1.0.0",
@@ -69,8 +68,6 @@ export async function lazyPlatform(): Promise<ExampleResult> {
   }));
   const after = commands.get().length;
   await platform.remove(registration);
-  await platform[asyncDisposeSymbol]();
-  await host.stop();
   return exampleResult({
     id: "08",
     title: "Code that arrives from outside the build",

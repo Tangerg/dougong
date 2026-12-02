@@ -4,7 +4,13 @@
   "rules": {
     "unicorn/no-useless-spread": "off",
     "typescript/no-this-alias": "off",
-    "typescript/consistent-type-imports": "error"
+    "typescript/consistent-type-imports": "error",
+    "vitest/expect-expect": [
+      "warn",
+      {
+        "assertFunctionNames": ["expect*"]
+      }
+    ]
   },
   "ignorePatterns": ["packages/*/dist/**", "node_modules/**", "coverage/**"]
 }

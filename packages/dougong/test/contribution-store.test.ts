@@ -1,5 +1,6 @@
 import { createResourceAuthority } from "dougong";
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { extensionPoint } from "../src/contracts/contracts";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { ContributionStore } from "../src/contributions/contribution-store";
@@ -302,12 +303,7 @@ describe("ContributionStore invariants", () => {
     }
 
     const retained = createRetainedStore();
-    const collectionPasses = 8;
-    for (let pass = 0; pass < collectionPasses && retained.reporter.deref(); pass++) {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      globalThis.gc!();
-    }
-    expect(retained.reporter.deref()).toBeUndefined();
+    await expectCollected({ reporter: retained.reporter });
     expect(retained.store.snapshot()).toEqual([]);
     expect(retained.view.get()).toEqual([]);
   });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { SerialQueue } from "../src/advanced";
 
 describe("SerialQueue", () => {
@@ -169,17 +170,10 @@ it("drops a withdrawn command and its rejection reason while the queue is stalle
     const result = queue.run(() => payload, controller.signal);
     controller.abort(reason);
     expect(await result.catch((error: unknown) => error)).toBe(reason);
-    return [new WeakRef(payload), new WeakRef(reason)];
+    return { payload: new WeakRef(payload), reason: new WeakRef(reason) };
   }
   try {
-    const references = await withdraw();
-    const collect = globalThis.gc;
-    if (!collect) throw new Error("Retention tests require --expose-gc");
-    for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      collect();
-    }
-    expect(references.map((reference) => reference.deref())).toEqual([undefined, undefined]);
+    await expectCollected(await withdraw());
   } finally {
     first.resolve();
     await running;

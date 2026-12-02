@@ -46,7 +46,7 @@ export async function diagnostics(): Promise<ExampleResult> {
     requires: { workbench: WORKBENCH, panels: PANELS },
     setup: () => undefined,
   });
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "diagnostics",
     installations: [

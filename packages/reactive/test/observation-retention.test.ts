@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { observe, signal, type ObservationOwner, type Readable } from "../src";
 
 it.each(["missing release", "release getter failure", "registration failure"] as const)(
@@ -31,22 +32,18 @@ it.each(["missing release", "release getter failure", "registration failure"] as
           ? "ObservationOwner.defer() must return an AsyncDisposable"
           : failure,
       );
-      return [new WeakRef(source), new WeakRef(observer), new WeakRef(owner)];
+      return {
+        source: new WeakRef(source),
+        observer: new WeakRef(observer),
+        owner: new WeakRef(owner),
+      };
     }
 
     const references = rejectObservation();
     expect(subscribe).not.toHaveBeenCalled();
     expect(child).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();
-    for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      globalThis.gc!();
-    }
-    expect(references.map((reference) => reference.deref())).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    await expectCollected(references);
     await registeredCleanup();
   },
 );
@@ -93,22 +90,18 @@ it("releases the owner after successful observation shutdown while its cleanup a
     await handle[Symbol.asyncDispose]();
     return {
       handle,
-      references: [new WeakRef(source), new WeakRef(observer), new WeakRef(owner)],
+      references: {
+        source: new WeakRef(source),
+        observer: new WeakRef(observer),
+        owner: new WeakRef(owner),
+      },
     };
   }
 
   const { handle, references } = await closeObservation();
   expect(observed).toEqual([1]);
   expect(releasedChildren).toBe(1);
-  for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    globalThis.gc!();
-  }
-  expect(references.map((reference) => reference.deref())).toEqual([
-    undefined,
-    undefined,
-    undefined,
-  ]);
+  await expectCollected(references);
   await registeredCleanup();
   await handle[Symbol.asyncDispose]();
   expect(releasedChildren).toBe(1);

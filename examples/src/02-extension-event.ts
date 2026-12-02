@@ -49,7 +49,7 @@ export async function extensionAndEvent(): Promise<ExampleResult> {
     },
   });
 
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "extension-event",
     installations: [
@@ -66,7 +66,6 @@ export async function extensionAndEvent(): Promise<ExampleResult> {
 
   contribution[disposeSymbol]();
   const remaining = commands.get().length;
-  await host.stop();
 
   return exampleResult({
     id: "02",

@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { RecordedFailure } from "../src/index";
 import { SnapshotPublisher } from "../src/advanced";
 import { batchSnapshotNotifications } from "../src/observation/snapshot-view";
-
-const RELEASE_PASSES = 8;
 
 describe("SnapshotPublisher", () => {
   it("seals an inaccessible non-Error final rejection instead of retaining an obsolete value", () => {
@@ -416,15 +415,8 @@ describe("SnapshotPublisher", () => {
   );
 
   it("releases the failed reader and previous snapshot from a retained terminal view", async () => {
-    const forceGc = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-    if (!forceGc) throw new TypeError("Retention tests require Node.js --expose-gc");
     const fixture = createFailedTerminalPublisherFixture();
-    for (let pass = 0; pass < RELEASE_PASSES && fixture.reference.deref(); pass++) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      forceGc();
-      forceGc();
-    }
-    expect(fixture.reference.deref()).toBeUndefined();
+    await expectCollected({ reader: fixture.reference });
     expect(() => fixture.view.get()).toThrow(RecordedFailure);
   });
 
@@ -465,31 +457,10 @@ describe("SnapshotPublisher", () => {
   });
 
   it("does not retain callbacks through a terminal view or subscription", async () => {
-    const forceGc = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-    if (!forceGc) throw new TypeError("Retention tests require Node.js --expose-gc");
-
     const fixture = createTerminalPublisherFixture();
-    for (
-      let pass = 0;
-      pass < RELEASE_PASSES &&
-      Object.values(fixture.references).some((reference) => reference.deref());
-      pass++
-    ) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      forceGc();
-      forceGc();
-    }
-
+    await expectCollected(fixture.references);
     expect(fixture.view.get()).toBe(1);
     expect(() => fixture.subscription[Symbol.dispose]()).not.toThrow();
-    expect(
-      Object.fromEntries(
-        Object.entries(fixture.references).map(([name, reference]) => [
-          name,
-          reference.deref() === undefined,
-        ]),
-      ),
-    ).toEqual({ reader: true, reporter: true, listener: true });
   });
 });
 

@@ -89,7 +89,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
     },
   });
 
-  const host = createHost({ resourceAuthority, name: "configuration-failure" });
+  await using host = createHost({ resourceAuthority, name: "configuration-failure" });
   const initial = host.change();
   const cacheInstallation = initial.install(cachePlugin, {
     id: "cache",
@@ -121,7 +121,6 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   const { value: afterRollback } = await host.use(CACHE, (cache) => cache.capacity);
   const status = host.status;
   const { value: auditPublished } = await host.use(optional(AUDIT), (audit) => audit !== undefined);
-  await host.stop();
 
   return exampleResult({
     id: "05",

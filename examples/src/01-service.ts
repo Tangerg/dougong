@@ -26,7 +26,7 @@ export async function serviceBasics(): Promise<ExampleResult> {
     },
   });
 
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "service-basics",
     installations: [
@@ -37,7 +37,6 @@ export async function serviceBasics(): Promise<ExampleResult> {
   await host.start();
 
   trace.push(`host:${(await host.use(CLOCK, (clock) => clock.now())).value}`);
-  await host.stop();
 
   return exampleResult({
     id: "01",

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import {
   bridge,
   batch,
@@ -656,10 +657,6 @@ it("detaches computed dependants even while the application retains a terminal b
   }
   const observer = attach();
   await owner[Symbol.asyncDispose]();
-  for (let pass = 0; pass < 8 && observer.deref(); pass++) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    globalThis.gc!();
-  }
-  expect(observer.deref()).toBeUndefined();
+  await expectCollected({ observer });
   expect(() => local.get()).toThrow("disposed");
 });

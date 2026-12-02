@@ -1,21 +1,9 @@
-import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
+import { collectGarbage, expectCollected } from "../../../tooling/testing/garbage";
 import { onAbort } from "../src/advanced";
 
-const COLLECTION_PASSES = 16;
 const SOURCE_KINDS = ["controller", "composite"] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
-
-async function collect() {
-  const collectGarbage = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-  if (!collectGarbage) throw new TypeError("Retention tests require Node.js --expose-gc");
-  for (let pass = 0; pass < COLLECTION_PASSES; pass++) {
-    await setImmediate();
-    collectGarbage();
-    collectGarbage();
-    await setImmediate();
-  }
-}
 
 function captureDependents<T>(register: () => T) {
   const nativeAny = AbortSignal.any;
@@ -78,10 +66,18 @@ function activeSubscription(source: AbortSignal) {
   return { references, reasons };
 }
 
-function expectObservationReleased(references: ReturnType<typeof subscription>["references"]) {
-  expect.soft(references.callback.deref()).toBeUndefined();
-  expect.soft(references.payload.deref()).toBeUndefined();
-  for (const dependent of references.dependents) expect.soft(dependent.deref()).toBeUndefined();
+function expectObservationReleased(
+  references: ReturnType<typeof subscription>["references"],
+  ...others: ReadonlyArray<readonly [string, WeakRef<object>]>
+) {
+  return expectCollected({
+    callback: references.callback,
+    payload: references.payload,
+    ...Object.fromEntries(
+      references.dependents.map((dependent, index) => [`dependent ${index}`, dependent]),
+    ),
+    ...Object.fromEntries(others),
+  });
 }
 
 describe("abort observation retention", () => {
@@ -89,9 +85,7 @@ describe("abort observation retention", () => {
     "collects abandoned %s observations and their native dependents",
     async (kind) => {
       const references = abandonedSubscription(kind);
-      await collect();
-      expect.soft(references.source.deref()).toBeUndefined();
-      expectObservationReleased(references);
+      await expectObservationReleased(references, ["source", references.source]);
     },
   );
 
@@ -99,15 +93,13 @@ describe("abort observation retention", () => {
     "retains a %s observation only until its retained handle detaches",
     async (kind) => {
       const fixture = retainedUnsubscribe(kind);
-      await collect();
+      await collectGarbage();
       expect(fixture.references.source.deref() !== undefined).toBe(true);
       expect(fixture.references.callback.deref() !== undefined).toBe(true);
       expect(fixture.references.payload.deref()?.calls).toBe(0);
       fixture.unsubscribe();
       fixture.unsubscribe();
-      await collect();
-      expect.soft(fixture.references.source.deref()).toBeUndefined();
-      expectObservationReleased(fixture.references);
+      await expectObservationReleased(fixture.references, ["source", fixture.references.source]);
       expect(typeof fixture.unsubscribe).toBe("function");
       expect(fixture.reasons).toEqual([]);
     },
@@ -117,14 +109,13 @@ describe("abort observation retention", () => {
     "retains a %s callback while its upstream controller remains active",
     async (kind) => {
       const fixture = retainedSource(kind);
-      await collect();
+      await collectGarbage();
       expect(fixture.references.payload.deref()?.calls).toBe(0);
       const reason = { requested: true };
       fixture.controller.abort(reason);
       fixture.controller.abort();
       expect(fixture.reasons).toEqual([reason]);
-      await collect();
-      expectObservationReleased(fixture.references);
+      await expectObservationReleased(fixture.references);
       expect(fixture.controller.signal.reason).toBe(reason);
     },
   );
@@ -134,14 +125,12 @@ describe("abort observation retention", () => {
     const removed = subscription(controller.signal);
     const active = activeSubscription(controller.signal);
     removed.unsubscribe();
-    await collect();
-    expectObservationReleased(removed.references);
+    await expectObservationReleased(removed.references);
     expect(active.references.payload.deref()?.calls).toBe(0);
     const reason = { requested: true };
     controller.abort(reason);
     expect(removed.reasons).toEqual([]);
     expect(active.reasons).toEqual([reason]);
-    await collect();
-    expectObservationReleased(active.references);
+    await expectObservationReleased(active.references);
   });
 });

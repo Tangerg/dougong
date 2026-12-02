@@ -37,7 +37,7 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
     },
   });
 
-  const host = createHost({
+  await using host = createHost({
     resourceAuthority,
     name: "lifetime",
     installations: [{ id: "editor", plugin: editorPlugin }],

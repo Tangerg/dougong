@@ -1,6 +1,7 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../tooling/testing/garbage";
 import {
   createResourceAuthority,
   createHost,
@@ -930,21 +931,12 @@ describe("partial acquisition registration", () => {
         if (!rejectAfterRegistration) await generation[Symbol.asyncDispose]();
         return {
           retainedCleanup,
-          references: [new WeakRef(resource), new WeakRef(release)],
+          references: { resource: new WeakRef(resource), release: new WeakRef(release) },
         };
       }
       try {
         const { retainedCleanup, references } = await captureReleasedReferences();
-        const maximumCollectionPasses = 8;
-        for (
-          let pass = 0;
-          pass < maximumCollectionPasses && references.some((reference) => reference.deref());
-          pass++
-        ) {
-          await setImmediate();
-          globalThis.gc!();
-        }
-        expect(references.map((reference) => reference.deref())).toEqual([undefined, undefined]);
+        await expectCollected(references);
         await retainedCleanup();
       } finally {
         await host.stop();

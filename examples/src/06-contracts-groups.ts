@@ -42,7 +42,7 @@ function readerPlugin(name: string, token: Service<WorkspaceStore>, trace: strin
 
 export async function contractsAndGroups(): Promise<ExampleResult> {
   const trace: string[] = [];
-  const host = createHost({ resourceAuthority, name: "contracts-groups" });
+  await using host = createHost({ resourceAuthority, name: "contracts-groups" });
   const initial = host.change();
   const alpha = initial.group(alphaWorkspaceId);
   const beta = initial.group(betaWorkspaceId);
@@ -83,7 +83,6 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
     (store) => store !== undefined,
   );
   const { value: betaSurvived } = await host.use(BETA_STORE, (store) => store.version);
-  await host.stop();
 
   return exampleResult({
     id: "06",

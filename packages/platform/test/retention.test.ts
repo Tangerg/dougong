@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import { createResourceAuthority, createHost, definePlugin, type Disposable } from "dougong";
 import { createPlatform } from "../src";
-import { nextTurn, select, withDiagnosticsSubscription } from "./fixtures";
+import { select, withDiagnosticsSubscription } from "./fixtures";
 
 const resourceAuthority = createResourceAuthority();
 
@@ -45,19 +46,15 @@ it.each([
           ? "Host diagnostics subscribe() must return a Disposable"
           : failure,
       );
-      return [new WeakRef(loader), new WeakRef(authorizer), new WeakRef(logger)];
+      return {
+        loader: new WeakRef(loader),
+        authorizer: new WeakRef(authorizer),
+        logger: new WeakRef(logger),
+      };
     }
     try {
       const references = rejectConstruction();
-      for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-        await nextTurn();
-        globalThis.gc!();
-      }
-      expect(references.map((reference) => reference.deref())).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
+      await expectCollected(references);
       await host.start();
     } finally {
       subscription?.[Symbol.dispose]();
@@ -93,26 +90,17 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
     await expect(platform[Symbol.asyncDispose]()).rejects.toBe(failure);
     return {
       view: platform.diagnostics,
-      references: [
-        new WeakRef(platform),
-        new WeakRef(loader),
-        new WeakRef(authorizer),
-        new WeakRef(logger),
-      ],
+      references: {
+        platform: new WeakRef(platform),
+        loader: new WeakRef(loader),
+        authorizer: new WeakRef(authorizer),
+        logger: new WeakRef(logger),
+      },
     };
   }
   try {
     const { view, references } = await rejectDisposal();
-    for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-      await nextTurn();
-      globalThis.gc!();
-    }
-    expect(references.map((reference) => reference.deref())).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    await expectCollected(references);
     expect(view.get().status).toBe("disposed");
     await host.start();
   } finally {
@@ -122,27 +110,12 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
 });
 
 it("detaches terminal handles, diagnostic views and historical failures from live capabilities", async () => {
-  const collectGarbage = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-  if (!collectGarbage) throw new TypeError("Retention tests require Node.js --expose-gc");
   const fixture = await createDetachedViews();
-  const references = Object.values(fixture.references);
-  for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-    await nextTurn();
-    collectGarbage();
-    collectGarbage();
-  }
+  await expectCollected(fixture.references);
   expect(fixture.registration.status).toBe("removed");
   expect(fixture.snapshot?.status).toBe("failed");
   expect(fixture.diagnostics.get().status).toBe("disposed");
   fixture.subscription[Symbol.dispose]();
-  expect(
-    Object.fromEntries(
-      Object.entries(fixture.references).map(([name, reference]) => [
-        name,
-        reference.deref() === undefined,
-      ]),
-    ),
-  ).toEqual({ host: true, loader: true, platform: true });
 });
 
 async function createDetachedViews() {
@@ -177,31 +150,7 @@ it.each(preparationPhases)(
   "terminal Platform releases its artifact and ports despite abandoned %s that never settles",
   async (phase) => {
     const pending = Promise.withResolvers<never>();
-    const references = await abandonPreparation(phase, pending.promise);
-    const collectGarbage = (globalThis as typeof globalThis & { gc?: () => void }).gc;
-    if (!collectGarbage) throw new TypeError("Retention tests require Node.js --expose-gc");
-    for (
-      let pass = 0;
-      pass < 8 && Object.values(references).some((reference) => reference.deref());
-      pass++
-    ) {
-      await nextTurn();
-      collectGarbage();
-    }
-    expect(
-      Object.fromEntries(
-        Object.entries(references).map(([name, reference]) => [
-          name,
-          reference.deref() === undefined,
-        ]),
-      ),
-    ).toEqual({
-      logger: true,
-      reference: true,
-      loader: true,
-      host: true,
-      platform: true,
-    });
+    await expectCollected(await abandonPreparation(phase, pending.promise));
     pending.reject(new Error("late"));
   },
 );
@@ -288,26 +237,15 @@ it("releases admission, loader and logger capabilities while application code re
     await platform[Symbol.asyncDispose]();
     return {
       platform,
-      references: [
-        new WeakRef(host),
-        new WeakRef(loader),
-        new WeakRef(authorizer),
-        new WeakRef(logger),
-      ],
+      references: {
+        host: new WeakRef(host),
+        loader: new WeakRef(loader),
+        authorizer: new WeakRef(authorizer),
+        logger: new WeakRef(logger),
+      },
     };
   }
   const { platform, references } = await dispose();
-  const collectGarbage = globalThis.gc;
-  if (!collectGarbage) throw new TypeError("Retention tests require Node.js --expose-gc");
-  for (let pass = 0; pass < 8 && references.some((reference) => reference.deref()); pass++) {
-    await nextTurn();
-    collectGarbage();
-  }
+  await expectCollected(references);
   expect(platform.status).toBe("disposed");
-  expect(references.map((reference) => reference.deref())).toEqual([
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-  ]);
 });
