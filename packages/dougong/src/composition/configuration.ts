@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { onAbort } from "../primitives/abort.js";
-import { capturePlainRecord } from "../primitives/record.js";
+import { plainRecordEntries } from "../primitives/record.js";
 import { captureDataArray } from "../primitives/data-array.js";
 import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
 
@@ -39,7 +39,7 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
       );
     } else {
       const record: Record<string, ConfigurationValue> = Object.create(null);
-      for (const [key, field] of Object.entries(capturePlainRecord(value, path)))
+      for (const [key, field] of plainRecordEntries(value, path))
         if (field !== undefined) record[key] = visit(field, `${path}.${key}`);
       copy = Object.freeze(record);
     }

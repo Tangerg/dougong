@@ -206,6 +206,28 @@ describe("Plugin configuration validation", () => {
     expect(Object.isFrozen(configuration.options)).toBe(true);
   });
 
+  it("captures an enumerable getter once as an immutable configuration value", () => {
+    const read = vi.fn(() => "first");
+    const shared = {
+      get name() {
+        return read();
+      },
+      [Symbol("metadata")]: () => undefined,
+    };
+    Object.defineProperty(shared, "internal", { value: () => undefined });
+    const captured = captureConfiguration([shared, shared]) as ReadonlyArray<object>;
+    read.mockReturnValue("second");
+    expect(captured).toEqual([{ name: "first" }, { name: "first" }]);
+    expect(captured[1]).toBe(captured[0]);
+    expect(Object.getOwnPropertyDescriptor(captured[0]!, "name")).toEqual({
+      value: "first",
+      writable: false,
+      enumerable: true,
+      configurable: false,
+    });
+    expect(read).toHaveBeenCalledOnce();
+  });
+
   it("rejects unsupported input before planning can execute setup", () => {
     const setup = vi.fn<() => undefined>(() => undefined);
     const plugin = definePlugin<unknown>({ name: "configuration", setup });

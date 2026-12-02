@@ -34,6 +34,20 @@ function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
+export function plainRecordEntries(
+  value: unknown,
+  label: string,
+  options: PlainRecordOptions = {},
+) {
+  if (!isPlainRecord(value)) throw recordError(options, `${label} must be a plain record`);
+  const entries = Object.entries(value);
+  if (options.fields) {
+    for (const [key] of entries)
+      if (!options.fields.has(key)) throw recordError(options, `${label}: unknown field '${key}'`);
+  }
+  return entries;
+}
+
 export function capturePlainRecord<T extends object>(
   value: T,
   label: string,
@@ -47,15 +61,10 @@ export function capturePlainRecord(
 export function capturePlainRecord(
   value: unknown,
   label: string,
-  options: PlainRecordOptions = {},
+  options?: PlainRecordOptions,
 ): Readonly<Record<string, unknown>> {
-  if (!isPlainRecord(value)) throw recordError(options, `${label} must be a plain record`);
   const record: Record<string, unknown> = Object.create(null);
-  for (const [key, field] of Object.entries(value)) {
-    if (options.fields && !options.fields.has(key))
-      throw recordError(options, `${label}: unknown field '${key}'`);
-    record[key] = field;
-  }
+  for (const [key, field] of plainRecordEntries(value, label, options)) record[key] = field;
   return Object.freeze(record);
 }
 
