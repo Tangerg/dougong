@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,9 +13,28 @@ import {
   coverageDocumentationFailures,
 } from "../architecture/configuration-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "../architecture/markdown-document.mjs";
+import { publicDocumentationFailures } from "../architecture/documentation-surface.mjs";
 
 const renderer = await createMarkdownRenderer("docs");
 afterAll(() => disposeMdItInstance());
+
+it("requires documentation for every built public entrypoint in both languages", () => {
+  const surfaces = new Map([
+    ["dougong/undocumented", { values: ["newExport"], types: [] }],
+    ["dougong/advanced", { values: ["SnapshotPublisher", "undocumentedExport"], types: [] }],
+  ]);
+  const documents = new Map(
+    ["docs/reference/core-api.md", "docs/en/reference/core-api.md"].map((file) => [
+      file,
+      new MarkdownDocument(renderer, readFileSync(file, "utf8"), {}),
+    ]),
+  );
+  expect(publicDocumentationFailures(surfaces, documents)).toEqual([
+    "dougong/undocumented: no public documentation pages assigned",
+    "dougong/advanced: Chinese documentation omits public export 'undocumentedExport'",
+    "dougong/advanced: English documentation omits public export 'undocumentedExport'",
+  ]);
+});
 
 it("resolves site-root and relative Markdown links to the same document", () => {
   for (const target of [

@@ -167,6 +167,13 @@ export async function inspectDocumentation(surfaces) {
         failures.push(`${page}: ${failure}`);
     }
   }
+  failures.push(...publicDocumentationFailures(surfaces, documents));
+  disposeMdItInstance();
+  return { failures, errorCodes: sourceCodes.size };
+}
+
+export function publicDocumentationFailures(surfaces, documents) {
+  const failures = [];
   for (const [specifier, surface] of surfaces) {
     const paths = publicContract[specifier]?.documentation;
     if (!paths?.length) {
@@ -199,6 +206,5 @@ export async function inspectDocumentation(surfaces) {
       }
     }
   }
-  disposeMdItInstance();
-  return { failures, errorCodes: sourceCodes.size };
+  return failures;
 }
