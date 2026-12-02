@@ -742,26 +742,26 @@ it.each(["complete", "excluded dist", "directory README.md"])(
 );
 
 it.each(["#!/usr/bin/env node", "#!/bin/sh", "#!/usr/bin/env sh", "#!/usr/bin/env bash"])(
-  "packs through %s without restoring the caller's command path",
+  "passes pack arguments through %s with an isolated command path",
   async (shebang) => {
-    const pnpm = requireExecutable("pnpm");
     const directory = mkdtempSync(join(tmpdir(), "dougong pnpm launcher-"));
     try {
+      // Stop at the first pack invocation. Archive contents are exercised with the real pnpm above.
+      writeFileSync(
+        join(directory, "probe.cjs"),
+        `const { spawnSync } = require("node:child_process");
+const { writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+writeFileSync(join(__dirname, "invocation.json"), JSON.stringify({
+  arguments: process.argv.slice(2),
+  npm: spawnSync("npm", ["--version"]).error?.code
+}));
+process.exitCode = 1;
+`,
+      );
       const body = shebang.endsWith("node")
-        ? `const { spawnSync } = require("node:child_process");
-if (spawnSync("npm", ["--version"]).error?.code !== "ENOENT") {
-  throw new Error("The real npm command escaped fixture isolation");
-}
-const result = spawnSync(${JSON.stringify(pnpm)}, process.argv.slice(2), { stdio: "inherit" });
-if (result.error) throw result.error;
-process.exit(result.status ?? 1);
-`
-        : `if command -v npm >/dev/null 2>&1; then
-  echo "The real npm command escaped fixture isolation" >&2
-  exit 1
-fi
-exec '${pnpm.replaceAll("'", "'\"'\"'")}' "$@"
-`;
+        ? 'require("./probe.cjs");'
+        : 'exec node "$(dirname "$0")/probe.cjs" "$@"';
       writeFileSync(join(directory, "pnpm"), `${shebang}\n${body}`, {
         mode: constants.S_IRUSR | constants.S_IWUSR | constants.S_IXUSR,
       });
@@ -771,8 +771,11 @@ exec '${pnpm.replaceAll("'", "'\"'\"'")}' "$@"
       mkdirSync(join(shadow, "tar"));
       vi.stubEnv("PATH", [shadow, directory, process.env.PATH].join(delimiter));
       const result = await runRelease({ realPack: true });
-      expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
-      expect(result.stdout).toContain("Dry run complete");
+      expect(result.status).toBe(1);
+      expect(JSON.parse(readFileSync(join(directory, "invocation.json"), "utf8"))).toEqual({
+        arguments: ["pack", "--pack-destination", expect.any(String)],
+        npm: "ENOENT",
+      });
     } finally {
       vi.unstubAllEnvs();
       rmSync(directory, { recursive: true, force: true });
