@@ -1,4 +1,3 @@
-import { onAbort } from "dougong/advanced";
 import type { RegistrationRecord } from "../catalog/registration.js";
 import { PlatformError } from "../errors/platform-error.js";
 import { selectionSupersededCode } from "../errors/error-codes.js";
@@ -6,9 +5,8 @@ import type { ActivationPlan } from "./plan.js";
 
 export class ActivationOperation<Reference> {
   readonly signal: AbortSignal;
-  readonly #controller: AbortController;
-  #phase: "admitting" | "preparing" | "executing" | "settled" = "admitting";
-  #detachCaller: (() => void) | undefined;
+  readonly #controller = new AbortController();
+  #phase: "preparing" | "executing" | "settled" = "preparing";
   readonly #completion = Promise.withResolvers<void>();
   readonly plan: ActivationPlan<Reference>;
   readonly #roles = new Map<
@@ -16,24 +14,14 @@ export class ActivationOperation<Reference> {
     { readonly revision: number; readonly status: "activating" | "removing" }
   >();
 
-  constructor(plan: ActivationPlan<Reference>) {
-    const controller = new AbortController();
-    this.#controller = controller;
-    this.signal = controller.signal;
+  constructor(plan: ActivationPlan<Reference>, caller: AbortSignal | undefined) {
+    const owned = this.#controller.signal;
+    this.signal = caller === undefined ? owned : AbortSignal.any([owned, caller]);
     this.plan = plan;
     for (const { registration, revision } of plan.selections)
       this.#roles.set(registration, { revision, status: "activating" });
     for (const { registration, revision } of plan.removals)
       this.#roles.set(registration, { revision, status: "removing" });
-  }
-
-  admit(signal: AbortSignal | undefined) {
-    if (this.#phase !== "admitting")
-      throw new Error("Activation operation has already left admission");
-    this.checkpoint();
-    if (signal) this.#detachCaller = onAbort(signal, (reason) => this.#controller.abort(reason));
-    this.checkpoint();
-    this.#phase = "preparing";
   }
 
   get handedOff() {
@@ -59,10 +47,7 @@ export class ActivationOperation<Reference> {
   }
 
   supersede(registration: RegistrationRecord<Reference>) {
-    if (
-      (this.#phase === "admitting" || this.#phase === "preparing") &&
-      this.#roles.has(registration)
-    ) {
+    if (this.#phase === "preparing" && this.#roles.has(registration)) {
       this.#controller.abort(
         new PlatformError(
           selectionSupersededCode,
@@ -78,8 +63,6 @@ export class ActivationOperation<Reference> {
 
   finish() {
     this.#phase = "settled";
-    this.#detachCaller?.();
-    this.#detachCaller = undefined;
     this.#completion.resolve();
   }
 }

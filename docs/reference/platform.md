@@ -35,9 +35,9 @@ Artifact 和 Registration 是由 Catalog、Platform 分别签发的名义句柄�
 
 ## 状态和边界
 
-Platform 状态为 `active/disposing/disposed`。Registration 状态为 `selected/activating/removing/installed/failed/quarantined/removed`，反映选择、正在执行的操作及 Core 执行事实。调用方取消不会覆盖上次实际失败；当前选择激活成功后清除该错误。选择、激活目标及移除列表只捕获数组自己的索引数据。稀疏数组和访问器会被拒绝，不会调用 getter。
+Platform 状态为 `active/disposing/disposed`。Registration 状态为 `selected/activating/removing/installed/failed/quarantined/removed`，反映选择、正在执行的操作及 Core 执行事实。调用方取消不会覆盖上次实际失败；当前选择激活成功后清除该错误。选择、激活目标及移除列表在入口复制为冻结数组，然后检查每个句柄的归属。
 
-Platform 先登记激活操作并发布其投影，再接入调用方取消。取消登记重入关闭时，同一操作已经属于关闭流程，会在加载开始前取消；登记失败则结束这次操作并解除观察，不会留下阻止关闭完成的等待。
+Platform 在登记激活操作时组合调用方信号与操作自己的信号，然后发布激活快照。观察者可以在发布期间撤回请求或关闭 Platform。首个取消来源提供拒绝原因，操作在加载前结束，并完成关闭流程等待的回执。
 
 `RegistrationSnapshot` 的 `status` 与 `error` 保持关联：`failed` 必有错误，`selected/installed` 没有错误，`activating/removing/quarantined` 可以保留上次失败。当前快照不包含已移除的 Registration；`execution` 复用 Core `InstallationSnapshot` 的已提交状态范围，或在没有本 Registration 拥有的已提交 Installation 时为 `undefined`。活句柄的独立 getter 不保证跨读取的类型收窄；需要关联判断时，读取并使用同一份快照。
 
@@ -83,7 +83,7 @@ Core 规划、最终准入、应用或释放期间，新的选择和激活命令
 
 即使较早的请求仍在加载，Registration 状态也反映真正交给 Core 执行的命令；Platform 释放期间正在移除的安装显示为 `removing`。Manifest 依赖遍历使用显式栈，环诊断只包含实际闭环。Platform ID、Manifest 名称及依赖名称须为可编码的良构 Unicode。构造时一次捕获日志后端方法及其原始接收者。
 
-激活在排队等待准入或提交期间可以立即取消，即使前面的命令仍在等待用户代码。取消通过私有从属信号送达，即使调用方拦截了原信号上的事件也能撤回等待。
+激活在排队等待准入或提交期间可以通过 `AbortSignal` 撤回，即使前面的命令仍在等待应用代码。
 
 最终准入期间，其他 Host 命令一旦推进提交版本，本次 Core Plan 即失效。Platform 会取消对授权回调的等待，并在目标 Host 被隔离或 Group 已移除时报告对应的目标错误。如果目标仍然可用，[`ACTIVATION_STALE`](errors.md) 会给出预期版本和当前版本，调用方可以重新激活。
 

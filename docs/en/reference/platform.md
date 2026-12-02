@@ -35,9 +35,9 @@ Artifact and Registration are nominal handles issued by Catalog and Platform res
 
 ## States and boundaries
 
-Platform states are `active/disposing/disposed`. Registration states are `selected/activating/removing/installed/failed/quarantined/removed`, reflecting selection, active operations and Core execution facts. An aborted caller does not replace the last real failure; a successful activation of the current selection clears it. Selection, activation root and removal arrays capture their own indexed data slots once. Sparse arrays and accessors are rejected without invoking getters.
+Platform states are `active/disposing/disposed`. Registration states are `selected/activating/removing/installed/failed/quarantined/removed`, reflecting selection, active operations and Core execution facts. An aborted caller does not replace the last real failure; a successful activation of the current selection clears it. Platform freezes a copy of each selection, activation root and removal array before checking handle ownership.
 
-Platform registers an activation operation and publishes its projection before attaching caller cancellation. If native registration reenters disposal, the same operation already belongs to shutdown and is cancelled before loading starts. Failed registration finishes that operation and detaches observation without leaving a wait that prevents disposal from completing.
+Platform composes the caller and operation signals when it registers an activation, then publishes the activation snapshot. An observer can withdraw the request or dispose of Platform during publication. The first cancellation supplies the rejection reason. The operation ends before loading and settles the receipt awaited by disposal.
 
 `RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Independent live-handle getters do not support narrowing across reads; use one captured snapshot for correlated decisions.
 
@@ -83,7 +83,7 @@ Registrations affected by one failed activation share one detached error snapsho
 
 Registration status follows the command executing in Core, including removal during Platform disposal, even if an older request is still loading. Manifest dependency traversal uses an explicit stack; a cycle report contains the closed cycle itself. Platform IDs, Manifest names and dependency names must be well-formed Unicode so they can identify an Installation. The logger is captured with its original receiver at construction.
 
-An activation waiting in the admission or commit queue can be withdrawn immediately while an earlier command is still waiting on application code. A private dependent signal delivers cancellation even if a listener intercepts the original signal’s event.
+An activation waiting in the admission or commit queue can be withdrawn through `AbortSignal` while an earlier command is still waiting on application code.
 
 If another Host command advances the revision during final admission, the Core Plan is obsolete. Platform cancels the policy wait and reports a quarantined Host or a removed Group. If the destination remains available, [`ACTIVATION_STALE`](errors.md) includes the expected and current revisions so a new activation can plan against the current Host.
 

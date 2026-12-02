@@ -327,12 +327,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       throw failure;
     }
     this.#assertActive();
-    const operation = new ActivationOperation(plan);
+    const operation = new ActivationOperation(plan, signal);
     this.#operations.add(operation);
     try {
-      // Disposal must own the operation before notification or cancellation attachment can reenter it.
+      // Disposal must own the operation before a notification can reenter it.
       this.#publish();
-      operation.admit(signal);
+      operation.checkpoint();
       return operation;
     } catch (error) {
       this.#finishActivation(operation);
