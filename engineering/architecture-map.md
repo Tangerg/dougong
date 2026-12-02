@@ -52,7 +52,7 @@ flowchart LR
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |
-| 事件和贡献 | `EventHub`、`ContributionRegistry` 和单个 `ContributionStore`，由 Lifetime 撤回 | 事件短暂可见。贡献只在发布后可借用 |
+| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标，`ContributionRegistry` 协调批次，Lifetime 撤回资源 | 事件短暂可见，贡献借用读取最近一次发布值 |
 | 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | `ActivationPlan` 捕获选择和移除并校验交付图，预览按需投影。实际来源与实现一起由 Core 提交 |
 | 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，应用提供 `Loader` 和 `Authorizer`，`authorizeArtifact` 执行准入请求 | 加载前准入，最终激活按所提交的 Plan 重新准入 |
 | 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度 | bridge 读外部 Readable。observe 通过子所有者管理当前代次的值与释放回执 |

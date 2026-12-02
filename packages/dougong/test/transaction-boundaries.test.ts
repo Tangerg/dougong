@@ -684,7 +684,7 @@ it("ends caller cancellation authority when the Host issues its Plan", async () 
 
 it("opens contribution publication before announcing an admitted transition to observers", async () => {
   const point = extensionPoint<number>("publication/at-ingress");
-  let add!: () => void;
+  let changeContributions!: () => void;
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const host = createHost({
@@ -694,7 +694,9 @@ it("opens contribution publication before announcing an admitted transition to o
         plugin: definePlugin({
           name: "owner",
           setup({ contributions }) {
-            add = () => {
+            const current = contributions.add(point, "current", 0);
+            changeContributions = () => {
+              current.update(2);
               contributions.add(point, "later", 1);
             };
           },
@@ -721,7 +723,7 @@ it("opens contribution publication before announcing an admitted transition to o
   const watching = host.diagnostics.subscribe(() => {
     if (host.status === "changing" && !added) {
       added = true;
-      add();
+      changeContributions();
     }
   });
   const applying = host.apply(plan);
@@ -729,6 +731,9 @@ it("opens contribution publication before announcing an admitted transition to o
     await entered.promise;
     expect(added).toBe(true);
     expect(view.get()).toBe(before);
+    await expect(view.use("owner/current", (value) => value)).resolves.toBe(0);
+    using lease = view.retain("owner/current");
+    expect(lease.value).toBe(0);
     await expect(view.use("owner/later", (value) => value)).rejects.toMatchObject({
       code: "CONTRIBUTION_UNAVAILABLE",
     });
@@ -737,7 +742,8 @@ it("opens contribution publication before announcing an admitted transition to o
     finish.resolve();
     await applying;
   }
-  expect(view.get()).toEqual(["owner/later"]);
+  expect(view.get()).toEqual(["owner/current", "owner/later"]);
+  await expect(view.use("owner/current", (value) => value)).resolves.toBe(2);
   await host.stop();
 });
 

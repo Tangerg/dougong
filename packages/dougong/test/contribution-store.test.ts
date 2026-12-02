@@ -37,7 +37,7 @@ describe("ContributionStore invariants", () => {
       "not the current claim",
     );
     lifetime.publish();
-    expect(() => store.valueChanged("owner/item", foreign as never)).toThrow(
+    expect(() => store.updateClaim("owner/item", foreign as never, 3)).toThrow(
       "not the current claim",
     );
     expect(() => store.removeContribution("owner/item", foreign as never)).toThrow(
@@ -47,7 +47,7 @@ describe("ContributionStore invariants", () => {
     await lifetime.stop();
   });
 
-  it("projects only published claims and reads each value from its record", async () => {
+  it("projects only published claims and borrows the current published value", async () => {
     const store = createStore<number>();
     const lifetime = owner();
     const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
