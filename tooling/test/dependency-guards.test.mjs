@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -43,9 +44,13 @@ function runGuard(script, arrange = () => undefined) {
         symlinkSync(dependencies, join(directory, "node_modules"), "dir");
       }
     }
-    for (const file of ["package.json", "tsconfig.base.json"]) {
-      copyFileSync(join(repository, file), join(workspace, file));
-    }
+    copyFileSync(join(repository, "package.json"), join(workspace, "package.json"));
+    const configuration = JSON.parse(readFileSync(join(repository, "tsconfig.base.json"), "utf8"));
+    // Fixtures exercise workspace symbols and Node's global require. The workspace typecheck uses the full runtime libraries.
+    delete configuration.compilerOptions.lib;
+    configuration.compilerOptions.noLib = true;
+    configuration.compilerOptions.types = ["node"];
+    writeFileSync(join(workspace, "tsconfig.base.json"), JSON.stringify(configuration));
     symlinkSync(join(repository, "node_modules"), join(workspace, "node_modules"), "dir");
     arrange(workspace);
     const result = spawnSync(
