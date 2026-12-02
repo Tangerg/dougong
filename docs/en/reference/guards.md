@@ -2,7 +2,7 @@
 
 `pnpm check` runs generated-source verification, source and consumer types, lint, formatting, behavioral tests with per-package coverage, unused-code analysis, architecture checks, production builds, declaration API verification, Node and browser execution of packed consumers, and documentation builds. Run `pnpm check:architecture` to check dependency cycles, responsibility boundaries and source contracts on their own.
 
-The packed consumer owns its NodeNext and ambient type settings in `tooling/consumer/tsconfig.json`. The public type tests inherit those settings. The declaration guard uses the consumer configuration in one TypeScript program to compare each entrypoint’s value and type exports and check shipped declarations, including files outside the entrypoint graph. A browser declaration that relies on types supplied only by workspace tooling fails this check.
+The packed consumer owns its NodeNext and ambient type settings in `tooling/consumer/tsconfig.json`. The public type tests inherit those settings. The declaration guard uses one consumer TypeScript program to compare the value and type exports of each declared entrypoint. It also checks every declaration in each package’s `dist` directory, including files outside the entrypoint graph. A browser declaration that relies on types supplied only by workspace tooling fails this check.
 
 Before the first consumer check, run `pnpm exec playwright install` to install the browsers matching the locked Playwright version. Linux CI uses `pnpm exec playwright install --with-deps` to install their system dependencies as well. Reinstall the matching browsers after updating Playwright.
 
