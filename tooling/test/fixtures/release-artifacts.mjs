@@ -26,6 +26,7 @@ import { cleanReleaseGit, installReleaseFixture } from "../release-command-fixtu
 const workspace = process.cwd();
 const visibility = process.env.DOUGONG_RELEASE_VISIBILITY;
 const readMilliseconds = Number(process.env.DOUGONG_RELEASE_READ_MILLISECONDS ?? 0);
+const tagReadMilliseconds = Number(process.env.DOUGONG_RELEASE_TAG_READ_MILLISECONDS ?? 0);
 const terminationBoundary = process.env.DOUGONG_RELEASE_TERMINATION_BOUNDARY ?? "registry-wait";
 const terminationSignal = process.env.DOUGONG_RELEASE_TERMINATION_SIGNAL;
 const nativeDelay = timers.setTimeout;
@@ -111,14 +112,18 @@ function packageAt(state, reference) {
 
 function advanceRegistryRead(reference, timeoutMilliseconds) {
   if (!packageAt("pending", reference)) return;
-  if (Number.isFinite(timeoutMilliseconds) && readMilliseconds >= timeoutMilliseconds) {
+  return advanceRegistryClock(readMilliseconds, timeoutMilliseconds);
+}
+
+function advanceRegistryClock(duration, timeoutMilliseconds) {
+  if (Number.isFinite(timeoutMilliseconds) && duration >= timeoutMilliseconds) {
     elapsedMilliseconds += timeoutMilliseconds;
     return {
       status: null,
       error: Object.assign(new Error("npm registry read ETIMEDOUT"), { code: "ETIMEDOUT" }),
     };
   }
-  elapsedMilliseconds += readMilliseconds;
+  elapsedMilliseconds += duration;
 }
 
 const registryTagsPath = join(workspace, "dist-tags.json");
@@ -437,6 +442,8 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
 
   if (name === "npm" && commandArguments[0] === "view") {
     if (commandArguments.slice(2).join(" ") === "dist-tags --prefer-online --json") {
+      const interrupted = advanceRegistryClock(tagReadMilliseconds, timeoutMilliseconds);
+      if (interrupted) return interrupted;
       const directory = packageAt("published", commandArguments[1]);
       if (!directory) return { status: 1 };
       const manifest = JSON.parse(readFileSync(join(directory, "package/package.json"), "utf8"));

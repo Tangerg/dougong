@@ -84,6 +84,7 @@ async function runRelease({
   concurrentEdit,
   visibility = "immediate",
   registryReadMilliseconds = 0,
+  registryTagReadMilliseconds = 0,
   oneTimePassword,
   interruptAt,
   terminationSignal,
@@ -251,6 +252,7 @@ async function runRelease({
               DOUGONG_RELEASE_CONCURRENT_EDIT: concurrentEdit ?? "",
               DOUGONG_RELEASE_VISIBILITY: visibility,
               DOUGONG_RELEASE_READ_MILLISECONDS: String(registryReadMilliseconds),
+              DOUGONG_RELEASE_TAG_READ_MILLISECONDS: String(registryTagReadMilliseconds),
               DOUGONG_RELEASE_PUBLISHED_ARCHIVE_PREFIX: publishedArchivePrefix,
               DOUGONG_RELEASE_INTERRUPT: interruption ?? "",
               DOUGONG_RELEASE_INTERRUPT_AFTER: String(interruptAfter),
@@ -1501,10 +1503,33 @@ it("terminates a package read at the remaining deadline instead of granting anot
   expect(lastRead.timeoutMilliseconds).toBe(45_000);
 });
 
+it("includes the distribution tag lookup in the same package verification deadline", async () => {
+  const result = await runRelease({
+    dryRun: false,
+    publishedPackages: [],
+    visibility: "archive-delayed",
+    registryReadMilliseconds: 29 * 60_000,
+    registryTagReadMilliseconds: 60_000,
+  });
+  expect(result.status).toBe(1);
+  expect(result.elapsedMilliseconds).toBe(30 * 60_000);
+  expect(result.stderr).toContain("ETIMEDOUT");
+  expect(Object.keys(result.published)).toEqual(["reactive"]);
+  expect(result.recorded).toEqual([]);
+  const lookup = result.calls.find(({ commandArguments }) => commandArguments?.[2] === "dist-tags");
+  expect(lookup?.timeoutMilliseconds).toBe(45_000);
+});
+
 it("finishes release recording after every upload already completed", async () => {
   const result = await runRelease({ publishedPackages: packages, dryRun: false });
   expect(result.status).toBe(0);
   expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
+  const finalTagReads = result.calls
+    .filter(({ commandArguments }) => commandArguments?.[2] === "dist-tags")
+    .slice(-packages.length);
+  expect(finalTagReads.map(({ timeoutMilliseconds }) => timeoutMilliseconds)).toEqual(
+    packages.map(() => 30 * 60_000),
+  );
   expect(result.stdout.match(/already published, contents match/g)).toHaveLength(packages.length);
   expect(result.stdout).toContain("released");
 });

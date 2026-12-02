@@ -144,7 +144,10 @@ class ReleaseRegistry {
     });
   }
 
-  async assertDistributionTag({ name, distributionTag }) {
+  async assertDistributionTag(
+    { name, distributionTag },
+    timeoutMilliseconds = registryVisibilityTimeoutMilliseconds,
+  ) {
     // Channels can move after a completed release; its remote Git tag owns the historical record.
     if (this.#allowMovedChannels) return;
     const version = this.#request.version;
@@ -158,6 +161,7 @@ class ReleaseRegistry {
           "--prefer-online",
           "--json",
         ]),
+        { timeout: timeoutMilliseconds, killSignal: "SIGKILL" },
       ),
     );
     if (tags?.[distributionTag] !== version)
@@ -170,24 +174,28 @@ class ReleaseRegistry {
     const { name } = entry;
     const version = this.#request.version;
     const deadline = performance.now() + registryVisibilityTimeoutMilliseconds;
-    let announced = false;
-    while (true) {
+    const timeRemaining = () => {
       const remaining = Math.floor(deadline - performance.now());
       if (remaining <= 0)
         throw new Error(
           `${name}@${version} was not readable within ${registryVisibilityTimeoutMinutes} minutes; processing may still be pending. Re-running \`${this.#request.resumeCommand}\` resumes verification.`,
         );
+      return remaining;
+    };
+    let announced = false;
+    while (true) {
+      const remaining = timeRemaining();
       const downloaded = mkdtempSync(join(stage, "registry-"));
       try {
         if (await this.#downloadPackage(name, downloaded, remaining)) {
-          if (performance.now() > deadline) continue;
           const publishedFiles = readPackageFiles(packageArchiveIn(downloaded));
           const file = differingFile(candidate.files, publishedFiles);
           if (file !== undefined)
             throw new Error(
               `${name}@${version} is published but its ${file} differs from this build; release a new version instead of resuming`,
             );
-          await this.assertDistributionTag(entry);
+          await this.assertDistributionTag(entry, timeRemaining());
+          timeRemaining();
           return;
         }
       } finally {
@@ -197,9 +205,7 @@ class ReleaseRegistry {
         console.log(`  waiting for ${name}@${version} to become downloadable...`);
         announced = true;
       }
-      const remainingAfterRead = Math.floor(deadline - performance.now());
-      if (remainingAfterRead <= 0) continue;
-      await delay(Math.min(registryPollIntervalMilliseconds, remainingAfterRead), undefined, {
+      await delay(Math.min(registryPollIntervalMilliseconds, timeRemaining()), undefined, {
         signal: this.#session.signal,
       });
     }
