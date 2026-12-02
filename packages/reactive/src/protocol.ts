@@ -23,14 +23,16 @@ export function requireReadable<T>(source: Readable<T>, operation: string): Read
 }
 
 export function disposerOf(subscription: Disposable): () => void {
-  if (typeof subscription?.[disposeSymbol] !== "function")
+  const dispose = subscription?.[disposeSymbol];
+  if (typeof dispose !== "function")
     throw new TypeError("Readable.subscribe() must return a Disposable");
-  return () => subscription[disposeSymbol]();
+  return () => Reflect.apply(dispose, subscription, []);
 }
 
 export function asyncDisposerOf(handle: AsyncDisposable, message: string): () => PromiseLike<void> {
-  if (typeof handle?.[asyncDisposeSymbol] !== "function") throw new TypeError(message);
-  return () => handle[asyncDisposeSymbol]();
+  const dispose = handle?.[asyncDisposeSymbol];
+  if (typeof dispose !== "function") throw new TypeError(message);
+  return () => Reflect.apply(dispose, handle, []);
 }
 
 export function assertListener(listener: unknown): asserts listener is () => void {

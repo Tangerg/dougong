@@ -41,7 +41,7 @@ Observers register resources synchronously. Use `generation.spawn` for asynchron
 
 `observe` normally infers the value, child owner and callback result, accepting both callbacks without a return and callbacks such as `value => values.push(value)`. Explicit `Observer<T, Child>` declarations and calls supplying only `observe<T, Child>` default to a synchronous `void` result. Supply a third `Result` type or let the call infer it when retaining another synchronous return type. Do not annotate an asynchronous callback as `void` to bypass static checking.
 
-The adapters validate the source and owner protocol methods on entry and call them on the original objects. When unsubscribing, an adapter drops the stored cleanup callback before invoking it once. Any failure remains in the owner's release outcome and is returned by later close requests.
+The adapters validate the source and owner protocol methods on entry and call them on the original objects. When taking ownership of a `Disposable` or `AsyncDisposable`, the adapter binds the release method to its original object. When unsubscribing, it drops the stored cleanup callback before invoking it once. Any failure remains in the owner's release outcome and is returned by later close requests.
 
 After an observation finishes closing, retaining its handle or the cleanup callback registered with its owner no longer keeps the source, observer or owner alive through the observation. Failed construction also releases the local observation binding.
 

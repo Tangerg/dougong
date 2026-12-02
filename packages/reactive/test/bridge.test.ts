@@ -8,6 +8,7 @@ import {
   signal,
   type AsyncDisposable,
   type BridgeOwner,
+  type Disposable,
   type Readable,
 } from "../src";
 
@@ -47,16 +48,19 @@ describe("Readable bridge", () => {
   it("owns one standard subscription, releases once and rejects terminal access", async () => {
     const signalSource = signal({ id: "a" });
     const disposed = vi.fn<() => void>();
+    let sourceSubscription!: Disposable;
     const source: Readable<{ id: string }> = {
       get: signalSource.get,
       subscribe(listener) {
         const inner = signalSource.subscribe(listener);
-        return {
+        sourceSubscription = {
           [Symbol.dispose]() {
+            expect(this).toBe(sourceSubscription);
             disposed();
             inner[Symbol.dispose]();
           },
         };
+        return sourceSubscription;
       },
     };
     const owner = new Owner();
@@ -70,6 +74,7 @@ describe("Readable bridge", () => {
     expect(changed).toHaveBeenCalledOnce();
     subscription[Symbol.dispose]();
     subscription[Symbol.dispose]();
+    sourceSubscription[Symbol.dispose] = () => undefined;
     await owner[Symbol.asyncDispose]();
     await owner[Symbol.asyncDispose]();
     signalSource.set({ id: "c" });

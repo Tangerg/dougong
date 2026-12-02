@@ -97,6 +97,20 @@ it("keeps the captured Task completion authoritative until observation disposal"
   expect(reads).toBe(1);
 });
 
+it("uses the child release captured when the observation acquired it", async () => {
+  const release = vi.fn<() => void>();
+  const child: AsyncDisposable = {
+    async [Symbol.asyncDispose]() {
+      expect(this).toBe(child);
+      release();
+    },
+  };
+  const observation = observe(manualOwner(child), signal(0), () => undefined);
+  child[Symbol.asyncDispose] = async () => undefined;
+  await observation[Symbol.asyncDispose]();
+  expect(release).toHaveBeenCalledOnce();
+});
+
 it("drains a Task handed back by a factory that closed the observation", async () => {
   const base = manualOwner(manualLifetime(() => undefined));
   let cleanup!: AsyncDisposable;
