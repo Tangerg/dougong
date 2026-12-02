@@ -150,30 +150,24 @@ export class ReleaseSession {
           ? descriptors
           : [descriptors[0] === "inherit" ? "inherit" : "ignore", "pipe", "pipe"],
       });
-      const output = ["stdout", "stderr"].map((channel, index) => {
-        if (child[channel] === null) return () => null;
-        const chunks = [];
-        let length = 0;
-        const disposition = descriptors[index + 1];
-        if (disposition === "inherit") child[channel].pipe(process[channel], { end: false });
-        else if (disposition === "pipe") {
-          child[channel].on("data", (bytes) => {
-            length += bytes.length;
-            if (length <= maximumCapturedBytes) chunks.push(bytes);
-            else if (length - bytes.length <= maximumCapturedBytes) {
-              failures.push(
-                new Error(`${command} ${channel} exceeded ${maximumCapturedBytes} bytes`),
-              );
-              forceStop();
-            }
-          });
-        } else child[channel].resume();
-        return () => {
-          if (descriptors[index + 1] !== "pipe") return null;
-          const bytes = Buffer.concat(chunks);
-          return encoding ? bytes.toString(encoding) : bytes;
-        };
-      });
+      const overflow = (channel) => () => {
+        failures.push(new Error(`${command} ${channel} exceeded ${maximumCapturedBytes} bytes`));
+        forceStop();
+      };
+      const stdout = collectOutput(
+        child.stdout,
+        process.stdout,
+        descriptors[1],
+        encoding,
+        overflow("stdout"),
+      );
+      const stderr = collectOutput(
+        child.stderr,
+        process.stderr,
+        descriptors[2],
+        encoding,
+        overflow("stderr"),
+      );
       const completion = new Promise((resolveCompletion) => {
         child.on("error", (error) => failures.push(error));
         child.once("close", (status, signal) => {
@@ -201,8 +195,8 @@ export class ReleaseSession {
         }
         return {
           ...outcome,
-          stdout: output[0](),
-          stderr: output[1](),
+          stdout: stdout(),
+          stderr: stderr(),
           error:
             failures.length > 1 ? new AggregateError(failures, `${command} failed`) : failures[0],
         };
@@ -434,6 +428,27 @@ export class ReleaseSession {
       }
     }
   }
+}
+
+// One output channel of a release command is forwarded, captured up to the limit, or drained.
+// The returned reader yields the captured output once the command has closed.
+function collectOutput(stream, destination, disposition, encoding, overflow) {
+  if (stream === null) return () => null;
+  const chunks = [];
+  let length = 0;
+  if (disposition === "inherit") stream.pipe(destination, { end: false });
+  else if (disposition === "pipe") {
+    stream.on("data", (bytes) => {
+      length += bytes.length;
+      if (length <= maximumCapturedBytes) chunks.push(bytes);
+      else if (length - bytes.length <= maximumCapturedBytes) overflow();
+    });
+  } else stream.resume();
+  return () => {
+    if (disposition !== "pipe") return null;
+    const bytes = Buffer.concat(chunks);
+    return encoding ? bytes.toString(encoding) : bytes;
+  };
 }
 
 // The subcommand names a command; global options such as npm registry selectors and git -c pairs,
