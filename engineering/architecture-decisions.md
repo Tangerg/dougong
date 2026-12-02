@@ -94,7 +94,7 @@ Reactive 的观察保留一个当前代次，它持有子所有者的释放函�
 
 ## Lifetime 在传播超时前记录诊断事实
 
-子 Lifetime 的超时会同步触发 Host 隔离。Lifetime 先记录关闭期限和隔离状态，再在同一快照批次通知 Engine 及 Lifetime 的观察者。订阅者首次看到 Host 隔离时就能定位到超时的子 Lifetime。关闭回执仍按自身期限拒绝，后续退出继续等待实际资源释放。
+子 Lifetime 的超时会同步触发 Host 隔离。Lifetime 先记录超时失败和隔离状态，再在同一快照批次通知 Engine 及 Lifetime 的观察者。订阅者首次看到 Host 隔离时就能定位到超时的子 Lifetime。关闭回执仍按自身期限拒绝，后续退出继续等待实际资源释放。
 
 ## Reactive 按观察绑定决定替换能否继续
 
