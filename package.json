@@ -39,19 +39,6 @@
     "check:generated": "node tooling/generate-internal.mjs --check && node tooling/generate-runtime.mjs --check",
     "check:consumer": "node tooling/consumer/check-consumer.mjs"
   },
-  "lint-staged": {
-    "{packages/*,examples}/{src,test}/**/*.ts": [
-      "prettier --write",
-      "oxlint --tsconfig=tsconfig.base.json --fix --deny-warnings"
-    ],
-    "tooling/**/*.{mjs,mts}": [
-      "prettier --write",
-      "oxlint --tsconfig=tsconfig.base.json --fix --deny-warnings"
-    ],
-    "*.{json,ts,mjs}": [
-      "prettier --write"
-    ]
-  },
   "devDependencies": {
     "@types/node": "^22.20.4",
     "@vitest/coverage-v8": "5.0.5",
