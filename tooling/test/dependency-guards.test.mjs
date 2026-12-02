@@ -26,7 +26,7 @@ vi.setConfig({ testTimeout: guardTestTimeout });
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
-function runGuard(script, arrange = () => undefined) {
+function runGuard(arrange) {
   const workspace = mkdtempSync(join(tmpdir(), "dougong-dependency-guard-test-"));
   try {
     for (const name of ["dougong", "platform", "reactive"]) {
@@ -55,7 +55,7 @@ function runGuard(script, arrange = () => undefined) {
     arrange(workspace);
     const result = spawnSync(
       process.execPath,
-      [join(repository, "tooling", "architecture", script)],
+      [join(repository, "tooling", "architecture", "check-architecture.mjs")],
       {
         cwd: workspace,
         encoding: "utf8",
@@ -69,31 +69,25 @@ function runGuard(script, arrange = () => undefined) {
   }
 }
 
-it.each(["check-circular.mjs", "check-layers.mjs"])(
-  "%s rejects a graph with an unresolved import",
-  (script) => {
-    const result = runGuard(script, (workspace) => {
-      appendFileSync(
-        join(workspace, "packages/dougong/src/contracts/contracts.ts"),
-        '\nimport "./missing-dependency";\n',
-      );
-    });
-    expect(result.status).not.toBe(0);
-    expect(result.output).toContain("missing-dependency");
-    expect(result.output).not.toContain("OK:");
-  },
-);
+it("rejects a graph with an unresolved import", () => {
+  const result = runGuard((workspace) => {
+    appendFileSync(
+      join(workspace, "packages/dougong/src/contracts/contracts.ts"),
+      '\nimport "./missing-dependency";\n',
+    );
+  });
+  expect(result.status).not.toBe(0);
+  expect(result.output).toContain("missing-dependency");
+  expect(result.output).not.toContain("OK:");
+});
 
-it.each(["check-circular.mjs", "check-layers.mjs"])(
-  "%s accepts the complete valid source graph",
-  (script) => {
-    const result = runGuard(script, arrangeValidToolingVocabulary);
-    expect(result).toMatchObject({ status: 0, output: expect.stringContaining("OK:") });
-  },
-);
+it("accepts the complete valid source graph", () => {
+  const result = runGuard(arrangeValidToolingVocabulary);
+  expect(result).toMatchObject({ status: 0, output: expect.stringContaining("OK: 0 cycles") });
+});
 
 it("rejects a dependency cycle across TypeScript and JavaScript", () => {
-  const result = runGuard("check-circular.mjs", (workspace) => {
+  const result = runGuard((workspace) => {
     const directory = join(workspace, "packages/reactive/src");
     writeFileSync(
       join(directory, "cycle-a.ts"),
@@ -111,7 +105,7 @@ describe("layer violations", () => {
   let output;
 
   beforeAll(() => {
-    const result = runGuard("check-layers.mjs", arrangeLayerViolations);
+    const result = runGuard(arrangeLayerViolations);
     if (result.status !== 1)
       throw new Error(
         `Expected the layer guard to reject the fixture (status ${result.status}):\n${result.output}`,

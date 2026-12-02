@@ -4,7 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import { sep } from "node:path";
 import typescript from "typescript";
 import { workspaceSourceEntrypoints } from "../packages.mjs";
-import { analyzeDependencies } from "./analyze-dependencies.mjs";
+import { analyzeDependencies, findDependencyCycle } from "./analyze-dependencies.mjs";
 import { inspectModuleImport } from "./module-import-policy.mjs";
 import { architectureRules, sourceExtensions } from "./rules.mjs";
 import {
@@ -66,11 +66,20 @@ const moduleDependencies = {
   },
 };
 
+const { modules, program } = analyzeDependencies();
+const cycle = findDependencyCycle(modules);
+if (cycle) {
+  console.error(`[check-architecture] Found a circular dependency:\n  ${cycle.join(" > ")}`);
+  console.error(
+    "Move the shared protocol to its owning lower responsibility before adding the dependency.",
+  );
+  process.exit(1);
+}
+
 const publicEntries = workspaceSourceEntrypoints(process.cwd());
 const publicImports = [...publicEntries.keys()];
 const publicFiles = new Set(publicEntries.values());
 const failures = [];
-const { modules, program } = analyzeDependencies();
 const checker = program.getTypeChecker();
 const declarationOwnership = new DeclarationOwnership(program);
 
@@ -193,10 +202,10 @@ for (const path of globSync(`tooling/**/*.{${sourceExtensions.join(",")}}`, {
 
 if (failures.length) {
   console.error(
-    `[check-layers] ${failures.length} architecture violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
+    `[check-architecture] ${failures.length} architecture violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
   );
   process.exit(1);
 }
 console.log(
-  "[check-layers] OK: package directions, responsibility boundaries and source contracts hold.",
+  "[check-architecture] OK: 0 cycles; package directions, responsibility boundaries and source contracts hold.",
 );

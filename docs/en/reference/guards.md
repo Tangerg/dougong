@@ -1,6 +1,6 @@
 # Mechanical guards
 
-`pnpm check` runs generated-source verification, source and consumer types, lint, formatting, behavioral tests with per-package coverage, unused-code analysis, circular dependency analysis, responsibility checks, production builds, declaration API verification, Node and browser execution of packed consumers, and documentation builds.
+`pnpm check` runs generated-source verification, source and consumer types, lint, formatting, behavioral tests with per-package coverage, unused-code analysis, architecture checks, production builds, declaration API verification, Node and browser execution of packed consumers, and documentation builds. Run `pnpm check:architecture` to check dependency cycles, responsibility boundaries and source contracts on their own.
 
 Before the first consumer check, run `pnpm exec playwright install` to install the browsers matching the locked Playwright version. Linux CI uses `pnpm exec playwright install --with-deps` to install their system dependencies as well. Reinstall the matching browsers after updating Playwright.
 
@@ -40,7 +40,7 @@ The vocabulary rule preserves original external API import names and tool protoc
 
 Behavioral tests cover atomic publication, planning authority, rollback and quarantine, lifetime obligations, cancellation, cross-copy signals and isolated packed consumers. Guard mutation tests prove prohibited dependency directions fail. API guards inspect emitted declarations including type-only exports, require both languages to document exports and error codes, and validate navigation against real Markdown pages. Generated protocol files have one owner under `tooling/internal`; edit that source and regenerate.
 
-The architecture guard resolves Contract factory symbols, including named aliases and namespace imports. A fixed ID carried by a typed constant or a readonly property is checked against the same declarations. The cycle and layer guards share a module graph that TypeScript resolves across TypeScript and JavaScript source files. Package boundaries cover re-exports, import types and literal dynamic imports, including no-substitution template literals. API inspection and tarball validation follow each package’s declared `exports`; every public entrypoint, including `dougong/advanced`, must ship its JavaScript and declaration targets.
+The architecture guard resolves Contract factory symbols, including named aliases and namespace imports. A fixed ID carried by a typed constant or a readonly property is checked against the same declarations. The command resolves the module graph once for both cycle and layer checks across TypeScript and JavaScript sources. Package boundaries cover re-exports, import types and literal dynamic imports, including no-substitution template literals. API inspection and tarball validation follow each package’s declared `exports`; every public entrypoint, including `dougong/advanced`, must ship its JavaScript and declaration targets.
 
 Release builds and workspace source paths use the same package exports to select entrypoints. Run `pnpm generate:workspace-paths` after changing an export. TypeScript, Vitest and source dependency checks use the generated paths. `pnpm check:generated` rejects stale paths.
 

@@ -40,7 +40,7 @@ code, comments, error messages and documentation:
 - **`*Port`** — an internal collaborator protocol (`LifetimePort`, `ChangePort`). Never called a host either.
 
 Retired names must not return. `tooling/architecture/vocabulary.mjs` holds the banlist;
-`check-layers.mjs` checks source tokens, while `check-api-surface.mjs` checks
+`check-architecture.mjs` checks source tokens, while `check-api-surface.mjs` checks
 built declarations and code-shaped Markdown, so neither an `export *` nor stale
 documentation can smuggle one back in.
 

@@ -16,7 +16,7 @@ flowchart LR
 
 ## 模块依赖
 
-下表按生产源码归并工作区内的直接依赖，包含类型依赖。包内入口聚合对应包的公开导出。允许的依赖方向由[层级守卫](../tooling/architecture/check-layers.mjs)执行，文件级依赖与循环从[依赖分析](../tooling/architecture/analyze-dependencies.mjs)获得。
+下表按生产源码归并工作区内的直接依赖，包含类型依赖。包内入口聚合对应包的公开导出。[架构守卫](../tooling/architecture/check-architecture.mjs)从同一份[文件依赖图](../tooling/architecture/analyze-dependencies.mjs)检查循环和模块边界。
 
 | 包 | 职责 | 直接依赖 |
 | --- | --- | --- |
