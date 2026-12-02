@@ -35,7 +35,12 @@ flowchart LR
 | Platform | `loaders` | — |
 | Platform | `catalog` | Core、`artifacts`、`errors` |
 | Platform | `activation` | Core、`admission`、`artifacts`、`catalog`、`errors`、`loaders` |
-| Reactive | `signals`、`protocol`、`observe`、`bridge` | 包内结构协议与生成的基础模块 |
+| Reactive | `async-result`、`disposal-runtime`、`failures` | — |
+| Reactive | `abort` | `async-result` |
+| Reactive | `protocol` | `async-result`、`disposal-runtime` |
+| Reactive | `signals` | `async-result`、`failures`、`protocol` |
+| Reactive | `bridge` | `failures`、`protocol`、`signals` |
+| Reactive | `observe` | `abort`、`async-result`、`failures`、`protocol` |
 | Examples | 学习路径、集成示例和基准 | Core、Platform、Reactive |
 
 ## 状态和业务规则的所有者
@@ -46,13 +51,13 @@ flowchart LR
 | 安装身份、分组归属、配置和候选依赖图 | `ChangeSet` 暂存意图，`InstallationGraph` 编译候选依赖绑定，供注入、诊断和退出读取 | Installation、Group 和 PlanReport 暴露只读信息 |
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线和消费状态 | Core 的 `PlanAuthority` | 报告可持久化作检查，执行权限留在进程内 |
-| 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管；`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |
-| 事件和贡献 | `EventHub`、`ContributionRegistry` 和单个 `ContributionStore`，由 Lifetime 撤回 | 事件短暂可见；贡献只在发布后可借用 |
-| 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | 激活用捕获的选择编译 Core Plan；实际来源与实现一起由 Core 提交 |
-| 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，应用提供 `Loader` 和 `Authorizer` | 加载前准入，最终激活按所提交的 Plan 重新准入 |
-| 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度 | bridge 读外部 Readable；observe 用外部所有者的子 Lifetime 管理当前资源 |
-| 日志和诊断 | 业务事实由各自的所有者推进；`SnapshotPublisher` 投影结果并报告订阅者失败 | 普通业务失败、执行隔离和观察者错误各有报告边界 |
-| 版本、归档与发行记录 | 包清单声明发布内容；发布会话拥有私有 staging、核验结果及恢复义务；注册表与 Git 持有各自的提交事实 | 只有经过打包消费者核验、注册表回读和来源校验的产物才进入 Git 发行记录 |
+| 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |
+| 事件和贡献 | `EventHub`、`ContributionRegistry` 和单个 `ContributionStore`，由 Lifetime 撤回 | 事件短暂可见。贡献只在发布后可借用 |
+| 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | 激活用捕获的选择编译 Core Plan。实际来源与实现一起由 Core 提交 |
+| 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，应用提供 `Loader` 和 `Authorizer`，`authorizeArtifact` 执行准入请求 | 加载前准入，最终激活按所提交的 Plan 重新准入 |
+| 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度 | bridge 读外部 Readable。observe 通过子所有者管理当前代次的值与释放回执 |
+| 日志和诊断 | 业务事实由各自的所有者推进。`SnapshotPublisher` 投影结果并报告订阅者失败 | 普通业务失败、执行隔离和观察者错误各有报告边界 |
+| 版本、归档与发行记录 | 包清单声明发布内容。发布会话拥有私有 staging、核验结果及恢复义务。注册表与 Git 持有各自的提交事实 | 只有经过打包消费者核验、注册表回读和来源校验的产物才进入 Git 发行记录 |
 
 Core 执行路径为 `host.change()` → `host.plan()` → `host.apply()`。Platform 先对选中修订准入和加载，再将一组选择及移除编译为一个 Core Plan。应用从 Host 取得结构化借用和诊断，从 Reactive 取得信号和观察工具。外部副作用归应用或适配器管理。
 
@@ -62,10 +67,16 @@ Core 执行路径为 `host.change()` → `host.plan()` → `host.apply()`。Plat
 | --- | --- | --- |
 | UI 与文档 | VitePress 默认主题和一份局部 CSS，双语导航由同一路由清单生成 | [站点配置](../docs/.vitepress/config.mts)、[主题](../docs/.vitepress/theme) |
 | API 与数据校验 | ESM 和 TypeScript 公开声明，Core 配置使用 Standard Schema，Platform Manifest 使用 Zod 与 semver | [配置捕获](../packages/dougong/src/composition/configuration.ts)、[Manifest](../packages/platform/src/artifacts/manifest.ts) |
-| 状态、存储与缓存 | 核心事实在内存中由明确对象持有，外部存储由应用提供；发行物缓存、加载等待与快照缓存职责各异 | 所有权表及 [Core 架构参考](../docs/reference/architecture.md) |
-| 权限、身份和环境 | 应用提供准入策略，加载隔离由部署环境提供；npm 会话使用工具自己的认证 | [准入](../packages/platform/src/admission/permissions.ts)、[发布请求](../tooling/release/release-request.mjs) |
-| 错误、重试与观测 | 错误码在包内具名声明，诊断记录可序列化投影；恢复与重试由实际义务的所有者决定 | [Core 错误](../packages/dougong/src/contracts/errors.ts)、[Platform 错误码](../packages/platform/src/errors/error-codes.ts)、[Lifetime 指南](../docs/guide/lifetime.md) |
-| 配置、构建和开发 | pnpm 工作区、TypeScript、Vite、Vitest、Oxlint、Prettier、Knip、Playwright；统一运行版本来源 | [工作区命令](../package.json)、[运行版本](../tooling/runtime-baseline.mjs)、[CI](../.github/workflows/ci.yml) |
-| 发行与外部验证 | 临时消费者验证发行包和三种浏览器；发布测试在临时仓库运行 | [消费者](../tooling/consumer/check-consumer.mjs)、[发布守卫](../docs/reference/guards.md) |
+| 状态、存储与缓存 | 核心事实在内存中由明确对象持有，外部存储由应用提供。发行物缓存、加载等待与快照缓存职责各异 | 所有权表及 [Core 架构参考](../docs/reference/architecture.md) |
+| 权限、身份和环境 | 应用提供准入策略，加载隔离由部署环境提供。npm 会话使用工具自己的认证 | [准入](../packages/platform/src/admission/permissions.ts)、[发布请求](../tooling/release/release-request.mjs) |
+| 错误、重试与观测 | 错误码在包内具名声明，诊断记录可序列化投影。恢复与重试由实际义务的所有者决定 | [Core 错误](../packages/dougong/src/contracts/errors.ts)、[Platform 错误码](../packages/platform/src/errors/error-codes.ts)、[Lifetime 指南](../docs/guide/lifetime.md) |
+| 配置、构建和开发 | pnpm 工作区、TypeScript、Vite、Vitest、Oxlint、Prettier、Knip、Playwright。统一运行版本来源 | [工作区命令](../package.json)、[运行版本](../tooling/runtime-baseline.mjs)、[CI](../.github/workflows/ci.yml) |
+| 发行与外部验证 | 临时消费者验证发行包和三种浏览器。发布测试在临时仓库运行 | [消费者](../tooling/consumer/check-consumer.mjs)、[发布守卫](../docs/reference/guards.md) |
 
 修改业务概念时，从所有权表定位写入者，从模块依赖表确认允许的调用方向。改动公开契约时，同批更新对外文档、类型断言、已构建入口检查和实际消费者。日常进展见[治理记录](./architecture-governance.md)，取舍见[架构决策](./architecture-decisions.md)。
+
+## 并行修改的边界
+
+Core 的依赖改动从 `composition` 开始，涉及安装顺序或退出时由 `execution` 和 `lifetime` 的行为用例覆盖。Platform 的交付改动从 Artifact、准入或激活的责任目录开始，通过公开 Host 路径验证实际提交。Reactive 的信号与结构适配器可以在包内独立演进，由示例验证真实 Core 生命周期组合。
+
+共享协议归 `tooling/internal`，发布清单和运行版本分别归包的 `package.json` 和 `tooling/runtime-baseline.mjs`。改动跨越这些边界时，生成检查、层级守卫、发行声明和打包消费可以发现漏迁移的下游。相同所有权或契约的修改在同一个变更中完成。
