@@ -81,9 +81,27 @@ export function requiredContract(
   return requirement.kind === "optional" ? requirement.service : requirement;
 }
 
+// Factories check every ordinary field and assert only the phantom markers.
+type ContractFields<Token> = Omit<
+  Token,
+  typeof contractBrand | typeof contractValueSlot | typeof optionalBrand
+>;
+
+// Capture copies only the validated identity; its phantom markers keep the token's value type.
+type CapturedContract<Token extends ContractIdentity> = Pick<
+  Token,
+  Extract<keyof Token, keyof Contract<unknown, ContractKind>>
+>;
+
+type CapturedIdentity<Kind extends ContractKind> = ContractIdentity &
+  ContractBrand & { readonly kind: Kind };
+
 function contract<T, Kind extends ContractKind>(kind: Kind, id: string): Contract<T, Kind> {
   assertTrimmedText(id, "Contract id");
-  return Object.freeze({ id, kind }) as Contract<T, Kind>;
+  return Object.freeze({ id, kind } satisfies ContractFields<Contract<T, Kind>>) as Contract<
+    T,
+    Kind
+  >;
 }
 
 function readDataProperty(value: object, key: string): unknown {
@@ -99,28 +117,26 @@ function readContractIdentity(value: object, kind: unknown): ContractIdentity | 
   return { id, kind };
 }
 
-export function captureContract<T extends ContractIdentity>(
-  value: T,
-  expected?: ContractKind,
+export function captureContract<Token extends ContractIdentity>(
+  value: Token,
+  expected: Token["kind"],
   message?: string,
-): T;
+): CapturedContract<Token>;
+export function captureContract<Kind extends ContractKind>(
+  value: unknown,
+  expected: Kind,
+  message?: string,
+): CapturedIdentity<Kind>;
 export function captureContract(
   value: unknown,
-  expected?: ContractKind,
-  message?: string,
-): ContractIdentity;
-export function captureContract(
-  value: unknown,
-  expected?: ContractKind,
+  expected: ContractKind,
   message?: string,
 ): ContractIdentity {
   const identity =
     value && typeof value === "object"
       ? readContractIdentity(value, readDataProperty(value, "kind"))
       : undefined;
-  if (!identity || (expected !== undefined && identity.kind !== expected)) {
-    throw new TypeError(message ?? (expected ? expectedContract(expected) : "Invalid contract"));
-  }
+  if (identity?.kind !== expected) throw new TypeError(message ?? expectedContract(expected));
   return Object.freeze(identity);
 }
 
@@ -140,7 +156,7 @@ export function optional<T>(token: Service<T>): OptionalService<T> {
   return Object.freeze({
     kind: "optional",
     service: captureContract(token, "service", "optional() expects a Service"),
-  }) as OptionalService<T>;
+  } satisfies ContractFields<OptionalService<T>>) as OptionalService<T>;
 }
 
 export function captureRequirement(
@@ -154,9 +170,11 @@ export function captureRequirement(
     return Object.freeze({
       kind,
       service: captureContract(readDataProperty(value, "service"), "service", optionalMessage),
-    }) as Requirement;
+    } satisfies ContractFields<OptionalServiceIdentity>) as OptionalServiceIdentity;
   }
   const identity = readContractIdentity(value, kind);
   if (!identity || identity.kind === "event") throw new TypeError(message);
-  return Object.freeze(identity) as Requirement;
+  return Object.freeze({ id: identity.id, kind: identity.kind } satisfies ContractFields<
+    ServiceIdentity | ExtensionPointIdentity
+  >) as ServiceIdentity | ExtensionPointIdentity;
 }

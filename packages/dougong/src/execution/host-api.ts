@@ -51,22 +51,24 @@ export interface Host {
   readonly status: HostStatus;
   readonly stateRevision: number;
   readonly diagnostics: SnapshotView<HostSnapshot>;
-  change(): ChangeSet;
-  plan(change: ChangeSet, signal?: AbortSignal): Promise<Plan>;
-  apply(plan: Plan, signal?: AbortSignal): Promise<ApplyResult>;
-  start(signal?: AbortSignal): Promise<ApplyResult>;
-  stop(): Promise<ApplyResult>;
-  use<T, Result>(
-    service: Service<T>,
-    callback: (value: T) => Awaitable<Result>,
-  ): Promise<ResolvedValue<Awaited<Result>>>;
-  use<T, Result>(
-    service: OptionalService<T>,
-    callback: (value: T | undefined) => Awaitable<Result>,
-  ): Promise<ResolvedValue<Awaited<Result>>>;
-  contributions<T>(point: ExtensionPoint<T>): ContributionView<T>;
-  installation(id: string): Installation | undefined;
-  group(id: string): Group | undefined;
-  explain(installationId: string): ReadonlyArray<BindingReport>;
+  readonly change: () => ChangeSet;
+  readonly plan: (change: ChangeSet, signal?: AbortSignal) => Promise<Plan>;
+  readonly apply: (plan: Plan, signal?: AbortSignal) => Promise<ApplyResult>;
+  readonly start: (signal?: AbortSignal) => Promise<ApplyResult>;
+  readonly stop: () => Promise<ApplyResult>;
+  readonly use: {
+    <T, Result>(
+      service: Service<T>,
+      callback: (value: T) => Awaitable<Result>,
+    ): Promise<ResolvedValue<Awaited<Result>>>;
+    <T, Result>(
+      service: OptionalService<T>,
+      callback: (value: T | undefined) => Awaitable<Result>,
+    ): Promise<ResolvedValue<Awaited<Result>>>;
+  };
+  readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
+  readonly installation: (id: string) => Installation | undefined;
+  readonly group: (id: string) => Group | undefined;
+  readonly explain: (installationId: string) => ReadonlyArray<BindingReport>;
   [Symbol.asyncDispose](): Promise<void>;
 }

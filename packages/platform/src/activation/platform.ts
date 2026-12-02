@@ -69,22 +69,25 @@ export interface Platform<Reference> extends AsyncDisposable {
   readonly status: PlatformStatus;
   readonly catalog: Catalog<Reference>;
   readonly diagnostics: SnapshotView<PlatformSnapshot>;
-  registrations(): ReadonlyArray<Registration<Reference>>;
-  select<const Artifacts extends ReadonlyArray<Artifact<Reference>>>(
+  readonly registrations: () => ReadonlyArray<Registration<Reference>>;
+  readonly select: <const Artifacts extends ReadonlyArray<Artifact<Reference>>>(
     artifacts: Artifacts,
-  ): Promise<{ readonly [Index in keyof Artifacts]: Registration<Reference> }>;
-  preview(
+  ) => Promise<{ readonly [Index in keyof Artifacts]: Registration<Reference> }>;
+  readonly preview: (
     registrations: ReadonlyArray<Registration<Reference>>,
     options?: ActivationPreviewOptions<Reference>,
-  ): ActivationPreview;
-  activate(
+  ) => ActivationPreview;
+  readonly activate: (
     registrations: ReadonlyArray<Registration<Reference>>,
     options?: ActivationOptions<Reference>,
-  ): Promise<ApplyResult | undefined>;
-  trigger(event: string, options?: ActivationOptions<Reference>): Promise<ApplyResult | undefined>;
-  remove(
+  ) => Promise<ApplyResult | undefined>;
+  readonly trigger: (
+    event: string,
+    options?: ActivationOptions<Reference>,
+  ) => Promise<ApplyResult | undefined>;
+  readonly remove: (
     ...registrations: ReadonlyArray<Registration<Reference>>
-  ): Promise<ApplyResult | undefined>;
+  ) => Promise<ApplyResult | undefined>;
   [Symbol.asyncDispose](): Promise<void>;
 }
 

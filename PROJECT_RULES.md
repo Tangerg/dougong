@@ -53,6 +53,7 @@ documentation can smuggle one back in.
 - Keep components modular and responsibilities sharply separated. Introduce an abstraction only when it clarifies an existing responsibility or a real composition point.
 - Keep APIs sparse. Every public concept must earn its place, have one precise responsibility, and compose with the existing primitives.
 - Design for the reader. Prefer ordinary TypeScript, intention-revealing names, small state machines, and local reasoning over clever metaprogramming, implicit proxies, decorators, or surprising control flow.
+- Let types promise only what runtime objects allow. Frozen handles the library creates declare readonly function properties; structural inputs such as `Readable` and the standard disposal protocols keep method syntax. A factory checks every ordinary field with `satisfies` and asserts only its phantom brand.
 - Spell out project-owned names in APIs, local bindings, examples and tests. Choose the word that describes the role, such as `dependencies`, `context` or `cleanup`. Preserve standard JavaScript protocols, tool-defined keys, and established technical identifiers such as `id` and `URL`.
 - Never let errors disappear accidentally. Propagate, aggregate, report, or explicitly classify them as cancellation; silence them only at a deliberate boundary whose behavior is documented.
 - Refuse to guess when input, ownership, capability selection, or state is ambiguous. Reject the operation with a precise error and require the caller to make the choice explicit.

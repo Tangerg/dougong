@@ -1,5 +1,10 @@
 import { DougongError, installationConflictCode } from "../contracts/errors.js";
-import type { Installation, InstallationOrigin, InstallationState } from "./declarations.js";
+import type {
+  HandleFields,
+  Installation,
+  InstallationOrigin,
+  InstallationState,
+} from "./declarations.js";
 import { capturePlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
 import {
   captureConfiguration,
@@ -78,7 +83,7 @@ export class InstallationRecord {
       get origin() {
         return record.#projection().origin;
       },
-    }) as Installation;
+    } satisfies HandleFields<Installation>) as Installation;
   }
 
   get groupId() {

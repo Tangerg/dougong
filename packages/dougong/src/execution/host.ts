@@ -33,5 +33,5 @@ export function createHost<const Declarations extends ReadonlyArray<AnyPlugin>>(
     [asyncDisposeSymbol]: async () => {
       await engine.stop();
     },
-  }) as Host;
+  }) satisfies Host;
 }

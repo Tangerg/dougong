@@ -1,5 +1,5 @@
 import { DougongError, groupCycleCode, groupMissingCode } from "../contracts/errors.js";
-import type { Group } from "./declarations.js";
+import type { Group, HandleFields } from "./declarations.js";
 
 export class GroupNode {
   readonly id: string;
@@ -9,7 +9,10 @@ export class GroupNode {
   constructor(id: string, parent: GroupNode | undefined) {
     this.id = id;
     this.parent = parent;
-    this.facade = Object.freeze({ id, parentId: parent?.id }) as Group;
+    this.facade = Object.freeze({
+      id,
+      parentId: parent?.id,
+    } satisfies HandleFields<Group>) as Group;
     Object.freeze(this);
   }
 

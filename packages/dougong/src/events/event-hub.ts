@@ -7,8 +7,12 @@ export type EventListener<T> = (payload: T) => unknown;
 export type EventArguments<T> = [T] extends [void] ? [payload?: T] : [payload: T];
 
 export interface EventOperations {
-  on<T>(token: Event<T>, listener: EventListener<T>, options?: LifetimeOwnership): Disposable;
-  emit<T>(token: Event<T>, ...payload: EventArguments<T>): Promise<void>;
+  readonly on: <T>(
+    token: Event<T>,
+    listener: EventListener<T>,
+    options?: LifetimeOwnership,
+  ) => Disposable;
+  readonly emit: <T>(token: Event<T>, ...payload: EventArguments<T>) => Promise<void>;
 }
 
 interface ListenerBinding<T> {

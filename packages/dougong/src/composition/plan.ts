@@ -120,7 +120,7 @@ export class PlanAuthority {
     const { report } = prepared;
     if (report.baseStateRevision !== base.revision)
       throw stalePlan(report.baseStateRevision, base.revision);
-    const plan = Object.freeze({ report }) as Plan;
+    const plan = Object.freeze({ report } satisfies Omit<Plan, typeof planBrand>) as Plan;
     for (const record of prepared.graph.declarations.keys()) {
       if (!base.graph.declarations.has(record)) this.#pending.attach(record);
     }

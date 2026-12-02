@@ -241,3 +241,15 @@ computed(mixedThenableResult);
 count.subscribe(mixedThenableResult);
 // @ts-expect-error Every observer result branch must register ownership synchronously.
 observe(observationOwner, count, mixedThenableResult);
+
+const frozenSignal = signal(1);
+// @ts-expect-error A signal is a frozen view of its node.
+frozenSignal.get = () => 2;
+// @ts-expect-error A computed signal is a frozen view of its node.
+computed(() => 1).subscribe = frozenSignal.subscribe;
+// Structural sources from other libraries remain valid Readable inputs.
+const structuralReadable: reactive.Readable<number> = {
+  get: () => 1,
+  subscribe: frozenSignal.subscribe,
+};
+void structuralReadable;

@@ -1788,3 +1788,29 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   core.createHost({ resourceAuthority, installations: [{ id: "captured", plugin: captured }] });
 }
 void verifyInstallationAuthoringBoundary;
+
+function verifyFrozenOutputMembers(
+  host: core.Host,
+  change: core.ChangeSet,
+  contributions: core.ContributionView<string>,
+  retained: core.RetainedContributions<string>,
+  events: core.EventOperations,
+  contributing: core.ContributionOperations,
+  replacement: never,
+) {
+  // @ts-expect-error Host operations belong to a frozen facade.
+  host.use = replacement;
+  // @ts-expect-error ChangeSet operations belong to a frozen draft handle.
+  change.install = replacement;
+  // @ts-expect-error Snapshot reads belong to a frozen view.
+  host.diagnostics.get = replacement;
+  // @ts-expect-error Contribution borrows belong to a frozen view.
+  contributions.retain = replacement;
+  // @ts-expect-error Retained readers are frozen handles.
+  retained.get = replacement;
+  // @ts-expect-error Plugin event operations are a frozen scope.
+  events.emit = replacement;
+  // @ts-expect-error Plugin contribution operations are a frozen scope.
+  contributing.add = replacement;
+}
+void verifyFrozenOutputMembers;

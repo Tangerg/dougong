@@ -4,8 +4,18 @@ import { combineFailures } from "./failures.js";
 
 declare const dougongSignal: unique symbol;
 
+// Readable is the structural input protocol; a library signal is a frozen view of its node.
 export interface ReadonlySignal<T> extends Readable<T> {
   readonly [dougongSignal]: true;
+  readonly get: () => T;
+  readonly subscribe: Readable<T>["subscribe"];
+}
+
+// Every derived view gains the brand here, after its ordinary members are checked.
+export function readonlySignal<T>(
+  view: Omit<ReadonlySignal<T>, typeof dougongSignal>,
+): ReadonlySignal<T> {
+  return Object.freeze(view) as ReadonlySignal<T>;
 }
 
 export interface Signal<T> extends ReadonlySignal<T> {
@@ -173,7 +183,7 @@ class SignalNode<T> implements ReactiveNode {
       },
       set: (value: T) => this.#set(value),
       subscribe: (listener: Listener) => subscribeSlot(this.#listeners, listener, "observer"),
-    }) as Signal<T>;
+    } satisfies Omit<Signal<T>, typeof dougongSignal>) as Signal<T>;
   }
 
   get version() {
@@ -218,10 +228,10 @@ class ComputedNode<T> implements ReactiveNode {
 
   constructor(calculate: () => T) {
     this.#calculate = calculate;
-    this.view = Object.freeze({
+    this.view = readonlySignal({
       get: () => this.#get(),
       subscribe: (listener: Listener) => this.#subscribe(listener),
-    }) as ReadonlySignal<T>;
+    });
   }
 
   get version() {

@@ -17,12 +17,12 @@ import {
 import { ContributionViewHandle, type ContributionView } from "./contribution-view.js";
 
 export interface ContributionOperations {
-  add<T>(
+  readonly add: <T>(
     token: ExtensionPoint<T>,
     key: string,
     value: T,
     options?: LifetimeOwnership,
-  ): Contribution<T>;
+  ) => Contribution<T>;
 }
 
 export class ContributionRegistry {

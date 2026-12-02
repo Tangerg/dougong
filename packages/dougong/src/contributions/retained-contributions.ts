@@ -8,7 +8,7 @@ import type { SynchronousResult } from "../primitives/async-result.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";
 
 export interface RetainedContributions<T> extends Disposable {
-  get(): ReadonlyArray<T>;
+  readonly get: () => ReadonlyArray<T>;
 }
 
 type ContributionSelection<T> = (values: ReadonlyMap<string, T>) => Iterable<string>;

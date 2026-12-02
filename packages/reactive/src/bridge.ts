@@ -8,7 +8,7 @@ import {
   type Disposable,
   type Readable,
 } from "./protocol.js";
-import { batch, signal, type ReadonlySignal, type Signal } from "./signals.js";
+import { batch, readonlySignal, signal, type ReadonlySignal, type Signal } from "./signals.js";
 import { resolveValue } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 
@@ -32,7 +32,7 @@ class ReadableBridge<T> implements Disposable {
 
   constructor(source: Readable<T>) {
     this.#value = signal<BridgeValue<T>>({ outcome: "value", source, value: source.get() });
-    this.view = Object.freeze({
+    this.view = readonlySignal({
       get: () => {
         const state = this.#value?.get();
         if (!state) throw new Error(disposedBridgeMessage);
@@ -40,7 +40,7 @@ class ReadableBridge<T> implements Disposable {
         return state.value;
       },
       subscribe: (listener: () => void) => this.#subscribe(listener),
-    }) as ReadonlySignal<T>;
+    });
   }
 
   start(owner: BridgeOwner) {

@@ -408,3 +408,11 @@ function inspectRegistrationSnapshot(
   ];
 }
 void inspectRegistrationSnapshot;
+
+function verifyFrozenOutputMembers(platform: Platform<URL>, replacement: never) {
+  // @ts-expect-error Catalog operations belong to a frozen facade.
+  platform.catalog.get = replacement;
+  // @ts-expect-error Platform operations belong to a frozen facade.
+  platform.select = replacement;
+}
+void verifyFrozenOutputMembers;

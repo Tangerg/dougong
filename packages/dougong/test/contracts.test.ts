@@ -62,7 +62,17 @@ describe("Contract validation", () => {
     expect(() => captureContract(value, kind)).toThrowError(new TypeError(message));
   });
 
-  it("distinguishes an invalid Contract from a kind mismatch", () => {
-    expect(() => captureContract(null)).toThrowError(new TypeError("Invalid contract"));
+  it("describes the expected kind for input that is not a Contract", () => {
+    expect(() => captureContract(null, "service")).toThrowError(
+      new TypeError("Expected a Service"),
+    );
+  });
+
+  it("captures only the identity of a structural Contract", () => {
+    const captured = captureContract(
+      { id: "contract/labelled", kind: "service" as const, label: "Labelled" },
+      "service",
+    );
+    expect(captured).toEqual({ id: "contract/labelled", kind: "service" });
   });
 });

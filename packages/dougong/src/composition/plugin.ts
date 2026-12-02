@@ -339,7 +339,7 @@ class PluginContracts {
         value,
         "service",
         `Plugin provision '${alias}' must be a Service`,
-      ) as ServiceIdentity;
+      );
       this.#remember("provision", alias, provision);
       provides[alias] = provision;
     }

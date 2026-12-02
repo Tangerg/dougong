@@ -5,8 +5,8 @@ import { combineFailures } from "../primitives/failures.js";
 
 // Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
 export interface SnapshotView<T> {
-  get(): T;
-  subscribe<Result>(listener: () => SynchronousResult<Result>): Disposable;
+  readonly get: () => T;
+  readonly subscribe: <Result>(listener: () => SynchronousResult<Result>) => Disposable;
 }
 
 type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;

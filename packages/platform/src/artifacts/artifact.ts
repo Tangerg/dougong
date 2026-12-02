@@ -95,7 +95,7 @@ export function captureArtifact<Reference>(
     manifest,
     reference: declaration.reference,
     configuration: captureConfiguration(declaration.configuration),
-  }) as Artifact<Reference>;
+  } satisfies Omit<Artifact<Reference>, typeof artifactBrand>) as Artifact<Reference>;
 }
 
 export function assertCompatibleManifest(apiVersion: string, manifest: Manifest) {

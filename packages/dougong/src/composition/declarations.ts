@@ -22,6 +22,12 @@ export interface Group {
   readonly parentId: string | undefined;
 }
 
+// Handle factories check every ordinary field and assert only the phantom brand.
+export type HandleFields<Handle extends Installation | Group> = Omit<
+  Handle,
+  typeof installationBrand | typeof groupBrand
+>;
+
 export type InstallationOptions<Declaration extends AnyPlugin = AnyPlugin> = {
   readonly id: string;
   readonly group?: Group;
@@ -74,18 +80,18 @@ export type InstallationUpdateAuthoring<Update> = Update extends {
 
 export interface ChangeSet {
   // Inferring the complete tuple preserves correlations that separate parameters would lose.
-  install<Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
+  readonly install: <Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
     ...declaration: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
-  ): Installation<Arguments[0]>;
-  update<Declaration extends AnyPlugin, const Update extends object>(
+  ) => Installation<Arguments[0]>;
+  readonly update: <Declaration extends AnyPlugin, const Update extends object>(
     installation: Installation<Declaration>,
     update: Update &
       NoInfer<InstallationUpdate<Declaration>> &
       NoInfer<InstallationUpdateAuthoring<Update>>,
-  ): void;
-  remove<Declaration extends AnyPlugin>(installation: Installation<Declaration>): void;
-  group(id: string, parent?: Group): Group;
-  removeGroup(group: Group): void;
+  ) => void;
+  readonly remove: <Declaration extends AnyPlugin>(installation: Installation<Declaration>) => void;
+  readonly group: (id: string, parent?: Group) => Group;
+  readonly removeGroup: (group: Group) => void;
 }
 
 type InitialInstallationFromArguments<Arguments> = Arguments extends [

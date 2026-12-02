@@ -9,9 +9,9 @@ import {
 
 export interface Catalog<Reference> {
   readonly add: (input: ArtifactInput<Reference>) => Artifact<Reference>;
-  get(name: string, revision: string): Artifact<Reference> | undefined;
-  list(): ReadonlyMap<string, ReadonlyMap<string, Artifact<Reference>>>;
-  remove(artifact: Artifact<Reference>): void;
+  readonly get: (name: string, revision: string) => Artifact<Reference> | undefined;
+  readonly list: () => ReadonlyMap<string, ReadonlyMap<string, Artifact<Reference>>>;
+  readonly remove: (artifact: Artifact<Reference>) => void;
 }
 
 export class ArtifactCatalog<Reference> implements Catalog<Reference> {

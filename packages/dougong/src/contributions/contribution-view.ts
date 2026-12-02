@@ -10,21 +10,16 @@ export interface ContributionLease<T> extends Disposable {
 }
 
 export interface ContributionView<T> extends SnapshotView<ReadonlyArray<string>> {
-  use<Result>(
+  readonly use: <Result>(
     id: string,
     callback: (value: T) => Awaitable<Result>,
-  ): Promise<ResolvedValue<Awaited<Result>>>;
-  retain(id: string): ContributionLease<T>;
+  ) => Promise<ResolvedValue<Awaited<Result>>>;
+  readonly retain: (id: string) => ContributionLease<T>;
 }
 
-export interface ContributionSource<T> {
+export interface ContributionSource<T> extends Pick<ContributionView<T>, "use" | "retain"> {
   snapshot(): ReadonlyArray<string>;
   subscribe(listener: () => void, owner?: Lifetime): Disposable;
-  use<Result>(
-    id: string,
-    callback: (value: T) => Awaitable<Result>,
-  ): Promise<ResolvedValue<Awaited<Result>>>;
-  retain(id: string): ContributionLease<T>;
 }
 
 interface ActiveViewBinding<T> {
@@ -45,13 +40,10 @@ export interface ContributionViewState<T> {
 
 export class ContributionViewHandle<T> implements ContributionView<T> {
   readonly #state: ContributionViewState<T>;
-  readonly get: () => ReadonlyArray<string>;
-  readonly subscribe: SnapshotView<ReadonlyArray<string>>["subscribe"];
-  readonly use: <Result>(
-    id: string,
-    callback: (value: T) => Awaitable<Result>,
-  ) => Promise<ResolvedValue<Awaited<Result>>>;
-  readonly retain: (id: string) => ContributionLease<T>;
+  readonly get: ContributionView<T>["get"];
+  readonly subscribe: ContributionView<T>["subscribe"];
+  readonly use: ContributionView<T>["use"];
+  readonly retain: ContributionView<T>["retain"];
 
   constructor(state: ContributionViewState<T>) {
     this.#state = state;
