@@ -171,26 +171,12 @@ function bindRequirements(
         dependencies.push({ alias, contract, optional: false, provider });
       }
       if (!provider) continue;
-      if (provider === installation) {
-        throw new DougongError(
-          serviceCycleCode,
-          `Installation '${installation.id}' cannot require Service '${token.id}' that it provides`,
-          {
-            details: {
-              outcome: "rejected",
-              installation: installation.id,
-              contract: token.id,
-              dependencyPath: [installation.id, installation.id],
-            },
-          },
-        );
-      }
 
       const targets = dependents.get(provider) ?? new Set();
       if (targets.has(installation)) continue;
       targets.add(installation);
       dependents.set(provider, targets);
-      indegree.set(installation, (indegree.get(installation) ?? 0) + 1);
+      indegree.set(installation, indegree.get(installation)! + 1);
     }
     bindings.set(installation, dependencies);
   }
@@ -205,7 +191,6 @@ function sortDependencies(
   // Independent peers follow committed declaration order, even if their drafts were staged in reverse.
   const positions = new Map(installations.map((installation, index) => [installation, index]));
   let frontier = installations.filter((installation) => indegree.get(installation) === 0);
-  const order: InstallationRecord[] = [];
   const layers: InstallationRecord[][] = [];
   while (frontier.length) {
     frontier.sort((left, right) => positions.get(left)! - positions.get(right)!);
@@ -213,15 +198,15 @@ function sortDependencies(
     frontier = [];
     layers.push(layer);
     for (const installation of layer) {
-      order.push(installation);
       for (const dependent of dependents.get(installation) ?? []) {
-        const next = (indegree.get(dependent) ?? 0) - 1;
+        const next = indegree.get(dependent)! - 1;
         indegree.set(dependent, next);
         if (!next) frontier.push(dependent);
       }
     }
   }
 
+  const order = layers.flat();
   if (order.length !== installations.length) {
     const cycle = findDependencyCycle(dependents, indegree);
     throw new DougongError(
