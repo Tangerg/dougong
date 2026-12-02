@@ -69,8 +69,8 @@ function flushPendingListeners() {
   const errors: unknown[] = [];
   flushing = true;
   try {
-    while (pendingSlots.size) {
-      const slot = pendingSlots.values().next().value!;
+    // Set iteration also visits slots enqueued by a nested write.
+    for (const slot of pendingSlots) {
       pendingSlots.delete(slot);
       const listener = slot.listener;
       if (!listener) continue;
@@ -81,7 +81,6 @@ function flushPendingListeners() {
       }
     }
   } finally {
-    pendingSlots.clear();
     flushing = false;
   }
   if (errors.length) throw combineFailures(errors, "Reactive subscribers failed");
@@ -97,15 +96,13 @@ function publish(slots: ReadonlySet<ListenerSlot>) {
   if (propagating) return;
   propagating = true;
   try {
-    while (pendingInvalidations.size) {
-      const slot = pendingInvalidations.values().next().value!;
+    for (const slot of pendingInvalidations) {
       pendingInvalidations.delete(slot);
       const invalidate = slot.listener;
       invalidate?.();
     }
   } finally {
     propagating = false;
-    pendingInvalidations.clear();
   }
   if (!batchDepth) flushPendingListeners();
 }

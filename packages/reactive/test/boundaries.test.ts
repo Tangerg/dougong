@@ -32,6 +32,19 @@ it.each([false, true])(
   },
 );
 
+it("requeues an already notified subscriber behind those still waiting", () => {
+  const source = signal(0);
+  const trace: string[] = [];
+  using _first = source.subscribe(() => {
+    const value = source.get();
+    trace.push(`first:${value}`);
+    if (value === 1) source.set(2);
+  });
+  using _second = source.subscribe(() => trace.push(`second:${source.get()}`));
+  source.set(1);
+  expect(trace).toEqual(["first:1", "second:2", "first:2"]);
+});
+
 it.each([false, true])("coalesces a diamond by downstream subscription (batch=%s)", (batched) => {
   const source = signal(1);
   const left = computed(() => source.get() * 2);
