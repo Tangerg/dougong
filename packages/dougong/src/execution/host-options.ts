@@ -59,7 +59,7 @@ export function captureHostOptions(
     throw new TypeError("Host onError must be a function");
   if (input.log !== undefined && typeof input.log !== "function")
     throw new TypeError("Host log must be a function");
-  const log = (input.log ?? consoleLog) as (record: HostLogRecord) => unknown;
+  const log = input.log ?? consoleLog;
   const shutdownTimeoutMilliseconds = captureTimerDelay(
     input.shutdownTimeoutMilliseconds,
     "shutdownTimeoutMilliseconds",
@@ -81,7 +81,7 @@ export function captureHostOptions(
   return Object.freeze({
     name,
     log,
-    report: createReporter(input.onError as ((error: unknown) => unknown) | undefined, log),
+    report: createReporter(input.onError, log),
     shutdownTimeoutMilliseconds,
     restorationTimeoutMilliseconds,
     groups,
@@ -94,32 +94,25 @@ function consoleLog({ level, message, instance, details }: HostLogRecord): void 
   else console[level](message, ...details);
 }
 
-// The reporter is the lowest boundary: its own failure falls back to the logger, and a failing
-// logger is contained because observing a failure must not rewrite the outcome being reported.
 function createReporter(
-  onError: ((error: unknown) => unknown) | undefined,
+  onError: HostOptions["onError"],
   log: (record: HostLogRecord) => unknown,
 ): (error: unknown) => void {
-  const report =
-    onError ?? ((error: unknown) => log({ level: "error", message: error, details: [] }));
-  const fallback = (error: unknown, failure: unknown) => {
+  const reportToLogger = (message: unknown) => {
     try {
-      void Promise.resolve(
-        log({
-          level: "error",
-          message: new AggregateError([error, failure], "Host error reporter failed"),
-          details: [],
-        }),
-      ).catch(() => undefined);
+      void Promise.resolve(log({ level: "error", message, details: [] })).catch(() => undefined);
     } catch {
-      // There is no lower reporting boundary.
+      // The terminal sink cannot change the outcome being reported.
     }
   };
+  if (!onError) return reportToLogger;
   return (error) => {
+    const reportFailure = (failure: unknown) =>
+      reportToLogger(new AggregateError([error, failure], "Host error reporter failed"));
     try {
-      void Promise.resolve(report(error)).catch((failure: unknown) => fallback(error, failure));
+      void Promise.resolve(onError(error)).catch(reportFailure);
     } catch (failure) {
-      fallback(error, failure);
+      reportFailure(failure);
     }
   };
 }

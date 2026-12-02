@@ -547,6 +547,35 @@ describe("Host execution", () => {
     await host.stop();
   });
 
+  it.each(["throw", "reject"] as const)(
+    "calls a failing terminal logger once (%s)",
+    async (outcome) => {
+      const observed = new Error("observer");
+      const failure = new Error("logger failed");
+      const log = vi.fn<(record: HostLogRecord) => unknown>(() => {
+        if (outcome === "throw") throw failure;
+        return Promise.reject(failure);
+      });
+      const host = createHost({ log });
+      const subscription = host.diagnostics.subscribe(() => {
+        subscription[Symbol.dispose]();
+        throw observed;
+      });
+
+      try {
+        await expect(host.start()).resolves.toMatchObject({ stateRevision: 1 });
+        expect(log).toHaveBeenCalledExactlyOnceWith({
+          level: "error",
+          message: observed,
+          details: [],
+        });
+      } finally {
+        subscription[Symbol.dispose]();
+        await host.stop();
+      }
+    },
+  );
+
   it("adds immutable instance identity to log records and revokes a retained logger", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
     let retainedContext!: PluginContext<{}>;
