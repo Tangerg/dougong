@@ -1,5 +1,5 @@
 import { asyncDisposeSymbol, disposeSymbol } from "./disposal-runtime.js";
-import { assertSynchronous, type SynchronousResult } from "./async-result.js";
+import type { SynchronousResult } from "./async-result.js";
 
 export { asyncDisposeSymbol, disposeSymbol } from "./disposal-runtime.js";
 
@@ -16,38 +16,21 @@ export interface Readable<T> {
   subscribe<Result>(listener: () => SynchronousResult<Result>): Disposable;
 }
 
-export function captureReadable<T>(source: Readable<T>, operation: string): Readable<T> {
-  const get = source?.get;
-  const subscribe = source?.subscribe;
-  if (typeof get !== "function" || typeof subscribe !== "function")
+export function requireReadable<T>(source: Readable<T>, operation: string): Readable<T> {
+  if (typeof source?.get !== "function" || typeof source.subscribe !== "function")
     throw new TypeError(`${operation} expects a readable source`);
-  return Object.freeze({
-    get: () => Reflect.apply(get, source, []),
-    subscribe: (listener: () => void) => Reflect.apply(subscribe, source, [listener]),
-  });
+  return source;
 }
 
-export function captureUnsubscribe(subscription: Disposable): () => void {
-  const release = subscription?.[disposeSymbol];
-  if (typeof release !== "function")
-    rejectHandle(subscription, "Readable.subscribe() must return a Disposable");
-  return () =>
-    assertSynchronous(
-      Reflect.apply(release, subscription, []),
-      "Readable subscriptions must dispose synchronously",
-    );
+export function disposerOf(subscription: Disposable): () => void {
+  if (typeof subscription?.[disposeSymbol] !== "function")
+    throw new TypeError("Readable.subscribe() must return a Disposable");
+  return () => subscription[disposeSymbol]();
 }
 
-export function captureRelease(value: AsyncDisposable, message: string): () => PromiseLike<void> {
-  const release = value?.[asyncDisposeSymbol];
-  if (typeof release !== "function") rejectHandle(value, message);
-  return () => Reflect.apply(release, value, []);
-}
-
-function rejectHandle(value: unknown, message: string): never {
-  // A misplaced async factory can still reject after its synchronous caller has unwound.
-  assertSynchronous(value, message);
-  throw new TypeError(message);
+export function asyncDisposerOf(handle: AsyncDisposable, message: string): () => PromiseLike<void> {
+  if (typeof handle?.[asyncDisposeSymbol] !== "function") throw new TypeError(message);
+  return () => handle[asyncDisposeSymbol]();
 }
 
 export function assertListener(listener: unknown): asserts listener is () => void {

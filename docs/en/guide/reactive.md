@@ -39,9 +39,9 @@ Observers register resources synchronously. Use `generation.spawn` for asynchron
 
 `observe` normally infers the value, child owner and callback result, accepting both callbacks without a return and callbacks such as `value => values.push(value)`. Explicit `Observer<T, Child>` declarations and calls supplying only `observe<T, Child>` default to a synchronous `void` result. Supply a third `Result` type or let the call infer it when retaining another synchronous return type. Do not annotate an asynchronous callback as `void` to bypass static checking.
 
-The adapters capture the accepted source methods and subscription disposer. Observation also captures each child, task and cleanup handle’s disposer when it takes ownership. If a custom owner returns a cancellable task whose `result` is missing or throws, construction fails and rollback invokes that task’s captured disposer. A failed unsubscribe remains a release obligation of the owner: early termination, drain failure and later shutdown cannot turn it into success by running it again.
+The adapters validate the source and owner protocol methods on entry and call them on the original objects. A failed unsubscribe remains a release obligation of the owner: early termination, drain failure and later shutdown cannot turn it into success by running it again.
 
-After an observation finishes closing, retaining its handle or the cleanup callback registered with its owner no longer keeps the source, observer or owner alive through the observation. A custom owner's `defer` can retain that callback before throwing or returning an invalid handle; failed construction also releases the local observation binding. The observation can request withdrawal of the external registration only after accepting a valid release handle.
+After an observation finishes closing, retaining its handle or the cleanup callback registered with its owner no longer keeps the source, observer or owner alive through the observation. Failed construction also releases the local observation binding.
 
 ## Asynchronous result protocol
 

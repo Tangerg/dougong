@@ -34,7 +34,6 @@ const optionFields = recordFields<PlatformOptions<unknown>>()(
   "logger",
 );
 
-// Captured protocol methods keep their original receivers without retaining the input object.
 export function capturePlatformOptions<Reference>(
   options: PlatformOptions<Reference>,
 ): CapturedPlatformOptions<Reference> {
@@ -56,17 +55,14 @@ export function capturePlatformOptions<Reference>(
   }
   if (group !== undefined && host.group(group.id) !== group)
     throw new TypeError("Platform Group must be committed in its Host");
-  const load = loader?.load;
-  if (typeof load !== "function") throw new TypeError("Platform loader must implement load()");
+  if (typeof loader?.load !== "function")
+    throw new TypeError("Platform loader must implement load()");
   return Object.freeze({
     id,
     apiVersion,
     host,
     group,
-    loader: Object.freeze({
-      load: (reference: Reference, signal: AbortSignal) =>
-        Reflect.apply(load, loader, [reference, signal]),
-    }),
+    loader,
     authorizer: captureAuthorizer(authorizer === undefined ? new PermissionSet() : authorizer),
     report: createReporter(captureLogger(logger === undefined ? console : logger)),
   });

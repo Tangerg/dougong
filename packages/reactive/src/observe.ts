@@ -1,9 +1,9 @@
 import { onAbort } from "./abort.js";
 import {
   asyncDisposeSymbol,
-  captureReadable,
-  captureRelease,
-  captureUnsubscribe,
+  asyncDisposerOf,
+  disposerOf,
+  requireReadable,
   type AsyncDisposable,
   type Readable,
 } from "./protocol.js";
@@ -72,14 +72,14 @@ class Observation<T, Child extends AsyncDisposable> {
 
   #attach() {
     const { source } = this.#requireBinding();
-    this.#unsubscribe = captureUnsubscribe(source.subscribe(() => this.#invalidate()));
+    this.#unsubscribe = disposerOf(source.subscribe(() => this.#invalidate()));
 
     this.#createCurrent();
 
     const { owner } = this.#requireBinding();
     // Inline spawn must not stop the observation before its cancellation handle has been captured.
     const runner = owner.spawn((signal) => Promise.resolve().then(() => this.#drain(signal)));
-    const cancel = captureRelease(
+    const cancel = asyncDisposerOf(
       runner,
       "ObservationOwner.spawn() must return an ObservationTask",
     );
@@ -206,7 +206,7 @@ class Observation<T, Child extends AsyncDisposable> {
   #createCurrent(signal?: AbortSignal) {
     const { owner } = this.#requireBinding();
     const current = owner.child(observationLifetimeLabel);
-    this.#current = captureRelease(
+    this.#current = asyncDisposerOf(
       current,
       "ObservationOwner.child() must return an AsyncDisposable",
     );
@@ -273,25 +273,20 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
   source: Readable<T>,
   observer: Observer<T, Child, Result>,
 ): AsyncDisposable {
-  const readable = captureReadable(source, "observe()");
+  const readable = requireReadable(source, "observe()");
   if (typeof observer !== "function") throw new TypeError("Observer must be a function");
-  const defer = owner?.defer;
-  const child = owner?.child;
-  const spawn = owner?.spawn;
-  if (typeof defer !== "function" || typeof child !== "function" || typeof spawn !== "function") {
+  if (
+    typeof owner?.defer !== "function" ||
+    typeof owner.child !== "function" ||
+    typeof owner.spawn !== "function"
+  )
     throw new TypeError("observe() expects an observation owner");
-  }
-  const binding: ObservationOwner<Child> = {
-    defer: (release) => Reflect.apply(defer, owner, [release]),
-    child: (label) => Reflect.apply(child, owner, [label]),
-    spawn: (task) => Reflect.apply(spawn, owner, [task]),
-  };
-  const observation = new Observation(binding, readable, observer);
-  // A retained cleanup must not capture the factory's owner and protocol methods.
+  const observation = new Observation(owner, readable, observer);
+  // A retained cleanup must not capture this factory's scope, which holds the owner.
   let close: Release = observation.dispose.bind(observation);
   try {
-    close = captureRelease(
-      binding.defer(close),
+    close = asyncDisposerOf(
+      owner.defer(close),
       "ObservationOwner.defer() must return an AsyncDisposable",
     );
     observation.attachOwnerCleanup(close);

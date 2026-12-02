@@ -1,7 +1,7 @@
 import {
-  captureRelease,
-  captureReadable,
-  captureUnsubscribe,
+  asyncDisposerOf,
+  disposerOf,
+  requireReadable,
   disposeSymbol,
   assertListener,
   type AsyncDisposable,
@@ -56,13 +56,13 @@ class ReadableBridge<T> implements Disposable {
         // A synchronously revoked attachment may still return a subscription whose release fails.
         return attaching ? Promise.resolve().then(() => this.#checkRelease()) : undefined;
       });
-      releaseRegistration = captureRelease(
+      releaseRegistration = asyncDisposerOf(
         cleanup,
         "BridgeOwner.defer() must return an AsyncDisposable",
       );
       const state = this.#value?.get();
       if (!state) throw new Error(disposedBridgeMessage);
-      const release = captureUnsubscribe(state.source.subscribe(() => this.#refresh()));
+      const release = disposerOf(state.source.subscribe(() => this.#refresh()));
       this.#release = release;
       if (!this.#value?.get()) {
         try {
@@ -158,15 +158,10 @@ class ReadableBridge<T> implements Disposable {
 }
 
 export function bridge<T>(owner: BridgeOwner, source: Readable<T>): ReadonlySignal<T> {
-  const defer = owner?.defer;
-  if (typeof defer !== "function") {
-    throw new TypeError("bridge() expects a resource owner");
-  }
-  const captured = captureReadable(source, "bridge()");
-  const capturedOwner: BridgeOwner = { defer: (dispose) => Reflect.apply(defer, owner, [dispose]) };
-  const instance = new ReadableBridge(captured);
+  if (typeof owner?.defer !== "function") throw new TypeError("bridge() expects a resource owner");
+  const instance = new ReadableBridge(requireReadable(source, "bridge()"));
   try {
-    instance.start(capturedOwner);
+    instance.start(owner);
     return instance.view;
   } catch (error) {
     try {

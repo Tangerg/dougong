@@ -46,49 +46,6 @@ async function preparationFixture(
 }
 
 describe.each(["load", "activate"] as const)("%s preparation failures", (phase) => {
-  it.each(["work failure", "cancelled work", "cancel during withdrawal"] as const)(
-    "preserves %s together with diagnostic withdrawal failure",
-    async (scenario) => {
-      const controller = new AbortController();
-      const primary = new Error("preparation did not complete");
-      const withdrawal = new Error("diagnostic withdrawal failed");
-      const laterCancellation = new Error("cancelled while releasing the failed observation");
-      let withdrawals = 0;
-      const { host, platform, registration, outcome } = await preparationFixture(
-        phase,
-        controller.signal,
-        () => {
-          if (scenario === "cancelled work") controller.abort(primary);
-          else throw primary;
-        },
-        () => {
-          withdrawals++;
-          if (scenario === "cancel during withdrawal") controller.abort(laterCancellation);
-          throw withdrawal;
-        },
-      );
-      try {
-        const rejection: unknown = await outcome;
-        expect(rejection).toBeInstanceOf(AggregateError);
-        const errors = (rejection as AggregateError).errors as unknown[];
-        expect(errors).toHaveLength(2);
-        const first = errors[0];
-        expect(
-          phase === "load" && scenario !== "cancelled work" ? (first as Error).cause : first,
-        ).toBe(primary);
-        expect(errors[1]).toBe(withdrawal);
-        expect(withdrawals).toBe(1);
-        expect(registration.status).toBe("failed");
-        expect(registration.error?.snapshot.errors?.[1]?.message).toBe(withdrawal.message);
-        expect(host.installation(registration.id)).toBeUndefined();
-      } finally {
-        await platform[Symbol.asyncDispose]();
-        await host.stop();
-      }
-      expect(withdrawals).toBe(1);
-    },
-  );
-
   it("preserves an independent failure when successful withdrawal cancels the caller", async () => {
     const controller = new AbortController();
     const primary = new Error("preparation failed before cancellation");

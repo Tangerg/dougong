@@ -49,7 +49,7 @@ Platform 先登记激活操作并发布其投影，再接入调用方取消。�
 
 Host 诊断读取属于观察行为。读取失败传给读取方或通知错误报告器；它不能让已经提交的选择、激活返回命令失败，也不能阻止关闭流程取消已接纳的准备工作。
 
-Platform 创建及加载、最终准入期间的 Host 诊断观察共用同一绑定协议，捕获订阅的同步释放方法及其接收者。接入方即使保存监听器后抛错，或返回缺失、不可读的释放方法，观察建立失败也会撤销本地绑定；构造失败的残留监听器不能经该绑定保留 Platform 的 loader、授权器或 logger。异步订阅句柄被立即拒绝，其拒绝结果会被观察。临时观察在启动对应加载或授权之前校验释放协议，并在调用外部解绑之前撤销本地回调；解绑失败后，残留监听器也不会保留已退出的 Platform 或再访问它的关闭边界。
+Platform 创建及加载、最终准入期间都会订阅 Host 诊断。关闭观察时先撤销本地回调，再释放订阅，因此已排队的通知不会再访问已退出的 Platform。
 
 准备与诊断解绑同时失败时，调用方收到按准备、解绑顺序保留两项原因的 `AggregateError`。取消请求不能掩盖独立失败；只有错误确实携带该请求的取消原因时才按取消处理，不会覆盖之前记录的实际失败。
 
@@ -67,7 +67,7 @@ Manifest 的输入、输出类型和冻结语义由同一验证 schema 定义。
 
 提交 Core Plan 前，Platform 会为直接安装和更新的 Artifact 请求激活授权。如果该 Plan 还会重启本 Platform 拥有的其他 Artifact，授权使用其已提交的来源。如果无法从已提交的来源恢复匹配的 Manifest，或其 API 范围与当前 Platform 不兼容，整笔变更会在执行前被拒绝。显式将该 Registration 加入激活目标，可按当前选择重新安装。依赖规划失败会记录在本次选中且需要安装或更新的 Registration 上，调用 preview 则只读取状态。Core 接手计划后，如果需要回滚，可能沿用已提交版本原先的准入结果并再次执行其 setup。直接调用 Host 或经其他 Platform 提交的命令也不经过这个 Platform 的准入。
 
-Platform 构造时捕获 Loader 和 Authorizer 的方法，并保留各自的接收对象。Loader 是结构协议；ImportLoader 用同一 realm 的动态导入，MemoryLoader 适合测试与受控模块表。PermissionSet 是声明权限集合的 Authorizer 实现，不提供操作系统隔离。
+Platform 保留传入的 Loader 和 Authorizer，并在它们自身上调用方法。Loader 是结构协议；ImportLoader 用同一 realm 的动态导入，MemoryLoader 复制模块表，适合测试与受控模块表。PermissionSet 是声明权限集合的 Authorizer 实现，不提供操作系统隔离。
 
 `ImportLoader` 实现 `Loader<string>`，只接受原始字符串模块定位值，在运行时同样拒绝 `URL` 及其他对象，不执行隐式字符串转换。应用在创建 Artifact 时用 `url.href` 捕获定位值；目标改变应通过新的 Artifact 修订表达。原生模块解析、缓存和求值的取消限制仍然适用，字符串定位值不代表内容完整性或执行隔离保证。见[加载引用示例](../guide/platform.md#在发行声明中捕获模块定位值)。
 

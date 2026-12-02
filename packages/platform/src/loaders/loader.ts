@@ -17,17 +17,9 @@ export class ImportLoader implements Loader<string> {
 export class MemoryLoader<Reference> implements Loader<Reference> {
   readonly #modules: ReadonlyMap<unknown, unknown>;
 
+  // A copy keeps later changes to the caller's map from changing what this loader serves.
   constructor(modules: ReadonlyMap<Reference, unknown>) {
-    const entries =
-      modules && (typeof modules === "object" || typeof modules === "function")
-        ? modules[Symbol.iterator]
-        : undefined;
-    if (typeof entries !== "function")
-      throw new TypeError("MemoryLoader modules must be a ReadonlyMap");
-    // Iterate through the one captured lookup; a getter cannot swap the table after validation.
-    this.#modules = new Map<unknown, unknown>({
-      [Symbol.iterator]: () => Reflect.apply(entries, modules, []),
-    });
+    this.#modules = new Map(modules);
   }
 
   readonly load = (reference: Reference, signal: AbortSignal) => {

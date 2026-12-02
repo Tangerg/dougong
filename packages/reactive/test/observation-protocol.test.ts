@@ -121,69 +121,6 @@ it("drains a Task handed back by a factory that closed the observation", async (
   expect(releaseTask).toHaveBeenCalledOnce();
 });
 
-it.each(["dispose", "stop"] as const)(
-  "rejects asynchronous source unsubscription during %s and still releases the child",
-  async (phase) => {
-    const releaseChild = vi.fn<() => void>();
-    const base = manualOwner(manualLifetime(releaseChild));
-    let runnerResult!: PromiseLike<unknown>;
-    const owner: ObservationOwner = {
-      ...base,
-      spawn(task) {
-        const runner = base.spawn(task);
-        runnerResult = runner.result;
-        return runner;
-      },
-    };
-    const readFailure = new Error("source read failed");
-    const unsubscription = Promise.withResolvers<void>();
-    let failed = false;
-    let notify!: () => void;
-    const source: Readable<number> = {
-      get() {
-        if (failed) throw readFailure;
-        return 1;
-      },
-      subscribe(listener) {
-        notify = listener;
-        return disposable(() => unsubscription.promise);
-      },
-    };
-    const handle = observe(owner, source, () => undefined);
-    await Promise.resolve();
-
-    let completion: Promise<unknown>;
-    if (phase === "dispose") {
-      completion = Promise.resolve(handle[Symbol.asyncDispose]()).catch((error: unknown) => error);
-    } else {
-      failed = true;
-      notify();
-      completion = (async () => {
-        try {
-          await runnerResult;
-          return undefined;
-        } catch (error) {
-          return error;
-        }
-      })();
-    }
-    await tick();
-    try {
-      expect(releaseChild).toHaveBeenCalledOnce();
-    } finally {
-      unsubscription.reject(new Error("async unsubscription failed"));
-    }
-    const failure = await completion;
-    expect(failure).toBeInstanceOf(phase === "dispose" ? TypeError : AggregateError);
-    const errors = phase === "dispose" ? [failure] : (failure as AggregateError).errors;
-    expect(errors).toEqual([
-      ...(phase === "stop" ? [readFailure] : []),
-      new TypeError("Readable subscriptions must dispose synchronously"),
-    ]);
-    await expect(handle[Symbol.asyncDispose]()).rejects.toBe(errors.at(-1));
-  },
-);
-
 it.each([undefined, new Error("late subscription disposal failed")])(
   "releases a subscription returned after observation disposal has already started (%s)",
   async (failure) => {
@@ -445,42 +382,6 @@ it("coalesces invalidations behind one live replacement task", async () => {
   await observation[Symbol.asyncDispose]();
 });
 
-it("binds a single Readable subscription and read protocol to its release", async () => {
-  const owner = manualOwner(manualLifetime(() => undefined));
-  const seen: number[] = [];
-  let notify!: () => void;
-  let value = 1;
-  let reads = 0;
-  let subscribes = 0;
-  let disposers = 0;
-  const released = vi.fn<() => void>();
-  const readable: Readable<number> = {
-    get get() {
-      if (++reads !== 1) throw new Error("read protocol changed");
-      return () => value;
-    },
-    get subscribe() {
-      if (++subscribes !== 1) throw new Error("subscribe protocol changed");
-      return (listener: () => void) => {
-        notify = listener;
-        return {
-          get [Symbol.dispose]() {
-            if (++disposers !== 1) throw new Error("release protocol changed");
-            return released;
-          },
-        };
-      };
-    },
-  };
-  const observation = observe(owner, readable, (next) => seen.push(next));
-  value = 2;
-  notify();
-  await tick();
-  await observation[Symbol.asyncDispose]();
-  expect(seen).toEqual([1, 2]);
-  expect(released).toHaveBeenCalledOnce();
-});
-
 it("joins an ongoing failed child release when the caller closes during replacement", async () => {
   const failure = new Error("child release failed");
   const entered = Promise.withResolvers<void>();
@@ -557,49 +458,6 @@ it("runs an observer without handing its caller the internal mutation binding", 
   } finally {
     await stop[Symbol.asyncDispose]();
   }
-});
-
-it("uses the accepted release methods for the observation registration, drain and child", async () => {
-  const released: string[] = [];
-  const child = manualLifetime(() => {
-    released.push("child");
-  });
-  const base = manualOwner(child);
-  let registration!: AsyncDisposable, runner!: AsyncDisposable;
-  const owner: ObservationOwner = {
-    ...base,
-    defer(dispose) {
-      registration = {
-        async [Symbol.asyncDispose]() {
-          released.push("registration");
-          await dispose();
-        },
-      };
-      return registration;
-    },
-    spawn(task) {
-      const actual = base.spawn(task);
-      const handle = {
-        result: actual.result,
-        async [Symbol.asyncDispose]() {
-          released.push("runner");
-          await actual[Symbol.asyncDispose]();
-        },
-      };
-      runner = handle;
-      return handle;
-    },
-  };
-  const observation = observe(owner, signal(1), () => undefined);
-  for (const handle of [child, runner, registration]) {
-    Object.defineProperty(handle, Symbol.asyncDispose, {
-      value() {
-        throw new Error("replacement must not run");
-      },
-    });
-  }
-  await observation[Symbol.asyncDispose]();
-  expect(released).toEqual(["registration", "runner", "child"]);
 });
 
 it.each(["bridge", "observe"] as const)(

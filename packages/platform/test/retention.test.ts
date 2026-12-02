@@ -4,63 +4,6 @@ import { createHost, definePlugin, type Disposable } from "dougong";
 import { createPlatform } from "../src";
 import { select, withDiagnosticsSubscription } from "./fixtures";
 
-it.each([
-  "registration failure",
-  "missing disposer",
-  "unreadable disposer",
-  "asynchronous handle",
-] as const)(
-  "revokes a rejected Platform observation after %s even if its source retains the listener",
-  async (mode) => {
-    const host = createHost();
-    const failure = new Error(mode);
-    let subscription: Disposable | undefined;
-    const observed = withDiagnosticsSubscription(host, (listener) => {
-      subscription = host.diagnostics.subscribe(listener);
-      if (mode === "registration failure") throw failure;
-      if (mode === "missing disposer") return {} as never;
-      if (mode === "asynchronous handle") return Promise.reject(failure) as never;
-      return {
-        get [Symbol.dispose](): () => void {
-          throw failure;
-        },
-      };
-    });
-    function rejectConstruction() {
-      const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
-      const authorizer = { authorize() {} };
-      const logger = { debug() {}, info() {}, warn() {}, error() {} };
-      expect(() =>
-        createPlatform({
-          id: "rejected-observation",
-          host: observed,
-          apiVersion: "1.0.0",
-          loader,
-          authorizer,
-          logger,
-        }),
-      ).toThrow(
-        mode === "missing disposer" || mode === "asynchronous handle"
-          ? "Host diagnostics subscribe() must return a Disposable"
-          : failure,
-      );
-      return {
-        loader: new WeakRef(loader),
-        authorizer: new WeakRef(authorizer),
-        logger: new WeakRef(logger),
-      };
-    }
-    try {
-      const references = rejectConstruction();
-      await expectCollected(references);
-      await host.start();
-    } finally {
-      subscription?.[Symbol.dispose]();
-      await host.stop();
-    }
-  },
-);
-
 it("detaches terminal capabilities after failed withdrawal while the Host retains its listener", async () => {
   const host = createHost();
   const failure = new Error("withdrawal failed before releasing its source subscription");

@@ -486,30 +486,15 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     };
     // Loading survives unrelated commits. Final admission also needs the exact revision of its Core Plan.
     const observation = new HostObservation(host.diagnostics, check);
-    let outcome:
-      | { readonly status: "fulfilled"; readonly value: T }
-      | { readonly status: "rejected"; readonly reason: unknown };
     try {
       check();
       signal.throwIfAborted();
       const result = await prepare(signal);
       signal.throwIfAborted();
-      outcome = { status: "fulfilled", value: result };
-    } catch (reason) {
-      outcome = { status: "rejected", reason };
-    }
-    try {
+      return result;
+    } finally {
       observation.close();
-    } catch (error) {
-      if (outcome.status === "rejected")
-        throw new AggregateError(
-          [outcome.reason, error],
-          "Activation preparation and diagnostic withdrawal failed",
-        );
-      throw error;
     }
-    if (outcome.status === "rejected") throw outcome.reason;
-    return outcome.value;
   }
 
   async #removeInstallations(

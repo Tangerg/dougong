@@ -244,43 +244,6 @@ it("does not publish caller cancellation as a selected artifact failure or erase
   await platform[Symbol.asyncDispose]();
 });
 
-it("uses the admitted loader and authorizer callbacks without rereading replaceable accessors", async () => {
-  let policyReads = 0;
-  let loaderReads = 0;
-  const calls: string[] = [];
-  const policy: Authorizer = {
-    get authorize() {
-      if (++policyReads > 1) throw new Error("policy was read twice");
-      return function (this: Authorizer, { operation }: Parameters<Authorizer["authorize"]>[0]) {
-        expect(this).toBe(policy);
-        calls.push(operation);
-      };
-    },
-  };
-  const loader = {
-    get load() {
-      if (++loaderReads > 1) throw new Error("loader was read twice");
-      return function (this: unknown) {
-        expect(this).toBe(loader);
-        return { default: emptyPlugin("sample") };
-      };
-    },
-  };
-  const platform = createPlatform({
-    id: "callbacks",
-    host: createHost(),
-    apiVersion: "1.0.0",
-    loader,
-    authorizer: policy,
-  });
-  const registration = await select(platform, "sample", "one");
-  await platform.activate([registration]);
-  expect(calls).toEqual(["load", "activate"]);
-  expect(policyReads).toBe(1);
-  expect(loaderReads).toBe(1);
-  await platform[Symbol.asyncDispose]();
-});
-
 it("cannot hide a denied permission by replacing the request array's filter", () => {
   const permissions = ["admin"];
   Object.setPrototypeOf(permissions, { __proto__: Array.prototype, filter: () => [] });

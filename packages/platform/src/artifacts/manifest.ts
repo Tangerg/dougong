@@ -1,6 +1,5 @@
 import { valid, validRange } from "semver";
 import { z } from "zod";
-import { captureConfiguration } from "dougong";
 import { capturePlainRecord, isTrimmedText } from "dougong/advanced";
 import { PlatformError, manifestInvalidCode } from "../errors.js";
 
@@ -26,7 +25,10 @@ const versionRange = identifier.refine((range) => validRange(range) !== null, {
 // A Map validates arbitrary Registration names without invoking or stripping Object prototype keys.
 const dependencyRanges = z
   .preprocess(
-    (dependencies: Record<string, string>) => new Map(Object.entries(dependencies)),
+    (dependencies) =>
+      dependencies !== null && typeof dependencies === "object"
+        ? new Map(Object.entries(dependencies))
+        : dependencies,
     z.map(registrationName, versionRange),
   )
   .transform((dependencies) => Object.fromEntries(dependencies));
@@ -55,62 +57,20 @@ export function defineManifest(input: ManifestInput): Manifest {
   return captureManifest(input);
 }
 
-// Persisted origins arrive as untrusted data, not authored input. Untrusted manifests can crash
-// validators, so every failure preserves its cause under one public failure code.
+// Persisted origins arrive as data, not authored input, so every invalid manifest fails with one code.
 export function captureManifest(input: unknown): Manifest {
-  let failure: PlatformError | undefined;
-  const declarationError = (message: string) =>
-    (failure = Object.freeze(new PlatformError(manifestInvalidCode, message)));
-  let declaration: Readonly<Record<string, unknown>>;
-  try {
-    declaration = snapshotManifestDeclaration(input, declarationError);
-  } catch (error) {
-    // A supplier may rethrow a genuine declaration error from an earlier call.
-    if (failure && error === failure) throw failure;
-    throw new PlatformError(manifestInvalidCode, "Manifest declaration could not be read", {
-      cause: error,
+  const declaration = capturePlainRecord(input, "Manifest declaration", {
+    createError: (message) => new PlatformError(manifestInvalidCode, message),
+  });
+  const result = manifestSchema.safeParse(declaration);
+  if (!result.success)
+    throw new PlatformError(manifestInvalidCode, z.prettifyError(result.error), {
+      cause: result.error,
     });
-  }
-
-  const manifest = validateManifest(declaration);
+  const manifest = result.data;
   assertUnique(manifest.activation, "activation event", manifest.name);
   assertUnique(manifest.permissions, "permission", manifest.name);
-
   return manifest;
-}
-
-// Error maps run lazily, so the validation boundary must also own error materialization.
-function validateManifest(declaration: Readonly<Record<string, unknown>>): Manifest {
-  let failure: PlatformError;
-  try {
-    const result = manifestSchema.safeParse(declaration);
-    if (result.success) return result.data;
-    const cause = result.error;
-    failure = new PlatformError(manifestInvalidCode, z.prettifyError(cause), { cause });
-  } catch (error) {
-    throw new PlatformError(manifestInvalidCode, "Manifest declaration could not be validated", {
-      cause: error,
-    });
-  }
-  throw failure;
-}
-
-// Own the validated data so the supplier cannot mutate it between validation and storage.
-function snapshotManifestDeclaration(input: unknown, createError: (message: string) => Error) {
-  const declaration = capturePlainRecord(input, "Manifest declaration", {
-    createError,
-  });
-  const collections = {
-    activation: captureConfiguration(declaration.activation),
-    permissions: captureConfiguration(declaration.permissions),
-  };
-  if (declaration.dependencies !== undefined) {
-    const dependencies = capturePlainRecord(declaration.dependencies, "Manifest dependencies", {
-      createError,
-    });
-    return { ...declaration, ...collections, dependencies };
-  }
-  return { ...declaration, ...collections };
 }
 
 function assertUnique(values: ReadonlyArray<string>, label: string, manifestName: string) {

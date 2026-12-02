@@ -188,32 +188,6 @@ describe("Readable bridge", () => {
     );
   });
 
-  it("captures protocol methods once without losing their receiver", async () => {
-    const owner = new Owner();
-    const source = {
-      value: 3,
-      get get() {
-        getReads++;
-        return function (this: { value: number }) {
-          return this.value;
-        };
-      },
-      get subscribe() {
-        subscribeReads++;
-        return function (this: { value: number }) {
-          expect(this.value).toBe(3);
-          return { [Symbol.dispose]() {} };
-        };
-      },
-    };
-    let getReads = 0;
-    let subscribeReads = 0;
-    const local = bridge(owner, source);
-    expect(local.get()).toBe(3);
-    expect([getReads, subscribeReads]).toEqual([1, 1]);
-    await owner[Symbol.asyncDispose]();
-  });
-
   it("does not subscribe after an owner closes during registration", () => {
     const subscribe = vi.fn<Readable<number>["subscribe"]>();
     expect(() =>
@@ -269,20 +243,6 @@ describe("Readable bridge", () => {
       }),
     ).toThrow(expect.objectContaining({ errors: [readFailure, releaseFailure] }));
     await expect(owner[Symbol.asyncDispose]()).rejects.toBe(releaseFailure);
-  });
-
-  it("rejects asynchronous unsubscribe without losing its rejection", async () => {
-    const owner = new Owner();
-    bridge(owner, {
-      get: () => 1,
-      subscribe: () => ({
-        [Symbol.dispose]() {
-          return Promise.reject(new Error("late unsubscribe"));
-        },
-      }),
-    });
-    await expect(owner[Symbol.asyncDispose]()).rejects.toThrow("must dispose synchronously");
-    await Promise.resolve();
   });
 });
 

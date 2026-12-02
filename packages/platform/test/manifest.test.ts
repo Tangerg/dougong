@@ -8,12 +8,23 @@ import {
   MemoryLoader,
   PermissionDeniedError,
   PermissionSet,
-  PlatformError,
 } from "../src";
 
 import { emptyPlugin, fixture, select } from "./fixtures";
 
 describe("manifest declarations", () => {
+  it("rejects declarations that are not plain records with the manifest code", () => {
+    for (const input of [
+      null,
+      [],
+      new Map(),
+      { name: "invalid", version: "1.0.0", dependencies: null },
+    ])
+      expect(() => defineManifest(input as never)).toThrow(
+        expect.objectContaining({ code: "MANIFEST_INVALID" }),
+      );
+  });
+
   it("captures and freezes every declared collection", () => {
     const input = {
       name: "capture",
@@ -111,109 +122,6 @@ describe("manifest declarations", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("preserves reflection failure provenance without trusting an external code", () => {
-    const reason = new PlatformError("MANIFEST_INVALID", "external");
-    const input = new Proxy(
-      { name: "reflection", version: "1.0.0" },
-      {
-        getPrototypeOf() {
-          throw reason;
-        },
-      },
-    );
-    expect(() => defineManifest(input)).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID", cause: reason }),
-    );
-  });
-
-  it("attributes a replayed validation error to the supplier that threw it", () => {
-    let previous: unknown;
-    try {
-      defineManifest({ name: "old", version: "1.0.0", dependencies: [] } as never);
-    } catch (error) {
-      previous = error;
-    }
-    expect(previous).toBeInstanceOf(PlatformError);
-    const unreadable = new Proxy(
-      { name: "new", version: "1.0.0" },
-      {
-        ownKeys() {
-          throw previous;
-        },
-      },
-    );
-    expect(() => defineManifest(unreadable)).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID", cause: previous }),
-    );
-  });
-
-  it("captures inaccessible rejection values without inspecting them", () => {
-    const reason = Proxy.revocable({}, {});
-    reason.revoke();
-    const input = new Proxy(
-      { name: "reflection", version: "1.0.0" },
-      {
-        getPrototypeOf() {
-          throw reason.proxy;
-        },
-      },
-    );
-    let failure: unknown;
-    try {
-      defineManifest(input);
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toBeInstanceOf(PlatformError);
-    expect(Object.is((failure as Error).cause, reason.proxy)).toBe(true);
-  });
-
-  it("makes owned declaration errors immutable", () => {
-    let failure: unknown;
-    try {
-      defineManifest({ name: "invalid", version: "1.0.0", dependencies: [] } as never);
-    } catch (error) {
-      failure = error;
-    }
-    expect(Object.isFrozen(failure)).toBe(true);
-    expect(Reflect.set(failure as object, "code", "MODULE_INVALID")).toBe(false);
-  });
-
-  it("contains field reflection failures during validation error materialization", () => {
-    const cause = new Error("unreadable manifest name");
-    const name = new Proxy(
-      {},
-      {
-        getPrototypeOf() {
-          throw cause;
-        },
-      },
-    );
-    expect(() => defineManifest({ name, version: "1.0.0" } as never)).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID", cause }),
-    );
-  });
-
-  it.each(["customError", "localeError"] as const)(
-    "contains lazy %s failures without trusting supplier error codes",
-    (option) => {
-      const previous = { ...z.config() };
-      const cause = new PlatformError("MANIFEST_INVALID", "supplier formatter failed");
-      try {
-        z.config({
-          [option]: () => {
-            throw cause;
-          },
-        });
-        expect(() => defineManifest({ name: 42, version: "1.0.0" } as never)).toThrow(
-          expect.objectContaining({ code: "MANIFEST_INVALID", cause }),
-        );
-      } finally {
-        z.config({ customError: undefined, localeError: undefined, ...previous });
-      }
-    },
-  );
-
   it("preserves one materialized validator error as the cause of ordinary rejection", () => {
     const previous = { ...z.config() };
     const customError = vi.fn<() => string>(() => "manifest name must be a string");
@@ -234,15 +142,14 @@ describe("manifest declarations", () => {
 });
 
 describe("loaders and permission policy", () => {
-  it("captures the MemoryLoader collection and rejects unknown references", () => {
+  it("copies the MemoryLoader collection and rejects unknown references", () => {
     const modules = new Map([["one", { value: 1 }]]);
     const loader = new MemoryLoader(modules);
     modules.set("one", { value: 2 });
     const signal = new AbortController().signal;
     expect(loader.load("one", signal)).toEqual({ value: 1 });
     expect(() => loader.load("missing", signal)).toThrow("Unknown module");
-    expect(() => new MemoryLoader({} as never)).toThrow("ReadonlyMap");
-    expect(() => new MemoryLoader({ get() {}, has: () => false } as never)).toThrow("ReadonlyMap");
+    expect(() => new MemoryLoader({} as never)).toThrow(TypeError);
   });
 
   it("imports trusted ESM and honors cancellation before evaluating", async () => {
