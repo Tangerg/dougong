@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 export const publishedDirectories = Object.freeze([
   "packages/reactive",
   "packages/dougong",
@@ -75,4 +78,15 @@ export function libraryEntrypoints(manifest) {
     const name = module.slice("dist/".length, -".js".length);
     return { specifier, name, source: `src/${name}.ts` };
   });
+}
+export function workspaceSourceEntrypoints(root) {
+  return new Map(
+    publishedDirectories.flatMap((directory) => {
+      const manifest = JSON.parse(readFileSync(join(root, directory, "package.json"), "utf8"));
+      return libraryEntrypoints(manifest).map(({ specifier, source }) => [
+        specifier,
+        `${directory}/${source}`,
+      ]);
+    }),
+  );
 }

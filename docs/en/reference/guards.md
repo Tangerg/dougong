@@ -19,7 +19,7 @@ The browser consumer is built from the inspected tarballs and runs in Chromium, 
 | `callbacks.readonly` | Port and Control callbacks are readonly function properties |
 | `tests.types` | Compile-only assertions belong to public-api.types.ts |
 | `runtime.portable` | Runtime libraries cannot import Node built-ins through ESM, import-equals or the global CommonJS `require` |
-| `exports.public` | Cross-package imports use formal public entrypoints |
+| `exports.public` | Cross-package imports resolve to the manifest's source entrypoints, which contain explicit named re-exports |
 | `modules.esm` | Relative source imports carry runtime extensions so emitted declarations support NodeNext |
 | `reactive.independent` | Reactive has zero external dependencies |
 | `vocabulary.current` | Rejects retired vocabulary in runtime libraries and public APIs; checks project-owned production declarations in runtime libraries, examples and tooling for abbreviated names |

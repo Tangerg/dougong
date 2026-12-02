@@ -70,7 +70,7 @@ Core 的安装变更经由 `host.change()` → `host.plan()` → `host.apply()`�
 | 状态、存储与缓存 | 核心事实在内存中由明确对象持有，外部存储由应用提供。发行物缓存、加载等待与快照缓存职责各异 | 所有权表及 [Core 架构参考](../docs/reference/architecture.md) |
 | 权限、身份和环境 | 应用提供准入策略，加载隔离由部署环境提供。npm 会话使用工具自己的认证 | [准入](../packages/platform/src/admission/permissions.ts)、[发布请求](../tooling/release/release-request.mjs) |
 | 错误、重试与观测 | 错误码在包内具名声明，诊断记录可序列化投影。恢复与重试由实际义务的所有者决定 | [Core 错误](../packages/dougong/src/contracts/errors.ts)、[Platform 错误码](../packages/platform/src/errors/error-codes.ts)、[Lifetime 指南](../docs/guide/lifetime.md) |
-| 配置、构建和开发 | pnpm 工作区、TypeScript、Vite、Vitest、Oxlint、Prettier、Knip、Playwright。包清单的导出派生构建入口和源码路径，运行版本统一声明 | [工作区命令](../package.json)、[入口解析](../tooling/packages.mjs)、[运行版本](../tooling/runtime-baseline.mjs)、[CI](../.github/workflows/ci.yml) |
+| 配置、构建和开发 | pnpm 工作区、TypeScript、Vite、Vitest、Oxlint、Prettier、Knip、Playwright。包清单的导出派生构建入口、源码路径和分层守卫的公开边界，运行版本统一声明 | [工作区命令](../package.json)、[入口解析](../tooling/packages.mjs)、[运行版本](../tooling/runtime-baseline.mjs)、[CI](../.github/workflows/ci.yml) |
 | 发行与外部验证 | 临时消费者验证发行包和三种浏览器。发布测试在临时仓库运行 | [消费者](../tooling/consumer/check-consumer.mjs)、[发布守卫](../docs/reference/guards.md) |
 
 修改业务概念时，从所有权表定位写入者，从模块依赖表确认允许的调用方向。改动公开契约时，同批更新对外文档、类型断言、已构建入口检查和实际消费者。日常进展见[治理记录](./architecture-governance.md)，取舍见[架构决策](./architecture-decisions.md)。

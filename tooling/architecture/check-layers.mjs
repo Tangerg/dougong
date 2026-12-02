@@ -3,7 +3,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { sep } from "node:path";
 import typescript from "typescript";
-import { packageEntrypoints, publishedDirectories } from "../packages.mjs";
+import { workspaceSourceEntrypoints } from "../packages.mjs";
 import { analyzeDependencies } from "./analyze-dependencies.mjs";
 import { inspectModuleImport } from "./module-import-policy.mjs";
 import { architectureRules, sourceExtensions } from "./rules.mjs";
@@ -54,7 +54,7 @@ const moduleDependencies = {
       "observation",
     ],
   },
-  reactive: {},
+  reactive: { public: [] },
   platform: {
     public: ["artifacts", "loaders", "admission", "catalog", "activation", "errors"],
     errors: [],
@@ -66,13 +66,9 @@ const moduleDependencies = {
   },
 };
 
-const publicImports = new Set(
-  publishedDirectories.flatMap((directory) =>
-    packageEntrypoints(JSON.parse(readFileSync(`${directory}/package.json`, "utf8"))).map(
-      (entry) => entry.specifier,
-    ),
-  ),
-);
+const publicEntries = workspaceSourceEntrypoints(process.cwd());
+const publicImports = [...publicEntries.keys()];
+const publicFiles = new Set(publicEntries.values());
 const failures = [];
 const { modules, program } = analyzeDependencies();
 const checker = program.getTypeChecker();
@@ -83,13 +79,12 @@ function location(path) {
   const match = /^packages\/([^/]+)\/src\/(.+)$/.exec(path);
   if (!match) return undefined;
   const [, name, relative] = match;
+  if (publicFiles.has(path)) return { package: name, module: "public" };
   const module = relative.includes("/")
     ? relative.split("/")[0]
     : name === "reactive"
       ? undefined
-      : relative === "index.ts" || relative === "advanced.ts"
-        ? "public"
-        : "undeclared";
+      : "undeclared";
   return { package: name, module };
 }
 
@@ -163,7 +158,7 @@ for (const [file, { source, imports, dependencies }] of modules) {
 
   if (owner && !test)
     for (const reference of imports)
-      inspectModuleImport(reference, sourceContext, publicImports, report);
+      inspectModuleImport(reference, sourceContext, publicEntries, report);
 
   const visit = (node) => {
     inspectDeclarationContracts(node, checker, sourceContext, report);

@@ -21,7 +21,7 @@
 | `callbacks.readonly` | Port 与 Control 使用只读函数属性 |
 | `tests.types` | 编译期断言归 public-api.types.ts |
 | `runtime.portable` | 运行库的 ESM 导入、import-equals 和全局 CommonJS `require` 均禁止依赖 Node 内建模块 |
-| `exports.public` | 跨包只使用正式公开入口 |
+| `exports.public` | 跨包导入须经包清单声明的源码入口，公开入口只包含具名再导出 |
 | `modules.esm` | 相对源码导入具有显式运行时扩展名，发行类型支持 NodeNext |
 | `reactive.independent` | reactive 保持零外部依赖 |
 | `vocabulary.current` | 在运行库与公开 API 中检查退休词汇；运行库、examples 与 tooling 的项目自有生产声明须使用完整名称 |

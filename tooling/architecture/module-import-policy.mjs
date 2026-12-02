@@ -4,7 +4,7 @@ const runtimeSource = /^(?:packages\/[^/]+|examples)\/src\//;
 export function inspectModuleImport(
   { node, specifier, builtin, target },
   { file, owner },
-  publicImports,
+  publicEntries,
   report,
 ) {
   if (specifier.startsWith(".") && !/\.(?:js|mjs|cjs|json)$/.test(specifier))
@@ -31,6 +31,14 @@ export function inspectModuleImport(
   const targetPackage = target.startsWith("examples/")
     ? "examples"
     : /^packages\/([^/]+)\//.exec(target)?.[1];
-  if (targetPackage && owner.package !== targetPackage && !publicImports.has(specifier))
+  const publicFile = publicEntries.get(specifier);
+  if (publicFile !== undefined && target !== publicFile) {
+    report(
+      "exports.public",
+      `public entrypoint '${specifier}' must resolve to ${publicFile}, found ${target}`,
+      node,
+    );
+  } else if (targetPackage && owner.package !== targetPackage && publicFile === undefined) {
     report("exports.public", "cross-package references must use a formal public entrypoint", node);
+  }
 }
