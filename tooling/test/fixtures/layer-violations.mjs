@@ -95,7 +95,11 @@ const files = {
     "type Notify = () => void;",
     "interface ProbePort { notify?: Notify; readonly receive: Notify; count: number }",
   ],
-  "packages/reactive/src/source.mts": ['export { readFile as read } from "node:fs";'],
+  "packages/reactive/src/source.mts": [
+    'export { readFile as read } from "node:fs";',
+    'import "./portable-probe.mjs";',
+  ],
+  "packages/reactive/src/portable-probe.mjs": ['import "node:path";'],
   "packages/reactive/src/common.cts": [
     'import fs = require("node:fs");',
     'const path = require("node:path");',

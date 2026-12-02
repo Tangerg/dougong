@@ -13,6 +13,7 @@ function compilerOptions(workspace) {
     source,
     typescript.sys,
     workspace,
+    { allowJs: true },
   );
   if (configuration.errors.length) {
     throw new Error(

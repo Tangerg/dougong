@@ -19,4 +19,13 @@ export const architectureRules = new Set([
   "contracts.owner",
 ]);
 
-export const sourceExtensions = Object.freeze(["ts", "mts", "cts", "tsx"]);
+export const sourceExtensions = Object.freeze([
+  "ts",
+  "mts",
+  "cts",
+  "tsx",
+  "js",
+  "mjs",
+  "cjs",
+  "jsx",
+]);

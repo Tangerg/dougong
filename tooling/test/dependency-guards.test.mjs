@@ -92,18 +92,19 @@ it.each(["check-circular.mjs", "check-layers.mjs"])(
   },
 );
 
-it("rejects an actual dependency cycle", () => {
+it("rejects a dependency cycle across TypeScript and JavaScript", () => {
   const result = runGuard("check-circular.mjs", (workspace) => {
     const directory = join(workspace, "packages/reactive/src");
     writeFileSync(
       join(directory, "cycle-a.ts"),
-      "export const load = () => import(`./cycle-b.js`);\n",
+      "export const load = () => import(`./cycle-b.mjs`);\n",
     );
-    writeFileSync(join(directory, "cycle-b.ts"), 'import "./cycle-a";\nexport const b = 1;\n');
+    writeFileSync(join(directory, "cycle-b.mjs"), 'import "./cycle-a.js";\nexport const b = 1;\n');
   });
   expect(result.status).toBe(1);
   expect(result.output).toContain("circular dependency");
   expect(result.output).toContain("cycle-a.ts");
+  expect(result.output).toContain("cycle-b.mjs");
 });
 
 describe("layer violations", () => {
@@ -204,11 +205,12 @@ describe("layer violations", () => {
     expect(output).toContain("owner-probe.ts:8: [callbacks.readonly]");
   });
 
-  it("checks NodeNext TypeScript modules reachable from portable source", () => {
+  it("checks TypeScript and JavaScript modules reachable from portable source", () => {
     expect(output).toContain("source.mts:1: [runtime.portable]");
     expect(output).toContain("common.cts:1: [runtime.portable]");
     expect(output).toContain("common.cts:2: [runtime.portable]");
     expect(output).not.toContain("common.cts:5:");
+    expect(output).toContain("portable-probe.mjs:1: [runtime.portable]");
   });
 
   it("checks project-authored names without treating data and foreign keys as declarations", () => {

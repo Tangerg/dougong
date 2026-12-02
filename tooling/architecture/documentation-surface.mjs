@@ -32,7 +32,7 @@ export async function inspectDocumentation(surfaces) {
   const failures = [];
   const sourceConfiguration = typescript.getParsedCommandLineOfConfigFile(
     "tsconfig.base.json",
-    { noEmit: true },
+    { noEmit: true, allowJs: true },
     {
       ...typescript.sys,
       onUnRecoverableConfigFileDiagnostic: (diagnostic) => {

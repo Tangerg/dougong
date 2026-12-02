@@ -173,11 +173,7 @@ for (const [file, { source, imports, dependencies }] of modules) {
 }
 
 // Node tooling shares naming ownership, but does not belong to the portable runtime graph.
-const toolingExtensions = sourceExtensions.flatMap((extension) => [
-  extension,
-  extension.replace("ts", "js"),
-]);
-for (const path of globSync(`tooling/**/*.{${toolingExtensions.join(",")}}`, {
+for (const path of globSync(`tooling/**/*.{${sourceExtensions.join(",")}}`, {
   exclude: ["tooling/test/**"],
 })) {
   const file = path.split(sep).join("/");
