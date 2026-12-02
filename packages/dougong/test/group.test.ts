@@ -172,6 +172,34 @@ it("shares committed bindings through an empty Plan and a Group-only commit", as
   }
 });
 
+it("preserves other Plans when a Group-only change is cancelled before commit", async () => {
+  const host = createHost();
+  await host.start();
+  try {
+    const revision = host.stateRevision;
+    const accepted = host.change();
+    const group = accepted.group("accepted");
+    const acceptedPlan = await host.plan(accepted);
+    const cancelled = host.change();
+    cancelled.group("cancelled");
+    const cancelledPlan = await host.plan(cancelled);
+    const controller = new AbortController();
+    const reason = new Error("Group change withdrawn");
+    {
+      using _subscription = host.diagnostics.subscribe(() => {
+        if (host.status === "changing") controller.abort(reason);
+      });
+      await expect(host.apply(cancelledPlan, controller.signal)).rejects.toBe(reason);
+    }
+    expect(host.stateRevision).toBe(revision);
+    expect(host.group("cancelled")).toBeUndefined();
+    await host.apply(acceptedPlan);
+    expect(host.group("accepted")).toBe(group);
+  } finally {
+    await host.stop();
+  }
+});
+
 it("rejects late plans targeting removed Group identity", async () => {
   const host = createHost({ groups: [{ id: "x" }] });
   const group = host.group("x")!;

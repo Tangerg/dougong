@@ -147,4 +147,4 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 
 `BindingReport.optional` 同时判别提供者是否可以缺失：`optional: false` 的 `provider` 必为字符串；只有 `optional: true` 才允许 `provider: undefined`。必需 Service 的提供者缺失时，图构建直接拒绝，不会生成这种报告。`Host.explain()`、诊断快照和 Plan 使用同一个绑定类型。
 
-空 Plan 和只改变 Group 的 Plan 复用已提交安装图及其冻结的绑定清单。只改变 Group 的提交推进 Host 修订，沿用现有 Instance。移除 Group 同时移除其拥有的 Installation 时，按实际安装变更重新编译依赖。
+空 Plan 和只改变 Group 的 Plan 复用已提交安装图及其冻结的绑定清单。只改变 Group 的提交推进 Host 修订，沿用现有 Instance。提交前取消保留原修订，并返回调用方提供的原因。移除 Group 同时移除其拥有的 Installation 时，按实际安装变更重新编译依赖。

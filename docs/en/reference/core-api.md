@@ -147,4 +147,4 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 
 `BindingReport.optional` also discriminates provider availability: `optional: false` guarantees a string `provider`; only `optional: true` permits `provider: undefined`. Graph construction rejects a missing required Service provider before producing a report. `Host.explain()`, diagnostics and Plans share this binding type.
 
-Empty Plans and Group-only Plans reuse the committed installation graph and its frozen binding list. A Group-only commit advances the Host revision and keeps the running Instances. Removing a Group with owned Installations recompiles dependencies for the resulting installation change.
+Empty Plans and Group-only Plans reuse the committed installation graph and its frozen binding list. A Group-only commit advances the Host revision and keeps the running Instances. Cancellation before commit preserves the revision and returns the caller's reason. Removing a Group with owned Installations recompiles dependencies for the resulting installation change.
