@@ -11,9 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { inspectReleaseRepository } from "../release/release-repository.mjs";
 import { executeRelease, releaseTestTimeout } from "./release-fixture.mjs";
+
+vi.setConfig({ testTimeout: releaseTestTimeout });
 
 const fixture = fileURLToPath(new URL("./fixtures/release-record.mjs", import.meta.url));
 const packageDirectories = ["reactive", "dougong", "platform"];
@@ -179,20 +181,16 @@ it("cancels before ref publication and removes private recording files without l
   });
 });
 
-it(
-  "settles the locked ref and its index before honoring repeated cancellation",
-  async () => {
-    await recordRelease("cancel-during-record", ({ result, source, git }) => {
-      expect(result).toMatchObject({ status: null, signal: "SIGINT" });
-      expect(git(["rev-parse", "HEAD^"])).toBe(source);
-      expect(git(["log", "-1", "--format=%B"])).toBe("chore: release 1.1.0");
-      expect(git(["status", "--porcelain"])).toBe("");
-      expect(git(["tag", "--list"])).toBe("");
-      expect(git(["ls-remote", "origin", "refs/heads/main"])).toBe(`${source}\trefs/heads/main`);
-    });
-  },
-  releaseTestTimeout,
-);
+it("settles the locked ref and its index before honoring repeated cancellation", async () => {
+  await recordRelease("cancel-during-record", ({ result, source, git }) => {
+    expect(result).toMatchObject({ status: null, signal: "SIGINT" });
+    expect(git(["rev-parse", "HEAD^"])).toBe(source);
+    expect(git(["log", "-1", "--format=%B"])).toBe("chore: release 1.1.0");
+    expect(git(["status", "--porcelain"])).toBe("");
+    expect(git(["tag", "--list"])).toBe("");
+    expect(git(["ls-remote", "origin", "refs/heads/main"])).toBe(`${source}\trefs/heads/main`);
+  });
+});
 
 it("synchronizes a completed ref update even when its command acknowledgement failed", async () => {
   await recordRelease("after-effect-failure", ({ result, observation, git, workspace }) => {
