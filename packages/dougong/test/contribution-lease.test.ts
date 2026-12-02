@@ -8,6 +8,7 @@ import {
   type ChildLifetime,
   type ContributionView,
   type LifetimeContext,
+  type RetainedContributions,
 } from "../src/index";
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
@@ -151,6 +152,95 @@ it("keeps only selected registration leases and refreshes the same ID after repu
   expect(retained.get()).not.toBe(first);
   retained[Symbol.dispose]();
   await host.stop();
+});
+
+it("releases in-flight leases when a selector closes the retained view", async () => {
+  const host = contributingHost();
+  await host.start();
+  const retained: RetainedContributions<{ readonly title: string }> = retainContributions(
+    host.contributions(labels),
+    (values) => {
+      retained[Symbol.dispose]();
+      return values.keys();
+    },
+    () => undefined,
+  );
+
+  let error: unknown;
+  try {
+    retained.get();
+  } catch (failure) {
+    error = failure;
+  }
+  await expect(host.stop()).resolves.toMatchObject({ affectedInstallations: ["producer"] });
+  expect(error).toMatchObject({ code: "LIFETIME_DISPOSED" });
+});
+
+it("keeps a newer selection when publication reenters the reader", async () => {
+  let publish!: () => void;
+  const host = createHost({
+    installations: [
+      {
+        id: "producer",
+        plugin: definePlugin({
+          name: "lease.publication",
+          setup({ contributions }) {
+            const contribution = contributions.add(labels, "title", { title: "Before" });
+            publish = () => contribution.update({ title: "After" });
+          },
+        }),
+      },
+    ],
+  });
+  await host.start();
+  let published = false;
+  let next: ReadonlyArray<{ readonly title: string }> | undefined;
+  const retained: RetainedContributions<{ readonly title: string }> = retainContributions(
+    host.contributions(labels),
+    (values) => {
+      if (!published) {
+        published = true;
+        publish();
+      }
+      return values.keys();
+    },
+    () => {
+      next = retained.get();
+    },
+  );
+  try {
+    expect(() => retained.get()).toThrowError(
+      expect.objectContaining({ code: "CONTRIBUTION_UNAVAILABLE" }),
+    );
+    expect(next).toEqual([{ title: "After" }]);
+    expect(retained.get()).toBe(next);
+  } finally {
+    retained[Symbol.dispose]();
+    await host.stop();
+  }
+});
+
+it("allows one selection per publication even when the selector reads the same view", async () => {
+  const host = contributingHost();
+  await host.start();
+  let nested = false;
+  const retained: RetainedContributions<{ readonly title: string }> = retainContributions(
+    host.contributions(labels),
+    (values) => {
+      if (!nested) {
+        nested = true;
+        expect(() => retained.get()).toThrow("while selecting");
+      }
+      return values.keys();
+    },
+    () => undefined,
+  );
+  try {
+    expect(retained.get()).toEqual([{ title: "Ready" }]);
+  } finally {
+    retained[Symbol.dispose]();
+    await host.stop();
+  }
 });
 
 it("reports a change callback that escapes the notification instead of dropping its result", async () => {
