@@ -149,18 +149,10 @@ export class Engine {
   async plan(change: ChangeSet, signal?: AbortSignal): Promise<Plan> {
     const current = this.#requireHealthy();
     const operations = this.#drafts.take(change);
-    let validity = this.#plans.validationSignal;
-    let detachCaller: (() => void) | undefined;
-    let detachRevision: (() => void) | undefined;
     try {
-      if (signal !== undefined) {
-        const request = new AbortController();
-        const cancel = (reason: unknown) => request.abort(reason);
-        detachRevision = onAbort(validity, cancel);
-        detachCaller = onAbort(signal, cancel);
-        validity = request.signal;
-        validity.throwIfAborted();
-      }
+      const revision = this.#plans.validationSignal;
+      const validity = signal === undefined ? revision : AbortSignal.any([revision, signal]);
+      validity.throwIfAborted();
       const compiled = await compileChange({
         current,
         running: current.phase === "running",
@@ -179,9 +171,6 @@ export class Engine {
         ),
       );
       throw error;
-    } finally {
-      detachRevision?.();
-      detachCaller?.();
     }
   }
 
@@ -260,7 +249,11 @@ export class Engine {
           this.#transition = startup;
           this.#notify();
         }
-        const prepared = await prepareLifecycle(current, intent, affected, startup?.signal);
+        const prepared = await prepareLifecycle(
+          current,
+          affected,
+          startup ? { intent: "start", validity: startup.signal } : { intent: "stop" },
+        );
         startup?.checkpoint();
         return await this.#execute(this.#requireHealthy(), prepared, signal);
       } finally {

@@ -24,7 +24,6 @@ import {
   type PlanReport,
   type PreparedTransition,
   type ResolvedConfigurations,
-  type TransitionIntent,
 } from "./plan.js";
 
 export interface CompositionState {
@@ -33,8 +32,6 @@ export interface CompositionState {
   readonly graph: InstallationGraph;
   readonly configurations: ResolvedConfigurations;
 }
-
-type LifecycleIntent = Exclude<TransitionIntent, "change">;
 
 // Planning sees whether the committed graph runs, never how execution reached that state.
 interface ChangeRequest {
@@ -70,16 +67,16 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
 
 export async function prepareLifecycle(
   current: CompositionState,
-  intent: LifecycleIntent,
   affected: ReadonlySet<InstallationRecord>,
-  validity: AbortSignal | undefined,
+  request:
+    { readonly intent: "start"; readonly validity: AbortSignal } | { readonly intent: "stop" },
 ): Promise<PreparedTransition> {
   const { graph, groups } = current;
   const configurations =
-    intent === "start"
-      ? await resolveConfigurations(current, graph, () => true, validity)
+    request.intent === "start"
+      ? await resolveConfigurations(current, graph, () => true, request.validity)
       : current.configurations;
-  return Object.freeze({ intent, groups, graph, affected, configurations });
+  return Object.freeze({ intent: request.intent, groups, graph, affected, configurations });
 }
 
 // Applies staged operations to a copy of the committed composition; nothing here touches the Host.
@@ -214,7 +211,7 @@ async function resolveConfigurations(
   current: CompositionState,
   graph: InstallationGraph,
   validate: (record: InstallationRecord) => boolean,
-  validity: AbortSignal | undefined,
+  validity: AbortSignal,
 ): Promise<ResolvedConfigurations> {
   const configurations = new Map<InstallationRecord, ConfigurationValue | undefined>();
   for (const [record, declaration] of graph.declarations) {

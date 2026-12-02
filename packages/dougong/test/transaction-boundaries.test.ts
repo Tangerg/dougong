@@ -563,7 +563,7 @@ it.each([false, true])(
 );
 
 it.each([false, true])(
-  "retires validation immediately when its revision ends (quarantine: %s)",
+  "retires caller-scoped validation immediately when its revision ends (quarantine: %s)",
   async (quarantine) => {
     const entered = Promise.withResolvers<void>();
     const blocked = Promise.withResolvers<void>();
@@ -607,7 +607,8 @@ it.each([false, true])(
       );
     }
     const reason = vi.fn<(error: unknown) => void>();
-    const done = host.plan(change).then(() => {
+    const caller = new AbortController();
+    const done = host.plan(change, caller.signal).then(() => {
       throw new Error("Obsolete plan issued");
     }, reason);
     try {
@@ -617,6 +618,7 @@ it.each([false, true])(
       expect(reason).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ code: quarantine ? "HOST_QUARANTINED" : "PLAN_STALE" }),
       );
+      expect(caller.signal.aborted).toBe(false);
     } finally {
       blocked.resolve();
       await done;

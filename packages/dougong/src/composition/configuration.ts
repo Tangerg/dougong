@@ -62,13 +62,13 @@ export async function resolvePluginConfiguration(
   schema: StandardSchemaV1<unknown, unknown> | undefined,
   input: ConfigurationValue | undefined,
   installationId: string,
-  validity?: AbortSignal,
+  validity: AbortSignal,
 ): Promise<ConfigurationValue | undefined> {
-  validity?.throwIfAborted();
+  validity.throwIfAborted();
   if (!schema) return input;
   const response = schema["~standard"].validate(input);
-  const result = validity ? await readWhileCurrent(response, validity) : await response;
-  validity?.throwIfAborted();
+  const result = await readWhileCurrent(response, validity);
+  validity.throwIfAborted();
   const { issues } = result;
   if (issues) {
     throw new ConfigurationValidationError(issues, {
