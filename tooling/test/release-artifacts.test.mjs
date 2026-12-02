@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { executeRelease, releaseTestTimeout } from "./release-fixture.mjs";
@@ -67,37 +67,36 @@ function preparePackLauncher(directory) {
   return launcher;
 }
 
-async function runRelease(
-  mutate,
-  {
-    version: targetVersion = version,
-    channelArguments = ["--tag=latest"],
-    registries = {},
-    packedOverrides = {},
-    declaredDependencies = { "@standard-schema/spec": "^1.0.0" },
-    escapedNames = false,
-    publishedPackages = ["reactive"],
-    publishedArchivePrefix = "",
-    dryRun = true,
-    realPack = false,
-    oversizedIdentity = false,
-    publishFailure,
-    concurrentEdit,
-    visibility = "immediate",
-    registryReadMilliseconds = 0,
-    oneTimePassword,
-    interruptAt,
-    terminationSignal,
-    terminationBoundary = "registry-wait",
-    signalDescendant = false,
-    failRestorationSourceQuery = false,
-    interruptAfter = false,
-    resume = false,
-    beforeRelease = () => undefined,
-    beforeResume = () => undefined,
-    afterRelease = () => undefined,
-  } = {},
-) {
+async function runRelease({
+  mutate = () => undefined,
+  version: targetVersion = version,
+  channelArguments = ["--tag=latest"],
+  registries = {},
+  packedOverrides = {},
+  declaredDependencies = { "@standard-schema/spec": "^1.0.0" },
+  escapedNames = false,
+  publishedPackages = ["reactive"],
+  publishedArchivePrefix = "",
+  dryRun = true,
+  realPack = false,
+  oversizedIdentity = false,
+  publishFailure,
+  concurrentEdit,
+  visibility = "immediate",
+  registryReadMilliseconds = 0,
+  oneTimePassword,
+  interruptAt,
+  terminationSignal,
+  terminationBoundary = "registry-wait",
+  signalDescendant = false,
+  failRestorationSourceQuery = false,
+  interruptAfter = false,
+  resume = false,
+  beforeRelease = () => undefined,
+  beforeResume = () => undefined,
+  afterRelease = () => undefined,
+  manifests: expectedManifests,
+} = {}) {
   const workspace = mkdtempSync(join(tmpdir(), "dougong-release-artifacts-test-"));
   const stages = new Set();
   try {
@@ -326,25 +325,32 @@ async function runRelease(
     const result = resume ? await execute("resume") : interrupted;
     afterRelease(git, workspace);
     const head = realGit ? git(["rev-parse", "HEAD"]) : undefined;
-    for (const [path, contents] of originals) {
-      const edited =
-        concurrentEdit === "manifest" && path === join(workspace, "packages/dougong/package.json");
-      const expected =
-        edited ||
-        (terminationSignal && failRestorationSourceQuery) ||
-        (realGit && head !== initialHead && concurrentEdit !== "preflight-source")
-          ? JSON.stringify(
-              {
-                ...JSON.parse(contents),
-                version: targetVersion,
-                ...(edited ? { description: "Concurrent manifest edit" } : {}),
-              },
-              null,
-              2,
-            ) + "\n"
-          : contents;
-      expect(readFileSync(path, "utf8")).toBe(expected);
-    }
+    const manifestState = (path, contents) => {
+      const original = originals.get(path);
+      const versioned = (fields) =>
+        JSON.stringify({ ...JSON.parse(original), version: targetVersion, ...fields }, null, 2) +
+        "\n";
+      const states = new Map([
+        [original, "original"],
+        [versioned({}), "versioned"],
+        [versioned({ description: "Concurrent manifest edit" }), "edited"],
+      ]);
+      return states.get(contents) ?? "rewritten";
+    };
+    const manifestStates = (read) =>
+      Object.fromEntries(
+        [...originals.keys()].map((path) => [
+          basename(dirname(path)),
+          manifestState(path, read(path)),
+        ]),
+      );
+    // A release leaves no uncommitted manifest change; fault scenarios declare what they leave.
+    expect(manifestStates((path) => readFileSync(path, "utf8"))).toEqual(
+      expectedManifests ??
+        (realGit
+          ? manifestStates((path) => git(["show", `HEAD:${relative(workspace, path)}`]) + "\n")
+          : Object.fromEntries(packages.map((name) => [name, "original"]))),
+    );
     const calls = readOperations();
     return {
       ...result,
@@ -389,14 +395,14 @@ it.each([
   ["README.md", "Previous documentation\n"],
   ["LICENSE", "Previous license\n"],
 ])("refuses to resume a published version with different %s", async (file, contents) => {
-  const result = await runRelease((root) => writeFileSync(join(root, file), contents));
+  const result = await runRelease({ mutate: (root) => writeFileSync(join(root, file), contents) });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(file);
   expect(result.stdout).not.toContain("contents match");
 });
 
 it("rejects failed identity capture even when the npm process exits successfully", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     oversizedIdentity: true,
@@ -411,7 +417,7 @@ it("rejects failed identity capture even when the npm process exits successfully
 it.each([false, true])(
   "does not publish unrelated local tags (push.followTags: %s)",
   async (followTags) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: packages,
       dryRun: false,
       interruptAt: "push",
@@ -428,7 +434,7 @@ it.each([false, true])(
 );
 
 it("refuses untracked source even when Git hides it by default", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: packages,
     dryRun: false,
     interruptAt: "push",
@@ -444,7 +450,7 @@ it("refuses untracked source even when Git hides it by default", async () => {
 });
 
 it("refuses a source replaced after its ancestry checks without overwriting the other owner's branch", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     concurrentEdit: "preflight-source",
@@ -464,7 +470,7 @@ it("refuses a source replaced after its ancestry checks without overwriting the 
 it.each(["another commit", "source in the release commit"])(
   "refuses recovery with %s outside the release manifests",
   async (kind) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: packages,
       dryRun: false,
       interruptAt: "tag",
@@ -486,7 +492,7 @@ it.each(["another commit", "source in the release commit"])(
 );
 
 it.each(["lightweight", "another commit"])("refuses a release tag pointing to %s", async (kind) => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: packages,
     dryRun: false,
     interruptAt: "push",
@@ -506,7 +512,7 @@ it.each(["lightweight", "another commit"])("refuses a release tag pointing to %s
 });
 
 it("rejects an existing remote tag before uploading an irreversible npm version", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     beforeRelease(git, workspace) {
@@ -526,7 +532,7 @@ it("rejects an existing remote tag before uploading an irreversible npm version"
 it.each(["reserved tag", "multiple destinations"])(
   "checks the configured Git push destination before npm publication (%s)",
   async (conflict) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       dryRun: false,
       publishedPackages: [],
       beforeRelease(git, workspace) {
@@ -555,7 +561,7 @@ it.each([
   "keeps release destination ownership across a second $rewrite rewrite",
   async ({ rewrite, rejected }) => {
     let references;
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       dryRun: false,
       publishedPackages: [],
       beforeRelease(git, workspace) {
@@ -598,7 +604,7 @@ it.each([
 );
 
 it("preserves remote main when the remote release tag changes after preflight", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: packages,
     dryRun: false,
     concurrentEdit: "remote-tag-at-push",
@@ -610,9 +616,11 @@ it("preserves remote main when the remote release tag changes after preflight", 
 
 it.each(["missing", "additional"])("refuses to resume when a package file is %s", async (kind) => {
   const file = kind === "missing" ? "dist/signals.d.ts" : "dist/previous.d.ts";
-  const result = await runRelease((root) => {
-    if (kind === "missing") rmSync(join(root, file));
-    else writeFileSync(join(root, file), "Previous public declaration\n");
+  const result = await runRelease({
+    mutate: (root) => {
+      if (kind === "missing") rmSync(join(root, file));
+      else writeFileSync(join(root, file), "Previous public declaration\n");
+    },
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(file);
@@ -620,7 +628,7 @@ it.each(["missing", "additional"])("refuses to resume when a package file is %s"
 });
 
 it("resumes packaging only when the complete published package matches", async () => {
-  const result = await runRelease(() => undefined);
+  const result = await runRelease();
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("already published, contents match");
   expect(result.stdout).toContain("Dry run complete");
@@ -629,7 +637,7 @@ it("resumes packaging only when the complete published package matches", async (
 it.each([undefined, "123456"])(
   "publishes inspected tarballs and confirms every upload before recording the release (OTP: %s)",
   async (oneTimePassword) => {
-    const result = await runRelease(() => undefined, { dryRun: false, oneTimePassword });
+    const result = await runRelease({ dryRun: false, oneTimePassword });
     expect(result.status).toBe(0);
     expect(Object.keys(result.published)).toEqual(packages);
     expect(Object.values(result.published).map((manifest) => manifest.version)).toEqual(
@@ -673,7 +681,7 @@ it.each([undefined, "123456"])(
 it.each(["immediate", "delayed"])(
   "publishes every package for an unused registry version (%s)",
   async (visibility) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: [],
       dryRun: false,
       visibility,
@@ -698,8 +706,8 @@ it.each(["immediate", "delayed"])(
 it.each(["complete", "excluded dist", "directory README.md"])(
   "inspects packages produced by the actual pnpm pack command (%s)",
   async (contents) => {
-    const result = await runRelease(
-      (_published, workspace) => {
+    const result = await runRelease({
+      mutate: (_published, workspace) => {
         const dependency = join(workspace, "packages/dougong/node_modules/@dougongjs/reactive");
         mkdirSync(dirname(dependency), { recursive: true });
         symlinkSync(join(workspace, "packages/reactive"), dependency);
@@ -716,11 +724,9 @@ it.each(["complete", "excluded dist", "directory README.md"])(
         manifest.files = ["README.md", "LICENSE"];
         writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
       },
-      {
-        realPack: true,
-        declaredDependencies: { "@dougongjs/reactive": "workspace:*" },
-      },
-    );
+      realPack: true,
+      declaredDependencies: { "@dougongjs/reactive": "workspace:*" },
+    });
     expect({ status: result.status, error: contents === "complete" ? result.stderr : "" }).toEqual({
       status: contents === "complete" ? 0 : 1,
       error: "",
@@ -762,7 +768,7 @@ exec '${pnpm.replaceAll("'", "'\"'\"'")}' "$@"
       writeFileSync(join(shadow, "pnpm"), "not executable", { mode: 0o644 });
       mkdirSync(join(shadow, "tar"));
       vi.stubEnv("PATH", [shadow, directory, process.env.PATH].join(delimiter));
-      const result = await runRelease(() => undefined, { realPack: true });
+      const result = await runRelease({ realPack: true });
       expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
       expect(result.stdout).toContain("Dry run complete");
     } finally {
@@ -777,7 +783,7 @@ it("rejects an unsupported pack launcher before starting the release fixture", a
   try {
     writeFileSync(join(directory, "pnpm"), "#!/usr/bin/env python3\n", { mode: 0o700 });
     vi.stubEnv("PATH", [directory, process.env.PATH].join(delimiter));
-    await expect(runRelease(() => undefined, { realPack: true })).rejects.toThrow(
+    await expect(runRelease({ realPack: true })).rejects.toThrow(
       "Release pack fixture supports Node, POSIX sh and Bash launchers without interpreter options",
     );
   } finally {
@@ -789,8 +795,10 @@ it("rejects an unsupported pack launcher before starting the release fixture", a
 it.each(["dist/index.js", "dist/index.d.ts", "README.md", "LICENSE"])(
   "rejects a candidate missing %s",
   async (file) => {
-    const result = await runRelease((_published, workspace) => {
-      rmSync(join(workspace, "packages/dougong", file));
+    const result = await runRelease({
+      mutate: (_published, workspace) => {
+        rmSync(join(workspace, "packages/dougong", file));
+      },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`missing ${file}`);
@@ -801,11 +809,13 @@ it.each(["dist/index.js", "dist/index.d.ts", "README.md", "LICENSE"])(
 it.each(["dist/index.js", "dist/index.d.ts", "README.md", "LICENSE"])(
   "rejects a directory in place of the required file %s",
   async (file) => {
-    const result = await runRelease((_published, workspace) => {
-      const path = join(workspace, "packages/dougong", file);
-      rmSync(path);
-      mkdirSync(path);
-      writeFileSync(join(path, "notice.txt"), "Not the required file\n");
+    const result = await runRelease({
+      mutate: (_published, workspace) => {
+        const path = join(workspace, "packages/dougong", file);
+        rmSync(path);
+        mkdirSync(path);
+        writeFileSync(join(path, "notice.txt"), "Not the required file\n");
+      },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`tarball is missing ${file}`);
@@ -814,15 +824,16 @@ it.each(["dist/index.js", "dist/index.d.ts", "README.md", "LICENSE"])(
 );
 
 it("refuses publication when a manifest names a missing runtime asset", async () => {
-  const result = await runRelease(
-    (_published, workspace) => {
+  const result = await runRelease({
+    mutate: (_published, workspace) => {
       const path = join(workspace, "packages/dougong/package.json");
       const manifest = JSON.parse(readFileSync(path, "utf8"));
       manifest.files.push("runtime/adapter.wasm");
       writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
     },
-    { publishedPackages: [], dryRun: false },
-  );
+    publishedPackages: [],
+    dryRun: false,
+  });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("missing runtime/adapter.wasm");
   expect(result.published).toEqual({});
@@ -830,8 +841,10 @@ it("refuses publication when a manifest names a missing runtime asset", async ()
 });
 
 it("rejects non-regular candidate entries before first publication", async () => {
-  const result = await runRelease((_published, workspace) => {
-    symlinkSync("index.d.ts", join(workspace, "packages/dougong/dist/linked.d.ts"));
+  const result = await runRelease({
+    mutate: (_published, workspace) => {
+      symlinkSync("index.d.ts", join(workspace, "packages/dougong/dist/linked.d.ts"));
+    },
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("Package entry 'dist/linked.d.ts' must be a regular file");
@@ -839,10 +852,12 @@ it("rejects non-regular candidate entries before first publication", async () =>
 });
 
 it("rejects published hard links even when extracted bytes match the candidate", async () => {
-  const result = await runRelease((root, workspace) => {
-    const target = join(root, "dist/index.js");
-    linkSync(target, join(root, "dist/linked.js"));
-    writeFileSync(join(workspace, "packages/reactive/dist/linked.js"), readFileSync(target));
+  const result = await runRelease({
+    mutate: (root, workspace) => {
+      const target = join(root, "dist/index.js");
+      linkSync(target, join(root, "dist/linked.js"));
+      writeFileSync(join(workspace, "packages/reactive/dist/linked.js"), readFileSync(target));
+    },
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("must be a regular file");
@@ -853,11 +868,13 @@ it("rejects published hard links even when extracted bytes match the candidate",
 it.each(["candidate", "published"])(
   "rejects a symbolic %s package root instead of reading outside the archive",
   async (side) => {
-    const result = await runRelease((published, workspace) => {
-      const root = side === "candidate" ? join(workspace, "packages/dougong") : published;
-      const external = join(workspace, "outside-archive");
-      renameSync(root, external);
-      symlinkSync(external, root);
+    const result = await runRelease({
+      mutate: (published, workspace) => {
+        const root = side === "candidate" ? join(workspace, "packages/dougong") : published;
+        const external = join(workspace, "outside-archive");
+        renameSync(root, external);
+        symlinkSync(external, root);
+      },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Package root must be a directory");
@@ -869,10 +886,12 @@ it.each(["candidate", "published"])(
 it.each(["outside.txt", "other/dist/index.js"])(
   "rejects the uninspected archive entry %s outside package",
   async (file) => {
-    const result = await runRelease((root) => {
-      const path = join(dirname(root), file);
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, "export const different = true;\n");
+    const result = await runRelease({
+      mutate: (root) => {
+        const path = join(dirname(root), file);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, "export const different = true;\n");
+      },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Package archive must contain only the package directory");
@@ -882,7 +901,7 @@ it.each(["outside.txt", "other/dist/index.js"])(
 );
 
 it("rejects archive member roots that extraction would normalize", async () => {
-  const result = await runRelease(() => undefined, { publishedArchivePrefix: "./" });
+  const result = await runRelease({ publishedArchivePrefix: "./" });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("Package archive must contain only the package directory");
   expect(result.stdout).not.toContain("contents match");
@@ -897,8 +916,10 @@ it.each(
     })),
   ),
 )("rejects nonportable reference $reference in $file", async ({ file, reference }) => {
-  const result = await runRelease((_published, workspace) => {
-    writeFileSync(join(workspace, "packages/dougong", file), `export * from "${reference}";\n`);
+  const result = await runRelease({
+    mutate: (_published, workspace) => {
+      writeFileSync(join(workspace, "packages/dougong", file), `export * from "${reference}";\n`);
+    },
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`${file} contains '${reference}'`);
@@ -909,7 +930,7 @@ it.each(
 it.each([false, true])(
   "preserves partial publication and resumes from registry contents (resume: %s)",
   async (resume) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       dryRun: false,
       publishFailure: "platform",
       resume,
@@ -932,7 +953,7 @@ it.each([false, true])(
 
 it("keeps one explicit channel when npm configuration changes before resuming", async () => {
   const settings = { tag: "preview" };
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     channelArguments: ["--tag=preview"],
     registries: settings,
     publishedPackages: [],
@@ -960,15 +981,17 @@ it("keeps one explicit channel when npm configuration changes before resuming", 
 });
 
 it("requires a manifest channel for every package when the command omits its tag", async () => {
-  const result = await runRelease(
-    (_published, workspace) => {
+  const result = await runRelease({
+    mutate: (_published, workspace) => {
       const path = join(workspace, "packages/reactive/package.json");
       const manifest = JSON.parse(readFileSync(path));
       manifest.publishConfig = { tag: "preview" };
       writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
     },
-    { channelArguments: [], publishedPackages: [], registries: { tag: "preview" } },
-  );
+    channelArguments: [],
+    publishedPackages: [],
+    registries: { tag: "preview" },
+  });
 
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("dougong: a release needs --tag=<dist-tag> or publishConfig.tag");
@@ -979,7 +1002,7 @@ it("requires a manifest channel for every package when the command omits its tag
 it.each(["SIGINT", "SIGTERM", "SIGHUP"])(
   "joins the running gate and its descendant before cleanup on a real %s",
   async (terminationSignal) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: [],
       dryRun: false,
       terminationSignal,
@@ -1032,7 +1055,7 @@ it.each([
 ])(
   "stops at the $boundary boundary and resumes from the actual registry",
   async ({ boundary, attempts, uploaded }) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: [],
       dryRun: false,
       terminationSignal: "SIGTERM",
@@ -1084,7 +1107,7 @@ it.each([
 it.each(["SIGINT", "SIGTERM", "SIGHUP"])(
   "preserves %s after cleanup and resumes the interrupted publication",
   async (terminationSignal) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: [],
       dryRun: false,
       visibility: "delayed",
@@ -1113,7 +1136,7 @@ it.each(["SIGINT", "SIGTERM", "SIGHUP"])(
 );
 
 it("preserves a completed Git commit when cancellation arrives before recording the tag", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     terminationSignal: "SIGTERM",
@@ -1146,12 +1169,13 @@ it("preserves a completed Git commit when cancellation arrives before recording 
 });
 
 it("reports a failed restoration without changing the terminating signal or another owner's manifest", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     visibility: "delayed",
     concurrentEdit: "manifest",
     terminationSignal: "SIGTERM",
+    manifests: { reactive: "original", dougong: "edited", platform: "original" },
   });
 
   expect(result).toMatchObject({ status: null, signal: "SIGTERM" });
@@ -1163,13 +1187,14 @@ it("reports a failed restoration without changing the terminating signal or anot
 });
 
 it("preserves the signal and external edits when the restoration source query fails", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     visibility: "delayed",
     concurrentEdit: "manifest",
     terminationSignal: "SIGHUP",
     failRestorationSourceQuery: true,
+    manifests: { reactive: "versioned", dougong: "edited", platform: "versioned" },
   });
 
   expect(result).toMatchObject({ status: null, signal: "SIGHUP" });
@@ -1185,8 +1210,8 @@ it.each([
   { source: "command", version: "0.7.2-alpha.1" },
   { source: "manifest", version: "0.7.2-alpha.1" },
 ])("publishes and resumes $version with its $source dist-tag", async ({ source, version }) => {
-  const result = await runRelease(
-    (_published, workspace) => {
+  const result = await runRelease({
+    mutate: (_published, workspace) => {
       for (const name of packages) {
         const path = join(workspace, "packages", name, "package.json");
         const manifest = JSON.parse(readFileSync(path));
@@ -1194,15 +1219,13 @@ it.each([
         writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
       }
     },
-    {
-      version,
-      channelArguments: source === "command" ? ["--tag=next"] : [],
-      dryRun: false,
-      publishedPackages: [],
-      publishFailure: "platform",
-      resume: true,
-    },
-  );
+    version,
+    channelArguments: source === "command" ? ["--tag=next"] : [],
+    dryRun: false,
+    publishedPackages: [],
+    publishFailure: "platform",
+    resume: true,
+  });
   expect(result.interrupted.status).toBe(1);
   const option = source === "command" ? " --tag=next" : "";
   expect(result.interrupted.stderr).toContain(`pnpm release ${version}${option}\``);
@@ -1220,7 +1243,7 @@ it.each([
 });
 
 it("does not complete a partial release whose existing version is on another explicit channel", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     channelArguments: ["--tag=next"],
     dryRun: false,
   });
@@ -1231,7 +1254,7 @@ it("does not complete a partial release whose existing version is on another exp
 });
 
 it("recognizes a recorded release after its distribution channel moves", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     channelArguments: ["--tag=next"],
     dryRun: false,
@@ -1299,20 +1322,18 @@ it.each([
 ])(
   "pins each package registry for all release operations ($route)",
   async ({ settings, publishConfig, expected }) => {
-    const result = await runRelease(
-      (_published, workspace) => {
+    const result = await runRelease({
+      mutate: (_published, workspace) => {
         const path = join(workspace, "packages", "platform", "package.json");
         const manifest = JSON.parse(readFileSync(path, "utf8"));
         manifest.publishConfig = publishConfig;
         writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
       },
-      {
-        registries: { registry: registryRoutes.fallback, ...settings },
-        channelArguments: ["--tag=next"],
-        dryRun: false,
-        publishedPackages: [],
-      },
-    );
+      registries: { registry: registryRoutes.fallback, ...settings },
+      channelArguments: ["--tag=next"],
+      dryRun: false,
+      publishedPackages: [],
+    });
     expect(result).toMatchObject({ status: 0 });
     const commands = result.calls.filter(({ command }) => command === "npm");
     const identities = commands.filter(({ commandArguments }) => commandArguments[0] === "whoami");
@@ -1342,7 +1363,7 @@ it.each([
 );
 
 it("rejects credential-bearing registry URLs before any upload without echoing them", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     registries: { registry: "https://user:fixture-secret@example.test/" },
@@ -1354,7 +1375,7 @@ it("rejects credential-bearing registry URLs before any upload without echoing t
 });
 
 it("waits for registry visibility before publishing dependents", async () => {
-  const result = await runRelease(() => undefined, { dryRun: false, visibility: "delayed" });
+  const result = await runRelease({ dryRun: false, visibility: "delayed" });
   expect(result.status).toBe(0);
   expect(Object.keys(result.published)).toEqual(packages);
   const publication = result.calls.filter(
@@ -1376,7 +1397,7 @@ it("waits for registry visibility before publishing dependents", async () => {
 });
 
 it("waits for downloadable tarballs when registry metadata appears first", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     visibility: "archive-delayed",
   });
@@ -1389,7 +1410,7 @@ it("waits for downloadable tarballs when registry metadata appears first", async
 });
 
 it("bounds tarball availability by the publication deadline", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     visibility: "archive-never",
   });
@@ -1405,7 +1426,7 @@ it("bounds tarball availability by the publication deadline", async () => {
 });
 
 it("preserves unexpected tarball failures without retrying them", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     visibility: "archive-unreadable",
   });
@@ -1420,7 +1441,7 @@ it("preserves unexpected tarball failures without retrying them", async () => {
 it.each(["never", "unreadable"])(
   "does not advance a release when an accepted upload is %s",
   async (visibility) => {
-    const result = await runRelease(() => undefined, { dryRun: false, visibility });
+    const result = await runRelease({ dryRun: false, visibility });
     expect(result.status).toBe(1);
     expect(Object.keys(result.published)).toEqual(["reactive"]);
     expect(result.recorded).toEqual([]);
@@ -1439,7 +1460,7 @@ it.each(["never", "unreadable"])(
 );
 
 it("charges slow package reads against the same deadline as polling waits", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     visibility: "never",
     registryReadMilliseconds: 30_000,
@@ -1461,7 +1482,7 @@ it("charges slow package reads against the same deadline as polling waits", asyn
 });
 
 it("terminates a package read at the remaining deadline instead of granting another budget", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     visibility: "never",
     registryReadMilliseconds: 29 * 60_000,
@@ -1481,7 +1502,7 @@ it("terminates a package read at the remaining deadline instead of granting anot
 });
 
 it("finishes release recording after every upload already completed", async () => {
-  const result = await runRelease(() => undefined, { publishedPackages: packages, dryRun: false });
+  const result = await runRelease({ publishedPackages: packages, dryRun: false });
   expect(result.status).toBe(0);
   expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
   expect(result.stdout.match(/already published, contents match/g)).toHaveLength(packages.length);
@@ -1499,7 +1520,7 @@ it.each([
 ])(
   "resumes release recording after $command fails (after command: $after)",
   async ({ command, after, committed }) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       publishedPackages: packages,
       dryRun: false,
       interruptAt: command,
@@ -1526,21 +1547,22 @@ it.each([
 );
 
 it("refuses fully published recovery when the final package differs", async () => {
-  const result = await runRelease(
-    (root) =>
+  const result = await runRelease({
+    mutate: (root) =>
       writeFileSync(
         join(dirname(dirname(root)), "dougong/package/README.md"),
         "Different documentation\n",
       ),
-    { publishedPackages: packages, dryRun: false },
-  );
+    publishedPackages: packages,
+    dryRun: false,
+  });
   expect(result.status).toBe(1);
   expect(result.recorded).toEqual([]);
   expect(result.stderr).toContain("README.md differs");
 });
 
 it("restores manifest bytes without publishing or recording a successful dry run", async () => {
-  const result = await runRelease(() => undefined, { escapedNames: true });
+  const result = await runRelease({ escapedNames: true });
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("package.json versions restored");
   expect(result.recorded).toEqual([]);
@@ -1557,7 +1579,7 @@ it.each([
   { field: "type", value: "commonjs" },
   { field: "version", value: "0.7.3" },
 ])("rejects a tarball carrying another $field before publication", async ({ field, value }) => {
-  const result = await runRelease(() => undefined, { packedOverrides: { [field]: value } });
+  const result = await runRelease({ packedOverrides: { [field]: value } });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`tarball declares ${field} ${value}`);
   expect(result.stdout).not.toContain("Dry run complete");
@@ -1569,7 +1591,7 @@ it.each([
 ])(
   "checks the packed internal dependency version $range",
   async ({ range, status, output, message }) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       declaredDependencies: { "@dougongjs/reactive": "workspace:*" },
       packedOverrides: { dependencies: { "@dougongjs/reactive": range } },
     });
@@ -1591,19 +1613,20 @@ it.each([
     label: "an undeclared dependency",
   },
 ])("rejects a tarball with $label", async ({ dependencies, message }) => {
-  const result = await runRelease(() => undefined, { packedOverrides: { dependencies } });
+  const result = await runRelease({ packedOverrides: { dependencies } });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(message);
   expect(result.stdout).not.toContain("Dry run complete");
 });
 
 it("rejects an archive missing a declared secondary entrypoint before publishing anything", async () => {
-  const result = await runRelease(
-    (_root, workspace) => {
+  const result = await runRelease({
+    mutate: (_root, workspace) => {
       rmSync(join(workspace, "packages/dougong/dist/advanced.d.ts"));
     },
-    { dryRun: false, publishedPackages: [] },
-  );
+    dryRun: false,
+    publishedPackages: [],
+  });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("tarball is missing dist/advanced.d.ts");
   expect(
@@ -1614,7 +1637,7 @@ it("rejects an archive missing a declared secondary entrypoint before publishing
 });
 
 it("keeps independently staged files out of the release and preserves their staging", async () => {
-  const result = await runRelease(() => undefined, { dryRun: false, concurrentEdit: "stage" });
+  const result = await runRelease({ dryRun: false, concurrentEdit: "stage" });
   expect(result.status).toBe(0);
   expect(result.stagedFiles).toBe("other.txt");
   expect(result.committedFiles.split("\n").sort()).toEqual(
@@ -1623,7 +1646,12 @@ it("keeps independently staged files out of the release and preserves their stag
 });
 
 it("refuses a different source commit after uploads without tagging or pushing it", async () => {
-  const result = await runRelease(() => undefined, { dryRun: false, concurrentEdit: "head" });
+  // A moved checkout is not the release's to restore, so its versioned manifests remain.
+  const result = await runRelease({
+    dryRun: false,
+    concurrentEdit: "head",
+    manifests: { reactive: "versioned", dougong: "versioned", platform: "versioned" },
+  });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("release source changed during publication");
   expect(
@@ -1638,7 +1666,7 @@ it("refuses a different source commit after uploads without tagging or pushing i
 it.each(["tag-head", "push-refs"])(
   "records only the pinned release objects if local refs move during %s",
   async (concurrentEdit) => {
-    const result = await runRelease(() => undefined, { dryRun: false, concurrentEdit });
+    const result = await runRelease({ dryRun: false, concurrentEdit });
     expect(result.status).toBe(0);
     expect(result.head).not.toBe(result.parent);
     expect(result.remoteReferences.split("\n")).toEqual([
@@ -1651,10 +1679,11 @@ it.each(["tag-head", "push-refs"])(
 it.each([true, false])(
   "preserves concurrent manifest edits on rollback (upload failed: %s)",
   async (failed) => {
-    const result = await runRelease(() => undefined, {
+    const result = await runRelease({
       dryRun: false,
       concurrentEdit: "manifest",
       publishFailure: failed ? "dougong" : undefined,
+      manifests: { reactive: "original", dougong: "edited", platform: "original" },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("preserving external edits");
@@ -1664,9 +1693,11 @@ it.each([true, false])(
 );
 
 it("does not upload when the verified checkout moves during packing", async () => {
-  const result = await runRelease(() => undefined, {
+  // A moved checkout is not the release's to restore, so its versioned manifests remain.
+  const result = await runRelease({
     dryRun: false,
     concurrentEdit: "before-publish",
+    manifests: { reactive: "versioned", dougong: "versioned", platform: "versioned" },
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("release source changed during publication");
@@ -1679,7 +1710,7 @@ it("does not upload when the verified checkout moves during packing", async () =
 });
 
 it("lets Git recognize an unchanged resumed release after worktree line-ending conversion", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: packages,
     interruptAt: "push",
@@ -1705,14 +1736,14 @@ it("lets Git recognize an unchanged resumed release after worktree line-ending c
 });
 
 it("refuses an ambiguous pack output even when the command prints one valid path", async () => {
-  const result = await runRelease(() => undefined, { concurrentEdit: "ambiguous-archive" });
+  const result = await runRelease({ concurrentEdit: "ambiguous-archive" });
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("Expected one regular package archive");
   expect(result.recorded).toEqual([]);
 });
 
 it("confirms file contents of a newly visible upload before publishing any dependent or recording Git", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     concurrentEdit: "registry-bytes",
@@ -1724,7 +1755,7 @@ it("confirms file contents of a newly visible upload before publishing any depen
 });
 
 it("publishes captured bytes even if a later pack rewrites an earlier archive", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     concurrentEdit: "rewrite-pack",
@@ -1734,7 +1765,7 @@ it("publishes captured bytes even if a later pack rewrites an earlier archive", 
 });
 
 it("rejects build output changed between verification and packing before any package is uploaded", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     concurrentEdit: "build-before-pack",
@@ -1752,14 +1783,14 @@ it.each([
   ["peerDependencies", { injected: "^1.0.0" }],
   ["imports", { "#internal": "./unexpected.js" }],
 ])("rejects consumer behavior introduced only by packing (%s)", async (field, value) => {
-  const result = await runRelease(() => undefined, { packedOverrides: { [field]: value } });
+  const result = await runRelease({ packedOverrides: { [field]: value } });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(field);
   expect(result.recorded).toEqual([]);
 });
 
 it("checks the actual release version of every package before allowing the first upload", async () => {
-  const result = await runRelease(() => undefined, { dryRun: false, publishedPackages: [] });
+  const result = await runRelease({ dryRun: false, publishedPackages: [] });
   expect(result.status).toBe(0);
   expect(result.calls.find(({ command }) => command === "gate-versions")?.commandArguments).toEqual(
     packages.map(() => version),
@@ -1770,7 +1801,7 @@ it.each([
   ["alter-receipt", "archive changed after consumer verification"],
   ["undeclared-file", "binding.gyp differs from the verified build"],
 ])("does not upload bytes the consumer did not accept: %s", async (concurrentEdit, diagnostic) => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     concurrentEdit,
@@ -1781,7 +1812,7 @@ it.each([
 });
 
 it("refuses destination metadata present only in a packed manifest", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     packedOverrides: { publishConfig: { registry: "https://fixture.invalid" } },
@@ -1791,7 +1822,7 @@ it("refuses destination metadata present only in a packed manifest", async () =>
 });
 
 it("preflights the fetched remote commit even when the tracking ref is stale", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     dryRun: false,
     publishedPackages: [],
     beforeRelease(git) {
@@ -1806,7 +1837,7 @@ it("preflights the fetched remote commit even when the tracking ref is stale", a
 });
 
 it("stops before the first upload when a competing release reserves the tag during verification", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: [],
     dryRun: false,
     concurrentEdit: "remote-tag-during-gate",
@@ -1818,7 +1849,7 @@ it("stops before the first upload when a competing release reserves the tag duri
 });
 
 it("does not recreate a remotely deleted main while recording the release", async () => {
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: packages,
     dryRun: false,
     concurrentEdit: "remote-main-at-push",
@@ -1830,7 +1861,7 @@ it("does not recreate a remotely deleted main while recording the release", asyn
 
 it("resumes with the verified tag object when the local annotation changes during the gate", async () => {
   let reserved;
-  const result = await runRelease(() => undefined, {
+  const result = await runRelease({
     publishedPackages: packages,
     dryRun: false,
     interruptAt: "push",
