@@ -7,7 +7,7 @@ import {
   type Awaitable,
   type Publication,
 } from "../contracts/resource.js";
-import { assertSynchronous, resolveValue, type ResolvedValue } from "../primitives/async-result.js";
+import { assertSynchronous } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type { ObligationKind } from "./lifetime-diagnostics.js";
 
@@ -15,7 +15,7 @@ export type Cleanup = () => Awaitable<unknown>;
 export type BackgroundTask<T> = (signal: AbortSignal) => Awaitable<T>;
 
 export interface Task<T = void> extends AsyncDisposable {
-  readonly result: Promise<ResolvedValue<T>>;
+  readonly result: Promise<T>;
   [Symbol.asyncDispose](): Promise<void>;
 }
 
@@ -95,7 +95,7 @@ export class CleanupRecord {
     const { cleanup, releaseClaim, detach } = state.binding;
     const completion = this.#beginRelease();
     void Promise.resolve()
-      .then(() => resolveValue(cleanup()))
+      .then(() => cleanup())
       .then(() => {
         releaseClaim?.();
       })
@@ -272,7 +272,7 @@ export class TaskRecord<T> {
         });
       }
     };
-    const completion = Promise.withResolvers<ResolvedValue<Awaited<T>>>();
+    const completion = Promise.withResolvers<Awaited<T>>();
     const result = completion.promise;
     this.settled = Object.freeze(
       result.then(
@@ -286,7 +286,7 @@ export class TaskRecord<T> {
     this.#launch = {
       start() {
         void Promise.resolve()
-          .then(() => resolveValue(task(controller.signal)))
+          .then(() => Promise.resolve(task(controller.signal)))
           .then(completion.resolve, completion.reject);
       },
       fail(error) {

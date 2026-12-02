@@ -13,7 +13,6 @@ export {
 } from "./contracts/contracts.js";
 export { createHost } from "./execution/host.js";
 export type { Host, HostOptions, HostLogRecord, ApplyResult } from "./execution/host-api.js";
-export type { ResolvedValue } from "./primitives/async-result.js";
 export type {
   ChangeSet,
   Group,

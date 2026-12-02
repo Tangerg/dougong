@@ -10,7 +10,7 @@
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
 | 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `InitialInstallation`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
-| 资源 / Resources | `createResourceAuthority`, `ResourceAuthority`, `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Disposable`, `AsyncDisposable`, `Resource`, `Awaitable`, `ResolvedValue`, `disposeSymbol`, `asyncDisposeSymbol` |
+| 资源 / Resources | `createResourceAuthority`, `ResourceAuthority`, `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Disposable`, `AsyncDisposable`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
 | 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `isLogger`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
@@ -20,7 +20,7 @@
 
 `LifetimeContext.track(start)` 同步调用 `start(signal)`，返回原 Promise 及其操作方法。退出会取消该信号，并在普通资源清理前等待操作结算。操作失败由调用方接收。
 
-`LifetimeContext.acquire(factory)` 返回的 Promise 以冻结的 `{ resource }` 回执完成；解构即可取得实际被接管的资源。
+`LifetimeContext.acquire(factory)` 返回的 Promise 以实际被接管的资源完成。
 
 契约身份取自令牌自身的数据字段。来自另一个 JavaScript Realm 的令牌，可凭相同的 `kind` 和 `id` 声明服务提供、声明依赖和借用服务。
 
@@ -85,13 +85,13 @@ await host.stop();
 
 `installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status` 与 `origin`；Group 公开 `id` 与 `parentId`。所有变更由 ChangeSet 表达。`InstallationUpdate` 更新配置，或替换 Plugin 并携带配置与来源。
 
-`host.use(token, callback)` 借用当前已提交 Service，对于回调的结果类型 `Result` 返回 `Promise<ResolvedValue<Awaited<Result>>>`；成功时解构冻结回执的 `value`，失败时接收原拒绝原因。`host.contributions(token)` 提供贡献视图。`host.diagnostics.get()` 读取稳定的 Host 快照，`host.diagnostics.subscribe()` 观察其失效通知；`explain(id)` 查询指定安装的服务绑定。标准 `[Symbol.asyncDispose]` 加入 stop。
+`host.use(token, callback)` 借用当前已提交 Service，对于回调的结果类型 `Result` 返回 `Promise<Awaited<Result>>`；失败时接收原拒绝原因。`host.contributions(token)` 提供贡献视图。`host.diagnostics.get()` 读取稳定的 Host 快照，`host.diagnostics.subscribe()` 观察其失效通知；`explain(id)` 查询指定安装的服务绑定。标准 `[Symbol.asyncDispose]` 加入 stop。
 
 ## 执行与诊断
 
 Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`quarantined`。隔离是整个 Host 的终止状态，不提供原地恢复；操作边界与替换前提见[隔离后的应用处理](../guide/transactions.md#quarantine)。`Plan.report` 可序列化，不包含模块、函数、真实配置载荷或可变运行对象。`HostSnapshot` 中 Lifetime 也是普通数据快照。
 
-订阅统一 `get/subscribe`，不重放，使用标准 Disposable 取消。`ContributionView.use(id, callback)` 借用贡献所有者，同样返回 `Promise<ResolvedValue<Awaited<Result>>>`；`get()` 仅给出冻结的有序 ID 数组；调用处理函数通过 `use`。需要跨同步渲染持有值的读取方调用 `retain(id)`，得到带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`；ID 未发布时抛出 `CONTRIBUTION_UNAVAILABLE`。租约与未完成的 `use` 一样让所有者保持忙碌：影响该所有者的 Host 变更以 `HOST_BUSY` 拒绝，显式释放子 Lifetime 会立即撤回子树，再等待未归还的租约。读者观察到贡献退出快照时应归还租约。租约是控制句柄，不能用 `lifetime.use` 认领。`EventOperations.on/emit` 支持同步或异步监听，emit 等待所有监听结果并汇总失败；每次监听调用借用其所有者。`ContributionOperations.add` 登记带 owner 的贡献。
+订阅统一 `get/subscribe`，不重放，使用标准 Disposable 取消。`ContributionView.use(id, callback)` 借用贡献所有者，同样返回 `Promise<Awaited<Result>>`；`get()` 仅给出冻结的有序 ID 数组；调用处理函数通过 `use`。需要跨同步渲染持有值的读取方调用 `retain(id)`，得到带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`；ID 未发布时抛出 `CONTRIBUTION_UNAVAILABLE`。租约与未完成的 `use` 一样让所有者保持忙碌：影响该所有者的 Host 变更以 `HOST_BUSY` 拒绝，显式释放子 Lifetime 会立即撤回子树，再等待未归还的租约。读者观察到贡献退出快照时应归还租约。租约是控制句柄，不能用 `lifetime.use` 认领。`EventOperations.on/emit` 支持同步或异步监听，emit 等待所有监听结果并汇总失败；每次监听调用借用其所有者。`ContributionOperations.add` 登记带 owner 的贡献。
 
 `SnapshotView.subscribe` 与 `batchSnapshotNotifications` 的回调必须同步完成。公开类型拒绝直接返回 Promise、PromiseLike、可能带有可调用 `then` 的对象，以及包含这些异步分支的联合结果；普通同步返回值与包含 Promise 的数据对象仍然允许。动态输入或已经被上游声明为 `() => void` 的回调仍由运行时校验，已经开始的异步续体无法撤回。需要后台工作时，在同步通知中显式调用 `Lifetime.spawn`。
 
@@ -125,10 +125,9 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 | --- | --- |
 | `SnapshotPublisher`、`ReadonlyMapSnapshot` | 发布快照、提供只读集合。 |
 | `batchSnapshotNotifications` | 在一个同步回调中批量发布，并可绑定通知的终端错误边界。返回 Promise 不能延长此次发布边界。 |
-| `SerialQueue` | 顺序执行提交的操作。`run(operation, signal)` 返回 `Promise<ResolvedValue<Awaited<T>>>`，`settled()` 只等待此前已提交的操作完成；信号可立即撤回仍在排队的操作。操作开始后，由它自己决定结算。 |
+| `SerialQueue` | 顺序执行提交的操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，`settled()` 只等待此前已提交的操作完成；信号可立即撤回仍在排队的操作。操作开始后，由它自己决定结算。 |
 | `capturePlainRecord` | 捕获普通记录的数据字段。插件配置请用 `captureConfiguration`。 |
 | `recordFields<T>()(...keys)` | 从声明类型建立穷尽的允许字段集合，供 `capturePlainRecord` 使用。 |
-| `resolveValue(value)` | 按共享异步结果协议解析一次，返回 `Promise<ResolvedValue<Awaited<T>>>`；冻结的 `{ value }` 回执保留已完成结果的身份。 |
 | `assertSynchronous(value, message)` | 按同一协议拒绝异步返回值，并观察其完成或拒绝，避免留下未处理的拒绝。供同步协议适配边界使用；不会撤回已经开始的工作。 |
 | `captureDataArray(input, label)` | 浅拷贝自有的稠密数据索引并冻结数组，不调用输入的方法或迭代器。元素的校验归调用方。 |
 | `isTrimmedText(value)` | 接受非空且首尾无空白的字符串。身份按精确字符串比较，各层共用这一条规则，避免出现形似的身份。 |

@@ -13,7 +13,6 @@ import { captureDataArray } from "../primitives/data-array.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureTimerDelay } from "../primitives/timer.js";
-import { resolveValue } from "../primitives/async-result.js";
 import type { HostOptions } from "./host-api.js";
 import { captureResourceAuthority, type ResourceAuthority } from "../contracts/resource.js";
 
@@ -110,7 +109,7 @@ function createReporter(
     onError ?? ((error: unknown) => log({ level: "error", message: error, details: [] }));
   const fallback = (error: unknown, failure: unknown) => {
     try {
-      void resolveValue(
+      void Promise.resolve(
         log({
           level: "error",
           message: new AggregateError([error, failure], "Host error reporter failed"),
@@ -123,7 +122,7 @@ function createReporter(
   };
   return (error) => {
     try {
-      void resolveValue(report(error)).catch((failure: unknown) => fallback(error, failure));
+      void Promise.resolve(report(error)).catch((failure: unknown) => fallback(error, failure));
     } catch (failure) {
       fallback(error, failure);
     }

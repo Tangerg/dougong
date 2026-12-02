@@ -25,7 +25,7 @@ export class DeploymentController<Reference> implements AsyncDisposable {
   // Callbacks inside a request cannot await a later deployment that is queued behind themselves.
   async deploy(desired: ReadonlyArray<Artifact<Reference>>): Promise<ApplyResult | undefined> {
     const artifacts = captureDataArray(desired, "Desired deployment artifacts");
-    const { value } = await this.#requests.run(async () => {
+    const value = await this.#requests.run(async () => {
       const targets = await this.#platform.select(artifacts);
       const retained = new Set(targets);
       const remove = this.#platform

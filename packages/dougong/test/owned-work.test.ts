@@ -43,7 +43,7 @@ it("runs owned work whose failure belongs to the caller, not the Host reporter",
   const failure = new Error("owned work failed");
   const { host, lifetime } = await startedLifetime(report);
   await expect(lifetime.run(() => Promise.reject(failure))).rejects.toBe(failure);
-  await expect(lifetime.run(() => 42)).resolves.toEqual({ value: 42 });
+  await expect(lifetime.run(() => 42)).resolves.toEqual(42);
 
   let observed: AbortSignal | undefined;
   const pending = lifetime.run(untilAborted((signal) => (observed = signal)));
@@ -68,7 +68,7 @@ it("cancels only the work whose caller signal aborts", async () => {
   caller.abort(reason);
   await expect(pending).rejects.toBe(reason);
   expect(lifetime.signal.aborted).toBe(false);
-  await expect(lifetime.run(() => "still open")).resolves.toEqual({ value: "still open" });
+  await expect(lifetime.run(() => "still open")).resolves.toEqual("still open");
   await host.stop();
 });
 

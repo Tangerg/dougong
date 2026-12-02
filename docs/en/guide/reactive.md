@@ -45,10 +45,4 @@ After an observation finishes closing, retaining its handle or the cleanup callb
 
 ## Asynchronous result protocol
 
-Synchronous boundary checks and asynchronous release share one result protocol. A prototype chain containing this module's realm's `Promise.prototype` selects the native protocol. Intrinsic `then` validates the brand and observes actual settlement; an own `then` cannot replace it, and an already fulfilled payload is not assimilated again. A `constructor` or `Symbol.species` failure propagates without retrying the public `then`. Child, drain-task and owner-registration disposal all join that outcome before replacement or observation completion.
-
-Other objects use the structural protocol: capture the public `then` once, preserve its receiver and follow standard recursive resolution. `Symbol.toStringTag` has no role in protocol selection, so a structural Promise with a `"Promise"` display tag remains valid.
-
-Each structural layer captures its next protocol on the first fulfillment callback and ignores later callbacks and exceptions from that supplier; accepting a nested result still waits for actual settlement. Nested local native Promises also use intrinsic `then`, so structural wrapping cannot complete observation replacement or release early or assimilate a fulfilled payload again.
-
-This narrows the guarantee across realms. An ordinary foreign Promise supplies a conforming public `then`; the package does not infer its internal native brand. Adapt a foreign Promise that hides or changes that protocol in its origin realm first. If its fulfilled payload cannot tolerate another assimilation, box the payload into a plain data receipt in that realm before crossing the boundary.
+A synchronous callback (batch, calculation, subscriber or observer) returning a Promise or another thenable is rejected with TypeError, and the rejected asynchronous result is still observed. Asynchronous release follows standard Promise semantics: child, drain-task and owner-registration disposal all join their actual outcome before replacement or observation completion.

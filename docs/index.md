@@ -4,6 +4,7 @@ TypeScript 的显式能力组合、不可变计划与结构化资源所有权。
 
 - [快速开始](./guide/getting-started.md)
 - [升级指南](./guide/upgrading.md)
+- [迁移到 0.16.0](./guide/migrating-to-0.16.md)
 - [迁移到 0.14.0](./guide/migrating-to-0.14.md)
 - [迁移到 0.12.0](./guide/migrating-to-0.12.md)
 - [迁移到 0.11.0](./guide/migrating-to-0.11.md)

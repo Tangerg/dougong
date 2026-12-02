@@ -8,7 +8,6 @@ import {
   capturePlainRecord,
   onAbort,
   recordFields,
-  resolveValue,
   SerialQueue,
   SnapshotPublisher,
 } from "dougong/advanced";
@@ -22,12 +21,8 @@ expectTypeOf<ConstructorParameters<typeof core.RecordedFailure>>().toEqualTypeOf
   [error: unknown, fields?: ReadonlyArray<string>]
 >();
 expectTypeOf<typeof core.isError>().toEqualTypeOf<(value: unknown) => value is Error>();
-expectTypeOf(resolveValue(Promise.resolve(1))).toEqualTypeOf<Promise<core.ResolvedValue<number>>>();
-expectTypeOf(resolveValue<Promise<number>>(Promise.resolve(42))).toEqualTypeOf<
-  Promise<core.ResolvedValue<number>>
->();
 expectTypeOf(new SerialQueue().run<Promise<number>>(() => Promise.resolve(42))).toEqualTypeOf<
-  Promise<core.ResolvedValue<number>>
+  Promise<number>
 >();
 
 const capturedDeclaration = capturePlainRecord(
@@ -230,15 +225,13 @@ const verifyInstallationTypes = (
   const installation = change.install(erased, { id: "erased", configuration: undefined });
   change.update(installation, { plugin: erased });
   change.remove(installation);
-  expectTypeOf(host.use(CONFIGURATION, (value) => value.length)).toEqualTypeOf<
-    Promise<core.ResolvedValue<number>>
-  >();
+  expectTypeOf(host.use(CONFIGURATION, (value) => value.length)).toEqualTypeOf<Promise<number>>();
   expectTypeOf(host.use(core.optional(CONFIGURATION), (value) => value?.length)).toEqualTypeOf<
-    Promise<core.ResolvedValue<number | undefined>>
+    Promise<number | undefined>
   >();
   expectTypeOf(
     host.use<string, Promise<number>>(CONFIGURATION, () => Promise.resolve(42)),
-  ).toEqualTypeOf<Promise<core.ResolvedValue<number>>>();
+  ).toEqualTypeOf<Promise<number>>();
   expectTypeOf(host.plan(change)).toEqualTypeOf<Promise<core.Plan>>();
 };
 void verifyInstallationTypes;
@@ -851,24 +844,17 @@ expectTypeOf<NonNullable<core.HostOptions["onError"]>>().toEqualTypeOf<
 >();
 
 expectTypeOf<ReturnType<core.LifetimeContext["child"]>>().toEqualTypeOf<core.ChildLifetime>();
-expectTypeOf<core.ResolvedValue<number>>().toEqualTypeOf<{ readonly value: number }>();
-expectTypeOf<core.Task<number>["result"]>().toEqualTypeOf<Promise<core.ResolvedValue<number>>>();
+expectTypeOf<core.Task<number>["result"]>().toEqualTypeOf<Promise<number>>();
 const verifyResultTypes = (lifetime: core.LifetimeContext, values: core.ContributionView<User>) => {
-  expectTypeOf(lifetime.spawn(() => 1).result).toEqualTypeOf<Promise<core.ResolvedValue<number>>>();
-  expectTypeOf(lifetime.spawn(async () => 1).result).toEqualTypeOf<
-    Promise<core.ResolvedValue<number>>
-  >();
+  expectTypeOf(lifetime.spawn(() => 1).result).toEqualTypeOf<Promise<number>>();
+  expectTypeOf(lifetime.spawn(async () => 1).result).toEqualTypeOf<Promise<number>>();
   expectTypeOf(lifetime.spawn<Promise<number>>(() => Promise.resolve(42)).result).toEqualTypeOf<
-    Promise<core.ResolvedValue<number>>
+    Promise<number>
   >();
-  expectTypeOf(values.use("user", (user) => user.email)).toEqualTypeOf<
-    Promise<core.ResolvedValue<string>>
-  >();
-  expectTypeOf(values.use("user", async (user) => user.email)).toEqualTypeOf<
-    Promise<core.ResolvedValue<string>>
-  >();
+  expectTypeOf(values.use("user", (user) => user.email)).toEqualTypeOf<Promise<string>>();
+  expectTypeOf(values.use("user", async (user) => user.email)).toEqualTypeOf<Promise<string>>();
   expectTypeOf(values.use<Promise<number>>("user", () => Promise.resolve(42))).toEqualTypeOf<
-    Promise<core.ResolvedValue<number>>
+    Promise<number>
   >();
 };
 void verifyResultTypes;
@@ -1210,27 +1196,21 @@ function verifyAcquiredResourceTypes(
       fulfill(synchronous);
     },
   };
-  expectTypeOf(lifetime.acquire(() => synchronous)).toEqualTypeOf<
-    Promise<{ readonly resource: typeof synchronous }>
-  >();
+  expectTypeOf(lifetime.acquire(() => synchronous)).toEqualTypeOf<Promise<typeof synchronous>>();
   expectTypeOf(lifetime.acquire(async () => asynchronous)).toEqualTypeOf<
-    Promise<{ readonly resource: typeof asynchronous }>
+    Promise<typeof asynchronous>
   >();
-  expectTypeOf(lifetime.acquire(() => structural)).toEqualTypeOf<
-    Promise<{ readonly resource: core.Resource }>
-  >();
-  expectTypeOf(lifetime.acquire(() => thenable)).toEqualTypeOf<
-    Promise<{ readonly resource: typeof synchronous }>
-  >();
+  expectTypeOf(lifetime.acquire(() => structural)).toEqualTypeOf<Promise<core.Resource>>();
+  expectTypeOf(lifetime.acquire(() => thenable)).toEqualTypeOf<Promise<typeof synchronous>>();
   expectTypeOf(lifetime.acquire(() => (uncertain ? synchronous : asynchronous))).toEqualTypeOf<
-    Promise<{ readonly resource: typeof synchronous | typeof asynchronous }>
+    Promise<typeof synchronous | typeof asynchronous>
   >();
   expectTypeOf(
     lifetime.acquire(() => (uncertain ? Promise.resolve(synchronous) : asynchronous)),
-  ).toEqualTypeOf<Promise<{ readonly resource: typeof synchronous | typeof asynchronous }>>();
+  ).toEqualTypeOf<Promise<typeof synchronous | typeof asynchronous>>();
   expectTypeOf(
     lifetime.acquire<Promise<typeof synchronous>>(() => Promise.resolve(synchronous)),
-  ).toEqualTypeOf<Promise<{ readonly resource: typeof synchronous }>>();
+  ).toEqualTypeOf<Promise<typeof synchronous>>();
 
   const disposablePromise = Object.assign(Promise.resolve(1), { [Symbol.dispose]() {} });
   // @ts-expect-error Acquisition owns the fulfilled value, not a disposable Promise that delivers a number.
@@ -1248,9 +1228,7 @@ void verifyAcquiredResourceTypes;
 
 function verifyGenericAcquisition<Value>(lifetime: core.LifetimeContext, value: Value) {
   const resource = { value, [Symbol.dispose]() {} };
-  const acquired: Promise<{ readonly resource: typeof resource }> = lifetime.acquire(
-    async () => resource,
-  );
+  const acquired: Promise<typeof resource> = lifetime.acquire(async () => resource);
   return acquired;
 }
 void verifyGenericAcquisition;

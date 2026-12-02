@@ -84,7 +84,7 @@ it("publishes a changed contribution key even when both values are undefined", a
   store.stage("owner/new", undefined, owner, () => undefined);
   registry.endBatch();
   expect(store.snapshot()).toEqual(["owner/new"]);
-  expect((await store.use("owner/new", (value) => value)).value).toBeUndefined();
+  expect(await store.use("owner/new", (value) => value)).toBeUndefined();
   expect(changed).toHaveBeenCalledOnce();
   await owner.stop();
 });
@@ -276,7 +276,7 @@ it("owns frozen Contract identities after normalizing structural declarations", 
     ],
   });
   await host.start();
-  expect((await host.use(service<number>("boundary.value"), (value) => value)).value).toBe(7);
+  expect(await host.use(service<number>("boundary.value"), (value) => value)).toBe(7);
   expect(received).toEqual([7, undefined]);
   expect(consumer.requires?.maybe.service.id).toBe("boundary.optional");
   expect(Object.isFrozen(consumer.requires?.maybe.service)).toBe(true);

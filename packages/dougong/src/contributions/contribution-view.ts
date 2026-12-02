@@ -1,6 +1,5 @@
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import type { ResolvedValue } from "../primitives/async-result.js";
 import type { Awaitable, Disposable } from "../contracts/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
 
@@ -13,7 +12,7 @@ export interface ContributionView<T> extends SnapshotView<ReadonlyArray<string>>
   readonly use: <Result>(
     id: string,
     callback: (value: T) => Awaitable<Result>,
-  ) => Promise<ResolvedValue<Awaited<Result>>>;
+  ) => Promise<Awaited<Result>>;
   readonly retain: (id: string) => ContributionLease<T>;
 }
 

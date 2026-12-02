@@ -17,7 +17,6 @@ import {
   type ReadonlySignal,
   type Signal,
 } from "./signals.js";
-import { resolveValue } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 
 export interface BridgeOwner {
@@ -82,7 +81,7 @@ class ReadableBridge<T> implements Disposable {
       const release = releaseRegistration;
       if (release)
         void Promise.resolve()
-          .then(() => resolveValue(release()))
+          .then(() => release())
           .catch(() => undefined);
       throw error;
     } finally {

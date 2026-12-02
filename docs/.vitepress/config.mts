@@ -26,7 +26,7 @@ type Locale = "zh" | "en";
 type Title = Readonly<Record<Locale, string>>;
 type Page = readonly [route: string, title: Title];
 
-const migrations = ["0.14", "0.12", "0.11", "0.10", "0.9"];
+const migrations = ["0.16", "0.14", "0.12", "0.11", "0.10", "0.9"];
 const releases = ["0.15.0", "0.14.0", "0.13.0", "0.12.0", "0.11.0", "0.10.0", "0.9.0"];
 
 // Both locales share one route inventory and order; only their titles are translated.

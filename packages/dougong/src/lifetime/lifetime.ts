@@ -4,7 +4,7 @@ import { abortReason, isAborted, onAbort } from "../primitives/abort.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureTimerDelay } from "../primitives/timer.js";
-import { assertSynchronous, resolveValue, type ResolvedValue } from "../primitives/async-result.js";
+import { assertSynchronous } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type {
   LifetimePhase,
@@ -44,13 +44,10 @@ export interface LifetimeContext {
   readonly child: (label: string) => ChildLifetime;
   readonly spawn: <T>(task: BackgroundTask<T>) => Task<Awaited<T>>;
   readonly track: <P extends Promise<unknown>>(start: (signal: AbortSignal) => P) => P;
-  readonly run: <T>(
-    task: BackgroundTask<T>,
-    signal?: AbortSignal,
-  ) => Promise<ResolvedValue<Awaited<T>>>;
+  readonly run: <T>(task: BackgroundTask<T>, signal?: AbortSignal) => Promise<Awaited<T>>;
   readonly acquire: <T>(
     factory: (signal: AbortSignal) => AcquisitionResult<T>,
-  ) => Promise<{ readonly resource: Awaited<T> }>;
+  ) => Promise<Awaited<T>>;
   readonly interrupt: (callback: Cleanup) => Disposable;
 }
 
@@ -391,7 +388,7 @@ export class Lifetime {
     try {
       this.#changed();
       const original = start(this.signal);
-      void Promise.prototype.then.call(original, settle, settle);
+      void original.then(settle, settle);
       return original;
     } catch (error) {
       settle();
@@ -401,15 +398,14 @@ export class Lifetime {
 
   // The caller receives the failure, so it is not also sent to the error reporter. Its signal
   // cancels only this work; shutdown still cancels and joins it.
-  run<T>(task: BackgroundTask<T>, signal?: AbortSignal): Promise<ResolvedValue<Awaited<T>>> {
+  run<T>(task: BackgroundTask<T>, signal?: AbortSignal): Promise<Awaited<T>> {
     try {
-      if (signal !== undefined) AbortSignal.prototype.throwIfAborted.call(signal);
+      signal?.throwIfAborted();
       const record = this.#startTask(task);
       const detach =
         signal === undefined ? undefined : onAbort(signal, (reason) => record.cancel(reason));
       if (detach) void record.settled.then(detach);
-      // Authority callbacks see the public receipt before this internal preparation observer starts.
-      return resolveValue(record.handle.result).then(({ value }) => value);
+      return record.handle.result;
     } catch (error) {
       return Promise.reject(error);
     }
@@ -434,14 +430,12 @@ export class Lifetime {
     return record;
   }
 
-  acquire<T>(
-    factory: (signal: AbortSignal) => AcquisitionResult<T>,
-  ): Promise<{ readonly resource: Awaited<T> }> {
+  acquire<T>(factory: (signal: AbortSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
     this.#requireActive();
     if (typeof factory !== "function") throw new TypeError("Acquisition must be a function");
-    const completion = Promise.resolve()
-      .then(() => resolveValue(factory(this.signal)))
-      .then(async ({ value: resource }) => {
+    const completion: Promise<Awaited<T>> = Promise.resolve()
+      .then(() => Promise.resolve<T>(factory(this.signal)))
+      .then(async (resource): Promise<Awaited<T>> => {
         const record = this.#adopt(resource as Resource, true);
         // Sealing closes ingress while consumers can still depend on already admitted acquisitions.
         if (isAborted(this.signal)) {
@@ -449,8 +443,7 @@ export class Lifetime {
           await record.dispose();
           throw reason;
         }
-        // Deliver the adopted identity as data; resolving another Promise with it could call its then property again.
-        return Object.freeze({ resource });
+        return resource;
       });
     const detach = () => {
       this.#acquisitions.delete(join);
@@ -492,14 +485,13 @@ export class Lifetime {
     return record.handle;
   }
 
-  borrow<T>(callback: () => Awaitable<T>): Promise<ResolvedValue<Awaited<T>>> {
+  borrow<T>(callback: () => Awaitable<T>): Promise<Awaited<T>> {
     this.#requireActive();
     if (typeof callback !== "function") throw new TypeError("Borrow callback must be a function");
     const release = this.#hold();
     try {
       this.#changed();
-      const result = resolveValue(callback());
-      // The receipt carries data; this reaction alone releases the foreground obligation.
+      const result = Promise.resolve(callback());
       void result.then(release, release);
       return result;
     } catch (error) {

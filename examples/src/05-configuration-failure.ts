@@ -97,7 +97,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   });
   await host.apply(await host.plan(initial));
   await host.start();
-  const { value: running } = await host.use(CACHE, (cache) => cache.capacity);
+  const running = await host.use(CACHE, (cache) => cache.capacity);
 
   let issues: ReadonlyArray<string>;
   try {
@@ -109,7 +109,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
     if (!(error instanceof ConfigurationValidationError)) throw error;
     issues = error.issues.map((issue) => issue.message);
   }
-  const { value: afterInvalidConfiguration } = await host.use(CACHE, (cache) => cache.capacity);
+  const afterInvalidConfiguration = await host.use(CACHE, (cache) => cache.capacity);
 
   const change = host.change();
   change.install(auditPlugin, { id: "audit" });
@@ -118,9 +118,9 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   const failure = await expectFailure("TRANSITION_FAILED", () => host.apply(plan));
   if (failure.details.outcome !== "restored" || failure.cause !== socketFailure) throw failure;
 
-  const { value: afterRollback } = await host.use(CACHE, (cache) => cache.capacity);
+  const afterRollback = await host.use(CACHE, (cache) => cache.capacity);
   const status = host.status;
-  const { value: auditPublished } = await host.use(optional(AUDIT), (audit) => audit !== undefined);
+  const auditPublished = await host.use(optional(AUDIT), (audit) => audit !== undefined);
 
   return exampleResult({
     id: "05",

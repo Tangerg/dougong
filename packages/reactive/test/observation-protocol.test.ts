@@ -559,39 +559,6 @@ it("runs an observer without handing its caller the internal mutation binding", 
   }
 });
 
-it.each(["invalid", "throwing"] as const)(
-  "releases a returned drain Task even if its result is %s",
-  async (kind) => {
-    const fail = new Error("result getter failed");
-    const releases: string[] = [];
-    const source = new ControlledReadable(0);
-    const owner: ObservationOwner = {
-      ...manualOwner(
-        manualLifetime(() => {
-          releases.push("child");
-        }),
-      ),
-      spawn() {
-        return {
-          get result(): PromiseLike<unknown> {
-            if (kind === "throwing") throw fail;
-            return null as unknown as PromiseLike<unknown>;
-          },
-          async [Symbol.asyncDispose]() {
-            releases.push("runner");
-          },
-        };
-      },
-    };
-    expect(() => observe(owner, source, () => undefined)).toThrow(
-      kind === "throwing" ? fail : "must return an ObservationTask",
-    );
-    await tick();
-    expect(source.subscriptionsDisposed).toBe(1);
-    expect(releases).toEqual(["runner", "child"]);
-  },
-);
-
 it("uses the accepted release methods for the observation registration, drain and child", async () => {
   const released: string[] = [];
   const child = manualLifetime(() => {

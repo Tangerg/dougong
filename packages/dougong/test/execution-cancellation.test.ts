@@ -202,7 +202,7 @@ describe("execution cancellation", () => {
     });
     expect(isRestoredCancellation(controller.signal, failure)).toBe(true);
     expect(events).toEqual(["setup:1", "release:1", "release:candidate", "setup:2"]);
-    expect((await host.use(value, (current) => current)).value).toBe(2);
+    expect(await host.use(value, (current) => current)).toBe(2);
     expect(host.status).toBe("running");
     expect(host.stateRevision).toBe(revision + 1);
     await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
@@ -526,7 +526,7 @@ describe("execution restoration deadlines", () => {
         code: "TRANSITION_FAILED",
         details: { outcome: "restored", phase: "prepare" },
       });
-      expect((await host.use(value, (current) => current)).value).toBe(2);
+      expect(await host.use(value, (current) => current)).toBe(2);
 
       await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds * 2);
       expect(restorationSignal.aborted).toBe(false);

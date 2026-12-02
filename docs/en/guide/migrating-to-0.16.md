@@ -1,0 +1,26 @@
+# Migrating from 0.15 to 0.16.0
+
+Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
+
+## Await results directly
+
+The Promises returned by `host.use`, `ContributionView.use`, `Task.result`, `LifetimeContext.run` and `SerialQueue.run` fulfill with the result itself instead of a `{ value }` receipt, and `LifetimeContext.acquire` fulfills with the adopted resource instead of a `{ resource }` receipt. The `ResolvedValue` type and `resolveValue` from `dougong/advanced` are removed; use `await` or `Promise.resolve` to wait for an arbitrary result.
+
+```ts
+const answer = await host.use(SEARCH, (search) => search.query(query));
+const connection = await lifetime.acquire(async (signal) => openConnection(signal));
+```
+
+Failures still reject with their original reason. Asynchronous results always follow standard Promise semantics.
+
+## Finish retained-contribution change callbacks synchronously
+
+The `onChange` callback of `retainContributions(source, select, onChange)` is the source's snapshot subscriber. It must finish synchronously: a Promise-returning callback is rejected by type checking and at runtime, and failures go to the source's reporter. Hand asynchronous work to `lifetime.spawn` from inside the callback.
+
+## Update error-code handling
+
+`LIFETIME_BUSY` is removed. A Host change affecting busy work has always rejected with `HOST_BUSY`; branch on `HOST_BUSY` instead.
+
+## Do not reassign frozen handle members
+
+Members of Host, ChangeSet, snapshot and contribution views, event and contribution operations, Platform, Catalog and Signal are declared as readonly function properties. These objects were always frozen at runtime; reassigning a member is now a type error. Wrap the whole object to change its behavior.

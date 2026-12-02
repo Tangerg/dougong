@@ -62,59 +62,6 @@ it("does not expose a mutable subscription binding to snapshot observers or thei
   expect(receivers).toEqual([undefined, undefined]);
 });
 
-it.each(["borrow", "task"] as const)(
-  "settles a %s from one result without adopting its delivered value again",
-  async (kind) => {
-    const owner = new Lifetime({ resourceAuthority, label: "owner", report() {} });
-    const gate = Promise.withResolvers<void>();
-    let reads = 0;
-    // oxlint-disable-next-line unicorn/no-thenable -- distinguish single adoption from forwarding the resolved value
-    const value = Object.defineProperty({}, "then", {
-      get() {
-        if (++reads === 1) return undefined;
-        return (resolve: (result: number) => void) => {
-          void gate.promise.then(() => resolve(2));
-        };
-      },
-    });
-    const result = kind === "task" ? owner.spawn(() => value).result : owner.borrow(() => value);
-    try {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(reads).toBe(1);
-      expect(await result.then((actual) => actual.value === value)).toBe(true);
-      expect(owner.snapshot()).toMatchObject({ foreground: 0, tasks: 0 });
-    } finally {
-      gate.resolve();
-      await owner.stop();
-    }
-  },
-);
-
-it.each(["borrow", "task"] as const)(
-  "accounts for a rejected %s even if a foreign Promise constructor throws",
-  async (kind) => {
-    const failure = new Error("constructor access");
-    const report = vi.fn<(error: unknown) => void>();
-    const owner = new Lifetime({ resourceAuthority, label: "owner", report });
-    const hostile = Object.defineProperty(Promise.resolve(1), "constructor", {
-      get() {
-        throw failure;
-      },
-    });
-    const result =
-      kind === "task" ? owner.spawn(() => hostile).result : owner.borrow(() => hostile);
-    const caught: unknown[] = [];
-    void result.catch((error: unknown) => {
-      caught.push(error);
-    });
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(caught).toEqual([failure]);
-    expect(report).toHaveBeenCalledTimes(kind === "task" ? 1 : 0);
-    expect(owner.snapshot()).toMatchObject({ foreground: 0, tasks: 0 });
-    await owner.stop();
-  },
-);
-
 it("publishes executable contribution values at the same boundary as their collection", async () => {
   const point = extensionPoint<() => number>("authority/actions");
   const gate = Promise.withResolvers<void>();
@@ -160,14 +107,14 @@ it("publishes executable contribution values at the same boundary as their colle
     const unavailable = { code: "CONTRIBUTION_UNAVAILABLE" };
     for (const id of ["owner/existing", "owner/new"])
       await expect(view.use(id, (action) => action())).rejects.toMatchObject(unavailable);
-    expect((await view.use("owner/stable", (action) => action())).value).toBe(1);
+    expect(await view.use("owner/stable", (action) => action())).toBe(1);
   } finally {
     gate.resolve();
     await updating;
     try {
       expect(view.get()).toEqual(["owner/existing", "owner/stable", "owner/new"]);
-      expect((await view.use("owner/existing", (action) => action())).value).toBe(2);
-      expect((await view.use("owner/new", (action) => action())).value).toBe(2);
+      expect(await view.use("owner/existing", (action) => action())).toBe(2);
+      expect(await view.use("owner/new", (action) => action())).toBe(2);
     } finally {
       await host.stop();
     }
@@ -194,7 +141,7 @@ it("binds a detached public contribution updater to its original entry", async (
   try {
     await host.start();
     update(2);
-    expect((await host.contributions(point).use("owner/one", (value) => value)).value).toBe(2);
+    expect(await host.contributions(point).use("owner/one", (value) => value)).toBe(2);
   } finally {
     await host.stop();
   }
@@ -403,7 +350,7 @@ it("retains only ordered IDs in a snapshot when an executable contribution is re
   expect(before).toEqual(["owner/run"]);
   expect(after).not.toBe(before);
   expect(after).toEqual(before);
-  expect((await view.use(before[0]!, (invoke) => invoke())).value).toBe("second");
+  expect(await view.use(before[0]!, (invoke) => invoke())).toBe("second");
   await host.stop();
   expect(view.get()).toEqual([]);
   expect(before).toEqual(["owner/run"]);

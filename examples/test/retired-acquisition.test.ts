@@ -479,7 +479,7 @@ describe("acquisition failure ownership", () => {
             dispose,
           ),
         );
-        const { value: result } = await waiter.result;
+        const result = await waiter.result;
 
         expect(result).toMatchObject({ status: "failed", error: failure });
         if (result.status !== "failed") throw new Error("Expected a failed acquisition");
@@ -956,7 +956,7 @@ describe("application-selected identity queues", () => {
     const delivered: string[] = [];
     const dispose = vi.fn<(value: string) => void>();
     const firstStart = vi.fn<() => Promise<string>>(async () => {
-      const { value } = await firstIdentity.run(async () => {
+      const value = await firstIdentity.run(async () => {
         trace.push("a:first:start");
         await operation.promise;
         trace.push("a:first:end");
@@ -986,7 +986,7 @@ describe("application-selected identity queues", () => {
           next,
           operations,
           async () => {
-            const { value } = await firstIdentity.run(() => {
+            const value = await firstIdentity.run(() => {
               trace.push("a:second:start");
               return "a:second";
             });
@@ -1001,7 +1001,7 @@ describe("application-selected identity queues", () => {
           next,
           operations,
           async () => {
-            const { value } = await secondIdentity.run(() => {
+            const value = await secondIdentity.run(() => {
               trace.push("b:first:start");
               return "b:first";
             });

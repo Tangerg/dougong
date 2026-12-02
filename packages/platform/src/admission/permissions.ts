@@ -1,5 +1,5 @@
 import type { Awaitable } from "dougong";
-import { captureDataArray, isTrimmedText, resolveValue } from "dougong/advanced";
+import { captureDataArray, isTrimmedText } from "dougong/advanced";
 import type { ArtifactDescriptor } from "../artifacts/artifact.js";
 import { PlatformError, admissionPhase, permissionDeniedCode } from "../errors.js";
 
@@ -54,7 +54,7 @@ export function captureAuthorizer(policy: Authorizer): Authorizer {
 }
 
 async function admitted(result: unknown) {
-  if ((await resolveValue(result)).value !== undefined)
+  if ((await result) !== undefined)
     throw new TypeError(
       "Authorizer must return no value on approval and throw or reject on denial",
     );

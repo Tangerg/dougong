@@ -202,16 +202,13 @@ async function resolveConfigurations(
   intent: TransitionIntent,
   validity: AbortSignal | undefined,
 ): Promise<ResolvedConfigurations> {
-  const configurations = new Map<
-    InstallationRecord,
-    { readonly value: ConfigurationValue | undefined }
-  >();
+  const configurations = new Map<InstallationRecord, ConfigurationValue | undefined>();
   for (const [record, declaration] of draft.declarations) {
-    const cached =
-      current.graph.declarations.get(record) === declaration
-        ? current.configurations.get(record)
-        : undefined;
-    if (cached) configurations.set(record, cached);
+    if (
+      current.graph.declarations.get(record) === declaration &&
+      current.configurations.has(record)
+    )
+      configurations.set(record, current.configurations.get(record));
     else if (intent === "start" || draft.direct.has(record)) {
       configurations.set(
         record,

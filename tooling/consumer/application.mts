@@ -15,13 +15,11 @@ import {
   type ChildLifetime,
   type LifetimeContext,
   type PlanReport,
-  type ResolvedValue,
 } from "dougong";
 import {
   captureDataArray,
   capturePluginDeclaration,
   ReadonlyMapSnapshot,
-  resolveValue,
   SerialQueue,
 } from "dougong/advanced";
 import { bridge, computed } from "@dougongjs/reactive";
@@ -113,7 +111,7 @@ assert(
   "Contribution discovery must enumerate frozen IDs",
 );
 assert(
-  (await actions.use(ids[0], (run) => run())).value === "hello",
+  (await actions.use(ids[0], (run) => run())) === "hello",
   "Cannot borrow a listed contribution",
 );
 const child: ChildLifetime = owner.child("consumer-work");
@@ -124,15 +122,15 @@ const connection = {
     childReleases++;
   },
 };
-const receipt = await child.acquire(() => connection);
+const acquired = await child.acquire(() => connection);
 assert(
-  Object.isFrozen(receipt) && receipt.resource === connection,
+  acquired === connection,
   "Acquisition delivered a different resource than the owner adopted",
 );
 await child[Symbol.asyncDispose]();
 assert(childReleases === 1, "Acquired resource did not follow its child Lifetime");
 assert(
-  (await host.use(GREETING, (value) => value.greet("consumer"))).value === "Hello, consumer",
+  (await host.use(GREETING, (value) => value.greet("consumer"))) === "Hello, consumer",
   "Packed core cannot provide a borrowed service",
 );
 
@@ -188,7 +186,7 @@ assert(
 assert(platform.preview(selection).selections.length === 1, "Packed Platform preview differs");
 await platform.activate([selected]);
 assert(
-  (await host.use(REMOTE, (value) => value.value)).value === "Hello, remote",
+  (await host.use(REMOTE, (value) => value.value)) === "Hello, remote",
   "Packed Platform activation did not use the packed core",
 );
 assert(selected.activeOrigin?.revision === "remote-content-1", "Execution origin did not commit");
@@ -224,12 +222,12 @@ try {
 } finally {
   held.resolve();
 }
-assert((await using).value === "Hello, remote", "Rejected replacement changed a borrowed instance");
+assert((await using) === "Hello, remote", "Rejected replacement changed a borrowed instance");
 await platform.activate([selected]);
 const currentOrigin = () => selected.activeOrigin?.revision;
 assert(
   currentOrigin() === next.revision &&
-    (await host.use(REMOTE, (value) => value.value)).value === "replacement",
+    (await host.use(REMOTE, (value) => value.value)) === "replacement",
   "Committed service and delivery origin diverged",
 );
 const change = host.change();
@@ -266,10 +264,8 @@ assert(
   "Packed apply result omitted committed revision or affected installations",
 );
 assert(!("outcome" in applied), "Constant success tag escaped the packed API");
-assert((await new SerialQueue().run(() => 7)).value === 7, "Advanced entrypoint is not executable");
+assert((await new SerialQueue().run(() => 7)) === 7, "Advanced entrypoint is not executable");
 assert(new ReadonlyMapSnapshot([["one", 1]]).get("one") === 1, "Advanced map export differs");
-const resolved: ResolvedValue<number> = await resolveValue(Promise.resolve(7));
-assert(resolved.value === 7 && Object.isFrozen(resolved), "Advanced result receipt differs");
 await platform[Symbol.asyncDispose]();
 await host[Symbol.asyncDispose]();
 assert(released === 1, "Packed resource protocol failed to release exactly once");

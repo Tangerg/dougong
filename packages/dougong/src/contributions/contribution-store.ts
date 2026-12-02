@@ -4,7 +4,6 @@ import {
   lifetimeDisposedCode,
 } from "../contracts/errors.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import type { ResolvedValue } from "../primitives/async-result.js";
 import {
   disposeSymbol,
   type Disposable,
@@ -83,7 +82,7 @@ class ContributionRecord<T> implements Publication {
     state.store.publishClaim(this.#id, this);
   }
 
-  use<Result>(callback: (value: T) => Awaitable<Result>): Promise<ResolvedValue<Awaited<Result>>> {
+  use<Result>(callback: (value: T) => Awaitable<Result>): Promise<Awaited<Result>> {
     const { owner, value } = this.#requireActive();
     return owner.borrow(() => callback(value));
   }
@@ -192,10 +191,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     this.#releaseIfUnused();
   }
 
-  use<Result>(
-    id: string,
-    callback: (value: T) => Awaitable<Result>,
-  ): Promise<ResolvedValue<Awaited<Result>>> {
+  use<Result>(id: string, callback: (value: T) => Awaitable<Result>): Promise<Awaited<Result>> {
     return this.#requirePublished(id).contribution.use(callback);
   }
 

@@ -14,7 +14,7 @@ import type { Awaitable, ResourceAuthority } from "../contracts/resource.js";
 import type { Plan } from "../composition/plan.js";
 import type { BindingReport } from "../composition/installation-graph.js";
 import type { AnyPlugin } from "../composition/plugin.js";
-import type { ResolvedValue, SynchronousResult } from "../primitives/async-result.js";
+import type { SynchronousResult } from "../primitives/async-result.js";
 
 export interface HostLogRecord {
   readonly level: keyof Logger;
@@ -60,11 +60,11 @@ export interface Host {
     <T, Result>(
       service: Service<T>,
       callback: (value: T) => Awaitable<Result>,
-    ): Promise<ResolvedValue<Awaited<Result>>>;
+    ): Promise<Awaited<Result>>;
     <T, Result>(
       service: OptionalService<T>,
       callback: (value: T | undefined) => Awaitable<Result>,
-    ): Promise<ResolvedValue<Awaited<Result>>>;
+    ): Promise<Awaited<Result>>;
   };
   readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
   readonly installation: (id: string) => Installation | undefined;

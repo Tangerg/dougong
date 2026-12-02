@@ -83,7 +83,7 @@ export interface Plan {
 }
 export type ResolvedConfigurations = ReadonlyMap<
   InstallationRecord,
-  { readonly value: ConfigurationValue | undefined }
+  ConfigurationValue | undefined
 >;
 export interface PreparedTransition {
   readonly groups: ReadonlyMap<string, GroupNode>;

@@ -102,7 +102,7 @@ it("keeps stopped Host views active across restart", async () => {
   await host.start();
   expect(diagnostics.get().status).toBe("running");
   expect(contributions.get()).toEqual(["owner/item"]);
-  await expect(contributions.use("owner/item", (value) => value)).resolves.toEqual({ value: 1 });
+  await expect(contributions.use("owner/item", (value) => value)).resolves.toEqual(1);
   await host.stop();
 });
 

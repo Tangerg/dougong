@@ -6,5 +6,5 @@ export { captureDataArray } from "./primitives/data-array.js";
 export { isTrimmedText } from "./primitives/text.js";
 export { onAbort } from "./primitives/abort.js";
 export { captureLogger } from "./contracts/logging.js";
-export { assertSynchronous, resolveValue } from "./primitives/async-result.js";
+export { assertSynchronous } from "./primitives/async-result.js";
 export { capturePluginDeclaration } from "./composition/plugin.js";

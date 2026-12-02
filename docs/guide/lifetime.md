@@ -27,9 +27,9 @@ Lifetime 句柄先确立所有者身份，再调用控制句柄登记协议。�
 | `use(resource)` | 捕获标准释放方法，成功登记后返回原资源 |
 | `defer(cleanup)` | 登记最终释放函数，返回可提前释放的句柄 |
 | `child(label)` | 创建由父树拥有的子 Lifetime |
-| `spawn(task)` | 启动可取消后台任务；`result` 以冻结的 `{ value }` 回执完成，失败同时交给 Host 报告器 |
-| `run(task, signal?)` | 为调用方运行受所有者管理的工作；关闭或调用方的 `signal` 都会取消它，关闭时还会等待它。以冻结的 `{ value }` 回执完成；失败（包括准入失败）只通过返回的 Promise 拒绝，不会交给 Host 报告器 |
-| `acquire(factory)` | 创建前登记义务；返回的 Promise 以冻结的 `{ resource }` 回执完成 |
+| `spawn(task)` | 启动可取消后台任务；`result` 以任务结果完成，失败同时交给 Host 报告器 |
+| `run(task, signal?)` | 为调用方运行受所有者管理的工作；关闭或调用方的 `signal` 都会取消它，关闭时还会等待它。返回的 Promise 以任务结果完成；失败（包括准入失败）只通过它拒绝，不会交给 Host 报告器 |
+| `acquire(factory)` | 创建前登记义务；返回的 Promise 以被接管的资源完成 |
 | `interrupt(interruptWork)` | 登记排空工作之前必须执行的中断操作 |
 | `signal` | 合作式取消信号 |
 | `child[Symbol.asyncDispose]()` | 提前关闭自己创建的子树，加入同一次退出 |
@@ -38,11 +38,7 @@ Lifetime 句柄先确立所有者身份，再调用控制句柄登记协议。�
 
 同一资源域也只允许一个 Lifetime 接管同一个外部资源对象。重复调用 `use`、并发 `acquire` 或从释放方法的 getter 重入登记都会被拒绝。释放仍在进行、已经超时或已经失败时，原所有者继续承担义务；只有实际释放成功后才能重新接管该对象。调用方应将共享资源交给一个明确的 Lifetime，并通过服务参数传递使用权。
 
-`Symbol.dispose` 必须同步完成；异步释放应使用 `Symbol.asyncDispose`。同步回调返回受支持的 Promise 或 thenable 会被拒绝，失败释放仍归原 Lifetime。Core 与 Reactive 共用同一个异步结果协议：原型链包含当前 realm 的 `Promise.prototype` 时，使用内建 `then` 验证原生品牌并观察实际结算，包括本 realm 的子类；自有 `then` 不能替代这个结算。其他对象只捕获一次可调用的 `then`，保留原 receiver，并按标准结构 thenable 规则递归解析。`Symbol.toStringTag` 只描述展示名称，既不参与协议选择，也不执行其 getter。
-
-结构协议每次交付后续结果时，都按同一规则选择下一层协议。结构包装不能让本地原生 Promise 改由公开 `then` 结算，也不能再次解析其已完成载荷。每个结构层只接受首次完成回调；接纳一个尚未完成的结果，不代表所属工作或释放义务已经结算。
-
-协议选择不修改传入对象。继承当前 realm 的 `Promise.prototype` 就选择内建协议；没有原生内部状态的伪造对象不能改走结构协议。循环原型链明确失败。内建协议的 `constructor` 或 `Symbol.species` 阻止观察时，错误只传播一次，不尝试另一套协议，此时不能保证接住原 Promise 的拒绝，资源所有者仍保留失败的释放义务。跨 realm 的 Promise 通过其公开 `then` 接入；隐藏或破坏该方法不在保证范围内。若跨 realm 交付的值带有可变或可执行的 `then`，应在来源 realm 先把值放进普通数据容器，再交付该 Promise。完全替换本 realm Promise 的原型链也失去内建协议保证。
+`Symbol.dispose` 必须同步完成；异步释放应使用 `Symbol.asyncDispose`。同步回调返回 Promise 或其他 thenable 会以 TypeError 拒绝，失败释放仍归原 Lifetime；被拒绝的异步结果仍会被观察，不会变成未处理拒绝。异步结果一律按标准 Promise 语义解析。
 
 退出先封闭入口、撤销发布并传播取消，发起全部中断并等待它们完成，再等待使用中的工作与创建义务，最后逆序释放资源。用 `interrupt` 关闭阻塞读取的通道，用 `defer` 执行任务退出后才能进行的最终销毁。
 
@@ -51,16 +47,16 @@ Lifetime 句柄先确立所有者身份，再调用控制句柄登记协议。�
 正常的破坏性变更与显式子树释放，在受影响的前台借用仍活动时拒绝。隔离已经撤销可用性：实际消费者退出后，Engine 会让该代次进入退出并取消已接纳的前台工作。中断可以帮助这些工作解除阻塞，但最终资源释放仍等待它们真实结束。因此，等待借用排空的代次处于 `disposing`；仍等待消费者的提供者保持 `sealed`，其原 signal 尚未取消。
 
 ```ts
-const { resource: connection } = await lifetime.acquire(async (signal) => openConnection(signal));
+const connection = await lifetime.acquire(async (signal) => openConnection(signal));
 lifetime.interrupt(() => connection.interruptRead());
 lifetime.spawn((signal) => connection.readUntilClosed(signal));
 ```
 
-工厂结果只在上述协议边界解析一次。接管完成后，`receipt.resource` 就是 Lifetime 捕获释放方法时的那个对象。用回执交付，避免 Promise 再次把资源当作 thenable 解析成别的值。原先直接接收资源的调用方按上例解构 `resource`。
+接管完成后，返回的 Promise 以 Lifetime 捕获释放方法的那个资源完成。
 
 `acquire<Result>` 的类型参数表示工厂返回类型，`Awaited<Result>` 必须满足 `Resource`。通常让 TypeScript 推断即可；显式标注异步工厂时，类型参数应包含 `Promise`，例如 `acquire<Promise<Connection>>`。泛型转发也必须能证明最终结果是资源：仅声明 `Result extends Resource` 不足以排除自身可释放、却结算为数字的 `Promise<number>`。
 
-`Task<T>.result` 返回 `Promise<ResolvedValue<T>>`，其中 `T` 表示最终数据类型；`host.use` 和 `ContributionView.use` 对于回调结果类型 `Result` 返回 `Promise<ResolvedValue<Awaited<Result>>>`，嵌套的 Promise 类型会先解析再交付。`ResolvedValue<T>` 只有只读的 `value`，成功回执被冻结。调用方通过 `const { value } = await task.result` 或 `const { value } = await host.use(token, callback)` 取得结果。失败仍以原原因拒绝 Promise。回执保存已完成结果的身份，不再次解析它的 `then`，也不新增资源所有者或延长借用。任务与获取仍在登记义务之后异步启动；前台借用的回调仍同步进入。
+`Task<T>.result` 是 `Promise<T>`；对于回调结果类型 `Result`，`host.use` 和 `ContributionView.use` 返回 `Promise<Awaited<Result>>`。失败以原原因拒绝 Promise。结果不新增资源所有者，也不延长借用。任务与获取在登记义务之后异步启动；前台借用的回调同步进入。
 
 清理失败不能宣称已经干净退出。Lifetime 保留失败释放和未完成工作；Host 的 `unresolved` 投影仍被保留的运行代次。子树没有成功退出时，不能释放它仍可使用的父资源；同理，未退出消费者的传递提供者必须保留，独立分支则继续安全清理。正在使用的前台借用也不能被强制销毁。
 
@@ -82,17 +78,13 @@ Lifetime 的 `unresolved` 按 `kind` 区分释放登记与关闭等待：`cleanu
 
 每次独立退出创建独立的取消原因，同一次树形取消向后代传播同一原因。操作应保存开始时取得的 signal，并用它判断该操作的取消；`spawn` 和 `acquire` 已把对应信号传给回调。成功退出后的句柄暴露脱离原资源图的已取消信号，不再用于重建此前操作的原因身份。
 
-Task 自己拥有后台异常报告。前台 `host.use` 和贡献 `use` 的失败传播给调用者；不要把同一个错误再次作为后台失败抛出。任务完成和借用释放都以交给调用者的同一个 Promise 为准。Lifetime 快照中的任务数、中断数、借用数和未完成义务是资源事实的只读投影。事件监听器、快照订阅者和错误回调的 JavaScript `this` 不携带内部所有者；请使用插件显式获得的能力。Lifetime 在公开任务或获取结果前就登记自己的等待，给返回的 Promise 装饰方法不会提前解除所有权。
-
-内部 setup 准备也按同一原生结果协议观察任务回执。authority 在控制登记时装饰公开 Promise 的 `constructor` 或 `then`，不能替代实际 setup 的完成或失败，也不能提前发布 Service；阻止原生观察的 `constructor` 或 species 仍按协议失败处理。
+Task 自己拥有后台异常报告。前台 `host.use` 和贡献 `use` 的失败传播给调用者；不要把同一个错误再次作为后台失败抛出。任务完成和借用释放都以交给调用者的同一个 Promise 为准。Lifetime 快照中的任务数、中断数、借用数和未完成义务是资源事实的只读投影。事件监听器、快照订阅者和错误回调的 JavaScript `this` 不携带内部所有者；请使用插件显式获得的能力。
 
 `host.diagnostics.get().installations` 只投影已提交的 Installation。`running` 行同时包含同一 Instance 的 `generation` 与 `lifetime`；`stopped`、`quarantined` 行的两者均为 `undefined`；`changing` 行可以保留两者，也可以两者都不存在。`pending` 与 `removed` 属于 Installation 句柄状态，不会出现在这份已提交集合中。
 
 `isCancellationReason(signal, error)` 只在原生信号已经取消且错误携带同一个取消原因时成立：错误本身就是 `signal.reason`，或者错误是名为 `AbortError` 的 Error，且自有数据属性 `cause` 就是这个原因。后一种形式覆盖 Node 异步计时器等保留取消原因的接口。仅有 `AbortError` 名称不足以证明因果；独立错误不会因为稍后发生取消而被省略。自定义适配器应保留真正的取消原因，不能用错误名称推断来源，也无需包裹独立失败来避免误判。
 
 对于不可取消的外部操作，示例的 `acquireForLifetime` 将代次等待与底层操作完成分开：代次可以停止等待，而较长寿命的操作所有者继续等待并回收迟到结果。该业务策略由 `spawn`、`defer` 和 AbortSignal 组合，核心不隐藏资源义务。
-
-该示例同样按统一结果协议观察 Task 与预留释放回执。接入方装饰 Promise 的公开方法不能提前交付资源、替换操作失败，或让操作 Task 越过尚未完成的回收。停止等待不等于外部操作或资源回收已经结束。
 
 同一次交接中的资源共用一次释放尝试。目标的自定义 `defer` 即使保存清理回调后抛错，源侧回收与目标退出也只请求或等待这同一次释放；释放失败保留原义务，不会重试。目标登记正常返回后，源侧撤去自己的回收预约，后续操作所有者退出不会提前释放已移交的资源。成功释放会断开资源及释放函数引用，即使目标仍保留清理回调。
 

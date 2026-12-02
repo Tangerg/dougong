@@ -127,7 +127,7 @@ it("reconciles contradictory committed metadata instead of validating dependenci
   expect(platform.preview([root]).selections[0]?.action).toBe("update");
   await platform.activate([root]);
   expect(dependency.activeOrigin?.manifest.version).toBe("2.0.0");
-  expect((await host.use(VALUE, (value) => value.value)).value).toBe(2);
+  expect(await host.use(VALUE, (value) => value.value)).toBe(2);
   await platform[Symbol.asyncDispose]();
   await host.stop();
 });
@@ -594,29 +594,4 @@ it("keeps activation admission and its completion paired for a decorated caller 
     status: "installed",
     closed: true,
   });
-});
-
-it("assimilates a loader result only once before validating its module", async () => {
-  const plugin = emptyPlugin("sample");
-  let reads = 0;
-  const loaded = new Proxy(
-    { default: plugin },
-    {
-      get(target, key, receiver) {
-        if (key === "then" && ++reads > 1) throw new Error("module resolution was repeated");
-        return Reflect.get(target, key, receiver);
-      },
-    },
-  );
-  const platform = createPlatform({
-    id: "module-result",
-    host: createHost({ resourceAuthority }),
-    apiVersion: "1.0.0",
-    loader: { load: () => loaded },
-  });
-  const registration = await select(platform, "sample", "one");
-  await platform.activate([registration]);
-  expect(reads).toBe(1);
-  expect(registration.status).toBe("installed");
-  await platform[Symbol.asyncDispose]();
 });

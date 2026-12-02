@@ -100,7 +100,7 @@ export class Instance {
       logger: new ScopedLogger(environment.log, metadata, this.lifetime).handle,
     });
     const { setup } = this.declaration.plugin;
-    const { value: output } = await this.lifetime.run(() => setup(context, configuration));
+    const output = await this.lifetime.run(() => setup(context, configuration));
     AbortSignal.prototype.throwIfAborted.call(signal);
     this.#provide(output, signal);
   }

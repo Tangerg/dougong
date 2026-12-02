@@ -61,14 +61,14 @@ export async function declarativePlan(): Promise<ExampleResult> {
   const legacyArtifact = artifact(LEGACY_NAME, "1.0.0", "legacy");
   const toolArtifact = artifact(TOOL_NAME, "1.0.0", "tool");
   await deployment.deploy([original, legacyArtifact]);
-  const { value: before } = await host.use(GREETER, (greeter) => greeter.greet());
+  const before = await host.use(GREETER, (greeter) => greeter.greet());
   const failure = await expectFailure("MODULE_LOAD_FAILED", () =>
     deployment.deploy([broken, toolArtifact]),
   );
-  const { value: afterFailure } = await host.use(GREETER, (greeter) => greeter.greet());
+  const afterFailure = await host.use(GREETER, (greeter) => greeter.greet());
   const legacyAfterFailure = legacyDisposals;
   await deployment.deploy([replacement, toolArtifact]);
-  const { value: afterCommit } = await host.use(GREETER, (greeter) => greeter.greet());
+  const afterCommit = await host.use(GREETER, (greeter) => greeter.greet());
   const legacyAfterCommit = legacyDisposals;
   const deployed = [...deployment.diagnostics.get().registrations.keys()].sort().join(", ");
   return exampleResult({

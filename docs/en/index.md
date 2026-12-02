@@ -4,6 +4,7 @@ Explicit capability composition, immutable plans and structured resource ownersh
 
 - [Getting started](./guide/getting-started.md)
 - [Upgrading](./guide/upgrading.md)
+- [Migrating to 0.16.0](./guide/migrating-to-0.16.md)
 - [Migrating to 0.14.0](./guide/migrating-to-0.14.md)
 - [Migrating to 0.12.0](./guide/migrating-to-0.12.md)
 - [Migrating to 0.11.0](./guide/migrating-to-0.11.md)

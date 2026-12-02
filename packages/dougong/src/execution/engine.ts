@@ -24,7 +24,6 @@ import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/sn
 import { onAbort } from "../primitives/abort.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
 import { combineFailures } from "../primitives/failures.js";
-import { resolveValue, type ResolvedValue } from "../primitives/async-result.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
 import { HostIdentities } from "../composition/identities.js";
@@ -203,7 +202,7 @@ export class Engine {
   use<T, Result>(
     requirement: Service<T> | OptionalService<T>,
     callback: (value: T | undefined) => Awaitable<Result>,
-  ): Promise<ResolvedValue<Awaited<Result>>> {
+  ): Promise<Awaited<Result>> {
     try {
       if (typeof callback !== "function")
         throw new TypeError("Service callback must be a function");
@@ -216,7 +215,7 @@ export class Engine {
         throw new DougongError(serviceUnavailableCode, "Host is not running");
       const provider = this.#state.graph.providers.get(token.id);
       if (!provider) {
-        if (captured.kind === "optional") return resolveValue(callback(undefined));
+        if (captured.kind === "optional") return Promise.resolve(callback(undefined));
         throw new DougongError(serviceUnavailableCode, "No provider for " + token.id);
       }
       if (this.#transition?.affected.has(provider))
@@ -240,7 +239,7 @@ export class Engine {
   #enqueue(command: () => Promise<ApplyResult>, signal?: AbortSignal): Promise<ApplyResult> {
     if (this.#isQuarantined()) return Promise.reject(quarantinedHost(this.#state.revision));
     if (this.#transition) return Promise.reject(this.#busyTransition());
-    return this.#commands.run(command, signal).then(({ value }) => value);
+    return this.#commands.run(command, signal);
   }
 
   #lifecycle(intent: "start" | "stop", signal?: AbortSignal) {
@@ -281,7 +280,7 @@ export class Engine {
 
   async #execute(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
     const previous = this.#requireHealthy();
-    if (signal) AbortSignal.prototype.throwIfAborted.call(signal);
+    signal?.throwIfAborted();
     const prepared = this.#plans.read(plan, previous.revision);
     if (prepared.report.intent === "change" && prepared.report.operations.length === 0) {
       this.#plans.consume(plan);
@@ -507,7 +506,7 @@ export class Engine {
           instances.map(async (instance) => {
             const signal = instance.lifetime.signal;
             try {
-              await instance.prepare(scope, configurations.get(instance.installation)?.value);
+              await instance.prepare(scope, configurations.get(instance.installation));
             } catch (error) {
               if (!isCancellationReason(signal, error)) failures.add(error);
               layerCancellation.abort(error);

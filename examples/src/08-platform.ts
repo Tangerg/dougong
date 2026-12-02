@@ -62,7 +62,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
   await platform.trigger(actionActivation(remoteAction));
   const commandId = commands.get()[0];
   if (!commandId) throw new Error("Activation did not publish the command");
-  const { value: command } = await commands.use(commandId, ({ title, run }) => ({
+  const command = await commands.use(commandId, ({ title, run }) => ({
     title,
     output: run(),
   }));

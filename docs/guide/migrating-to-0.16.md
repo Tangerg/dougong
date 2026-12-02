@@ -1,0 +1,26 @@
+# 从 0.15 迁移到 0.16.0
+
+将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
+
+## 直接等待异步结果
+
+`host.use`、`ContributionView.use`、`Task.result`、`LifetimeContext.run` 和 `SerialQueue.run` 的 Promise 直接以结果完成，不再交付 `{ value }` 回执；`LifetimeContext.acquire` 直接以被接管的资源完成，不再交付 `{ resource }` 回执。`ResolvedValue` 类型和 `dougong/advanced` 的 `resolveValue` 已移除，需要等待任意结果时使用 `await` 或 `Promise.resolve`。
+
+```ts
+const answer = await host.use(SEARCH, (search) => search.query(query));
+const connection = await lifetime.acquire(async (signal) => openConnection(signal));
+```
+
+失败仍以原原因拒绝 Promise。异步结果一律按标准 Promise 语义解析。
+
+## 同步完成保留贡献的变化回调
+
+`retainContributions(source, select, onChange)` 的 `onChange` 是源快照的订阅者：它必须同步完成，返回 Promise 的回调会被类型检查和运行时拒绝，失败交给源的报告器。需要异步工作时，在回调里交给 `lifetime.spawn`。
+
+## 更新错误码处理
+
+`LIFETIME_BUSY` 已移除。影响忙碌工作的 Host 变更一直以 `HOST_BUSY` 拒绝；按 `LIFETIME_BUSY` 分支的代码改为处理 `HOST_BUSY`。
+
+## 不要重新赋值冻结句柄的成员
+
+Host、ChangeSet、快照与贡献视图、事件与贡献操作、Platform、Catalog 和 Signal 的成员声明为只读函数属性。运行时这些对象一直是冻结的；重新赋值成员现在在类型检查时报错。需要替换行为时包装整个对象。

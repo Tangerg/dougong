@@ -442,32 +442,6 @@ describe("structured work boundaries", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("delivers exactly the resource whose disposer it adopted, without assimilating it again", async () => {
-    const owner = lifetime();
-    const dispose = vi.fn<() => void>();
-    const raw = { [Symbol.dispose]: dispose };
-    let reads = 0;
-    const substitute = { [Symbol.dispose]() {} };
-    const resource = new Proxy(raw, {
-      get(target, key, receiver) {
-        if (key === "then")
-          return ++reads === 1
-            ? undefined
-            : (resolve: (value: typeof substitute) => void) => resolve(substitute);
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    try {
-      const receipt = await owner.handle.acquire(() => resource);
-      expect(receipt.resource).toBe(resource);
-      expect(Object.isFrozen(receipt)).toBe(true);
-      expect(reads).toBe(1);
-    } finally {
-      await owner.stop();
-    }
-    expect(dispose).toHaveBeenCalledOnce();
-  });
-
   it("reclaims a resource that arrives after cancellation", async () => {
     const owner = lifetime();
     const pending = Promise.withResolvers<{ [Symbol.dispose](): void }>();

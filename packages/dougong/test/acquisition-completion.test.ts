@@ -29,22 +29,19 @@ it.each(["stop", "update", "remove"] as const)(
       provides: { storage },
       setup({ lifetime }) {
         signals.push(lifetime.signal);
-        let result: Promise<{ resource: StorageResource } | { error: unknown }> | undefined;
+        let result: Promise<StorageResource | { error: unknown }> | undefined;
         return {
           storage: {
             begin() {
               result = lifetime
                 .acquire(() => opening.promise)
-                .then(
-                  (receipt) => receipt,
-                  (error: unknown) => ({ error }),
-                );
+                .catch((error: unknown) => ({ error }));
             },
             async flush() {
               if (!result) return;
               const outcome = await result;
               if ("error" in outcome) throw outcome.error;
-              outcome.resource.flush();
+              outcome.flush();
             },
           },
         };
@@ -139,7 +136,7 @@ it("seals new work while delivering an already admitted acquisition to its Task"
     expect(factory).not.toHaveBeenCalled();
     expect(owner.signal.aborted).toBe(false);
     opening.resolve(resource);
-    expect((await task.result).value.resource).toBe(resource);
+    expect(await task.result).toBe(resource);
     expect(owner.snapshot()).toMatchObject({
       phase: "sealed",
       cleanups: 1,

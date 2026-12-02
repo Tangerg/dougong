@@ -1,10 +1,9 @@
-import type { ResolvedValue } from "dougong";
-import { onAbort, resolveValue } from "dougong/advanced";
+import { onAbort } from "dougong/advanced";
 
 class OperationWait<T> {
   #waiting:
     | {
-        readonly resolve: (value: ResolvedValue<Awaited<T>>) => void;
+        readonly resolve: (value: Awaited<T>) => void;
         readonly reject: (reason: unknown) => void;
         detach?: () => void;
       }
@@ -12,7 +11,7 @@ class OperationWait<T> {
 
   constructor(
     signal: AbortSignal,
-    resolve: (value: ResolvedValue<Awaited<T>>) => void,
+    resolve: (value: Awaited<T>) => void,
     reject: (reason: unknown) => void,
   ) {
     this.#waiting = { resolve, reject };
@@ -23,7 +22,7 @@ class OperationWait<T> {
 
   observe(result: PromiseLike<T>) {
     // Late results retain only this detachable waiter, never the caller's signal or start closure.
-    void resolveValue(result).then(
+    void Promise.resolve(result).then(
       (value) => this.#take()?.resolve(value),
       (error: unknown) => this.reject(error),
     );
@@ -45,14 +44,14 @@ class OperationWait<T> {
 export function abandonOnAbort<T>(
   signal: AbortSignal,
   start: () => PromiseLike<T>,
-): Promise<ResolvedValue<Awaited<T>>> {
-  return new Promise<ResolvedValue<Awaited<T>>>((resolve, reject) => {
+): Promise<Awaited<T>> {
+  return new Promise<Awaited<T>>((resolve, reject) => {
     const waiter = new OperationWait<T>(signal, resolve, reject);
 
     void Promise.resolve()
       .then(() => {
         // A separate start reaction would allow abort to arrive after the check.
-        AbortSignal.prototype.throwIfAborted.call(signal);
+        signal.throwIfAborted();
         waiter.observe(start());
       })
       .catch((error: unknown) => waiter.reject(error));

@@ -29,7 +29,7 @@ it("publishes the actual schema output through the declared Service", async () =
   });
   try {
     await host.start();
-    expect((await host.use(count, (value) => value)).value).toBe(43);
+    expect(await host.use(count, (value) => value)).toBe(43);
     expect(validate).toHaveBeenCalledExactlyOnceWith("42");
   } finally {
     await host.stop();
@@ -71,7 +71,7 @@ it.each(["defined", "annotated", "captured"] as const)(
     });
     try {
       await host.start();
-      expect((await host.use(count, (value) => value)).value).toBe(43);
+      expect(await host.use(count, (value) => value)).toBe(43);
     } finally {
       await host.stop();
     }

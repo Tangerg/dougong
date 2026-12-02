@@ -1,5 +1,4 @@
 import { asyncDisposeSymbol, type LifetimeContext } from "dougong";
-import { resolveValue } from "dougong/advanced";
 import { abandonOnAbort } from "./abandon-on-abort.js";
 
 type Destination = Pick<LifetimeContext, "signal" | "defer">;
@@ -46,7 +45,7 @@ class ResourceRelease<T> {
     void Promise.resolve()
       .then(() => {
         const { value, dispose } = state.payload;
-        return resolveValue(dispose(value));
+        return dispose(value);
       })
       .then(() => {
         this.#state = { phase: "released", completion: completion.promise };
@@ -64,9 +63,7 @@ async function handoff<T>(
   start: () => PromiseLike<T>,
   dispose: (value: Awaited<T>) => unknown,
 ): Promise<AcquisitionResult<Awaited<T>>> {
-  const retired = () =>
-    Reflect.get(AbortSignal.prototype, "aborted", signal) === true ||
-    Reflect.get(AbortSignal.prototype, "aborted", destination) === true;
+  const retired = () => signal.aborted || destination.aborted;
   if (retired()) return { status: "retired" };
 
   // Reserve before starting: shutdown may seal both owners before a non-cooperative factory returns.
@@ -75,7 +72,7 @@ async function handoff<T>(
   let result: AcquisitionResult<Awaited<T>> = { status: "retired" };
   try {
     if (!retired()) {
-      const { value } = await resolveValue(start());
+      const value = await start();
       reclaim = new ResourceRelease(value, dispose).release;
       if (!retired()) {
         generation.defer(reclaim);
@@ -85,13 +82,13 @@ async function handoff<T>(
     }
   } catch (error) {
     try {
-      await resolveValue(reservation[asyncDisposeSymbol]());
+      await reservation[asyncDisposeSymbol]();
     } catch (releaseError) {
       throw new AggregateError([error, releaseError], "Resource ownership transfer failed");
     }
     throw error;
   }
-  await resolveValue(reservation[asyncDisposeSymbol]());
+  await reservation[asyncDisposeSymbol]();
   return result;
 }
 
@@ -102,16 +99,13 @@ export async function acquireForLifetime<T>(
   dispose: (value: Awaited<T>) => unknown,
 ): Promise<AcquisitionResult<Awaited<T>>> {
   const destination = generation.signal;
-  const { value: outcome } = await abandonOnAbort(destination, () => {
+  const outcome = await abandonOnAbort(destination, () => {
     const operation = operations.spawn((signal) =>
       handoff(generation, operations, signal, destination, start, dispose),
     );
 
     // The operation Task owns reporting; rethrowing its projected outcome would report the failure twice.
-    return resolveValue(operation.result).then(
-      ({ value: receipt }) => receipt.value,
-      (error: unknown) => ({ status: "failed", error }) as const,
-    );
+    return operation.result.catch((error: unknown) => ({ status: "failed", error }) as const);
   });
   return outcome;
 }

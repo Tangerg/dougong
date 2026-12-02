@@ -41,7 +41,7 @@ export class LoadedModules<Reference> {
         if (loads.get(artifact) === current) loads.delete(artifact);
       });
     }
-    return operation.wait(signal).then(({ value }) => value);
+    return operation.wait(signal);
   }
 
   #ports() {
@@ -80,11 +80,10 @@ async function loadPlugin<Reference>(
 ): Promise<AnyPlugin> {
   let loaded: unknown;
   try {
-    const result = await Preparation.waitFor(
+    loaded = await Preparation.waitFor(
       (loadSignal) => loader.load(artifact.reference, loadSignal),
       signal,
     );
-    loaded = result.value;
   } catch (error) {
     AbortSignal.prototype.throwIfAborted.call(signal);
     throw new PlatformError(

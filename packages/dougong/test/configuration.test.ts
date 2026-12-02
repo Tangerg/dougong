@@ -245,34 +245,6 @@ describe("Plugin configuration validation", () => {
     expect(failure).toMatchObject({ message: "configuration must be a plain record" });
   });
 
-  it("names the Installation when a validator returns a non-object result", async () => {
-    const failure = await startWith(schemaReturning("not a result"), 1);
-
-    expect(failure).toBeInstanceOf(TypeError);
-    expect(failure).toMatchObject({
-      message: "Installation 'configuration' configuration validator returned a non-object result",
-    });
-  });
-
-  it("names the Installation when a validator returns non-array issues", async () => {
-    const failure = await startWith(schemaReturning({ issues: { message: "nope" } }), 1);
-
-    expect(failure).toBeInstanceOf(TypeError);
-    expect(failure).toMatchObject({
-      message: "Installation 'configuration' configuration validator returned non-array issues",
-    });
-  });
-
-  it("names the Installation when a validator returns neither value nor issues", async () => {
-    const failure = await startWith(schemaReturning({}), 1);
-
-    expect(failure).toBeInstanceOf(TypeError);
-    expect(failure).toMatchObject({
-      message:
-        "Installation 'configuration' configuration validator returned neither value nor issues",
-    });
-  });
-
   it("treats an explicitly empty issue list as a rejection, not a success", async () => {
     const failure = await startWith(schemaReturning({ issues: [] }), 1);
 

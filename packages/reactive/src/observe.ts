@@ -7,12 +7,7 @@ import {
   type AsyncDisposable,
   type Readable,
 } from "./protocol.js";
-import {
-  assertSynchronous,
-  captureThenable,
-  resolveValue,
-  type SynchronousResult,
-} from "./async-result.js";
+import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 
 export interface ObservationTask extends AsyncDisposable {
@@ -90,9 +85,7 @@ class Observation<T, Child extends AsyncDisposable> {
     );
     // Once cancellation is available, rollback owns the runner even if its result is malformed.
     this.#drainTask = cancel;
-    const result = captureThenable(runner.result);
-    if (!result) throw new TypeError("ObservationOwner.spawn() must return an ObservationTask");
-    void result.then(
+    void Promise.resolve(runner.result).then(
       () => this.#releaseDrainTask(cancel),
       () => this.#releaseDrainTask(cancel),
     );
@@ -112,7 +105,7 @@ class Observation<T, Child extends AsyncDisposable> {
     const completion = Promise.withResolvers<void>();
     this.#closingRegistration = completion.promise;
     try {
-      void resolveValue(cleanup()).then(() => completion.resolve(), completion.reject);
+      void Promise.resolve(cleanup()).then(() => completion.resolve(), completion.reject);
     } catch (error) {
       completion.reject(error);
     }
@@ -238,7 +231,7 @@ class Observation<T, Child extends AsyncDisposable> {
     if (!current) return;
     // Replacement and terminal shutdown share the same attempt, including its rejection.
     return (this.#currentRelease ??= Promise.resolve()
-      .then(() => resolveValue(current()))
+      .then(() => current())
       .then(() => {
         this.#current = undefined;
         this.#currentRelease = undefined;
@@ -307,7 +300,7 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
   } catch (error) {
     // Roll back the owner's registration as well as the subscription; failed cleanup stays owned.
     try {
-      void resolveValue(close()).catch(() => undefined);
+      void Promise.resolve(close()).catch(() => undefined);
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], "Observation construction failed");
     }
@@ -318,7 +311,7 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
 async function collect(resource: Release | undefined, errors: unknown[]) {
   if (!resource) return;
   try {
-    await resolveValue(resource());
+    await resource();
   } catch (error) {
     errors.push(error);
   }

@@ -36,7 +36,7 @@ export async function serviceBasics(): Promise<ExampleResult> {
   });
   await host.start();
 
-  trace.push(`host:${(await host.use(CLOCK, (clock) => clock.now())).value}`);
+  trace.push(`host:${await host.use(CLOCK, (clock) => clock.now())}`);
 
   return exampleResult({
     id: "01",

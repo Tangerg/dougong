@@ -1,6 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { onAbort } from "../primitives/abort.js";
-import { resolveValue, type ResolvedValue } from "../primitives/async-result.js";
 import { capturePlainRecord } from "../primitives/record.js";
 import { captureDataArray } from "../primitives/data-array.js";
 import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
@@ -79,56 +78,37 @@ export function captureConfigurationRecord(
   return captured as Readonly<Record<string, ConfigurationValue>>;
 }
 
-// Validator results are untrusted. The envelope separates async validation from Promise-shaped configuration values.
+// Validation is application code: a newer revision detaches this Plan from a validator that never settles.
 export async function resolvePluginConfiguration(
   schema: StandardSchemaV1<unknown, unknown> | undefined,
   input: ConfigurationValue | undefined,
   installationId: string,
   validity?: AbortSignal,
-): Promise<ResolvedValue<ConfigurationValue | undefined>> {
+): Promise<ConfigurationValue | undefined> {
   validity?.throwIfAborted();
-  if (!schema) return Object.freeze({ value: input });
+  if (!schema) return input;
   const response = schema["~standard"].validate(input);
-  const result: unknown = validity
-    ? (await readWhileCurrent(response, validity)).value
-    : (await resolveValue(response)).value;
+  const result = validity ? await readWhileCurrent(response, validity) : await response;
   validity?.throwIfAborted();
-  if (!result || (typeof result !== "object" && typeof result !== "function")) {
-    throw new TypeError(
-      `Installation '${installationId}' configuration validator returned a non-object result`,
-    );
-  }
-
-  const issues = (result as { readonly issues?: unknown }).issues;
-  if (issues !== undefined) {
-    if (!Array.isArray(issues)) {
-      throw new TypeError(
-        `Installation '${installationId}' configuration validator returned non-array issues`,
-      );
-    }
-    throw new ConfigurationValidationError(issues as ReadonlyArray<StandardSchemaV1.Issue>, {
+  const { issues } = result;
+  if (issues) {
+    throw new ConfigurationValidationError(issues, {
       details: { installation: installationId, phase: configurationPhase, outcome: "rejected" },
     });
   }
-  if (!("value" in result)) {
-    throw new TypeError(
-      `Installation '${installationId}' configuration validator returned neither value nor issues`,
-    );
-  }
-  const output = (result as { readonly value: unknown }).value;
-  return Object.freeze({ value: Object.is(output, input) ? input : captureConfiguration(output) });
+  const output = (result as StandardSchemaV1.SuccessResult<unknown>).value;
+  return Object.is(output, input) ? input : captureConfiguration(output);
 }
 
-// Losing a revision detaches this plan; a non-cooperative validator may finish on its own.
-function readWhileCurrent(response: unknown, validity: AbortSignal) {
-  let waiting: PromiseWithResolvers<ResolvedValue<unknown>> | undefined =
-    Promise.withResolvers<ResolvedValue<unknown>>();
+// Abandoning the wait drops this reaction's resolvers, so a pending validator retains nothing here.
+function readWhileCurrent<T>(response: T | PromiseLike<T>, validity: AbortSignal): Promise<T> {
+  let waiting: PromiseWithResolvers<T> | undefined = Promise.withResolvers<T>();
   const { promise } = waiting;
   const detach = onAbort(validity, (reason) => {
     waiting?.reject(reason);
     waiting = undefined;
   });
-  void resolveValue(response).then(
+  void Promise.resolve(response).then(
     (result) => waiting?.resolve(result),
     (error) => waiting?.reject(error),
   );

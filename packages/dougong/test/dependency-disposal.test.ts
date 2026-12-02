@@ -445,7 +445,7 @@ it("drains a borrower after its callback receives quarantine without releasing i
   const change = host.change();
   change.remove(host.installation("failure")!);
   const plan = await host.plan(change);
-  const { value: error } = await host.use(consumer, async (value) => {
+  const error = await host.use(consumer, async (value) => {
     expect(value).toBe(1);
     const failure = await host.apply(plan).catch((error: unknown) => error);
     expect(releaseIndependent).toHaveBeenCalledOnce();

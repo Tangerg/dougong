@@ -59,10 +59,10 @@ it.each(["timeout", "composite"] as const)(
       expect(host.status).toBe("running");
       expect(host.stateRevision).toBe(revision);
       expect(host.diagnostics.get().installations[0]?.lifetime?.phase).toBe("active");
-      await expect(host.use(value, (current) => current)).resolves.toEqual({ value: 1 });
+      await expect(host.use(value, (current) => current)).resolves.toEqual(1);
       expect(release).not.toHaveBeenCalled();
       await host.apply(plan);
-      await expect(host.use(value, (current) => current)).resolves.toEqual({ value: 2 });
+      await expect(host.use(value, (current) => current)).resolves.toEqual(2);
     } finally {
       await host.stop();
     }
@@ -108,7 +108,7 @@ it.each(["timeout", "composite"] as const)(
       finish.resolve();
       await borrowing;
       await host.apply(plan);
-      await expect(host.use(value, (current) => current)).resolves.toEqual({ value: 2 });
+      await expect(host.use(value, (current) => current)).resolves.toEqual(2);
     } finally {
       finish.resolve();
       await borrowing?.catch(() => undefined);
@@ -145,7 +145,7 @@ it("rejects cancellation delivered during transition attachment before retiring 
     expect(host.stateRevision).toBe(revision);
     expect(host.diagnostics.get().installations[0]?.lifetime?.phase).toBe("active");
     expect(release).not.toHaveBeenCalled();
-    await expect(host.use(value, (current) => current)).resolves.toEqual({ value: 1 });
+    await expect(host.use(value, (current) => current)).resolves.toEqual(1);
     await host.apply(plan);
   } finally {
     await host.stop();

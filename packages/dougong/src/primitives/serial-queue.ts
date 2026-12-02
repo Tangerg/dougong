@@ -1,5 +1,4 @@
 import { isAborted, onAbort } from "./abort.js";
-import { resolveValue, type ResolvedValue } from "./async-result.js";
 
 export class SerialQueue {
   readonly #pending = new Set<() => Promise<void>>();
@@ -10,14 +9,11 @@ export class SerialQueue {
     return this.run(() => undefined).then(() => undefined);
   }
 
-  run<T>(
-    operation: () => T | PromiseLike<T>,
-    signal?: AbortSignal,
-  ): Promise<ResolvedValue<Awaited<T>>> {
+  run<T>(operation: () => T | PromiseLike<T>, signal?: AbortSignal): Promise<Awaited<T>> {
     if (typeof operation !== "function") {
       throw new TypeError("SerialQueue operation must be a function");
     }
-    const result = Promise.withResolvers<ResolvedValue<Awaited<T>>>();
+    const result = Promise.withResolvers<Awaited<T>>();
     const settled = result.promise.then(
       () => undefined,
       () => undefined,
@@ -25,7 +21,7 @@ export class SerialQueue {
     const start = () => {
       detach?.();
       try {
-        void resolveValue(operation()).then(result.resolve, result.reject);
+        void Promise.resolve(operation()).then(result.resolve, result.reject);
       } catch (error) {
         result.reject(error);
       }

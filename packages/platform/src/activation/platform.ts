@@ -18,7 +18,6 @@ import {
   capturePlainRecord,
   isTrimmedText,
   recordFields,
-  resolveValue,
   SerialQueue,
   SnapshotPublisher,
 } from "dougong/advanced";
@@ -370,10 +369,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       return undefined;
     }
     const change = this.#compileChange(pending, removedInstallations, loaded, group);
-    const { value: plan } = await Preparation.waitFor(
-      (signal) => host.plan(change, signal),
-      operation.signal,
-    );
+    const plan = await Preparation.waitFor((signal) => host.plan(change, signal), operation.signal);
     const admission = this.#admission(pending, plan);
     await this.#whileDestinationValid(
       operation.signal,
@@ -393,7 +389,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     );
     operation.plan.assertCurrent();
     operation.handoff();
-    const { value: result } = await resolveValue(host.apply(plan, operation.signal));
+    const result = await host.apply(plan, operation.signal);
     this.#commitSelections(candidate);
     return result;
   }
@@ -524,8 +520,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const host = this.#ports().host;
     const change = host.change();
     for (const installation of installations) change.remove(installation);
-    const { value: plan } = await resolveValue(host.plan(change));
-    return (await resolveValue(host.apply(plan))).value;
+    return host.apply(await host.plan(change));
   }
 
   async #release(completion: Promise<void>) {
@@ -662,7 +657,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #admit<T>(command: () => T, signal?: AbortSignal) {
     return this.#executing
       ? Promise.reject<Awaited<T>>(this.#busy())
-      : this.#queue.run(command, signal).then(({ value }) => value);
+      : this.#queue.run(command, signal);
   }
 
   #busy() {
@@ -672,21 +667,19 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #execute<T>(command: CoreCommand<Reference>, run: () => Promise<T>) {
-    return this.#queue
-      .run(
-        async () => {
-          this.#executing = command;
-          try {
-            this.#publish();
-            return await run();
-          } finally {
-            this.#executing = undefined;
-            this.#publish();
-          }
-        },
-        command.kind === "activation" ? command.operation.signal : undefined,
-      )
-      .then(({ value }) => value);
+    return this.#queue.run(
+      async () => {
+        this.#executing = command;
+        try {
+          this.#publish();
+          return await run();
+        } finally {
+          this.#executing = undefined;
+          this.#publish();
+        }
+      },
+      command.kind === "activation" ? command.operation.signal : undefined,
+    );
   }
 
   #publish() {

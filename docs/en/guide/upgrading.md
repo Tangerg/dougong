@@ -14,3 +14,4 @@ This index lists the available migration documents and release notes. Check your
 | 0.13.0 | No declaration migration; optional cancellation and authoring adoption | [0.13.0 release notes](../reference/release-0.13.0.md) |
 | 0.14.0 | [Migrating to 0.14.0](./migrating-to-0.14.md) | [0.14.0 release notes](../reference/release-0.14.0.md) |
 | 0.15.0 | Host log callback and contribution withdrawal | [0.15.0 release notes](../reference/release-0.15.0.md) |
+| 0.16.0 | [Migrating to 0.16.0](./migrating-to-0.16.md) | Not yet released |

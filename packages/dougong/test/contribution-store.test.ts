@@ -46,7 +46,7 @@ describe("ContributionStore invariants", () => {
     expect(() => store.removeContribution("owner/item", foreign as never)).toThrow(
       "not the current claim",
     );
-    expect((await store.use("owner/item", (value) => value)).value).toBe(1);
+    expect(await store.use("owner/item", (value) => value)).toBe(1);
     await lifetime.stop();
   });
 
@@ -57,11 +57,11 @@ describe("ContributionStore invariants", () => {
     contribution.update(2);
     expect(store.snapshot().length).toBe(0);
     lifetime.publish();
-    expect((await store.use("owner/item", (value) => value)).value).toBe(2);
+    expect(await store.use("owner/item", (value) => value)).toBe(2);
     contribution.update(1);
-    expect((await store.use("owner/item", (value) => value)).value).toBe(1);
+    expect(await store.use("owner/item", (value) => value)).toBe(1);
     lifetime.publish();
-    expect((await store.use("owner/item", (value) => value)).value).toBe(1);
+    expect(await store.use("owner/item", (value) => value)).toBe(1);
     await lifetime.stop();
   });
 
@@ -147,7 +147,7 @@ describe("ContributionStore invariants", () => {
     });
     subscription[Symbol.dispose]();
     contribution.update(2);
-    expect((await store.use("owner/item", (value) => value)).value).toBe(2);
+    expect(await store.use("owner/item", (value) => value)).toBe(2);
     await lifetime.stop();
   });
 
@@ -177,8 +177,8 @@ describe("ContributionStore invariants", () => {
     registry.beginBatch();
     lifetime.publish();
     registry.endBatch();
-    expect((await firstStore.use("owner/item", (value) => value)).value).toBe(1);
-    expect((await secondStore.use("owner/item", (value) => value)).value).toBe(2);
+    expect(await firstStore.use("owner/item", (value) => value)).toBe(1);
+    expect(await secondStore.use("owner/item", (value) => value)).toBe(2);
     expect(report).toHaveBeenCalledTimes(4);
     expect(terminalReports).toHaveLength(2);
     expect(terminalReports.map(captureFailure)).toMatchObject([

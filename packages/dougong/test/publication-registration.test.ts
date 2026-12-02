@@ -120,7 +120,7 @@ it("reserves a contribution identity before control registration can reenter it"
     expect(reenter).toThrow("Duplicate contribution");
   });
   store.stage("owner/item", 1, child, () => undefined);
-  expect(await view.use("owner/item", (value) => value)).toEqual({ value: 1 });
+  expect(await view.use("owner/item", (value) => value)).toEqual(1);
   await root.stop();
 });
 

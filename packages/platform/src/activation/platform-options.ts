@@ -1,4 +1,4 @@
-import { captureLogger, capturePlainRecord, recordFields, resolveValue } from "dougong/advanced";
+import { captureLogger, capturePlainRecord, recordFields } from "dougong/advanced";
 import type { Group, Host, Logger } from "dougong";
 import { captureAuthorizer, PermissionSet, type Authorizer } from "../admission/permissions.js";
 import { isConcreteVersion, isRegistrationIdPart } from "../artifacts/manifest.js";
@@ -77,7 +77,7 @@ export function capturePlatformOptions<Reference>(
 function createReporter(logger: Logger<unknown>): (error: unknown) => void {
   return (error) => {
     try {
-      void resolveValue(logger.error(error)).catch(() => undefined);
+      void Promise.resolve(logger.error(error)).catch(() => undefined);
     } catch {
       // There is no lower reporting boundary.
     }

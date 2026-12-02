@@ -91,9 +91,9 @@ it("delivers the published contribution handle while reporting another publisher
     diagnostics[Symbol.dispose]();
     const view = host.contributions(point);
     expect(view.get()).toEqual(["owner/value"]);
-    expect(await view.use("owner/value", (value) => value)).toEqual({ value: 7 });
+    expect(await view.use("owner/value", (value) => value)).toEqual(7);
     contribution.update(8);
-    expect(await view.use("owner/value", (value) => value)).toEqual({ value: 8 });
+    expect(await view.use("owner/value", (value) => value)).toEqual(8);
     contribution[Symbol.dispose]();
     expect(view.get()).toEqual([]);
     expect(report).toHaveBeenCalledExactlyOnceWith(

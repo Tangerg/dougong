@@ -53,8 +53,6 @@ Host diagnostic observations during Platform construction, loading and final adm
 
 If preparation and diagnostic withdrawal both fail, the caller receives an `AggregateError` preserving both causes in that order. A cancellation request cannot mask an independent failure. Only an error carrying the request's actual cancellation reason is treated as cancellation without replacing a previously recorded failure.
 
-Host planning and execution receipts also follow the [shared asynchronous result protocol](../guide/lifetime.md). An SDK adapter decorating a native Promise's public methods cannot replace the Plan issued by Core, finish activation early or release a Registration. Activation, removal and disposal wait for Core's actual settlement and preserve its real failures.
-
 `Platform.status` describes availability, while the same Promise returned by `[Symbol.asyncDispose]()` carries the disposal outcome. After Core removal completes, Platform ends availability and revokes its observation binding; external withdrawal callbacks already read the terminal state through both live status and diagnostics. Failed diagnostic withdrawal rejects that receipt while final notifications still reach subscribers. Repeated disposal preserves the failure without retrying withdrawal. Rejected Core removal retains the original `active` state and selections so the rejection can be handled.
 
 `ActivationPreview.deferred` explicitly contains `admission`, `moduleValidation`, `configurationValidation`, `coreBinding` and `setup`. Preview is not proof that runtime validation passed. Activation captures selection revision and Artifact identity and rechecks after preparation; stale work cannot overwrite a newer selection.

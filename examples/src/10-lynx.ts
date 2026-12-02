@@ -51,7 +51,7 @@ async function commandEntries(commands: ContributionView<Command>) {
         commands.use(entry, ({ id, title }) => ({ entry, action: Object.freeze({ id, title }) })),
       ),
   );
-  return entries.map(({ value }) => value);
+  return entries;
 }
 
 function explorerPlugin(title: string, relativePath: string) {
@@ -95,7 +95,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
             if (matches.length > 1) throw new TypeError(`Duplicate command '${id}'`);
             const match = matches[0];
             if (!match) throw new Error(`Command '${id}' is unavailable`);
-            const { value: output } = await dependencies.commands.use(match.entry, (command) => {
+            const output = await dependencies.commands.use(match.entry, (command) => {
               if (command.id !== id) throw new Error(`Command '${id}' changed before invocation`);
               return command.run();
             });
@@ -154,22 +154,18 @@ export async function lynxScenario(): Promise<ExampleResult> {
       reference,
     });
   const [explorer] = await platform.select([artifact("1.0.0", "explorer-v1")]);
-  const { value: before } = await host.use(
+  const before = await host.use(
     COMMAND_CATALOG,
     async (commands) => (await commands.list()).length,
   );
   await platform.trigger(actionActivation(openExplorer));
-  const { value: firstOutput } = await host.use(COMMAND_CATALOG, (commands) =>
-    commands.run(openExplorer.id),
-  );
+  const firstOutput = await host.use(COMMAND_CATALOG, (commands) => commands.run(openExplorer.id));
   await platform.select([artifact("1.1.0", "explorer-v2")]);
   await platform.activate([explorer]);
-  const { value: secondOutput } = await host.use(COMMAND_CATALOG, (commands) =>
-    commands.run(openExplorer.id),
-  );
+  const secondOutput = await host.use(COMMAND_CATALOG, (commands) => commands.run(openExplorer.id));
   const panel = workspacePanels.get()[0];
   if (panel === undefined) throw new Error("Explorer did not publish its workspace panel");
-  const { value: panelTitle } = await workspacePanels.use(panel, (value) => value.title);
+  const panelTitle = await workspacePanels.use(panel, (value) => value.title);
 
   await platform[asyncDisposeSymbol]();
   const workspace = host.group(workspaceGroupId);
@@ -177,7 +173,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
   const remove = host.change();
   remove.removeGroup(workspace);
   await host.apply(await host.plan(remove));
-  const { value: remainingCommands } = await host.use(
+  const remainingCommands = await host.use(
     COMMAND_CATALOG,
     async (commands) => (await commands.list()).length,
   );
