@@ -1,11 +1,4 @@
-import {
-  createHost,
-  definePlugin,
-  service,
-  type AnyPlugin,
-  type Host,
-  type ResourceAuthority,
-} from "dougong";
+import { createHost, definePlugin, service, type AnyPlugin, type Host } from "dougong";
 import {
   createPlatform,
   MemoryLoader,
@@ -36,11 +29,8 @@ export function emptyPlugin(name: string) {
   return definePlugin({ name, setup() {} });
 }
 
-export function fixture(
-  resourceAuthority: ResourceAuthority,
-  modules: ReadonlyMap<string, AnyPlugin> = new Map(),
-) {
-  const host = createHost({ resourceAuthority });
+export function fixture(modules: ReadonlyMap<string, AnyPlugin> = new Map()) {
+  const host = createHost();
   const platform = createPlatform({
     id: "test",
     host,

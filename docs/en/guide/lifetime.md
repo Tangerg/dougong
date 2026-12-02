@@ -2,26 +2,6 @@
 
 Lifetimes compose into a resource tree. Each Instance creates a root; plugins create child owners through `child(label)`. The root view `context.lifetime` registers resources and tasks; only the Engine can stop the Instance. To end a group of operations early, retain the `ChildLifetime` returned by `child(label)`.
 
-Create a resource domain with `createResourceAuthority()` at the application assembly boundary and pass it through the required `HostOptions.resourceAuthority` to every Host in that domain. Independently bundled copies of Core must receive the same authority object. This structural protocol does not depend on a Core copy's class identity, and Core does not select an implicit default domain.
-
-```ts
-import { createHost, createResourceAuthority } from "dougong";
-
-const resourceAuthority = createResourceAuthority();
-const applicationHost = createHost({ resourceAuthority, name: "application" });
-const deliveryHost = createHost({ resourceAuthority, name: "delivery" });
-```
-
-ResourceAuthority arbitrates resource identity reservations and control handle provenance. Lifetime still owns actual tasks, resource release, and settlement. Sharing an authority does not permit multiple Lifetime owners: it gives Hosts and Core copies one place to reject competing adoption. Do not create a separate authority for each Host that shares resources. Different authorities declare independent domains and cannot inspect each other's raw objects; pass access across domains while leaving release with the original owner.
-
-Host captures each authority method once with its original receiver. `claim`, `markControlHandle`, and returned claim-release callbacks must complete synchronously. A failed claim release retains a failed Lifetime obligation and quarantines the Host, even if the resource disposer already succeeded; neither operation is retried. If disposal-method capture and reservation rollback both fail, both errors remain in the retained failure. Task control registration completes before user work is scheduled, so failed registration cannot start unowned work.
-
-Contribution views and subscriptions register their Store references directly as synchronous Lifetime cleanup. The Lifetime admits reference creation and owns its cleanup record before control registration can call application code. Early disposal and shutdown settle that same record without an external resource claim. Failed cleanup remains owned; repeated disposal rethrows its original cause without retrying cleanup, including when that cause is `undefined`. Rejected registration releases only its own reference and leaves other views intact. If registration and cleanup both fail, an `AggregateError` preserves both causes in that order.
-
-A claim-release receipt starts one attempt. Reentrant calls cannot invoke the callback again; later calls reuse the completed outcome, including the same thrown failure. Successful receipts detach the resource and external release callback. Listeners and contributions enter their Lifetime before control registration calls application code, so reentrant shutdown can withdraw them. Failed registration immediately withdraws the publication; failed withdrawal remains the original Lifetime's obligation and cannot be published or withdrawn again.
-
-Lifetime handles establish their owner identity before control registration calls application code. A registration callback can assign listeners and contributions to the new child. If registration rejects the child, it stops accepting work and begins shutdown immediately; its parent still joins the actual rollback, retaining any failed cleanup obligation. Successful shutdown detaches the authority and notification callbacks together, so a retained terminal handle cannot keep a Host alive through those collaborators.
-
 | Primitive | Guarantee |
 | --- | --- |
 | `use(resource)` | Captures the standard disposer and returns the resource after registration |
@@ -34,9 +14,9 @@ Lifetime handles establish their owner identity before control registration call
 | `signal` | Cooperative cancellation |
 | `child[Symbol.asyncDispose]()` | Closes the child subtree you created and joins its single shutdown |
 
-A child Lifetime belongs to the parent that created it. Tasks, `defer`, `interrupt`, Event listeners, Contributions, and contribution view subscriptions with a Lifetime owner also return handles that control their original registration. Within one resource domain, `use` and `acquire` reject these handles regardless of which Lifetime or Core copy is targeted, including after the handle completes. Control handle provenance outlives the original operation. Call the handle's standard disposal method directly to end the original operation or unregister it without creating another release obligation.
+A child Lifetime belongs to the parent that created it. Tasks, `defer`, `interrupt`, Event listeners, Contributions, and contribution view subscriptions with a Lifetime owner also return handles that control only their original registration. `use` and `acquire` refuse to adopt these control handles, whether or not the operation has finished; calling a handle's standard disposal method ends the original operation or registration early without creating a second release obligation.
 
-Within one resource domain, an external resource object can also have only one Lifetime owner. Repeated `use`, competing `acquire` calls, and registration reentered through a disposal-method getter are rejected. Pending, timed-out, or failed cleanup keeps its original obligation; the same object can be adopted again only after the actual release succeeds. Give shared resources one explicit Lifetime and pass access through Service parameters.
+An external resource object has one Lifetime owner at a time. Repeated `use` and competing `acquire` calls for the same object are rejected. While release is pending, has timed out or has failed, the original owner keeps the obligation; the object can be adopted again only after its release actually succeeds. Hand a shared resource to one explicit Lifetime and pass its use through Service parameters.
 
 `Symbol.dispose` must finish synchronously; use `Symbol.asyncDispose` for asynchronous release. A synchronous callback returning a Promise or another thenable is rejected with TypeError, and failed release remains owned by the original Lifetime; the rejected asynchronous result is still observed rather than left unhandled. Asynchronous results always follow standard Promise semantics.
 

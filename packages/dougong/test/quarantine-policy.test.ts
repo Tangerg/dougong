@@ -1,7 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createResourceAuthority, createHost, definePlugin, service } from "../src/index";
-
-const resourceAuthority = createResourceAuthority();
+import { createHost, definePlugin, service } from "../src/index";
 
 it("keeps quarantine terminal after its last pending release finishes", async () => {
   vi.useFakeTimers();
@@ -11,7 +9,6 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
   const value = service<number>("terminal/value");
   const setup = vi.fn<() => void>();
   const host = createHost({
-    resourceAuthority,
     shutdownTimeoutMilliseconds: 10,
     installations: [
       {
@@ -94,7 +91,6 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
     },
   });
   const host = createHost({
-    resourceAuthority,
     installations: [
       { id: "target", plugin: previous },
       {

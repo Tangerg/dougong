@@ -11,11 +11,7 @@ import {
   SerialQueue,
   SnapshotPublisher,
 } from "dougong/advanced";
-
-const resourceAuthority = core.createResourceAuthority();
-expectTypeOf(resourceAuthority).toEqualTypeOf<core.ResourceAuthority>();
-// @ts-expect-error A Host requires an explicit shared resource domain.
-core.createHost();
+expectTypeOf(core.createHost()).toEqualTypeOf<core.Host>();
 
 expectTypeOf<ConstructorParameters<typeof core.RecordedFailure>>().toEqualTypeOf<
   [error: unknown, fields?: ReadonlyArray<string>]
@@ -242,10 +238,9 @@ const unconfigured = core.definePlugin({ name: "initial.unconfigured", setup() {
 const optional = core.definePlugin<string | undefined>({ name: "initial.optional", setup() {} });
 const unknown = core.definePlugin<unknown>({ name: "initial.unknown", setup() {} });
 
-expectTypeOf(core.createHost({ resourceAuthority })).toEqualTypeOf<core.Host>();
-core.createHost({ resourceAuthority, name: "empty", installations: [] });
+expectTypeOf(core.createHost()).toEqualTypeOf<core.Host>();
+core.createHost({ name: "empty", installations: [] });
 core.createHost({
-  resourceAuthority,
   installations: [
     { id: "text", plugin: text, configuration: "text" },
     { id: "number", plugin: number, configuration: 42 },
@@ -260,24 +255,20 @@ core.createHost({
 });
 
 // @ts-expect-error Initial configuration is required when the Plugin input excludes undefined.
-core.createHost({ resourceAuthority, installations: [{ id: "text", plugin: text }] });
+core.createHost({ installations: [{ id: "text", plugin: text }] });
 core.createHost({
-  resourceAuthority,
   // @ts-expect-error Configuration cannot widen the Plugin inferred from its own declaration.
   installations: [{ id: "text", plugin: text, configuration: 42 }],
 });
 core.createHost({
-  resourceAuthority,
   // @ts-expect-error Setup's transformed output cannot replace the schema's input.
   installations: [{ id: "parsed", plugin: parsed, configuration: 42 }],
 });
 core.createHost({
-  resourceAuthority,
   // @ts-expect-error Void does not authorize arbitrary configuration.
   installations: [{ id: "void", plugin: unconfigured, configuration: "text" }],
 });
 core.createHost({
-  resourceAuthority,
   // @ts-expect-error An optional input remains constrained when provided.
   installations: [{ id: "optional", plugin: optional, configuration: 42 }],
 });
@@ -289,13 +280,12 @@ const initial: core.InitialInstallation<typeof parsed> = {
   groupId: "workspace",
   origin: { revision: "initial" },
 };
-core.createHost({ resourceAuthority, groups: [{ id: "workspace" }], installations: [initial] });
+core.createHost({ groups: [{ id: "workspace" }], installations: [initial] });
 // @ts-expect-error Explicit InitialInstallation annotations preserve required schema input.
 const missingInitial: core.InitialInstallation<typeof parsed> = { id: "parsed", plugin: parsed };
 void missingInitial;
 
 const options: core.HostOptions<readonly [typeof text, typeof number]> = {
-  resourceAuthority,
   installations: [
     { id: "text", plugin: text, configuration: "text" },
     { id: "number", plugin: number, configuration: 42 },
@@ -307,43 +297,41 @@ const mixed = [
   { id: "text", plugin: text, configuration: "text" },
   { id: "number", plugin: number, configuration: 42 },
 ];
-core.createHost({ resourceAuthority, installations: mixed });
+core.createHost({ installations: mixed });
 const readonlyMixed = [
   { id: "text", plugin: text, configuration: "text" },
   { id: "number", plugin: number, configuration: 42 },
 ] as const;
-core.createHost({ resourceAuthority, installations: readonlyMixed });
+core.createHost({ installations: readonlyMixed });
 
 const crossed = [
   { id: "text", plugin: text, configuration: 42 },
   { id: "number", plugin: number, configuration: "text" },
 ];
 // @ts-expect-error A heterogeneous array must retain each Plugin's own input, not their union.
-core.createHost({ resourceAuthority, installations: crossed });
+core.createHost({ installations: crossed });
 const readonlyCrossed = [
   { id: "text", plugin: text, configuration: 42 },
   { id: "number", plugin: number, configuration: "text" },
 ] as const;
 // @ts-expect-error Readonly tuples must not admit cross-paired configuration either.
-core.createHost({ resourceAuthority, installations: readonlyCrossed });
+core.createHost({ installations: readonlyCrossed });
 
 function verifyDynamicInput(plugin: core.AnyPlugin, input: unknown) {
   const options: core.HostOptions = {
-    resourceAuthority,
     installations: [{ id: "dynamic", plugin, configuration: input }],
   };
   core.createHost(options);
-  core.createHost({ resourceAuthority, installations: [{ id: "dynamic", plugin }] });
+  core.createHost({ installations: [{ id: "dynamic", plugin }] });
 }
 void verifyDynamicInput;
 
 function rejectUncorrelatedInput(plugin: typeof text | typeof number) {
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error A union Plugin does not establish which configuration input applies.
     installations: [{ id: "uncertain", plugin, configuration: "text" }],
   });
-  const change = core.createHost({ resourceAuthority }).change();
+  const change = core.createHost().change();
   // @ts-expect-error Separate union parameters do not establish a Plugin/input pairing.
   change.install(plugin, { id: "uncertain", configuration: "text" });
   // @ts-expect-error Explicit arguments must preserve the same pairing.
@@ -354,7 +342,7 @@ function rejectUncorrelatedInput(plugin: typeof text | typeof number) {
 }
 void rejectUncorrelatedInput;
 
-const change = core.createHost({ resourceAuthority }).change();
+const change = core.createHost().change();
 change.install(unconfigured, { id: "void" });
 change.install(optional, { id: "optional" });
 change.install(unknown, { id: "unknown" });
@@ -472,7 +460,6 @@ function verifyOverlappingSchemaInputs(
   // @ts-expect-error Schema input covariance cannot collapse an inferred Plugin union.
   change.install(selected, { id: "inferred-overlapping-schema", configuration: 42 });
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Initial declarations use the same invariant schema input contract.
     installations: [{ id: "overlapping-schema", plugin, configuration: 42 }],
   });
@@ -657,7 +644,6 @@ function verifyReadonlyConfigurationTypes(
   input.labels.push("two");
   output.values.push(2);
   const host = core.createHost({
-    resourceAuthority,
     installations: [{ id: "configured", plugin: configured, configuration: input }],
   });
   const change = host.change();
@@ -806,9 +792,8 @@ expectTypeOf<NarrowLogger extends core.Logger ? true : false>().toEqualTypeOf<fa
 function verifyLoggerReturns(dynamicLogger: unknown) {
   const synchronousMethod: () => void = () => undefined;
   const asynchronousMethod = async () => undefined;
-  core.createHost({ resourceAuthority, log: synchronousMethod });
+  core.createHost({ log: synchronousMethod });
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Instance logging must complete synchronously.
     log: asynchronousMethod,
   });
@@ -825,16 +810,16 @@ function verifyLoggerReturns(dynamicLogger: unknown) {
   // @ts-expect-error Captured methods do not retain the backend function's own properties.
   void captured.info.backend;
   // @ts-expect-error Capturing mixed methods must not erase an asynchronous return to void.
-  core.createHost({ resourceAuthority, log: captured.error });
+  core.createHost({ log: captured.error });
 
   const capturedDynamic = captureLogger(dynamicLogger);
   expectTypeOf<ReturnType<typeof capturedDynamic.error>>().toEqualTypeOf<unknown>();
   // @ts-expect-error Capturing method shape cannot prove unknown calls will be synchronous.
-  core.createHost({ resourceAuthority, log: capturedDynamic.error });
+  core.createHost({ log: capturedDynamic.error });
   if (core.isLogger(dynamicLogger)) {
     expectTypeOf<ReturnType<typeof dynamicLogger.error>>().toEqualTypeOf<unknown>();
     // @ts-expect-error A shape guard cannot prove unknown calls will be synchronous.
-    core.createHost({ resourceAuthority, log: dynamicLogger.error });
+    core.createHost({ log: dynamicLogger.error });
   }
 }
 void verifyLoggerReturns;
@@ -1614,7 +1599,7 @@ void verifyPluginAuthoring;
 function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   const count = core.service<number>("ingress/count");
   const text = core.service<string>("ingress/text");
-  const host = core.createHost({ resourceAuthority });
+  const host = core.createHost();
   const change = host.change();
   const raw = {
     name: "raw",
@@ -1624,7 +1609,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     },
   };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error A raw callback contract cannot be erased by initial installation inference.
     installations: [{ id: "raw", plugin: raw, configuration: "42" }],
   });
@@ -1648,10 +1632,7 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   // @ts-expect-error A raw replacement still needs authoring proof when its input happens to match.
   change.update(installation, { plugin: raw, configuration: 42 });
   const annotated: core.Plugin<number, {}, { count: typeof count }> = raw;
-  core.createHost({
-    resourceAuthority,
-    installations: [{ id: "annotated", plugin: annotated, configuration: 42 }],
-  });
+  core.createHost({ installations: [{ id: "annotated", plugin: annotated, configuration: 42 }] });
 
   const wrongOutput = {
     name: "raw.output",
@@ -1659,7 +1640,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     setup: () => ({ count: "wrong" }),
   };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Raw provision output cannot bypass its Service's number contract.
     installations: [{ id: "wrong-output", plugin: wrongOutput }],
   });
@@ -1672,7 +1652,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     },
   };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Raw callback dependencies cannot contradict the actual requirement tokens.
     installations: [{ id: "wrong-dependencies", plugin: wrongDependencies }],
   });
@@ -1681,7 +1660,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   };
   const wrongSchemaOutput = { ...raw, configuration: stringSchema };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Raw setup cannot replace the schema output's string contract with number.
     installations: [{ id: "wrong-schema-output", plugin: wrongSchemaOutput, configuration: "42" }],
   });
@@ -1694,7 +1672,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     },
   };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Never parameters alone do not erase still-known provision and output contracts.
     installations: [{ id: "partly-erased", plugin: partlyErased }],
   });
@@ -1703,7 +1680,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     setup(_context: core.PluginContext<{ text: typeof text }>, _configuration: unknown) {},
   };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Method bivariance cannot disguise a known callback as erased AnyPlugin.
     installations: [{ id: "undeclared", plugin: undeclaredDependencies }],
   });
@@ -1715,7 +1691,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   });
   const expanded = { ...base, provides: { ...base.provides, text } };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Adding a provision invalidates the old setup proof carried by a spread.
     installations: [{ id: "expanded", plugin: expanded }],
   });
@@ -1738,7 +1713,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   void verifyUpdateChoice;
   const replacedSetup = { ...base, setup: () => ({ count: "wrong" }) };
   core.createHost({
-    resourceAuthority,
     // @ts-expect-error Spreading a checked declaration cannot prove a different setup result.
     installations: [{ id: "wrong-setup", plugin: replacedSetup }],
   });
@@ -1746,7 +1720,6 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     declaration: Omit<core.Plugin<number, {}, { count: typeof count }, string>, "configuration">,
   ) {
     core.createHost({
-      resourceAuthority,
       // @ts-expect-error Omit cannot retain a transformation proof while removing its schema.
       installations: [{ id: "missing-schema", plugin: declaration, configuration: "42" }],
     });
@@ -1757,13 +1730,13 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
     ...expanded,
     setup: () => ({ count: 1, text: "text" }),
   });
-  core.createHost({ resourceAuthority, installations: [{ id: "recomposed", plugin: recomposed }] });
+  core.createHost({ installations: [{ id: "recomposed", plugin: recomposed }] });
   const renamed = { ...base, name: "renamed" };
-  core.createHost({ resourceAuthority, installations: [{ id: "renamed", plugin: renamed }] });
+  core.createHost({ installations: [{ id: "renamed", plugin: renamed }] });
   const captured = capturePluginDeclaration(unknownModule);
   const dynamic = change.install(captured, { id: "dynamic", configuration: { external: true } });
   change.update(dynamic, { plugin: captured, configuration: undefined });
-  core.createHost({ resourceAuthority, installations: [{ id: "captured", plugin: captured }] });
+  core.createHost({ installations: [{ id: "captured", plugin: captured }] });
 }
 void verifyInstallationAuthoringBoundary;
 

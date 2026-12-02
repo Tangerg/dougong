@@ -1,17 +1,13 @@
-import { createResourceAuthority } from "dougong";
 import { describe, expect, it, vi } from "vitest";
 import { event, extensionPoint, service, type Event } from "../src/contracts/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
 import { EventHub } from "../src/events/event-hub";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 
-const resourceAuthority = createResourceAuthority();
-
 function lifetime(
   options: { shutdownTimeoutMilliseconds?: number; report?: (error: unknown) => void } = {},
 ) {
   return new Lifetime({
-    resourceAuthority,
     label: "test",
     report: options.report ?? (() => undefined),
     ...(options.shutdownTimeoutMilliseconds === undefined
@@ -44,23 +40,6 @@ describe("structured work boundaries", () => {
     expect(owner.snapshot()).toMatchObject({ phase: "disposed", cleanups: 0, unresolved: [] });
   });
 
-  it("refuses ownership if reading a resource protocol closes its Lifetime", async () => {
-    const owner = lifetime();
-    const release = vi.fn<() => void>();
-    let closing: Promise<void> | undefined;
-    const resource = {
-      get [Symbol.dispose]() {
-        closing = owner.stop();
-        return release;
-      },
-    };
-    expect(() => owner.use(resource)).toThrow("closed");
-    await closing;
-    expect(owner.snapshot()).toMatchObject({ phase: "disposed", cleanups: 0 });
-    expect(release).not.toHaveBeenCalled();
-    release();
-  });
-
   it("treats a null asynchronous method as absent under the standard disposal protocol", async () => {
     const owner = lifetime();
     const release = vi.fn<() => void>();
@@ -88,12 +67,7 @@ describe("structured work boundaries", () => {
 
   it("blocks a whole ownership tree without aborting or releasing borrowed resources", async () => {
     const changed = vi.fn<() => void>();
-    const owner = new Lifetime({
-      resourceAuthority,
-      label: "blocked",
-      report: () => undefined,
-      changed,
-    });
+    const owner = new Lifetime({ label: "blocked", report: () => undefined, changed });
     const child = owner.resolveOwner({ lifetime: owner.child("child") });
     const pending = Promise.withResolvers<void>();
     const release = vi.fn<() => void>();

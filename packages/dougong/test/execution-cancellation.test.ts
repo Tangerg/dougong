@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createHost,
-  createResourceAuthority,
   definePlugin,
   isCancellationReason,
   isRestoredCancellation,
   service,
 } from "../src";
 import { onAbort } from "../src/advanced";
-
-const resourceAuthority = createResourceAuthority();
 
 function untilCancelled(signal: AbortSignal) {
   return new Promise<void>((resolve) => onAbort(signal, () => resolve()));
@@ -20,7 +17,6 @@ describe("execution cancellation", () => {
     const setup = vi.fn<() => void>();
     const validate = vi.fn<() => { value: undefined }>(() => ({ value: undefined }));
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "sample",
@@ -45,7 +41,7 @@ describe("execution cancellation", () => {
   });
 
   it("does not consume a Plan whose execution was cancelled while queued", async () => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const change = host.change();
     change.install(definePlugin({ name: "sample", setup() {} }), { id: "sample" });
     const plan = await host.plan(change);
@@ -63,7 +59,6 @@ describe("execution cancellation", () => {
     const validation = Promise.withResolvers<{ value: undefined }>();
     const setup = vi.fn<() => void>();
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "sample",
@@ -108,7 +103,6 @@ describe("execution cancellation", () => {
       await release.promise;
     });
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "sample",
@@ -181,10 +175,7 @@ describe("execution cancellation", () => {
         return { value: 99 };
       },
     });
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "sample", plugin: original }],
-    });
+    const host = createHost({ installations: [{ id: "sample", plugin: original }] });
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();
@@ -216,7 +207,6 @@ describe("execution cancellation", () => {
     const release = Promise.withResolvers<void>();
     const cleanup: string[] = [];
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "provider",
@@ -268,7 +258,6 @@ describe("execution cancellation", () => {
       cleaned.resolve();
     });
     const host = createHost({
-      resourceAuthority,
       shutdownTimeoutMilliseconds: 1,
       onError() {},
       installations: [
@@ -313,7 +302,6 @@ describe("execution cancellation", () => {
   it("keeps a committed outcome when a publication observer cancels the caller", async () => {
     const controller = new AbortController();
     const host = createHost({
-      resourceAuthority,
       installations: [{ id: "sample", plugin: definePlugin({ name: "sample", setup() {} }) }],
     });
     const subscription = host.diagnostics.subscribe(() => {
@@ -354,7 +342,6 @@ describe("execution restoration deadlines", () => {
       },
     });
     const host = createHost({
-      resourceAuthority,
       restorationTimeoutMilliseconds,
       shutdownTimeoutMilliseconds,
       onError() {},
@@ -425,7 +412,6 @@ describe("execution restoration deadlines", () => {
     const entered = Promise.withResolvers<AbortSignal>();
     const release = Promise.withResolvers<void>();
     const host = createHost({
-      resourceAuthority,
       restorationTimeoutMilliseconds,
       installations: [
         {
@@ -492,7 +478,6 @@ describe("execution restoration deadlines", () => {
       },
     });
     const host = createHost({
-      resourceAuthority,
       restorationTimeoutMilliseconds,
       installations: [{ id: "sample", plugin: original }],
     });

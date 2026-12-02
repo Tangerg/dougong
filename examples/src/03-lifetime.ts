@@ -1,13 +1,5 @@
-import {
-  createResourceAuthority,
-  asyncDisposeSymbol,
-  createHost,
-  definePlugin,
-  type ChildLifetime,
-} from "dougong";
+import { asyncDisposeSymbol, createHost, definePlugin, type ChildLifetime } from "dougong";
 import { exampleResult, whenAborted, type ExampleResult } from "./example.js";
-
-const resourceAuthority = createResourceAuthority();
 
 export async function lifetimeOwnership(): Promise<ExampleResult> {
   const trace: string[] = [];
@@ -38,7 +30,6 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
   });
 
   await using host = createHost({
-    resourceAuthority,
     name: "lifetime",
     installations: [{ id: "editor", plugin: editorPlugin }],
   });

@@ -1,13 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../tooling/testing/garbage";
 import { ControlledReadable } from "../../tooling/testing/controlled-readable";
-import {
-  createResourceAuthority,
-  createHost,
-  definePlugin,
-  DougongError,
-  type HostLogRecord,
-} from "dougong";
+import { createHost, definePlugin, DougongError, type HostLogRecord } from "dougong";
 import {
   observe,
   bridge,
@@ -16,8 +10,6 @@ import {
   type AsyncDisposable,
   type Disposable,
 } from "@dougongjs/reactive";
-
-const resourceAuthority = createResourceAuthority();
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -52,7 +44,7 @@ describe("observe composition", () => {
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({ resourceAuthority, onError: report });
+    const host = createHost({ onError: report });
     const change = host.change();
     const source = signal(1);
     const seen: number[] = [];
@@ -84,7 +76,7 @@ describe("observe composition", () => {
   });
 
   it("reads the initial value after ownership and subscription have been established", async () => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const change = host.change();
     const source = signal(0);
     const seen: number[] = [];
@@ -138,7 +130,7 @@ describe("observe composition", () => {
         observe(context.lifetime, source, (() => thenable) as () => void);
       },
     });
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const change = host.change();
     change.install(plugin, { id: plugin.name });
 
@@ -165,7 +157,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const change = host.change();
     change.install(plugin, { id: plugin.name });
 
@@ -185,7 +177,7 @@ describe("observe composition", () => {
         observe(context.lifetime, source, callback);
       },
     });
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const change = host.change();
     change.install(plugin, { id: plugin.name });
 
@@ -208,7 +200,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, log: logger.log });
+    const host = createHost({ log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -247,7 +239,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, log: logger.log });
+    const host = createHost({ log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -299,7 +291,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, log: logger.log });
+    const host = createHost({ log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -346,7 +338,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ resourceAuthority, log: logger.log });
+    const host = createHost({ log: logger.log });
     const change = host.change();
     change.install(plugin, { id: plugin.name });
     await host.apply(await host.plan(change));
@@ -393,7 +385,7 @@ async function createStoppedObservationRetentionFixture() {
     source: ControlledReadable<object | undefined> | undefined;
     observer: ((value: object | undefined) => void) | undefined;
   } = { source, observer };
-  const host = createHost({ resourceAuthority, log: observeHostErrors().log });
+  const host = createHost({ log: observeHostErrors().log });
   const change = host.change();
   change.install(
     definePlugin({
@@ -428,7 +420,7 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   const cleaning = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const seen: string[] = [];
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const change = host.change();
   change.install(
     definePlugin({
@@ -480,7 +472,6 @@ it("keeps failed unsubscription owned after a source read stops the drain", asyn
     },
   };
   const host = createHost({
-    resourceAuthority,
     onError(error) {
       reported.resolve(error);
       if (isQuarantineFailure(error)) quarantined.resolve(error);
@@ -539,7 +530,6 @@ it.each(["bridge", "observe"] as const)(
       },
     };
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "owner",

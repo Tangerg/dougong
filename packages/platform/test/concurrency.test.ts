@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createResourceAuthority, createHost, definePlugin, type AnyPlugin } from "dougong";
+import { createHost, definePlugin, type AnyPlugin } from "dougong";
 import { createPlatform } from "../src";
 import {
   add,
@@ -12,13 +12,11 @@ import {
   valuePlugin,
 } from "./fixtures";
 
-const resourceAuthority = createResourceAuthority();
-
 describe("selection and activation races", () => {
   it("rejects a late old selection even when the Host revision has not changed", async () => {
     const entered = deferred();
     const release = deferred();
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "selection",
       host,
@@ -56,7 +54,7 @@ describe("selection and activation races", () => {
     const entered = deferred();
     const release = deferred();
     const loaded: string[] = [];
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "sharing",
       host,
@@ -99,7 +97,7 @@ describe("selection and activation races", () => {
     const entered = deferred();
     const release = deferred();
     const setup = vi.fn<() => void>(() => undefined);
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const load = vi.fn<() => Promise<{ default: AnyPlugin }>>(async () => {
       entered.resolve();
       await release.promise;
@@ -129,7 +127,7 @@ describe("selection and activation races", () => {
     const entered = deferred();
     const release = deferred();
     let calls = 0;
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "retry",
       host,
@@ -173,7 +171,7 @@ describe("selection and activation races", () => {
         return { value: { value: 1 } };
       },
     });
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "commit",
       host,
@@ -213,7 +211,7 @@ describe("selection and activation races", () => {
         await release.promise;
       },
     });
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "late-cancel",
       host,
@@ -246,7 +244,7 @@ describe("selection and activation races", () => {
     const entered = deferred();
     const release = deferred();
     const setup = vi.fn<() => void>();
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "remove-load",
       host,
@@ -275,7 +273,7 @@ describe("selection and activation races", () => {
   it("cancels before admission if a loading observer disposes the Platform", async () => {
     const authorize = vi.fn<() => void>();
     const load = vi.fn<() => void>();
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "observer-cancel",
       host,
@@ -296,7 +294,7 @@ describe("selection and activation races", () => {
   });
 
   it("rejects a removed selection handle without touching its replacement", async () => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "identity",
       host,
@@ -323,7 +321,7 @@ describe("selection and activation races", () => {
   it("does not silently reload code when Core state changes after a reuse preview", async () => {
     const gate = deferred();
     const entered = deferred();
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const modules = new Map<string, AnyPlugin>([
       ["dependency", emptyPlugin("dependency")],
       ["root", emptyPlugin("root")],
@@ -363,10 +361,7 @@ describe("selection and activation races", () => {
 it.each([true, false])(
   "derives trigger roots from the selection admitted before it (next matches: %s)",
   async (matches) => {
-    const { host, platform } = fixture(
-      resourceAuthority,
-      new Map([["module", emptyPlugin("sample")]]),
-    );
+    const { host, platform } = fixture(new Map([["module", emptyPlugin("sample")]]));
     const first = await select(platform, "sample", "module", {
       activation: matches ? [] : ["open"],
     });
@@ -387,7 +382,7 @@ it("withdraws a loaded activation while another activation owns the Core handoff
   const releaseLoader = deferred();
   const platform = createPlatform({
     id: "handoff",
-    host: createHost({ resourceAuthority }),
+    host: createHost(),
     apiVersion: "1.0.0",
     loader: {
       async load(name: string) {
@@ -439,7 +434,7 @@ it.each(["select", "remove", "dispose"] as const)(
     const observed: unknown[] = [];
     const platform = createPlatform({
       id: "projection",
-      host: createHost({ resourceAuthority }),
+      host: createHost(),
       apiVersion: "1.0.0",
       loader: {
         load(_reference: string, signal: AbortSignal) {
@@ -499,10 +494,7 @@ it.each(["revision", "quarantine"] as const)(
           });
       },
     });
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "native", plugin: native }],
-    });
+    const host = createHost({ installations: [{ id: "native", plugin: native }] });
     await host.start();
     let hold = true;
     const platform = createPlatform({

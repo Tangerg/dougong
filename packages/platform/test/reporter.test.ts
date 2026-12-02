@@ -1,9 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { createResourceAuthority, createHost } from "dougong";
+import { createHost } from "dougong";
 import { createPlatform, MemoryLoader } from "../src";
 import { emptyPlugin, nextTurn, select } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 // Promise-returning callbacks stay unmocked because Vitest also observes mock Promise results.
 it("observes a Platform logger rejection without changing its commit", async () => {
@@ -11,7 +9,7 @@ it("observes a Platform logger rejection without changing its commit", async () 
   const observerFailure = new Error("Platform observer failed");
   const sinkFailure = new Error("Platform logger failed");
   const logError = vi.fn<(error: unknown) => void>();
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const platform = createPlatform({
     id: "reporter",
     host,
@@ -68,7 +66,6 @@ it("observes Core reporter and terminal logger rejections after a Platform commi
   const reportError = vi.fn<(error: unknown) => void>();
   const logError = vi.fn<(error: unknown) => void>();
   const host = createHost({
-    resourceAuthority,
     onError(error) {
       reportError(error);
       return reporting.promise;

@@ -1,17 +1,8 @@
 import { expect, it, vi } from "vitest";
-import {
-  createResourceAuthority,
-  createHost,
-  definePlugin,
-  type LifetimeContext,
-  type Resource,
-} from "../src";
+import { createHost, definePlugin, type LifetimeContext, type Resource } from "../src";
 import { Lifetime } from "../src/lifetime/lifetime";
 
-const resourceAuthority = createResourceAuthority();
-
-const lifetime = () =>
-  new Lifetime({ resourceAuthority, label: "resource-owner", report: () => undefined });
+const lifetime = () => new Lifetime({ label: "resource-owner", report: () => undefined });
 
 it.each(["use", "acquire"] as const)(
   "rejects primitive resource identities at the %s boundary without recording an obligation",
@@ -19,7 +10,6 @@ it.each(["use", "acquire"] as const)(
     let context!: LifetimeContext;
     const release = vi.fn<() => void>();
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "owner",
@@ -78,37 +68,6 @@ it("gives a resource identity one release obligation across Lifetimes and acquis
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("reserves a resource before its disposer getter can reenter another Lifetime", async () => {
-  const first = lifetime();
-  const second = lifetime();
-  const release = vi.fn<() => void>();
-  let reenter = true;
-  let competing: unknown;
-  const resource = {
-    get [Symbol.dispose]() {
-      if (reenter) {
-        reenter = false;
-        try {
-          second.use(resource);
-        } catch (error) {
-          competing = error;
-        }
-      }
-      return release;
-    },
-  };
-  first.use(resource);
-  try {
-    expect(competing).toBeInstanceOf(TypeError);
-    await first.stop();
-    expect(release).toHaveBeenCalledOnce();
-    second.use(resource);
-  } finally {
-    await Promise.all([first.stop(), second.stop()]);
-  }
-  expect(release).toHaveBeenCalledTimes(2);
-});
-
 it("retains the resource claim while cleanup is pending and after its failure", async () => {
   const first = lifetime();
   const second = lifetime();
@@ -158,7 +117,6 @@ it("releases a failed capture claim so the resource can be corrected and adopted
 it("keeps a timed out resource claimed until its actual cleanup settles", async () => {
   vi.useFakeTimers();
   const first = new Lifetime({
-    resourceAuthority,
     label: "timed-out",
     report: () => undefined,
     shutdownTimeoutMilliseconds: 10,

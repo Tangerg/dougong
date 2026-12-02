@@ -1,16 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createResourceAuthority, createHost, definePlugin } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { createPlatform, MemoryLoader } from "../src";
 import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
 
-const resourceAuthority = createResourceAuthority();
-
 describe("Platform lifecycle", () => {
   it("exposes every operation as a standalone function", async () => {
-    const { host, platform } = fixture(
-      resourceAuthority,
-      new Map([["sample", emptyPlugin("sample")]]),
-    );
+    const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
     const { registrations, preview, activate, remove, [Symbol.asyncDispose]: dispose } = platform;
     const registration = await select(platform, "sample", "sample");
     await host.start();
@@ -25,10 +20,7 @@ describe("Platform lifecycle", () => {
   });
 
   it("disposes through the standard resource protocol and detaches its views", async () => {
-    const { host, platform } = fixture(
-      resourceAuthority,
-      new Map([["sample", emptyPlugin("sample")]]),
-    );
+    const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
     const registration = await select(platform, "sample", "sample");
     const view = platform.diagnostics;
     await host.start();
@@ -69,7 +61,7 @@ describe("Platform lifecycle", () => {
         await release.promise;
       },
     });
-    const { host, platform } = fixture(resourceAuthority, new Map([["one", plugin]]));
+    const { host, platform } = fixture(new Map([["one", plugin]]));
     const registration = await select(platform, "sample", "one");
     await host.start();
     const activation = platform.activate([registration]);
@@ -102,7 +94,7 @@ describe("Platform lifecycle", () => {
         });
       },
     });
-    const { host, platform } = fixture(resourceAuthority, new Map([["one", plugin]]));
+    const { host, platform } = fixture(new Map([["one", plugin]]));
     const registration = await select(platform, "sample", "one");
     await host.start();
     await platform.activate([registration]);
@@ -123,7 +115,7 @@ describe("Platform lifecycle", () => {
     const entered = deferred();
     const release = deferred();
     const setup = vi.fn<() => void>();
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "late",
       host,
@@ -156,7 +148,7 @@ describe("Platform lifecycle", () => {
         });
       },
     });
-    const { host, platform } = fixture(resourceAuthority, new Map([["one", SERVICE]]));
+    const { host, platform } = fixture(new Map([["one", SERVICE]]));
     const registration = await select(platform, "sample", "one");
     await host.start();
     await platform.activate([registration]);
@@ -171,7 +163,6 @@ describe("Platform lifecycle", () => {
 
   it("refuses to remove a dependency that an installed artifact still requires", async () => {
     const { platform } = fixture(
-      resourceAuthority,
       new Map([
         ["dependency", emptyPlugin("dependency")],
         ["root", emptyPlugin("root")],
@@ -191,7 +182,7 @@ describe("Platform lifecycle", () => {
   });
 
   it("places installations in an explicit Group and checks ownership before loading", async () => {
-    const host = createHost({ resourceAuthority, groups: [{ id: "extensions" }] });
+    const host = createHost({ groups: [{ id: "extensions" }] });
     const group = host.group("extensions")!;
     const load = vi.fn<() => { default: ReturnType<typeof emptyPlugin> }>(() => ({
       default: emptyPlugin("sample"),
@@ -219,7 +210,7 @@ describe("Platform lifecycle", () => {
   });
 
   it("rejects an uncommitted or foreign Group at construction", () => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const group = host.change().group("pending");
     expect(() =>
       createPlatform({
@@ -239,7 +230,7 @@ describe("Platform lifecycle", () => {
       warn: vi.fn<() => void>(),
       error: vi.fn<() => void>(),
     };
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "observer",
       host,
@@ -269,7 +260,7 @@ describe("Platform lifecycle", () => {
     };
     const platform = createPlatform({
       id: "sink",
-      host: createHost({ resourceAuthority }),
+      host: createHost(),
       apiVersion: "1.0.0",
       loader: new MemoryLoader(new Map()),
       logger,
@@ -283,8 +274,8 @@ describe("Platform lifecycle", () => {
   });
 
   it("captures options instead of following later replacement of the caller's record", async () => {
-    const first = createHost({ resourceAuthority });
-    const second = createHost({ resourceAuthority });
+    const first = createHost();
+    const second = createHost();
     const options = {
       id: "capture",
       host: first,
@@ -303,14 +294,13 @@ describe("Platform lifecycle", () => {
   it.each(["", " event", "event ", null])(
     "validates activation event %j before dispatch",
     async (event) => {
-      const { platform } = fixture(resourceAuthority);
+      const { platform } = fixture();
       await expect(platform.trigger(event as never)).rejects.toThrow(TypeError);
     },
   );
 
   it("activates every matching root in one batch", async () => {
     const { host, platform } = fixture(
-      resourceAuthority,
       new Map([
         ["one", emptyPlugin("one")],
         ["two", emptyPlugin("two")],
@@ -331,8 +321,8 @@ describe("Platform lifecycle", () => {
   });
 
   it("rejects foreign registration handles and malformed options", async () => {
-    const one = fixture(resourceAuthority).platform;
-    const two = fixture(resourceAuthority).platform;
+    const one = fixture().platform;
+    const two = fixture().platform;
     const registration = await select(one, "sample", "one");
     await expect(two.activate([registration])).rejects.toMatchObject({
       code: "REGISTRATION_FOREIGN",
@@ -357,14 +347,14 @@ describe("Platform lifecycle", () => {
     { unknown: true },
     { id: "" },
     { host: {} },
-    { host: { ...createHost({ resourceAuthority }), group: undefined } },
+    { host: { ...createHost(), group: undefined } },
     { loader: {} },
     { authorizer: {} },
     { logger: {} },
   ])("validates Platform constructor capabilities", (override) => {
     const options = {
       id: "validation",
-      host: createHost({ resourceAuthority }),
+      host: createHost(),
       apiVersion: "1.0.0",
       loader: new MemoryLoader(new Map()),
     };
@@ -374,7 +364,7 @@ describe("Platform lifecycle", () => {
   });
 
   it("does not preserve ambiguous legacy registration properties", async () => {
-    const { platform } = fixture(resourceAuthority);
+    const { platform } = fixture();
     const [registration] = await platform.select([add(platform, "sample", "one")]);
     expect("manifest" in registration).toBe(false);
     expect("update" in registration).toBe(false);
@@ -400,7 +390,7 @@ it.each(["remove", "dispose"] as const)(
         });
       },
     });
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "real-release",
       host,
@@ -455,7 +445,7 @@ it("captures the logger's adopted method and original receiver exactly once", as
   };
   const platform = createPlatform({
     id: "log",
-    host: createHost({ resourceAuthority }),
+    host: createHost(),
     apiVersion: "1.0.0",
     loader: new MemoryLoader(new Map()),
     logger,
@@ -476,7 +466,7 @@ it("captures the logger's adopted method and original receiver exactly once", as
 });
 
 it("lets an activation policy await disposal without joining its own callback", async () => {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const completed = deferred();
   const platform = createPlatform({
     id: "policy-disposal",

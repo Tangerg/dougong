@@ -14,14 +14,12 @@ import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureTimerDelay } from "../primitives/timer.js";
 import type { HostOptions } from "./host-api.js";
-import { captureResourceAuthority, type ResourceAuthority } from "../contracts/resource.js";
 
 const defaultHostName = "host";
 
 type InitialGroup = NonNullable<HostOptions["groups"]>[number];
 
 const hostOptionFields = recordFields<HostOptions>()(
-  "resourceAuthority",
   "name",
   "installations",
   "groups",
@@ -40,7 +38,6 @@ const initialInstallationFields = recordFields<InitialInstallation>()(
 );
 
 export interface CapturedHostOptions {
-  readonly resourceAuthority: ResourceAuthority;
   readonly name: string;
   readonly log: (record: HostLogRecord) => unknown;
   readonly report: (error: unknown) => void;
@@ -56,7 +53,6 @@ export function captureHostOptions(
   identities: HostIdentities,
 ): CapturedHostOptions {
   const input = capturePlainRecord(options, "Host options", { fields: hostOptionFields });
-  const resourceAuthority = captureResourceAuthority(input.resourceAuthority);
   const name = input.name === undefined ? defaultHostName : input.name;
   assertTrimmedText(name, "Host name");
   if (input.onError !== undefined && typeof input.onError !== "function")
@@ -83,7 +79,6 @@ export function captureHostOptions(
   const groups = captureInitialGroups(initialGroups, identities);
   const declarations = captureInitialInstallations(initialInstallations, groups, identities);
   return Object.freeze({
-    resourceAuthority,
     name,
     log,
     report: createReporter(input.onError as ((error: unknown) => unknown) | undefined, log),

@@ -1,18 +1,9 @@
 import { expect, it, vi } from "vitest";
-import {
-  createHost,
-  createResourceAuthority,
-  definePlugin,
-  type Host,
-  type LifetimeContext,
-} from "../src/index";
-
-const resourceAuthority = createResourceAuthority();
+import { createHost, definePlugin, type Host, type LifetimeContext } from "../src/index";
 
 async function startedLifetime(report: (error: unknown) => void = () => undefined) {
   let lifetime!: LifetimeContext;
   const host: Host = createHost({
-    resourceAuthority,
     onError: report,
     installations: [
       {

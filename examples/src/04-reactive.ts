@@ -1,8 +1,6 @@
-import { createResourceAuthority, createHost, definePlugin } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { batch, computed, observe, signal } from "@dougongjs/reactive";
 import { exampleResult, type ExampleResult } from "./example.js";
-
-const resourceAuthority = createResourceAuthority();
 
 export async function reactiveLifetime(): Promise<ExampleResult> {
   const origin = signal("https://api.example");
@@ -23,7 +21,6 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
   });
 
   await using host = createHost({
-    resourceAuthority,
     name: "reactive-lifetime",
     installations: [{ id: "connection", plugin: connectionPlugin }],
   });

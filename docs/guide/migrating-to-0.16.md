@@ -13,6 +13,16 @@ const connection = await lifetime.acquire(async (signal) => openConnection(signa
 
 失败仍以原原因拒绝 Promise。异步结果一律按标准 Promise 语义解析。
 
+## 移除资源域选项
+
+`createResourceAuthority`、`ResourceAuthority` 与必填的 `HostOptions.resourceAuthority` 已移除，`createHost()` 可以不带选项调用。删除创建 authority 的代码，并从 `createHost` 的选项中去掉 `resourceAuthority`：
+
+```ts
+const host = createHost({ name: "application" });
+```
+
+Core 自己记录资源所有权：同一个外部资源对象同一时刻只有一个 Lifetime 所有者，Core 返回的控制句柄不能被 `use` 或 `acquire` 接管。这些规则在一份 Core 内成立；不要在两份独立打包的 Core 之间传递同一个资源的所有权。
+
 ## 同步完成保留贡献的变化回调
 
 `retainContributions(source, select, onChange)` 的 `onChange` 是源快照的订阅者：它必须同步完成，返回 Promise 的回调会被类型检查和运行时拒绝，失败交给源的报告器。需要异步工作时，在回调里交给 `lifetime.spawn`。

@@ -1,12 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
-import {
-  createHost,
-  createResourceAuthority,
-  definePlugin,
-  service,
-  type Plugin,
-} from "../src/index.js";
+import { createHost, definePlugin, service, type Plugin } from "../src/index.js";
 import { capturePluginDeclaration } from "../src/advanced.js";
 
 it("publishes the actual schema output through the declared Service", async () => {
@@ -24,7 +18,6 @@ it("publishes the actual schema output through the declared Service", async () =
     setup: (_context, configuration) => ({ count: configuration + 1 }),
   });
   const host = createHost({
-    resourceAuthority: createResourceAuthority(),
     installations: [{ id: "parsed", plugin, configuration: "42" }],
   });
   try {
@@ -66,7 +59,6 @@ it.each(["defined", "annotated", "captured"] as const)(
           ? annotated
           : capturePluginDeclaration(declaration);
     const host = createHost({
-      resourceAuthority: createResourceAuthority(),
       installations: [{ id: "checked", plugin, configuration: 42 }],
     });
     try {

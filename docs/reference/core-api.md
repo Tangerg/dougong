@@ -10,7 +10,7 @@
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
 | 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `InitialInstallation`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
-| 资源 / Resources | `createResourceAuthority`, `ResourceAuthority`, `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Disposable`, `AsyncDisposable`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
+| 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Disposable`, `AsyncDisposable`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
 | 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `isLogger`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
@@ -38,7 +38,7 @@
 
 `start(signal?)` 与 `apply(plan, signal?)` 可取消验证或候选准备。执行前取消不消费 Plan；执行中取消须等待候选清理与恢复，结果区分 `restored` 与 `quarantined`，不会只提前结束外层 Promise。提交后的取消不改写结果。执行期间 `stop()` 与标准异步释放仍拒绝 busy，以防回调等待自己；应用持有并取消原请求信号。完整语义见[执行和结果](../guide/transactions.md#执行和结果)。
 
-`HostOptions` 必须提供 `resourceAuthority`：在装配入口用 `createResourceAuthority()` 创建一次，同一资源域中的所有 Host（包括独立 Core 副本）共享它。其余选项包含 `name`、初始 `installations`、初始 `groups`、日志与错误报告端口。可选的 `shutdownTimeoutMilliseconds` 约束每个 Lifetime 的退出等待，`restorationTimeoutMilliseconds` 约束失败后重建旧声明的准备阶段；两者不互相回退，不限制正常启动。每个 Installation ID 在 Host 中唯一，Group ID 也是应用声明的稳定身份。
+`HostOptions` 的各项都可省略：`name`、初始 `installations`、初始 `groups`、日志与错误报告端口。可选的 `shutdownTimeoutMilliseconds` 约束每个 Lifetime 的退出等待，`restorationTimeoutMilliseconds` 约束失败后重建旧声明的准备阶段；两者不互相回退，不限制正常启动。每个 Installation ID 在 Host 中唯一，Group ID 也是应用声明的稳定身份。
 
 `createHost` 按初始列表中的每个 Plugin 推断其配置输入；异构列表也保留各自的配对。`InitialInstallation<typeof plugin>` 和 `InstallationOptions<typeof plugin>` 从同一 Plugin 类型派生配置要求。输入允许 `undefined` 时可以省略配置，包括 `void`、可选输入与 schema 默认值；否则必须提供配置。schema 转换后的输出只供 setup 使用，安装声明仍须提供转换前的输入。配置不能反向扩宽 Plugin 类型来通过检查。
 
@@ -111,7 +111,7 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 从上一版 API 更新时，将已删除的 Host inspect 方法替换为 `host.diagnostics.get()`。删除对旧 ApplyResult outcome 字段的判断；await 正常完成后处理成功，catch 中处理失败及结构化 details。不提供别名或兼容适配器。
 
-Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装列表或分组列表会被拒绝。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获只读取共享输入对象一次并冻结结果；循环引用和过深嵌套仍然拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不会作为资源经 `ResourceAuthority` 认领。Host 创建时一次性捕获日志方法，保留原后端作为接收者；错误兜底同样使用捕获的方法。
+Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装列表或分组列表会被拒绝。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获只读取共享输入对象一次并冻结结果；循环引用和过深嵌套仍然拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不能作为资源接管。Host 创建时一次性捕获日志方法，保留原后端作为接收者；错误兜底同样使用捕获的方法。
 
 宿主通过 `HostOptions.log(record)` 接收日志。`HostLogRecord` 保存级别、消息和业务参数。插件日志的 `instance` 来自原始 `InstanceMetadata`，Core 日志省略这个字段。插件继续调用 `context.logger` 的四个同步方法。宿主通过 `onError` 接收异步错误报告。Platform 拥有自己的终端日志接收方。
 

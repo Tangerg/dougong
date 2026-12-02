@@ -1,4 +1,3 @@
-import { createResourceAuthority } from "dougong";
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import { extensionPoint } from "../src/contracts/contracts";
@@ -7,9 +6,7 @@ import { ContributionStore } from "../src/contributions/contribution-store";
 import { Lifetime } from "../src/lifetime/lifetime";
 import type { Disposable } from "../src/contracts/resource";
 
-const resourceAuthority = createResourceAuthority();
-
-const owner = () => new Lifetime({ resourceAuthority, label: "owner", report: () => undefined });
+const owner = () => new Lifetime({ label: "owner", report: () => undefined });
 
 function createStore<T>() {
   return new ContributionStore<T>(
@@ -244,51 +241,6 @@ describe("ContributionStore invariants", () => {
     expect(registry.store(claimed)).not.toBe(held);
     await lifetime.stop();
   });
-
-  it.each([false, true])(
-    "retains existing views after another view is rejected (reentrant release: %s)",
-    async (releaseBeforeRejection) => {
-      const authority = createResourceAuthority();
-      const failure = new Error("view control registration rejected");
-      let rejectRegistration = false;
-      const lifetime = new Lifetime({
-        label: "view-owner",
-        report() {},
-        resourceAuthority: {
-          claim(resource) {
-            return authority.claim(resource);
-          },
-          markControlHandle(handle) {
-            authority.markControlHandle(handle);
-            if (!rejectRegistration) return;
-            if (releaseBeforeRejection) (handle as Disposable)[Symbol.dispose]();
-            throw failure;
-          },
-        },
-      });
-      const registry = new ContributionRegistry(() => undefined);
-      const point = extensionPoint<number>("contribution/view-reservation");
-      const store = registry.store<number>(point);
-      const view = registry.view<number>(point, lifetime);
-      try {
-        rejectRegistration = true;
-        expect(() => registry.view(point, lifetime)).toThrow(failure);
-        rejectRegistration = false;
-        expect(registry.store(point)).toBe(store);
-        const changed = vi.fn<() => void>();
-        const subscription = view.subscribe(changed);
-        store.stage("owner/item", 1, lifetime, () => undefined);
-        lifetime.publish();
-        expect(view.get()).toEqual(["owner/item"]);
-        expect(changed).toHaveBeenCalledOnce();
-        subscription[Symbol.dispose]();
-      } finally {
-        rejectRegistration = false;
-        await lifetime.stop();
-      }
-      expect(registry.store(point)).not.toBe(store);
-    },
-  );
 
   it("releases its notification reporter when its last view is sealed", async () => {
     function createRetainedStore() {

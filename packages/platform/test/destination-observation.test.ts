@@ -1,10 +1,8 @@
-import { createHost, createResourceAuthority, definePlugin, type Disposable } from "dougong";
+import { createHost, definePlugin, type Disposable } from "dougong";
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import { createPlatform } from "../src";
 import { select, withDiagnosticsSubscription } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 describe.each(["load", "activate"] as const)("%s destination observation", (phase) => {
   it.each([
@@ -18,7 +16,6 @@ describe.each(["load", "activate"] as const)("%s destination observation", (phas
     async (mode) => {
       const reports: unknown[] = [];
       const host = createHost({
-        resourceAuthority,
         onError(error) {
           reports.push(error);
         },

@@ -1,9 +1,7 @@
-import { createResourceAuthority, createHost, definePlugin, service } from "dougong";
+import { createHost, definePlugin, service } from "dougong";
 import { MemoryLoader } from "@dougongjs/platform";
 import { DeploymentController } from "./deployment-controller.js";
 import { exampleResult, expectFailure, type ExampleResult } from "./example.js";
-
-const resourceAuthority = createResourceAuthority();
 
 interface Greeter {
   greet(): string;
@@ -34,7 +32,7 @@ export async function declarativePlan(): Promise<ExampleResult> {
       toolStarts++;
     },
   });
-  await using host = createHost({ resourceAuthority, name: "declarative-plan-example" });
+  await using host = createHost({ name: "declarative-plan-example" });
   await host.start();
   await using deployment = new DeploymentController({
     id: "deployment",

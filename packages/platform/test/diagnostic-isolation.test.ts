@@ -1,9 +1,7 @@
-import { createHost, createResourceAuthority, definePlugin, type Host } from "dougong";
+import { createHost, definePlugin, type Host } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform, MemoryLoader } from "../src";
 import { add, deferred, emptyPlugin, nextTurn, select } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 function withDiagnosticReader(host: Host, read: Host["diagnostics"]["get"]): Host {
   const diagnostics = { get: read, subscribe: host.diagnostics.subscribe };
@@ -15,7 +13,7 @@ function withDiagnosticReader(host: Host, read: Host["diagnostics"]["get"]): Hos
 }
 
 it("keeps a committed selection independent of a failed diagnostic read", async () => {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const failure = new Error("Host diagnostic projection is unavailable");
   let unreadable = false;
   const source = withDiagnosticReader(host, () => {
@@ -56,7 +54,7 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
 
 it("preserves Core's activation outcome when diagnostics fail after setup", async () => {
   const report = vi.fn<(error: unknown) => void>();
-  const host = createHost({ resourceAuthority, onError: report });
+  const host = createHost({ onError: report });
   const failure = new Error("Host diagnostics failed during commit");
   let unreadable = false;
   const source = withDiagnosticReader(host, () => {
@@ -100,7 +98,7 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
 });
 
 it("cancels admitted loading and completes disposal while a diagnostic reader is failing", async () => {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const failure = new Error("Host diagnostics failed before cancellation");
   let unreadable = false;
   const source = withDiagnosticReader(host, () => {

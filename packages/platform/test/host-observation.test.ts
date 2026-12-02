@@ -1,21 +1,12 @@
-import {
-  createHost,
-  createResourceAuthority,
-  definePlugin,
-  type Disposable,
-  type LifetimeContext,
-} from "dougong";
+import { createHost, definePlugin, type Disposable, type LifetimeContext } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform, MemoryLoader } from "../src";
 import { HostObservation } from "../src/activation/host-observation";
 import { withDiagnosticsSubscription } from "./fixtures";
 
-const resourceAuthority = createResourceAuthority();
-
 it("joins registration-time progress and revokes callbacks before one reentrant withdrawal", async () => {
   let lifetime!: LifetimeContext;
   const host = createHost({
-    resourceAuthority,
     installations: [
       {
         id: "owner",
@@ -58,7 +49,7 @@ it("joins registration-time progress and revokes callbacks before one reentrant 
 });
 
 it("captures the accepted Host subscription's disposer and receiver once", async () => {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const replaced = vi.fn<() => void>(() => {
     throw new Error("replacement disposer must not control the accepted subscription");
   });
@@ -90,7 +81,7 @@ it("captures the accepted Host subscription's disposer and receiver once", async
 it.each([false, true])(
   "publishes terminal availability before external withdrawal (failure: %s)",
   async (fails) => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const failure = new Error("withdrawal failed after reading final state");
     const observed: Array<{ readonly live: string; readonly projected: string }> = [];
     const source = withDiagnosticsSubscription(host, (listener) => {
@@ -136,7 +127,7 @@ it.each([false, true])(
 it.each(["throw", "asynchronous result"] as const)(
   "retains the disposal receipt after Host subscription withdrawal fails with %s",
   async (mode) => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const failure = new Error("subscription withdrawal failed");
     const withdraw = vi.fn<() => unknown>();
     const source = withDiagnosticsSubscription(host, (listener) => {

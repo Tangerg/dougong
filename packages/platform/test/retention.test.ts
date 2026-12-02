@@ -1,10 +1,8 @@
 import { expect, it } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
-import { createResourceAuthority, createHost, definePlugin, type Disposable } from "dougong";
+import { createHost, definePlugin, type Disposable } from "dougong";
 import { createPlatform } from "../src";
 import { select, withDiagnosticsSubscription } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 it.each([
   "registration failure",
@@ -14,7 +12,7 @@ it.each([
 ] as const)(
   "revokes a rejected Platform observation after %s even if its source retains the listener",
   async (mode) => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const failure = new Error(mode);
     let subscription: Disposable | undefined;
     const observed = withDiagnosticsSubscription(host, (listener) => {
@@ -64,7 +62,7 @@ it.each([
 );
 
 it("detaches terminal capabilities after failed withdrawal while the Host retains its listener", async () => {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const failure = new Error("withdrawal failed before releasing its source subscription");
   let subscription: Disposable | undefined;
   const observed = withDiagnosticsSubscription(host, (listener) => {
@@ -119,7 +117,7 @@ it("detaches terminal handles, diagnostic views and historical failures from liv
 });
 
 async function createDetachedViews() {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const loader = {
     load() {
       throw new Error("historical failure", { cause: host });
@@ -165,7 +163,7 @@ async function abandonPreparation(
     return pending;
   };
   const logger = () => {};
-  const host = createHost({ resourceAuthority, log: logger });
+  const host = createHost({ log: logger });
   const loader = {
     load(_reference: object, signal: AbortSignal) {
       signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
@@ -224,7 +222,7 @@ it("releases admission, loader and logger capabilities while application code re
     const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
     const authorizer = { authorize() {} };
     const logger = { debug() {}, info() {}, warn() {}, error() {} };
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const platform = createPlatform({
       id: "retained",
       host,

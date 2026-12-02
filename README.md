@@ -7,7 +7,7 @@ TypeScript 插件装配内核：不可变计划、原子发布、结构化资源
 升级前请阅读[升级指南](./docs/guide/upgrading.md)，按目标版本查阅迁移步骤和 Release Notes。
 
 ```ts
-import { asyncDisposeSymbol, createHost, createResourceAuthority, definePlugin, service } from "dougong";
+import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
 
 const GREETER = service<{ greet(name: string): string }>("application/greeter");
 const greeter = definePlugin({
@@ -17,11 +17,7 @@ const greeter = definePlugin({
     return { greeter: { greet: (name) => `Hello, ${name}` } };
   },
 });
-
-const resourceAuthority = createResourceAuthority();
-const host = createHost({
-  resourceAuthority,
-  name: "application",
+const host = createHost({ name: "application",
   installations: [{ id: "greeter", plugin: greeter }],
 });
 await host.start();

@@ -13,6 +13,16 @@ const connection = await lifetime.acquire(async (signal) => openConnection(signa
 
 Failures still reject with their original reason. Asynchronous results always follow standard Promise semantics.
 
+## Remove the resource-domain option
+
+`createResourceAuthority`, `ResourceAuthority` and the required `HostOptions.resourceAuthority` are removed, and `createHost()` can be called without options. Delete the code that creates an authority and drop `resourceAuthority` from `createHost` options:
+
+```ts
+const host = createHost({ name: "application" });
+```
+
+Core records resource ownership itself: an external resource object has one Lifetime owner at a time, and control handles returned by Core cannot be adopted with `use` or `acquire`. These rules hold within one copy of Core; do not hand ownership of one resource between two separately bundled Core copies.
+
 ## Finish retained-contribution change callbacks synchronously
 
 The `onChange` callback of `retainContributions(source, select, onChange)` is the source's snapshot subscriber. It must finish synchronously: a Promise-returning callback is rejected by type checking and at runtime, and failures go to the source's reporter. Hand asynchronous work to `lifetime.spawn` from inside the callback.

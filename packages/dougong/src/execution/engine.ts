@@ -92,7 +92,6 @@ export class Engine {
     this.#restorationTimeoutMilliseconds = captured.restorationTimeoutMilliseconds;
     this.#contributions = new ContributionRegistry(this.#report);
     this.#environment = Object.freeze({
-      resourceAuthority: captured.resourceAuthority,
       hostName: captured.name,
       log: captured.log,
       events: new EventHub(),

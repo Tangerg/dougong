@@ -9,7 +9,7 @@ import type { InstallationGraph } from "../composition/installation-graph.js";
 import type { InstallationRecord, InstallationDeclaration } from "../composition/installation.js";
 import type { InstanceContext } from "../composition/plugin.js";
 import { capturePlainRecord } from "../primitives/record.js";
-import type { Awaitable, ResourceAuthority } from "../contracts/resource.js";
+import type { Awaitable } from "../contracts/resource.js";
 import { ScopedLogger } from "./scoped-logger.js";
 
 // One generation's actual bindings: release must follow these, not a candidate graph or another
@@ -20,7 +20,6 @@ export interface ExecutionScope {
 }
 
 export interface InstanceEnvironment {
-  readonly resourceAuthority: ResourceAuthority;
   readonly hostName: string;
   readonly log: (record: HostLogRecord) => unknown;
   readonly events: EventHub;
@@ -60,7 +59,6 @@ export class Instance {
     this.#environment = environment;
     this.#contracts = startup.contracts;
     this.lifetime = new Lifetime({
-      resourceAuthority: environment.resourceAuthority,
       label: `${installation.id}@${startup.generation}`,
       report: environment.report,
       releaseFailed: (failure) => environment.releaseFailed(this, failure),

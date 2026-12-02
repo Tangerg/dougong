@@ -1,9 +1,7 @@
-import { createHost, createResourceAuthority, type Host } from "dougong";
+import { createHost, type Host } from "dougong";
 import { describe, expect, it } from "vitest";
 import { createPlatform, type AdmissionRequest } from "../src";
 import { emptyPlugin, select, withDiagnosticsSubscription } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 async function preparationFixture(
   phase: AdmissionRequest["operation"],
@@ -11,7 +9,7 @@ async function preparationFixture(
   prepare: () => void,
   withdraw: () => void,
 ) {
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   let interceptObservation = false;
   const source = withDiagnosticsSubscription(host, (listener) => {
     const subscription = host.diagnostics.subscribe(listener);
@@ -120,7 +118,7 @@ describe.each(["load", "activate"] as const)("%s preparation failures", (phase) 
 it.each([false, true])(
   "preserves Core preflight cancellation after handoff (previous failure: %s)",
   async (previousFailure) => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const controller = new AbortController();
     const cancellation = new Error("cancelled before Core admission");
     const primary = new Error("previous module load failed");

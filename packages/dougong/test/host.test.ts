@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  createResourceAuthority,
   createHost,
   definePlugin,
   service,
@@ -12,11 +11,7 @@ import {
   type Service,
   type PluginContext,
   type HostLogRecord,
-  type EventOperations,
-  type Resource,
 } from "../src/index";
-
-const resourceAuthority = createResourceAuthority();
 
 const value = service<number>("host/value");
 const output = service<number>("host/output");
@@ -65,7 +60,6 @@ describe("Host execution", () => {
       },
     });
     const host = createHost({
-      resourceAuthority,
       installations: [
         { id: "b", plugin: outputProvider },
         { id: "a", plugin: valueProvider },
@@ -103,7 +97,6 @@ describe("Host execution", () => {
         },
       });
     const host = createHost({
-      resourceAuthority,
       installations: [
         { id: "a", plugin: make("a") },
         { id: "b", plugin: make("b") },
@@ -120,7 +113,6 @@ describe("Host execution", () => {
     const entered = Promise.withResolvers<void>();
     const completed = vi.fn<() => void>();
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "waiter",
@@ -163,7 +155,6 @@ describe("Host execution", () => {
       },
     });
     const host = createHost({
-      resourceAuthority,
       installations: [
         { id: "provider", plugin: provider(3) },
         { id: "consumer", plugin: consumer },
@@ -192,7 +183,6 @@ describe("Host execution", () => {
       },
     });
     const host = createHost({
-      resourceAuthority,
       installations: [
         { id: "provider", plugin: provider(1, () => count.provider++) },
         { id: "consumer", plugin: consumer },
@@ -231,10 +221,7 @@ describe("Host execution", () => {
         return { output: dependencies.value ?? 0 };
       },
     });
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "consumer", plugin: consumer }],
-    });
+    const host = createHost({ installations: [{ id: "consumer", plugin: consumer }] });
     await host.start();
     expect(await read(host, output)).toBe(0);
     const add = host.change();
@@ -253,12 +240,11 @@ describe("Host execution", () => {
   it("rejects conflicts, missing providers, cycles and cross-kind identities before setup", async () => {
     const setup = vi.fn<() => void>();
     const missing = definePlugin({ name: "missing", requires: { value }, setup });
-    expect(() =>
-      createHost({ resourceAuthority, installations: [{ id: "missing", plugin: missing }] }),
-    ).toThrowError(expect.objectContaining({ code: "SERVICE_MISSING" }));
+    expect(() => createHost({ installations: [{ id: "missing", plugin: missing }] })).toThrowError(
+      expect.objectContaining({ code: "SERVICE_MISSING" }),
+    );
     expect(() =>
       createHost({
-        resourceAuthority,
         installations: [
           { id: "a", plugin: provider(1) },
           { id: "b", plugin: provider(2) },
@@ -279,14 +265,13 @@ describe("Host execution", () => {
     });
     expect(() =>
       createHost({
-        resourceAuthority,
         installations: [
           { id: "a", plugin: valueProvider },
           { id: "b", plugin: outputProvider },
         ],
       }),
     ).toThrowError(expect.objectContaining({ code: "SERVICE_CYCLE" }));
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     host.contributions(extensionPoint(value.id));
     const change = host.change();
     change.install(provider(1), { id: "a" });
@@ -307,10 +292,7 @@ describe("Host execution", () => {
         return { sender: { send: () => events.emit(ping, undefined) } };
       },
     });
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "emitter", plugin: emitter }],
-    });
+    const host = createHost({ installations: [{ id: "emitter", plugin: emitter }] });
     await host.start();
     const change = host.change();
     change.install(
@@ -350,7 +332,6 @@ describe("Host execution", () => {
   it("rejects preparation-time event emission", async () => {
     const ping = event<void>("host/preparing");
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "a",
@@ -363,10 +344,7 @@ describe("Host execution", () => {
   });
 
   it("returns Busy without changing or consuming an approved plan", async () => {
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "a", plugin: provider(1) }],
-    });
+    const host = createHost({ installations: [{ id: "a", plugin: provider(1) }] });
     await host.start();
     const entered = Promise.withResolvers<void>(),
       exit = Promise.withResolvers<void>();
@@ -393,10 +371,7 @@ describe("Host execution", () => {
   });
 
   it("does not deadlock a callback that requests its own shutdown", async () => {
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "a", plugin: provider(1) }],
-    });
+    const host = createHost({ installations: [{ id: "a", plugin: provider(1) }] });
     await host.start();
     await host.use(value, async () => {
       await expect(host.stop()).rejects.toMatchObject({ code: "HOST_BUSY" });
@@ -418,7 +393,7 @@ describe("Host execution", () => {
         return { value: owned };
       },
     });
-    const host = createHost({ resourceAuthority, installations: [{ id: "a", plugin }] });
+    const host = createHost({ installations: [{ id: "a", plugin }] });
     await host.start();
     await expect(replace(host, "a", provider(2))).rejects.toMatchObject({
       code: "HOST_QUARANTINED",
@@ -434,7 +409,6 @@ describe("Host execution", () => {
 
   it("restores old declarations and source on activation failure", async () => {
     const host = createHost({
-      resourceAuthority,
       installations: [{ id: "a", plugin: provider(1), origin: { version: "1" } }],
     });
     await host.start();
@@ -467,7 +441,7 @@ describe("Host execution", () => {
         if (++starts > 1) throw new Error("restore failed");
       },
     });
-    const host = createHost({ resourceAuthority, installations: [{ id: "a", plugin: old }] });
+    const host = createHost({ installations: [{ id: "a", plugin: old }] });
     await host.start();
     await expect(
       replace(
@@ -486,7 +460,6 @@ describe("Host execution", () => {
 
   it("quarantines startup cleanup failures", async () => {
     const host = createHost({
-      resourceAuthority,
       installations: [
         {
           id: "a",
@@ -516,10 +489,7 @@ describe("Host execution", () => {
         starts();
       },
     });
-    const host = createHost({
-      resourceAuthority,
-      installations: [{ id: "consumer", plugin: consumer }],
-    });
+    const host = createHost({ installations: [{ id: "consumer", plugin: consumer }] });
     const view = host.contributions(items);
     await host.start();
     const change = host.change();
@@ -544,11 +514,7 @@ describe("Host execution", () => {
 
   it("keeps observer failures outside the committed outcome", async () => {
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({
-      resourceAuthority,
-      onError: report,
-      installations: [{ id: "a", plugin: provider(1) }],
-    });
+    const host = createHost({ onError: report, installations: [{ id: "a", plugin: provider(1) }] });
     const subscription = host.diagnostics.subscribe(() => {
       throw new Error("observer");
     });
@@ -562,7 +528,6 @@ describe("Host execution", () => {
   it("observes failing asynchronous error reporters through the terminal logger", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
     const host = createHost({
-      resourceAuthority,
       log,
       onError: async () => {
         throw new Error("report");
@@ -586,7 +551,6 @@ describe("Host execution", () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
     let retainedContext!: PluginContext<{}>;
     const host = createHost({
-      resourceAuthority,
       name: "demo",
       log,
       installations: [
@@ -624,45 +588,6 @@ describe("Host execution", () => {
     );
   });
 
-  it("lends detached event and contribution operations without claiming Core scopes as resources", async () => {
-    const claim = vi.fn<(resource: Resource) => () => void>((resource) =>
-      resourceAuthority.claim(resource),
-    );
-    const notice = event<string>("host/detached-notice");
-    const items = extensionPoint<number>("host/detached-items");
-    const heard: string[] = [];
-    let detachedEmit!: EventOperations["emit"];
-    const host = createHost({
-      resourceAuthority: {
-        claim,
-        markControlHandle: (handle) => resourceAuthority.markControlHandle(handle),
-      },
-      installations: [
-        {
-          id: "detached",
-          plugin: definePlugin({
-            name: "detached",
-            setup({ events, contributions }) {
-              const { on, emit } = events;
-              const { add } = contributions;
-              on(notice, (payload) => {
-                heard.push(payload);
-              });
-              add(items, "first", 1);
-              detachedEmit = emit;
-            },
-          }),
-        },
-      ],
-    });
-    await host.start();
-    await detachedEmit(notice, "published");
-    expect(heard).toEqual(["published"]);
-    expect(host.contributions(items).get()).toEqual(["detached/first"]);
-    expect(claim).not.toHaveBeenCalled();
-    await host.stop();
-  });
-
   it.each([
     { name: " " },
     { name: " padded " },
@@ -678,14 +603,13 @@ describe("Host execution", () => {
     { groups: {} },
     { installations: {} },
   ])("validates Host input %j", (options) => {
-    expect(() => createHost({ resourceAuthority, ...options } as never)).toThrow(TypeError);
+    expect(() => createHost({ ...options } as never)).toThrow(TypeError);
   });
 
   it.each([undefined, {}, null, { extra: 1 }, { value: 1, extra: 1 }])(
     "rejects malformed setup output %j",
     async (result) => {
       const host = createHost({
-        resourceAuthority,
         installations: [
           {
             id: "a",
@@ -702,7 +626,6 @@ describe("Host execution", () => {
 
   it("rejects a value from a declaration without provisions", async () => {
     const host = createHost({
-      resourceAuthority,
       installations: [{ id: "a", plugin: definePlugin({ name: "a", setup: () => ({}) as never }) }],
     });
     await expect(host.start()).rejects.toMatchObject({
@@ -724,7 +647,6 @@ describe("Host execution", () => {
         },
       );
       const host = createHost({
-        resourceAuthority,
         installations: [
           {
             id: "provider",
@@ -764,7 +686,7 @@ it("reports the concrete Service cycle even in a dependency graph deeper than th
   }));
   let reason: unknown;
   try {
-    createHost({ resourceAuthority, installations });
+    createHost({ installations });
   } catch (error) {
     reason = error;
   }

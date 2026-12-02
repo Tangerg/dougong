@@ -1,9 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { createResourceAuthority, createHost } from "dougong";
+import { createHost } from "dougong";
 import { createPlatform, ImportLoader } from "../src";
 import { add, deferred } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 it.each(["selection", "admission"] as const)(
   "keeps captured import revisions stable when a URL changes during %s",
@@ -92,7 +90,6 @@ function importFixture(initialRevision: string) {
   const resume = deferred();
   const info = vi.fn<(message: unknown) => void>();
   const host = createHost({
-    resourceAuthority,
     log: ({ level, message }) => {
       if (level === "info") info(message);
     },

@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
   createHost,
-  createResourceAuthority,
   definePlugin,
   DougongError,
   isCancellationReason,
@@ -95,7 +94,6 @@ it.each([false, true])(
       if (cleanupFails) throw cleanupFailure;
     });
     const host = createHost({
-      resourceAuthority: createResourceAuthority(),
       onError() {},
       installations: [
         {
@@ -145,7 +143,6 @@ it("preserves an independent setup rejection when cancellation overtakes it", as
   const finish = Promise.withResolvers<void>();
   const independent = new Error("setup failed independently");
   const host = createHost({
-    resourceAuthority: createResourceAuthority(),
     installations: [
       {
         id: "sample",

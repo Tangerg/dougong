@@ -1,8 +1,6 @@
 import { getEventListeners } from "node:events";
 import { expect, it, vi } from "vitest";
-import { createHost, createResourceAuthority, definePlugin, service } from "../src";
-
-const resourceAuthority = createResourceAuthority();
+import { createHost, definePlugin, service } from "../src";
 
 function cancellationSignal(kind: "timeout" | "composite") {
   return kind === "timeout"
@@ -26,10 +24,7 @@ function executionFixture() {
     provides: { value },
     setup: () => ({ value: 2 }),
   });
-  const host = createHost({
-    resourceAuthority,
-    installations: [{ id: "provider", plugin: original }],
-  });
+  const host = createHost({ installations: [{ id: "provider", plugin: original }] });
   return { host, value, replacement, release };
 }
 

@@ -1,14 +1,6 @@
-import {
-  createResourceAuthority,
-  createHost,
-  definePlugin,
-  extensionPoint,
-  type ContributionView,
-} from "dougong";
+import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
 import { createPlatform, MemoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
 import { exampleResult, type ExampleResult } from "./example.js";
-
-const resourceAuthority = createResourceAuthority();
 
 interface View {
   readonly id: string;
@@ -144,7 +136,6 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
     ["theme-v2", { default: viewPlugin(THEME, "theme", "Theme v2") }],
   ]);
   await using host = createHost({
-    resourceAuthority,
     name: "hot-module-replacement-example",
     installations: [{ id: "observer", plugin: observer }],
   });

@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import {
   createHost,
-  createResourceAuthority,
   definePlugin,
   extensionPoint,
   retainContributions,
@@ -10,8 +9,6 @@ import {
   type ContributionView,
   type LifetimeContext,
 } from "../src/index";
-
-const resourceAuthority = createResourceAuthority();
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
 it("withdraws a child's subtree before waiting for its retained leases", async () => {
@@ -19,7 +16,6 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   let grandchild!: ChildLifetime;
   let released = false;
   const host = createHost({
-    resourceAuthority,
     installations: [
       {
         id: "producer",
@@ -59,7 +55,6 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
 
 function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
   return createHost({
-    resourceAuthority,
     installations: [
       {
         id: "producer",
@@ -122,7 +117,6 @@ it("keeps only selected registration leases and refreshes the same ID after repu
   let replace!: () => void;
   const shared = { title: "same value" };
   const host = createHost({
-    resourceAuthority,
     installations: ["first", "second"].map((id) => ({
       id,
       plugin: definePlugin({
@@ -163,7 +157,6 @@ it("reports a change callback that escapes the notification instead of dropping 
   const onError = vi.fn<(error: unknown) => void>();
   const failure = new Error("asynchronous change callback");
   const host = createHost({
-    resourceAuthority,
     onError,
     installations: [
       {

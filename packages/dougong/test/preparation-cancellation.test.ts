@@ -1,58 +1,8 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  createResourceAuthority,
-  createHost,
-  definePlugin,
-  extensionPoint,
-  service,
-  type AsyncDisposable,
-} from "../src";
-
-const resourceAuthority = createResourceAuthority();
+import { createHost, definePlugin, service, type AsyncDisposable } from "../src";
 
 afterEach(() => vi.useRealTimers());
-
-it("owns dependency preparation failures and cancels peers before acquiring their views", async () => {
-  const failures: Error[] = [];
-  const register = vi.fn<() => never>(() => {
-    const failure = new Error(`dependency control registration ${failures.length + 1} failed`);
-    failures.push(failure);
-    throw failure;
-  });
-  const setup = vi.fn<() => void>();
-  const report = vi.fn<(error: unknown) => void>();
-  const host = createHost({
-    resourceAuthority: {
-      claim: (resource) => resourceAuthority.claim(resource),
-      markControlHandle: register,
-    },
-    onError: report,
-    installations: ["first", "second"].map((id) => ({
-      id,
-      plugin: definePlugin({
-        name: id,
-        requires: { items: extensionPoint<number>(`preparation/${id}`) },
-        setup,
-      }),
-    })),
-  });
-  try {
-    const failure = await host.start().catch((error: unknown) => error);
-    expect(failure).toMatchObject({
-      code: "TRANSITION_FAILED",
-      details: { outcome: "restored", phase: "prepare" },
-    });
-    const { cause } = failure as Error;
-    expect(cause instanceof AggregateError ? cause.errors : [cause]).toEqual(failures);
-    expect(register).toHaveBeenCalledOnce();
-    expect(setup).not.toHaveBeenCalled();
-    expect(report).not.toHaveBeenCalled();
-    expect(host.diagnostics.get()).toMatchObject({ status: "stopped", unresolved: [] });
-  } finally {
-    await host.stop();
-  }
-});
 
 it.each(["start", "change"] as const)(
   "keeps prepared transitive dependencies available during failed %s cleanup",
@@ -110,7 +60,6 @@ it.each(["start", "change"] as const)(
         },
       });
     const host = createHost({
-      resourceAuthority,
       installations: [
         { id: "storage", plugin: storageProvider },
         { id: "buffer", plugin: buffer },
@@ -174,7 +123,6 @@ it("releases prepared dependencies when restoration setup also fails", async () 
     },
   });
   const host = createHost({
-    resourceAuthority,
     installations: [
       { id: "provider", plugin: provider },
       { id: "consumer", plugin: original },
@@ -226,7 +174,6 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
   let providerSignal!: AbortSignal;
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({
-    resourceAuthority,
     shutdownTimeoutMilliseconds,
     onError: report,
     installations: [
@@ -321,7 +268,6 @@ it.each([false, true])(
     const report = vi.fn<(error: unknown) => void>();
     let release!: AsyncDisposable;
     const host = createHost({
-      resourceAuthority,
       onError: report,
       installations: [
         {

@@ -4,7 +4,7 @@ import type { Host, HostOptions } from "./host-api.js";
 import type { AnyPlugin } from "../composition/plugin.js";
 
 export function createHost<const Declarations extends ReadonlyArray<AnyPlugin>>(
-  options: HostOptions<Declarations>,
+  options: HostOptions<Declarations> = {},
 ): Host {
   const engine = new Engine(options);
   return Object.freeze({

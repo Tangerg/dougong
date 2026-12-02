@@ -26,13 +26,14 @@ import {
 import {
   asyncDisposeSymbol,
   captureDisposer,
+  claimResource,
   disposeSymbol,
+  markControlHandle,
   type AsyncDisposable,
   type Awaitable,
   type Disposable,
   type Publication,
   type Resource,
-  type ResourceAuthority,
 } from "../contracts/resource.js";
 
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
@@ -63,7 +64,6 @@ const ownershipFields = recordFields<LifetimeOwnership>()("lifetime");
 const lifetimeAuthorities = new WeakMap<object, Lifetime>();
 
 export interface LifetimeOptions {
-  readonly resourceAuthority: ResourceAuthority;
   readonly label: string;
   readonly report: (error: unknown) => void;
   readonly releaseFailed?: (failure: ReleaseFailure) => void;
@@ -80,7 +80,6 @@ export interface ReleaseFailure {
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
-  readonly resourceAuthority: ResourceAuthority;
   readonly report: (error: unknown) => void;
   readonly releaseFailed: ((failure: ReleaseFailure) => void) | undefined;
   readonly changed: (() => void) | undefined;
@@ -125,7 +124,6 @@ export class Lifetime {
       throw new TypeError("Lifetime error reporter must be a function");
     this.#label = options.label;
     this.#binding = {
-      resourceAuthority: options.resourceAuthority,
       report: options.report,
       releaseFailed: options.releaseFailed,
       changed: options.changed,
@@ -167,10 +165,8 @@ export class Lifetime {
       acquire: <T>(factory: (signal: AbortSignal) => AcquisitionResult<T>) => this.acquire(factory),
       interrupt: (callback: Cleanup) => this.interrupt(callback),
     });
-    // Authority callbacks can use this ownership capability before registration returns.
     lifetimeAuthorities.set(handle, this);
-    this.#resourceAuthority.markControlHandle(handle);
-    return handle;
+    return markControlHandle(handle);
   }
 
   resolveOwner(options?: LifetimeOwnership): Lifetime {
@@ -199,12 +195,6 @@ export class Lifetime {
   #treeContains(owner: Lifetime): boolean {
     for (const scope of this.#tree()) if (scope === owner) return true;
     return false;
-  }
-
-  get #resourceAuthority() {
-    const binding = this.#binding;
-    if (!binding) throw new DougongError(lifetimeDisposedCode, "Lifetime has been disposed");
-    return binding.resourceAuthority;
   }
 
   get signal() {
@@ -268,82 +258,43 @@ export class Lifetime {
   }
 
   use<T extends Resource>(resource: T): T {
+    this.#requireActive();
     this.#adopt(resource);
     return resource;
   }
 
-  #adopt(resource: Resource, reservedAcquisition = false) {
-    if (!reservedAcquisition) this.#requireActive();
-    // A protocol getter may reenter adoption before the release record exists.
-    const releaseClaim = this.#resourceAuthority.claim(resource);
-    let release: Cleanup;
-    try {
-      release = captureDisposer(resource);
-      if (!reservedAcquisition) this.#requireActive();
-    } catch (error) {
-      // Failed capture still owns its reservation until rollback succeeds.
-      this.#own(
-        () => undefined,
-        "cleanup",
-        "asynchronous",
-        () => {
-          try {
-            releaseClaim();
-          } catch (releaseError) {
-            throw new AggregateError(
-              [error, releaseError],
-              "Resource adoption and reservation release failed",
-            );
-          }
-        },
-      ).forget();
-      throw error;
-    }
-    return this.#own(release, "cleanup", "asynchronous", releaseClaim);
+  #adopt(resource: Resource) {
+    const release = captureDisposer(resource);
+    return this.#own(release, "cleanup", "asynchronous", claimResource(resource));
   }
 
   defer(cleanup: Cleanup): AsyncDisposable {
     this.#requireActive();
     if (typeof cleanup !== "function") throw new TypeError("Cleanup must be a function");
     const record = this.#own(cleanup, "cleanup");
-    const handle = Object.freeze({ [asyncDisposeSymbol]: () => record.dispose() });
-    this.#resourceAuthority.markControlHandle(handle);
-    return handle;
+    return markControlHandle(Object.freeze({ [asyncDisposeSymbol]: () => record.dispose() }));
   }
 
+  // Admission precedes acquiring the reference the cleanup releases.
   registerSynchronousCleanup(acquire: () => Cleanup): Disposable {
-    const { resourceAuthority } = this.#requireActive();
-    // Admission must precede reference creation; the record must precede external control registration.
+    this.#requireActive();
     const record = this.#own(acquire(), "cleanup", "synchronous");
-    const handle = Object.freeze({ [disposeSymbol]: () => record.disposeSynchronously() });
-    try {
-      resourceAuthority.markControlHandle(handle);
-    } catch (error) {
-      try {
-        record.disposeSynchronously();
-      } catch (releaseError) {
-        if (Object.is(error, releaseError)) throw error;
-        throw new AggregateError([error, releaseError], "Cleanup registration and release failed");
-      }
-      throw error;
-    }
-    return handle;
+    return markControlHandle(
+      Object.freeze({ [disposeSymbol]: () => record.disposeSynchronously() }),
+    );
   }
 
   interrupt(callback: Cleanup): Disposable {
     this.#requireActive();
     if (typeof callback !== "function") throw new TypeError("Interrupt must be a function");
     const record = this.#own(callback, "interrupt");
-    const handle = Object.freeze({ [disposeSymbol]: () => record.forget() });
-    this.#resourceAuthority.markControlHandle(handle);
-    return handle;
+    return markControlHandle(Object.freeze({ [disposeSymbol]: () => record.forget() }));
   }
 
   child(label: string): ChildLifetime {
     const { report, releaseFailed, changed } = this.#requireActive();
     const child = new Lifetime(
       {
-        resourceAuthority: this.#resourceAuthority,
         label,
         report,
         ...(releaseFailed && { releaseFailed }),
@@ -358,16 +309,10 @@ export class Lifetime {
       },
     );
     this.#children.add(child);
-    try {
-      this.#changed();
-      const handle = child.#context({ [asyncDisposeSymbol]: child.stop.bind(child) });
-      child.#handle = handle;
-      return handle;
-    } catch (error) {
-      // The parent still owns rollback, including work started by a registration callback.
-      void child.stop();
-      throw error;
-    }
+    this.#changed();
+    const handle = child.#context({ [asyncDisposeSymbol]: child.stop.bind(child) });
+    child.#handle = handle;
+    return handle;
   }
 
   spawn<T>(task: BackgroundTask<T>): Task<Awaited<T>> {
@@ -419,14 +364,8 @@ export class Lifetime {
       this.#changed();
     });
     this.#tasks.add(record);
-    try {
-      this.#resourceAuthority.markControlHandle(record.handle);
-      this.#changed();
-      record.start();
-    } catch (error) {
-      record.failStart(error);
-      throw error;
-    }
+    markControlHandle(record.handle);
+    this.#changed();
     return record;
   }
 
@@ -436,7 +375,7 @@ export class Lifetime {
     const completion: Promise<Awaited<T>> = Promise.resolve()
       .then(() => Promise.resolve<T>(factory(this.signal)))
       .then(async (resource): Promise<Awaited<T>> => {
-        const record = this.#adopt(resource as Resource, true);
+        const record = this.#adopt(resource as Resource);
         // Sealing closes ingress while consumers can still depend on already admitted acquisitions.
         if (isAborted(this.signal)) {
           const reason = abortReason(this.signal);
@@ -465,19 +404,7 @@ export class Lifetime {
       report,
     });
     this.#publications.add(record);
-    try {
-      // Registration is application code; shutdown must already own what it can revoke.
-      this.#resourceAuthority.markControlHandle(record.handle);
-    } catch (error) {
-      record.withdraw();
-      const failure = record.failure;
-      if (failure)
-        throw new AggregateError(
-          [error, failure.reason],
-          "Publication registration and withdrawal failed",
-        );
-      throw error;
-    }
+    markControlHandle(record.handle);
     batchSnapshotNotifications(() => {
       this.#changed();
       if (this.published) record.publish();
@@ -505,21 +432,13 @@ export class Lifetime {
   lease<Handle extends Disposable>(create: (release: () => void) => Handle): Handle {
     this.#requireActive();
     let hold: (() => void) | undefined = this.#hold();
-    const release = () => {
+    const handle = create(() => {
       const end = hold;
       hold = undefined;
       end?.();
-    };
-    try {
-      const handle = create(release);
-      // Adopting a lease into its own owner would make shutdown wait on its own cleanup.
-      this.#resourceAuthority.markControlHandle(handle);
-      this.#changed();
-      return handle;
-    } catch (error) {
-      release();
-      throw error;
-    }
+    });
+    this.#changed();
+    return markControlHandle(handle);
   }
 
   #hold(): () => void {

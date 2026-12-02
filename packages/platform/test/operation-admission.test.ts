@@ -1,10 +1,8 @@
 import { getEventListeners } from "node:events";
-import { createHost, createResourceAuthority } from "dougong";
+import { createHost } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform } from "../src";
 import { emptyPlugin, nextTurn, select } from "./fixtures";
-
-const resourceAuthority = createResourceAuthority();
 
 function cancellationSignal(kind: "timeout" | "composite") {
   return kind === "timeout"
@@ -15,7 +13,7 @@ function cancellationSignal(kind: "timeout" | "composite") {
 it.each(["timeout", "composite"] as const)(
   "owns activation before %s cancellation attachment can reenter disposal",
   async (kind) => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const module = { default: emptyPlugin("sample") };
     const loading = Promise.withResolvers<typeof module>();
     const load = vi.fn<() => Promise<typeof module>>(() => loading.promise);
@@ -73,7 +71,7 @@ it.each(["timeout", "composite"] as const)(
 it.each(["timeout", "composite"] as const)(
   "finishes an activation rejected by %s cancellation attachment without stranding disposal",
   async (kind) => {
-    const host = createHost({ resourceAuthority });
+    const host = createHost();
     const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
     const platform = createPlatform({
       id: "rejected-operation-admission",

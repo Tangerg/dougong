@@ -3,7 +3,6 @@ import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../tooling/testing/garbage";
 import {
-  createResourceAuthority,
   createHost,
   definePlugin,
   type HostOptions,
@@ -15,9 +14,7 @@ import { observe, signal } from "@dougongjs/reactive";
 import { SerialQueue } from "dougong/advanced";
 import { acquireForLifetime } from "../src/retired-acquisition";
 
-const resourceAuthority = createResourceAuthority();
-
-async function createFixture(options: Omit<HostOptions, "resourceAuthority"> = {}) {
+async function createFixture(options: HostOptions = {}) {
   const report = vi.fn<(error: unknown) => void>();
   let owner!: LifetimeContext;
   const plugin = definePlugin({
@@ -27,7 +24,6 @@ async function createFixture(options: Omit<HostOptions, "resourceAuthority"> = {
     },
   });
   const host = createHost({
-    resourceAuthority,
     onError: report,
     ...options,
     installations: [{ id: "application", plugin }],

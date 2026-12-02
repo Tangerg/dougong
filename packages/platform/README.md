@@ -11,7 +11,7 @@ only the public `dougong` and `dougong/advanced` protocols.
 ## A complete lifecycle
 
 ```ts
-import { asyncDisposeSymbol, createHost, createResourceAuthority, definePlugin, service } from "dougong";
+import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
 import { createPlatform, MemoryLoader } from "@dougongjs/platform";
 
 const COUNTER = service<{ value: number }>("example/counter");
@@ -22,9 +22,7 @@ const counter = definePlugin({
     return { counter: { value: 1 } };
   },
 });
-
-const resourceAuthority = createResourceAuthority();
-const host = createHost({ resourceAuthority });
+const host = createHost();
 try {
   await host.start();
   const platform = createPlatform({

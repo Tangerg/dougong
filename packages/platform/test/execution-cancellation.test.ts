@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
-import { createHost, createResourceAuthority, definePlugin } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { createPlatform, MemoryLoader } from "../src";
-
-const resourceAuthority = createResourceAuthority();
 
 it("preserves Core quarantine when cancelled setup does not cooperate", async () => {
   const entered = Promise.withResolvers<void>();
@@ -18,7 +16,7 @@ it("preserves Core quarantine when cancelled setup does not cooperate", async ()
       await release.promise;
     },
   });
-  const host = createHost({ resourceAuthority, shutdownTimeoutMilliseconds: 1, onError() {} });
+  const host = createHost({ shutdownTimeoutMilliseconds: 1, onError() {} });
   const platform = createPlatform({
     id: "cancellation",
     host,
@@ -55,7 +53,7 @@ it("preserves Core quarantine when cancelled setup does not cooperate", async ()
 
 it("keeps the committed activation when its caller cancels during commit notification", async () => {
   const plugin = definePlugin({ name: "sample", setup() {} });
-  const host = createHost({ resourceAuthority });
+  const host = createHost();
   const platform = createPlatform({
     id: "committed",
     host,

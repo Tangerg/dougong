@@ -10,7 +10,7 @@ import type { Service, OptionalService, ExtensionPoint } from "../contracts/cont
 import type { ContributionView } from "../contributions/contribution-view.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
 import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
-import type { Awaitable, ResourceAuthority } from "../contracts/resource.js";
+import type { Awaitable } from "../contracts/resource.js";
 import type { Plan } from "../composition/plan.js";
 import type { BindingReport } from "../composition/installation-graph.js";
 import type { AnyPlugin } from "../composition/plugin.js";
@@ -26,7 +26,6 @@ export interface HostLogRecord {
 export interface HostOptions<
   Declarations extends ReadonlyArray<AnyPlugin> = ReadonlyArray<AnyPlugin>,
 > {
-  readonly resourceAuthority: ResourceAuthority;
   readonly name?: string;
   // Infer Plugins before checking their configuration so union-typed arrays retain each pairing.
   readonly installations?: {

@@ -140,18 +140,8 @@ export class CleanupRecord {
   forget() {
     const state = this.#state;
     if (state.phase !== "owned") return;
-    const completion = this.#beginRelease();
-    // Forgetting reports synchronously; shutdown may observe its retained receipt later.
-    void completion.promise.catch(() => undefined);
-    try {
-      state.binding.releaseClaim?.();
-    } catch (error) {
-      this.#fail(state.binding, completion, error);
-      throw error;
-    }
     this.#state = { phase: "forgotten" };
     state.binding.detach();
-    completion.resolve();
   }
 
   #beginRelease() {
@@ -247,71 +237,33 @@ export class PublicationRecord<Handle extends object = object> {
 export class TaskRecord<T> {
   readonly handle: Task<Awaited<T>>;
   readonly settled: Promise<void>;
-  #controller: AbortController | undefined;
+  #controller: AbortController | undefined = new AbortController();
   #detach: (() => void) | undefined;
-  #launch: { start(): void; fail(error: unknown): void } | undefined;
 
+  // The task starts in a later microtask, after its owner has registered this record.
   constructor(
     task: BackgroundTask<T>,
     report: ((error: unknown) => void) | undefined,
     detach: () => void,
   ) {
-    const controller = new AbortController();
-    this.#controller = controller;
+    const { signal } = this.#controller!;
     this.#detach = detach;
-    let reporter = report;
-    const failed = (error: unknown) => {
-      if (!reporter) return;
-      const notify = reporter;
-      reporter = undefined;
-      try {
-        if (!isCancellationReason(controller.signal, error)) notify(error);
-      } catch (reporterError) {
-        queueMicrotask(() => {
-          throw reporterError;
-        });
-      }
-    };
-    const completion = Promise.withResolvers<Awaited<T>>();
-    const result = completion.promise;
+    const result = Promise.resolve().then(() => Promise.resolve(task(signal)));
     this.settled = Object.freeze(
       result.then(
         () => this.#settle(),
         (error: unknown) => {
-          failed(error);
+          if (report && !isCancellationReason(signal, error)) report(error);
           this.#settle();
         },
       ),
     );
-    this.#launch = {
-      start() {
-        void Promise.resolve()
-          .then(() => Promise.resolve(task(controller.signal)))
-          .then(completion.resolve, completion.reject);
-      },
-      fail(error) {
-        reporter = undefined;
-        completion.reject(error);
-      },
-    };
     this.handle = Object.freeze({
       result,
       // A bound method keeps the retained handle out of this constructor's closure context,
       // which still references the task function and its error reporter.
       [asyncDisposeSymbol]: this.#dispose.bind(this),
     });
-  }
-
-  start() {
-    const launch = this.#launch;
-    this.#launch = undefined;
-    launch?.start();
-  }
-
-  failStart(error: unknown) {
-    const launch = this.#launch;
-    this.#launch = undefined;
-    launch?.fail(error);
   }
 
   cancel(reason: unknown) {
