@@ -55,7 +55,7 @@ export async function compileTransition(request: TransitionRequest): Promise<Pre
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
   draft.assertGroupsCommitted();
-  const graph = InstallationGraph.build(draft.declarations);
+  const graph = new InstallationGraph(draft.declarations);
   contracts.assertKinds(graph.contractKinds);
   const affected =
     intent === "change"

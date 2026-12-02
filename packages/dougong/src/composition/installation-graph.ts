@@ -16,18 +16,8 @@ export type BindingReport = {
   | { readonly optional: true; readonly provider: string | undefined }
 );
 
-interface GraphStructure {
-  readonly declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>;
-  readonly byId: ReadonlyMap<string, InstallationRecord>;
-  readonly order: ReadonlyArray<InstallationRecord>;
-  readonly layers: ReadonlyArray<ReadonlyArray<InstallationRecord>>;
-  readonly providers: ReadonlyMap<string, InstallationRecord>;
-  readonly dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
-  readonly contractKinds: ReadonlyMap<string, ContractKind>;
-}
-
 // Immutable candidate graphs preserve the previous declaration versions for rollback.
-export class InstallationGraph implements GraphStructure {
+export class InstallationGraph {
   readonly declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>;
   readonly byId: ReadonlyMap<string, InstallationRecord>;
   readonly order: ReadonlyArray<InstallationRecord>;
@@ -36,17 +26,7 @@ export class InstallationGraph implements GraphStructure {
   readonly dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
   readonly contractKinds: ReadonlyMap<string, ContractKind>;
 
-  private constructor(structure: GraphStructure) {
-    this.declarations = structure.declarations;
-    this.byId = structure.byId;
-    this.order = structure.order;
-    this.layers = structure.layers;
-    this.providers = structure.providers;
-    this.dependents = structure.dependents;
-    this.contractKinds = structure.contractKinds;
-  }
-
-  static build(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
+  constructor(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
     const installations = [...declarations.keys()];
     const contractKinds = new Map<string, ContractKind>();
     const providers = collectProviders(declarations, contractKinds);
@@ -56,16 +36,13 @@ export class InstallationGraph implements GraphStructure {
       dependencies.dependents,
       dependencies.indegree,
     );
-
-    return new InstallationGraph({
-      declarations,
-      byId: new Map(installations.map((installation) => [installation.id, installation])),
-      order: Object.freeze(order),
-      layers: Object.freeze(layers.map((layer) => Object.freeze(layer))),
-      providers,
-      dependents: dependencies.dependents,
-      contractKinds,
-    });
+    this.declarations = declarations;
+    this.byId = new Map(installations.map((installation) => [installation.id, installation]));
+    this.order = Object.freeze(order);
+    this.layers = Object.freeze(layers.map((layer) => Object.freeze(layer)));
+    this.providers = providers;
+    this.dependents = dependencies.dependents;
+    this.contractKinds = contractKinds;
   }
 
   declarationFor(installation: InstallationRecord) {

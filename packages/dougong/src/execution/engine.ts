@@ -107,7 +107,7 @@ export class Engine {
     this.#state = Object.freeze({
       revision: 0,
       groups: captured.groups,
-      graph: InstallationGraph.build(captured.declarations),
+      graph: new InstallationGraph(captured.declarations),
       configurations: new Map(),
       phase: "stopped",
     });
@@ -294,7 +294,7 @@ export class Engine {
       );
     let affectedInstances: ReadonlyArray<Instance>;
     try {
-      // Native cancellation registration can reject or reenter application code before admission.
+      // A cancelled caller or busy affected work rejects here, before the Plan is consumed.
       this.#requireHealthy();
       transition.checkpoint();
       affectedInstances = this.#idleAffectedInstances(previous, prepared);
@@ -706,9 +706,6 @@ export class Engine {
       configurations: previous.configurations,
     });
     this.#unresolved = Object.freeze(remaining);
-    this.#failure = undefined;
-    this.#notify();
-    // Reading an external Error can execute accessors; availability is already terminal.
     this.#failure = new RecordedFailure(new AggregateError(errors, quarantineFailureMessage));
     this.#notify();
     return work;

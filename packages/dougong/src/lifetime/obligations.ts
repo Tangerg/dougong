@@ -41,21 +41,19 @@ interface CleanupBinding extends ReleaseObserver {
   readonly detach: () => void;
 }
 
+// The original reason is rethrown to callers; its recorded projection feeds diagnostics.
 interface ReleaseFailureRecord {
   readonly reason: unknown;
-  recorded: RecordedFailure | undefined;
+  readonly recorded: RecordedFailure;
 }
 
-// Availability closes before Core reads the error: its accessors may reenter application code.
 function recordReleaseFailure(
   error: unknown,
   observer: ReleaseObserver,
   retain: (failure: ReleaseFailureRecord) => void,
 ) {
-  const failure: ReleaseFailureRecord = { reason: error, recorded: undefined };
-  retain(failure);
+  retain(Object.freeze({ reason: error, recorded: new RecordedFailure(error) }));
   observer.releaseFailed(error);
-  failure.recorded = new RecordedFailure(error);
   observer.changed();
 }
 
