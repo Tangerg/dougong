@@ -1,6 +1,13 @@
 import { expect, it, vi } from "vitest";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { createHost, definePlugin, optional, service, type Plan } from "../src/index";
+import {
+  createHost,
+  definePlugin,
+  extensionPoint,
+  optional,
+  service,
+  type Plan,
+} from "../src/index";
 
 const value = service<number>("plan/value");
 const provider = (number: number) =>
@@ -157,6 +164,64 @@ it("explains declaration origins, both binding states and publication order with
   });
   await host.apply(removal);
   await host.stop();
+});
+
+it("uses the same bindings to explain, inject and retire a consumer with several aliases", async () => {
+  const label = service<string>("plan/label");
+  const missing = service<boolean>("plan/missing");
+  const actions = extensionPoint<string>("plan/actions");
+  const observation = vi.fn<(...values: ReadonlyArray<unknown>) => void>();
+  const released: string[] = [];
+  const host = createHost({
+    installations: [
+      {
+        id: "consumer",
+        plugin: definePlugin({
+          name: "consumer",
+          requires: {
+            actions,
+            first: value,
+            label: optional(label),
+            missing: optional(missing),
+          },
+          setup({ dependencies, lifetime }) {
+            observation(
+              dependencies.actions.get(),
+              dependencies.first,
+              dependencies.label,
+              dependencies.missing,
+            );
+            lifetime.defer(() => released.push("consumer"));
+          },
+        }),
+      },
+      {
+        id: "provider",
+        plugin: definePlugin({
+          name: "provider",
+          provides: { value, label },
+          setup({ lifetime }) {
+            lifetime.defer(() => released.push("provider"));
+            return { value: 7, label: "shared provider" };
+          },
+        }),
+      },
+    ],
+  });
+  try {
+    await host.start();
+
+    expect(observation).toHaveBeenCalledExactlyOnceWith([], 7, "shared provider", undefined);
+    expect(host.explain("consumer")).toEqual([
+      { installation: "consumer", contract: value.id, optional: false, provider: "provider" },
+      { installation: "consumer", contract: label.id, optional: true, provider: "provider" },
+      { installation: "consumer", contract: missing.id, optional: true, provider: undefined },
+    ]);
+  } finally {
+    await host.stop();
+  }
+
+  expect(released).toEqual(["consumer", "provider"]);
 });
 
 it("reports declaration-only changes without claiming runtime stop or publish work", async () => {

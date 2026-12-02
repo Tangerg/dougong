@@ -1,4 +1,8 @@
-import { requiredContract, type ContractKind } from "../contracts/contracts.js";
+import {
+  requiredContract,
+  type ContractKind,
+  type ExtensionPointIdentity,
+} from "../contracts/contracts.js";
 import { rememberContractKind } from "../contracts/contract-registry.js";
 import {
   DougongError,
@@ -8,13 +12,16 @@ import {
 } from "../contracts/errors.js";
 import type { InstallationDeclaration, InstallationRecord } from "./installation.js";
 
-export type BindingReport = {
-  readonly installation: string;
-  readonly contract: string;
-} & (
-  | { readonly optional: false; readonly provider: string }
-  | { readonly optional: true; readonly provider: string | undefined }
+type ServiceBinding<Provider> = { readonly contract: string } & (
+  | { readonly optional: false; readonly provider: Provider }
+  | { readonly optional: true; readonly provider: Provider | undefined }
 );
+
+type DependencyBinding = { readonly alias: string } & (
+  { readonly point: ExtensionPointIdentity } | ServiceBinding<InstallationRecord>
+);
+
+export type BindingReport = { readonly installation: string } & ServiceBinding<string>;
 
 // Immutable candidate graphs preserve the previous declaration versions for rollback.
 export class InstallationGraph {
@@ -25,24 +32,26 @@ export class InstallationGraph {
   readonly providers: ReadonlyMap<string, InstallationRecord>;
   readonly dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
   readonly contractKinds: ReadonlyMap<string, ContractKind>;
+  readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
 
   constructor(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
     const installations = [...declarations.keys()];
     const contractKinds = new Map<string, ContractKind>();
     const providers = collectProviders(declarations, contractKinds);
-    const dependencies = connectRequirements(declarations, providers, contractKinds);
-    const { order, layers } = sortDependencies(
-      installations,
-      dependencies.dependents,
-      dependencies.indegree,
+    const { bindings, dependents, indegree } = bindRequirements(
+      declarations,
+      providers,
+      contractKinds,
     );
+    const { order, layers } = sortDependencies(installations, dependents, indegree);
     this.declarations = declarations;
     this.byId = new Map(installations.map((installation) => [installation.id, installation]));
     this.order = Object.freeze(order);
     this.layers = Object.freeze(layers.map((layer) => Object.freeze(layer)));
     this.providers = providers;
-    this.dependents = dependencies.dependents;
+    this.dependents = dependents;
     this.contractKinds = contractKinds;
+    this.#dependencies = bindings;
   }
 
   declarationFor(installation: InstallationRecord) {
@@ -51,27 +60,29 @@ export class InstallationGraph {
     return declaration;
   }
 
+  dependenciesFor(installation: InstallationRecord): ReadonlyArray<DependencyBinding> {
+    const dependencies = this.#dependencies.get(installation);
+    if (!dependencies) throw new Error(`Installation '${installation.id}' is not in this graph`);
+    return dependencies;
+  }
+
   bindings(
     installations: ReadonlyArray<InstallationRecord> = this.order,
   ): ReadonlyArray<BindingReport> {
     return Object.freeze(
       installations.flatMap((installation) =>
-        Object.values(this.declarationFor(installation).plugin.requires).flatMap(
-          (requirement): BindingReport[] => {
-            if (requirement.kind === "extensionPoint") return [];
-            const contract = requiredContract(requirement).id;
-            const provider = this.providers.get(contract);
-            return [
-              Object.freeze({
-                installation: installation.id,
-                contract,
-                ...(requirement.kind === "optional"
-                  ? { optional: true as const, provider: provider?.id }
-                  : { optional: false as const, provider: provider!.id }),
-              }),
-            ];
-          },
-        ),
+        this.dependenciesFor(installation).flatMap((binding): BindingReport[] => {
+          if ("point" in binding) return [];
+          return [
+            Object.freeze({
+              installation: installation.id,
+              contract: binding.contract,
+              ...(binding.optional
+                ? { optional: true as const, provider: binding.provider?.id }
+                : { optional: false as const, provider: binding.provider.id }),
+            }),
+          ];
+        }),
       ),
     );
   }
@@ -125,29 +136,39 @@ function collectProviders(
   return providers;
 }
 
-function connectRequirements(
+function bindRequirements(
   declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>,
   providers: ReadonlyMap<string, InstallationRecord>,
   contractKinds: Map<string, ContractKind>,
 ) {
+  const bindings = new Map<InstallationRecord, ReadonlyArray<DependencyBinding>>();
   const dependents = new Map<InstallationRecord, Set<InstallationRecord>>();
   const indegree = new Map([...declarations.keys()].map((installation) => [installation, 0]));
 
   for (const [installation, declaration] of declarations) {
-    for (const requirement of Object.values(declaration.plugin.requires)) {
+    const dependencies: DependencyBinding[] = [];
+    for (const [alias, requirement] of Object.entries(declaration.plugin.requires)) {
       const token = requiredContract(requirement);
       rememberContractKind(contractKinds, token);
-      if (token.kind === "extensionPoint") continue;
+      if (token.kind === "extensionPoint") {
+        dependencies.push({ alias, point: token });
+        continue;
+      }
 
-      const provider = providers.get(token.id);
-      if (!provider) {
-        if (requirement.kind === "optional") continue;
+      const contract = token.id;
+      const provider = providers.get(contract);
+      if (requirement.kind === "optional") {
+        dependencies.push({ alias, contract, optional: true, provider });
+      } else if (!provider) {
         throw new DougongError(
           serviceMissingCode,
           `Installation '${installation.id}' requires missing Service '${token.id}'`,
-          { details: { outcome: "rejected", installation: installation.id, contract: token.id } },
+          { details: { outcome: "rejected", installation: installation.id, contract } },
         );
+      } else {
+        dependencies.push({ alias, contract, optional: false, provider });
       }
+      if (!provider) continue;
       if (provider === installation) {
         throw new DougongError(
           serviceCycleCode,
@@ -169,8 +190,9 @@ function connectRequirements(
       dependents.set(provider, targets);
       indegree.set(installation, (indegree.get(installation) ?? 0) + 1);
     }
+    bindings.set(installation, dependencies);
   }
-  return { dependents, indegree };
+  return { bindings, dependents, indegree };
 }
 
 function sortDependencies(

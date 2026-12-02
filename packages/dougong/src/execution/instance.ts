@@ -1,5 +1,4 @@
 import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
-import { requiredContract } from "../contracts/contracts.js";
 import { DougongError, providesInvalidCode, serviceUnavailableCode } from "../contracts/errors.js";
 import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
@@ -106,14 +105,14 @@ export class Instance {
   // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.
   #resolveDependencies({ graph, instances }: ExecutionScope) {
     const dependencies: Record<string, unknown> = Object.create(null);
-    for (const [alias, requirement] of Object.entries(this.declaration.plugin.requires)) {
-      if (requirement.kind === "extensionPoint") {
-        dependencies[alias] = this.#environment.contributions.view(requirement, this.lifetime);
-        continue;
+    for (const binding of graph.dependenciesFor(this.installation)) {
+      const { alias } = binding;
+      if ("point" in binding) {
+        dependencies[alias] = this.#environment.contributions.view(binding.point, this.lifetime);
+      } else {
+        const { contract, provider } = binding;
+        dependencies[alias] = provider ? instances.get(provider)?.read(contract) : undefined;
       }
-      const contract = requiredContract(requirement).id;
-      const provider = graph.providers.get(contract);
-      dependencies[alias] = provider ? instances.get(provider)?.read(contract) : undefined;
     }
     return Object.freeze(dependencies);
   }
