@@ -7,6 +7,7 @@ import {
   resolveConfig as resolveDocumentationConfiguration,
 } from "vitepress";
 import { resolveConfig as resolveTestConfiguration } from "vitest/node";
+import { compilerOptions } from "./compiler-options.mjs";
 import { coverageDocumentationFailures, sidebarRoutes } from "./configuration-surface.mjs";
 import { errorDocumentationFailures, sourceErrorCodes } from "./error-code-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "./markdown-document.mjs";
@@ -30,23 +31,11 @@ function escapeRegExp(value) {
 // rules, the coverage floors and every public export of the built packages.
 export async function inspectDocumentation(surfaces) {
   const failures = [];
-  const sourceConfiguration = typescript.getParsedCommandLineOfConfigFile(
-    "tsconfig.base.json",
-    { noEmit: true, allowJs: true },
-    {
-      ...typescript.sys,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-        throw new TypeError(typescript.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
-      },
-    },
-  );
-  if (!sourceConfiguration || sourceConfiguration.errors.length)
-    throw new TypeError("Cannot read the source compiler configuration");
   const sourceProgram = typescript.createProgram(
     publishedDirectories.flatMap((directory) =>
       globSync(`${directory}/src/**/*.{${sourceExtensions.join(",")}}`),
     ),
-    sourceConfiguration.options,
+    compilerOptions("tsconfig.base.json", { noEmit: true, allowJs: true }),
   );
   const coreEntry = workspaceSourceEntrypoints(process.cwd()).get("dougong");
   if (!coreEntry) throw new TypeError("Cannot locate the Core source entrypoint for error checks");

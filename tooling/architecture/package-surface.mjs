@@ -1,19 +1,14 @@
 // Inspect emitted declarations because runtime export checks cannot see type-only exports or inferred any.
 import PACKAGES from "./public-api.json" with { type: "json" };
 import { existsSync, globSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import typescript from "typescript";
 import { loadConfigFromFile } from "vite";
-import { declarationSurface } from "./declaration-surface.mjs";
-import { abbreviatedDeclaration, retiredVocabulary } from "./vocabulary.mjs";
+import { inspectDeclarations } from "./declaration-surface.mjs";
 import { packageEntrypoints, publishedDirectories } from "../packages.mjs";
 import { runtimeBaseline } from "../runtime-baseline.mjs";
 import { runtimeProjectionChanges } from "../runtime-projections.mjs";
-
-const retiredIdentifiers = new Set(retiredVocabulary);
-const publicImports = Object.keys(PACKAGES);
 
 function difference(actual, expected) {
   const expectedSet = new Set(expected);
@@ -28,7 +23,7 @@ function difference(actual, expected) {
 // shared runtime baseline, and keep any type and retired vocabulary out of their declarations.
 export async function inspectPackageSurfaces() {
   const failures = [];
-  const surfaces = new Map();
+  const entries = new Map();
   for (const { path } of runtimeProjectionChanges(
     new URL("./", pathToFileURL(resolve("package.json"))),
   ))
@@ -64,38 +59,17 @@ export async function inspectPackageSurfaces() {
           failures.push(`${specifier}: undeclared runtime export '${name}'`);
         for (const name of missing) failures.push(`${specifier}: missing runtime export '${name}'`);
       }
-      if (existsSync(resolve(directory, types)))
-        surfaces.set(specifier, declarationSurface(resolve(directory, types)));
+      const declaration = join(directory, types);
+      if (existsSync(declaration)) entries.set(specifier, declaration);
     }
   }
+  const shippedFiles = publishedDirectories.flatMap((directory) =>
+    globSync(`${directory}/dist/**/*.d.{ts,mts,cts}`),
+  );
+  const { surfaces, failures: declarationFailures } = inspectDeclarations(entries, shippedFiles);
+  failures.push(...declarationFailures);
   for (const name of Object.keys(PACKAGES)) {
     if (!surfaces.has(name)) failures.push(`${name}: missing public entrypoint or declaration`);
-  }
-
-  for (const file of publishedDirectories.flatMap((directory) =>
-    globSync(`${directory}/dist/**/*.d.{ts,mts,cts}`),
-  )) {
-    const source = typescript.createSourceFile(
-      file,
-      readFileSync(file, "utf8"),
-      typescript.ScriptTarget.Latest,
-      true,
-      typescript.ScriptKind.TS,
-    );
-    const visit = (node) => {
-      const abbreviated = abbreviatedDeclaration(node, publicImports);
-      if (abbreviated) failures.push(`${file}: ${abbreviated}`);
-      if (typescript.isIdentifier(node) && retiredIdentifiers.has(node.text))
-        failures.push(
-          `${file}: retired identifier '${node.text}' appears in its declaration surface`,
-        );
-      if (node.kind === typescript.SyntaxKind.AnyKeyword) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        failures.push(`${file}:${line}: declaration surface contains an any type`);
-      }
-      typescript.forEachChild(node, visit);
-    };
-    visit(source);
   }
 
   for (const [name, expectedSurface] of Object.entries(PACKAGES)) {

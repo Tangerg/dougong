@@ -2,28 +2,8 @@ import { globSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { relative, resolve, sep } from "node:path";
 import typescript from "typescript";
+import { compilerOptions } from "./compiler-options.mjs";
 import { sourceExtensions } from "./rules.mjs";
-
-function compilerOptions(workspace) {
-  const source = typescript.readJsonConfigFile(
-    resolve(workspace, "tsconfig.base.json"),
-    typescript.sys.readFile,
-  );
-  const configuration = typescript.parseJsonSourceFileConfigFileContent(
-    source,
-    typescript.sys,
-    workspace,
-    { allowJs: true },
-  );
-  if (configuration.errors.length) {
-    throw new Error(
-      configuration.errors
-        .map((error) => typescript.flattenDiagnosticMessageText(error.messageText, "\n"))
-        .join("\n"),
-    );
-  }
-  return configuration.options;
-}
 
 function workspaceFile(file) {
   return !file.startsWith("../") && !file.split("/").includes("node_modules");
@@ -47,7 +27,7 @@ function moduleSpecifier(node, checker, globalRequire) {
 }
 
 export function analyzeDependencies(workspace = process.cwd()) {
-  const options = compilerOptions(workspace);
+  const options = compilerOptions(resolve(workspace, "tsconfig.base.json"), { allowJs: true });
   const extensionPattern = sourceExtensions.join(",");
   const roots = globSync(
     ["packages", "examples", "tooling"].map((root) => `${root}/**/*.{${extensionPattern}}`),

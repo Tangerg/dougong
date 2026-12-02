@@ -2,7 +2,7 @@
 
 `pnpm check` 依次执行生成源校验、源码与消费者类型检查、lint、格式、带分包覆盖率的行为测试、未使用代码分析、架构检查、生产构建、发行声明面检查、打包产物的 Node 与浏览器消费验证和文档构建。单独运行 `pnpm check:architecture` 可验证循环依赖、责任边界和源码契约。
 
-发行类型检查通过 NodeNext 解析包的公开导出。类型用例直接引用工作区实现时，TypeScript 项目边界检查会失败。
+发行类型用例和声明守卫都按 `tsconfig.dist.json` 的 NodeNext 规则解析包的公开导出。守卫在同一份编译结果上核对各入口的值与类型，并检查随包发布的声明文件，包括入口未引用的声明。类型用例直接引用工作区实现时，TypeScript 项目边界检查会失败。
 
 首次执行消费者门禁前，运行 `pnpm exec playwright install` 安装锁定版本对应的浏览器；Linux CI 使用 `pnpm exec playwright install --with-deps` 同时安装系统依赖。Playwright 升级后需要重新安装对应浏览器。
 
