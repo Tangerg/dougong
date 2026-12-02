@@ -528,9 +528,11 @@ export class Lifetime {
         "Lifetime shutdown did not complete before its deadline",
       );
       this.#phase = "quarantined";
-      this.#notifyReleaseFailure(failure, "shutdown");
       this.#timeoutFailure = new RecordedFailure(failure);
-      this.#changed();
+      batchSnapshotNotifications(() => {
+        this.#notifyReleaseFailure(failure, "shutdown");
+        this.#changed();
+      });
       completion.reject(failure);
     }, this.#shutdownTimeoutMilliseconds);
     void this.settled.then(

@@ -1,10 +1,51 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin, service, type ChildLifetime } from "../src";
+import { createHost, definePlugin, service, type ChildLifetime, type HostSnapshot } from "../src";
 
 afterEach(() => vi.useRealTimers());
 
 const shutdownTimeoutMilliseconds = 10;
 const rootShutdownDelayMilliseconds = 5;
+
+it("publishes the child deadline in the first quarantine snapshot", async () => {
+  vi.useFakeTimers();
+  const pending = Promise.withResolvers<void>();
+  let child!: ChildLifetime;
+  const host = createHost({
+    shutdownTimeoutMilliseconds,
+    onError: () => undefined,
+    installations: [
+      {
+        id: "owner",
+        plugin: definePlugin({
+          name: "owner",
+          setup({ lifetime }) {
+            child = lifetime.child("session");
+            child.defer(() => pending.promise);
+          },
+        }),
+      },
+    ],
+  });
+  await host.start();
+  let firstQuarantine: HostSnapshot | undefined;
+  using _subscription = host.diagnostics.subscribe(() => {
+    const snapshot = host.diagnostics.get();
+    if (snapshot.status === "quarantined") firstQuarantine ??= snapshot;
+  });
+  const closing = child[Symbol.asyncDispose]().catch((error: unknown) => error);
+  try {
+    await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
+    expect(await closing).toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
+    expect(firstQuarantine?.unresolved[0]?.lifetime.children[0]).toMatchObject({
+      label: "session",
+      phase: "quarantined",
+      unresolved: [{ kind: "shutdown", error: { code: "SHUTDOWN_TIMEOUT" } }],
+    });
+  } finally {
+    pending.resolve();
+    await vi.runAllTimersAsync();
+  }
+});
 
 it.each([
   { operation: "stop", finishBeforeRootDeadline: true },

@@ -48,7 +48,7 @@ A deferred foreground drain or an already expired consumer receipt does not hold
 
 A child Lifetime's shutdown deadline remains independent. Its expiry quarantines the entire Host even while the root is shutting down; cleanup finishing before the root deadline cannot make a stop or update succeed. Lifetime still joins the child's actual cleanup work, while Engine uses the failure's origin to maintain the single terminal quarantine. A timed-out child receipt cannot authorize releasing parent resources or Service providers early.
 
-Lifetime `unresolved` distinguishes registered releases from shutdown waiting by `kind`. The `cleanup`, `interrupt`, and `publication` branches carry the original registration's numeric `id`. The `shutdown` branch describes the Lifetime's own waiting deadline and has no registration `id`. Narrow by `kind` before reading a registration identity.
+The first quarantine snapshot includes the child Lifetime's `shutdown` record when its deadline triggers quarantine. Lifetime `unresolved` distinguishes registered releases from shutdown waiting by `kind`. The `cleanup`, `interrupt`, and `publication` branches carry the original registration's numeric `id`. The `shutdown` branch describes the Lifetime's own waiting deadline and has no registration `id`. Narrow by `kind` before reading a registration identity.
 
 The Lifetime propagates cancellation directly to its owned tasks and descendants rather than through event listeners on its public signal.
 
