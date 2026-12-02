@@ -229,7 +229,7 @@ it.each([
   const resource = {
     get [Symbol.dispose]() {
       if (boundary === "disposer capture") throw new Error(message);
-      void owner.dispose().catch(() => undefined);
+      void owner.stop().catch(() => undefined);
       return dispose;
     },
   };
@@ -247,7 +247,7 @@ it.each([
     cleanups: 1,
     unresolved: [{ error: { errors: [{ message }, { message: rollbackFailure.message }] } }],
   });
-  await expect(owner.dispose()).rejects.toMatchObject({ errors: [failure] });
+  await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
   expect(releaseClaim).toHaveBeenCalledOnce();
   expect(dispose).not.toHaveBeenCalled();
   expect(() => authority.claim(resource)).toThrow("Resource already has a Lifetime owner");

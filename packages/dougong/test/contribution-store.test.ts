@@ -46,7 +46,7 @@ describe("ContributionStore invariants", () => {
       "not the current claim",
     );
     expect((await store.use("owner/item", (value) => value)).value).toBe(1);
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("projects only published claims and reads each value from its record", async () => {
@@ -61,7 +61,7 @@ describe("ContributionStore invariants", () => {
     expect((await store.use("owner/item", (value) => value)).value).toBe(1);
     lifetime.publish();
     expect((await store.use("owner/item", (value) => value)).value).toBe(1);
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("keeps duplicate listener functions as independent subscriptions", async () => {
@@ -82,7 +82,7 @@ describe("ContributionStore invariants", () => {
     second[Symbol.dispose]();
     contribution.update(3);
     expect(notifications).toBe(3);
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("commits publication state before notifying reentrant subscribers", async () => {
@@ -108,7 +108,7 @@ describe("ContributionStore invariants", () => {
     expect(releases).toBe(1);
     subscription[Symbol.dispose]();
     expect(releases).toBe(1);
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("keeps publication committed and escalates a failed notification boundary once", async () => {
@@ -147,7 +147,7 @@ describe("ContributionStore invariants", () => {
     subscription[Symbol.dispose]();
     contribution.update(2);
     expect((await store.use("owner/item", (value) => value)).value).toBe(2);
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("publishes every invalidated Store before escalating its notification failures", async () => {
@@ -196,7 +196,7 @@ describe("ContributionStore invariants", () => {
     ]);
     firstSubscription[Symbol.dispose]();
     secondSubscription[Symbol.dispose]();
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("publishes changed iteration order even when each key keeps its value", async () => {
@@ -220,7 +220,7 @@ describe("ContributionStore invariants", () => {
     expect(view.get()).not.toBe(before);
     expect(seen).toEqual([["owner/second", "owner/first"]]);
     subscription[Symbol.dispose]();
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it("releases a Store whose only claim was rejected and keeps one with a claim", async () => {
@@ -241,7 +241,7 @@ describe("ContributionStore invariants", () => {
     expect(registry.store(claimed)).toBe(held);
     claim[Symbol.dispose]();
     expect(registry.store(claimed)).not.toBe(held);
-    await lifetime.dispose();
+    await lifetime.stop();
   });
 
   it.each([false, true])(
@@ -283,7 +283,7 @@ describe("ContributionStore invariants", () => {
         subscription[Symbol.dispose]();
       } finally {
         rejectRegistration = false;
-        await lifetime.dispose();
+        await lifetime.stop();
       }
       expect(registry.store(point)).not.toBe(store);
     },

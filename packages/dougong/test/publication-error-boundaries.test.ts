@@ -237,7 +237,7 @@ it("preserves a failed publication withdrawal and its parent resources without m
   root.publish();
   const { publisher, observerFailure, reporterFailure } = brokenPublisher();
   const subscription = diagnostics.view.subscribe(() => publisher.invalidate());
-  const failure = await root.dispose().catch((error: unknown) => error);
+  const failure = await root.stop().catch((error: unknown) => error);
   subscription[Symbol.dispose]();
   publisher[Symbol.dispose]();
 
@@ -249,7 +249,7 @@ it("preserves a failed publication withdrawal and its parent resources without m
     publications: 1,
     unresolved: [{ kind: "publication", error: { message: withdrawalFailure.message } }],
   });
-  await expect(root.dispose()).rejects.toBe(failure);
+  await expect(root.stop()).rejects.toBe(failure);
   expect(withdraw).toHaveBeenCalledOnce();
   expect(report.mock.calls.flatMap(([error]) => failureCauses(error))).toEqual(
     expect.arrayContaining([observerFailure, reporterFailure]),

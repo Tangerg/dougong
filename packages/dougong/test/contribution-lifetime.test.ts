@@ -27,7 +27,7 @@ describe.each(["notification", "control registration"] as const)(
             label: "contribution-retention-owner",
             report() {},
             changed() {
-              if (phase === "notification" && armed && !closing) closing = owner.dispose();
+              if (phase === "notification" && armed && !closing) closing = owner.stop();
             },
             resourceAuthority: captureResourceAuthority({
               claim,
@@ -72,7 +72,7 @@ describe.each(["notification", "control registration"] as const)(
             expect(owner.snapshot().cleanups).toBe(0);
           } finally {
             armed = false;
-            await root.dispose();
+            await root.stop();
           }
         },
       );
@@ -133,7 +133,7 @@ it.each(["Error", "undefined"] as const)(
       expect(owner.snapshot().cleanups).toBe(1);
       expect(claim).not.toHaveBeenCalled();
     } finally {
-      await expect(owner.dispose()).rejects.toMatchObject({ errors: [failure] });
+      await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
     }
     expect(dispose()).toBe(failure);
     expect(release).toHaveBeenCalledOnce();

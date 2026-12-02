@@ -20,7 +20,6 @@ export const hostQuarantinedCode = "HOST_QUARANTINED";
 export const installationConflictCode = "INSTALLATION_CONFLICT";
 export const installationForeignCode = "INSTALLATION_FOREIGN";
 export const installationUncommittedCode = "INSTALLATION_UNCOMMITTED";
-export const lifetimeBusyCode = "LIFETIME_BUSY";
 export const lifetimeDisposedCode = "LIFETIME_DISPOSED";
 export const planConsumedCode = "PLAN_CONSUMED";
 export const planForeignCode = "PLAN_FOREIGN";

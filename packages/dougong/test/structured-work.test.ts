@@ -38,8 +38,8 @@ describe("structured work boundaries", () => {
     owner.handle.defer(() => {
       trace.push("third");
     });
-    await owner.dispose();
-    await owner.dispose();
+    await owner.stop();
+    await owner.stop();
     expect(trace).toEqual(["third", "second", "first"]);
     expect(owner.snapshot()).toMatchObject({ phase: "disposed", cleanups: 0, unresolved: [] });
   });
@@ -50,7 +50,7 @@ describe("structured work boundaries", () => {
     let closing: Promise<void> | undefined;
     const resource = {
       get [Symbol.dispose]() {
-        closing = owner.dispose();
+        closing = owner.stop();
         return release;
       },
     };
@@ -65,11 +65,11 @@ describe("structured work boundaries", () => {
     const owner = lifetime();
     const release = vi.fn<() => void>();
     owner.use({ [Symbol.asyncDispose]: null, [Symbol.dispose]: release });
-    await owner.dispose();
+    await owner.stop();
     expect(release).toHaveBeenCalledOnce();
   });
 
-  it("rejects shutdown before changing an in-flight foreground generation", async () => {
+  it("reports an in-flight foreground generation as busy without changing it", async () => {
     const owner = lifetime();
     const pending = Promise.withResolvers<void>();
     let released = false;
@@ -77,12 +77,12 @@ describe("structured work boundaries", () => {
       released = true;
     });
     const call = owner.borrow(() => pending.promise);
-    await expect(owner.dispose()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
+    expect(owner.busy).toBe(true);
     expect(owner.phase).toBe("active");
     expect(released).toBe(false);
     pending.resolve();
     await call;
-    await owner.dispose();
+    await owner.stop();
     expect(released).toBe(true);
   });
 
@@ -111,10 +111,10 @@ describe("structured work boundaries", () => {
     expect(abort).not.toHaveBeenCalled();
     expect(release).not.toHaveBeenCalled();
     expect(() => child.borrow(() => undefined)).toThrow("closed");
-    await expect(owner.dispose()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
+    expect(owner.busy).toBe(true);
     pending.resolve();
     await foreground;
-    await owner.dispose();
+    await owner.stop();
     expect(release).toHaveBeenCalledOnce();
   });
 
@@ -136,10 +136,10 @@ describe("structured work boundaries", () => {
     );
     owner.publish();
     const delivery = hub.emit("work", undefined);
-    await expect(owner.dispose()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
+    expect(owner.busy).toBe(true);
     pending.resolve();
     await delivery;
-    await owner.dispose();
+    await owner.stop();
     expect(released).toBe(true);
   });
 
@@ -156,7 +156,7 @@ describe("structured work boundaries", () => {
     owner.publish();
     await events.emit(notice);
     expect(listener).toHaveBeenCalledOnce();
-    await owner.dispose();
+    await owner.stop();
     await expect(events.emit(notice)).rejects.toMatchObject({ code: "LIFETIME_DISPOSED" });
   });
 
@@ -165,7 +165,7 @@ describe("structured work boundaries", () => {
     const events = new EventHub().scope(owner, () => undefined);
     const mistaken = service<void>("mistaken-event") as unknown as Event<void>;
     await expect(events.emit(mistaken)).rejects.toThrow(TypeError);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("attributes explicit child event ownership to the child borrow", async () => {
@@ -189,7 +189,7 @@ describe("structured work boundaries", () => {
     await delivery;
     await closed;
     expect(released).toBe(true);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("returns the original operation and joins it before releasing later resources", async () => {
@@ -229,8 +229,8 @@ describe("structured work boundaries", () => {
     expect(() => events.on(notice, () => undefined, { lifetime: {} as never })).toThrow(
       "current scope tree",
     );
-    await owner.dispose();
-    await other.dispose();
+    await owner.stop();
+    await other.stop();
   });
 
   it("borrows a contribution owner for executable values", async () => {
@@ -243,10 +243,10 @@ describe("structured work boundaries", () => {
     const view = registry.view<{ run(): Promise<void> }>(point);
     owner.publish();
     const invocation = view.use("plugin/run", (command) => command.run());
-    await expect(owner.dispose()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
+    expect(owner.busy).toBe(true);
     pending.resolve();
     await invocation;
-    await owner.dispose();
+    await owner.stop();
     await expect(view.use("plugin/run", (command) => command.run())).rejects.toThrow(
       "not available",
     );
@@ -268,7 +268,7 @@ describe("structured work boundaries", () => {
     await expect(hub.emit("failure", undefined)).rejects.toMatchObject({ errors: [failure] });
     expect(report).not.toHaveBeenCalled();
     expect(owner.busy).toBe(false);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("retains failed release obligations and never blindly retries them", async () => {
@@ -279,8 +279,8 @@ describe("structured work boundaries", () => {
     });
     const cleanup = owner.defer(release);
     await expect(cleanup[Symbol.asyncDispose]()).rejects.toBe(failure);
-    await expect(owner.dispose()).rejects.toBeInstanceOf(AggregateError);
-    await expect(owner.dispose()).rejects.toBeInstanceOf(AggregateError);
+    await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
+    await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
     expect(release).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
       phase: "quarantined",
@@ -315,7 +315,7 @@ describe("structured work boundaries", () => {
       trace.push("joined");
     });
     await started.promise;
-    await owner.dispose();
+    await owner.stop();
     expect(trace).toEqual(["abort", "interrupt", "joined", "release"]);
   });
 
@@ -328,7 +328,7 @@ describe("structured work boundaries", () => {
     const interruptOperation = vi.fn<() => void>(blockedOperation.resolve);
     owner.interrupt(interruptOperation);
     owner.interrupt(() => task.result);
-    const closing = owner.dispose();
+    const closing = owner.stop();
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect(interruptOperation).toHaveBeenCalledOnce();
@@ -351,7 +351,7 @@ describe("structured work boundaries", () => {
     owner.interrupt(() => {
       throw second;
     });
-    await expect(owner.dispose()).rejects.toMatchObject({ errors: [second, first] });
+    await expect(owner.stop()).rejects.toMatchObject({ errors: [second, first] });
     expect(interrupted).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
       phase: "quarantined",
@@ -376,7 +376,7 @@ describe("structured work boundaries", () => {
     });
     const taskSignal = await entered.promise;
     owner.interrupt(() => task.result);
-    const closing = owner.dispose();
+    const closing = owner.stop();
     try {
       expect([child.signal.aborted, taskSignal.aborted]).toEqual([true, true]);
     } finally {
@@ -409,10 +409,10 @@ describe("structured work boundaries", () => {
     expect(count).toBe(depth);
     const gate = Promise.withResolvers<void>();
     const borrowed = leaf.borrow(() => gate.promise);
-    await expect(owner.dispose()).rejects.toMatchObject({ code: "LIFETIME_BUSY" });
+    expect(owner.busy).toBe(true);
     gate.resolve();
     await borrowed;
-    await owner.dispose();
+    await owner.stop();
     expect(trace).toEqual(["publish", "withdraw", "leaf", "root"]);
     expect(owner.snapshot().children).toEqual([]);
   });
@@ -430,7 +430,7 @@ describe("structured work boundaries", () => {
     await started.promise;
     const rejected = work.catch((error) => error);
     let stopped = false;
-    const stopping = owner.dispose().then(() => {
+    const stopping = owner.stop().then(() => {
       stopped = true;
     });
     await Promise.resolve();
@@ -463,7 +463,7 @@ describe("structured work boundaries", () => {
       expect(Object.isFrozen(receipt)).toBe(true);
       expect(reads).toBe(1);
     } finally {
-      await owner.dispose();
+      await owner.stop();
     }
     expect(dispose).toHaveBeenCalledOnce();
   });
@@ -474,7 +474,7 @@ describe("structured work boundaries", () => {
     const release = vi.fn<() => void>();
     const acquisition = owner.acquire(() => pending.promise);
     const rejected = acquisition.catch((error) => error);
-    const stopping = owner.dispose();
+    const stopping = owner.stop();
     expect(owner.snapshot().acquisitions).toBe(1);
     pending.resolve({ [Symbol.dispose]: release });
     expect(await rejected).toMatchObject({ name: "AbortError" });
@@ -493,7 +493,7 @@ describe("structured work boundaries", () => {
     });
     const task = child.spawn(() => pending.promise);
     await expect(child[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
-    await expect(owner.dispose()).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
+    await expect(owner.stop()).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
     expect(released).toBe(false);
     pending.resolve();
     await task.result;
@@ -510,7 +510,7 @@ describe("structured work boundaries", () => {
     });
     owner.defer(parentRelease);
     owner.child("child").defer(childRelease);
-    await expect(owner.dispose()).rejects.toThrow("unresolved cleanup obligations");
+    await expect(owner.stop()).rejects.toThrow("unresolved cleanup obligations");
     expect(parentRelease).not.toHaveBeenCalled();
     expect(childRelease).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
@@ -518,7 +518,7 @@ describe("structured work boundaries", () => {
       cleanups: 1,
       children: [{ phase: "quarantined", cleanups: 1, unresolved: [{ kind: "cleanup" }] }],
     });
-    await expect(owner.dispose()).rejects.toThrow("unresolved cleanup obligations");
+    await expect(owner.stop()).rejects.toThrow("unresolved cleanup obligations");
     expect(parentRelease).not.toHaveBeenCalled();
     expect(childRelease).toHaveBeenCalledOnce();
   });
@@ -527,7 +527,7 @@ describe("structured work boundaries", () => {
     const owner = lifetime({ shutdownTimeoutMilliseconds: 10 });
     const pending = Promise.withResolvers<void>();
     const task = owner.spawn(() => pending.promise);
-    const stopping = owner.dispose();
+    const stopping = owner.stop();
     await expect(stopping).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
     expect(owner.snapshot()).toMatchObject({
       phase: "quarantined",
@@ -560,7 +560,7 @@ it.each(["use", "acquire"] as const)(
       cleanups: 1,
       acquisitions: 0,
     });
-    await root.dispose();
+    await root.stop();
     expect(release).toHaveBeenCalledOnce();
   },
 );

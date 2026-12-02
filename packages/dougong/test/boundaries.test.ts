@@ -86,7 +86,7 @@ it("publishes a changed contribution key even when both values are undefined", a
   expect(store.snapshot()).toEqual(["owner/new"]);
   expect((await store.use("owner/new", (value) => value)).value).toBeUndefined();
   expect(changed).toHaveBeenCalledOnce();
-  await owner.dispose();
+  await owner.stop();
 });
 
 it("keeps an entered event callback borrowed until it settles before closing its child owner", async () => {
@@ -307,7 +307,7 @@ it("allows a cancelling parent task to await its child's disposal", async () => 
   await parent[Symbol.asyncDispose]();
   expect(childReleased).toBe(true);
   expect(parentCompleted).toBe(true);
-  await owner.dispose();
+  await owner.stop();
 });
 
 it("validates a contribution callback before looking up the contribution", async () => {

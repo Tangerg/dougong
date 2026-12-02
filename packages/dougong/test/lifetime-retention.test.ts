@@ -63,7 +63,7 @@ describe("lifetime retention", () => {
       expect(reference.deref()).toBeUndefined();
       expect(other.phase).toBe("active");
     } finally {
-      await Promise.all([owner.dispose(), other.dispose()]);
+      await Promise.all([owner.stop(), other.stop()]);
     }
   });
 
@@ -80,7 +80,7 @@ describe("lifetime retention", () => {
     expect(owner.snapshot()).toEqual(baseline);
     await collect(references);
     for (const reference of references) expect.soft(reference.deref()).toBeUndefined();
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("releases an empty ContributionStore after its final owner", async () => {
@@ -271,7 +271,7 @@ async function releasedStore(registry: ContributionRegistry) {
   store.stage("owner/item", 1, owner, () => undefined);
   registry.view(point, owner);
   owner.publish();
-  await owner.dispose();
+  await owner.stop();
   return reference;
 }
 

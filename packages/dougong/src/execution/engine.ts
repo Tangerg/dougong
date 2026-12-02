@@ -314,7 +314,7 @@ export class Engine {
       this.#detachUncommitted(prepared.graph.declarations.keys());
       throw error;
     }
-    for (const instance of affectedInstances) instance.lifetime.seal();
+    for (const instance of affectedInstances) instance.lifetime.block();
     // Startup validation and preparation share one visible transition; scopes are not snapshot state.
     this.#transition = transition;
     if (previous.phase === "running") transition.scopes.push(previous);
@@ -425,7 +425,6 @@ export class Engine {
     try {
       this.#commit(prepared, instances);
     } catch (error) {
-      writer.discard();
       throw await this.#quarantine(this.#state, [error], prepared, "publish");
     }
     return this.#result(prepared.report.affectedInstallations);
@@ -559,10 +558,7 @@ export class Engine {
       const recorded = new RecordedFailure(error);
       this.#advance({ ...previous, instances });
       this.#failure = recorded;
-      for (const [record, instance] of instances) {
-        if (failed.affected.has(record)) instance.lifetime.publish();
-        this.#requireHealthy();
-      }
+      this.#publishAffected(instances, failed.affected);
     } catch (restoreError) {
       transition.close();
       writer.discard();
@@ -596,8 +592,16 @@ export class Engine {
     });
     this.#failure = undefined;
     this.#requireHealthy();
-    for (const [record, instance] of instances ?? []) {
-      if (prepared.affected.has(record)) instance.lifetime.publish();
+    if (instances) this.#publishAffected(instances, prepared.affected);
+  }
+
+  // Publication runs application code that can quarantine the Host, so each step rechecks health.
+  #publishAffected(
+    instances: ReadonlyMap<InstallationRecord, Instance>,
+    affected: ReadonlySet<InstallationRecord>,
+  ) {
+    for (const [record, instance] of instances) {
+      if (affected.has(record)) instance.lifetime.publish();
       this.#requireHealthy();
     }
   }

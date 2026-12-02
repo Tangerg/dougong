@@ -56,7 +56,7 @@ it.each(["early disposal", "shutdown"] as const)(
     }
     expect(release).toHaveBeenCalledTimes(trigger === "early disposal" ? 1 : 0);
     expect(owner.snapshot().cleanups).toBe(trigger === "early disposal" ? 0 : 1);
-    await owner.dispose();
+    await owner.stop();
     handle[Symbol.dispose]();
     expect(release).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({ phase: "disposed", cleanups: 0 });
@@ -74,7 +74,7 @@ describe.each(["early disposal", "shutdown"] as const)("failure during %s", (tri
         throw failure;
       });
       const handle = owner.registerSynchronousCleanup(() => release);
-      if (trigger === "shutdown") await owner.dispose().catch(() => undefined);
+      if (trigger === "shutdown") await owner.stop().catch(() => undefined);
       expect(disposalFailure(handle)).toBe(failure);
       expect(disposalFailure(handle)).toBe(failure);
       expect(release).toHaveBeenCalledOnce();
@@ -84,7 +84,7 @@ describe.each(["early disposal", "shutdown"] as const)("failure during %s", (tri
         error: failure,
       });
       expect(owner.snapshot().cleanups).toBe(1);
-      await expect(owner.dispose()).rejects.toMatchObject({ errors: [failure] });
+      await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
       expect(disposalFailure(handle)).toBe(failure);
       expect(release).toHaveBeenCalledOnce();
     },
@@ -99,7 +99,7 @@ it("rejects an asynchronous cleanup result and retains that protocol failure", a
   expect(failure).toBeInstanceOf(TypeError);
   expect(failure).toMatchObject({ message: "Synchronous cleanup must not return a Promise" });
   expect(disposalFailure(handle)).toBe(failure);
-  await expect(owner.dispose()).rejects.toMatchObject({ errors: [failure] });
+  await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
   expect(disposalFailure(handle)).toBe(failure);
   expect(release).toHaveBeenCalledOnce();
   expect(releaseFailed).toHaveBeenCalledOnce();
@@ -143,7 +143,7 @@ it.each(["release notification", "diagnostic capture"] as const)(
         expect(observation.error).toBe(failure);
       }
     } finally {
-      await expect(owner.dispose()).rejects.toMatchObject({ errors: [failure] });
+      await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
     }
     expect(release).toHaveBeenCalledOnce();
   },
@@ -157,7 +157,7 @@ it("owns the synchronous cleanup before control registration can release it", as
   expect(release).toHaveBeenCalledOnce();
   expect(owner.snapshot().cleanups).toBe(0);
   handle[Symbol.dispose]();
-  await owner.dispose();
+  await owner.stop();
   expect(release).toHaveBeenCalledOnce();
 });
 
@@ -170,7 +170,7 @@ it("keeps the original cleanup failure when registration reenters its failing re
   onMark((handle) => handle[Symbol.dispose]());
   expect(() => owner.registerSynchronousCleanup(() => release)).toThrow(failure);
   expect(disposalFailure(controls[0]!)).toBe(failure);
-  await expect(owner.dispose()).rejects.toMatchObject({ errors: [failure] });
+  await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
   expect(releaseFailed).toHaveBeenCalledOnce();
   expect(release).toHaveBeenCalledOnce();
 });
@@ -192,7 +192,7 @@ it.each(["registration", "rollback"] as const)(
       expect.objectContaining({ errors: [registrationFailure, cleanupFailure] }),
     );
     expect(disposalFailure(controls[0]!)).toBe(cleanupFailure);
-    await expect(owner.dispose()).rejects.toMatchObject({ errors: [cleanupFailure] });
+    await expect(owner.stop()).rejects.toMatchObject({ errors: [cleanupFailure] });
     expect(release).toHaveBeenCalledOnce();
   },
 );
@@ -200,7 +200,7 @@ it.each(["registration", "rollback"] as const)(
 it("rejects a closed owner before acquiring any retained reference", async () => {
   const { owner, claim, controls } = fixture();
   const acquire = vi.fn<() => Cleanup>(() => () => undefined);
-  await owner.dispose();
+  await owner.stop();
   expect(() => owner.registerSynchronousCleanup(acquire)).toThrow("closed to new work");
   expect(acquire).not.toHaveBeenCalled();
   expect(claim).not.toHaveBeenCalled();

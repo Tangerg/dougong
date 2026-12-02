@@ -1,9 +1,4 @@
-import {
-  DougongError,
-  lifetimeBusyCode,
-  lifetimeDisposedCode,
-  shutdownTimeoutCode,
-} from "../contracts/errors.js";
+import { DougongError, lifetimeDisposedCode, shutdownTimeoutCode } from "../contracts/errors.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
 import { abortReason, isAborted, onAbort } from "../primitives/abort.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
@@ -545,12 +540,6 @@ export class Lifetime {
     };
   }
 
-  seal() {
-    if (this.busy)
-      throw new DougongError(lifetimeBusyCode, "Lifetime has in-flight foreground work");
-    this.block();
-  }
-
   block() {
     for (const scope of this.#tree()) if (scope.#phase === "active") scope.#phase = "sealed";
   }
@@ -579,18 +568,6 @@ export class Lifetime {
   #detachStartupSignal() {
     this.#detachStartupAbort?.();
     this.#detachStartupAbort = undefined;
-  }
-
-  // Disposal requires idleness: in-flight foreground work rejects it with LIFETIME_BUSY.
-  dispose(): Promise<void> {
-    if (this.#completion) return this.#completion;
-    if (this.#phase === "disposed") return Promise.resolve();
-    try {
-      this.seal();
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    return this.#shutdown();
   }
 
   // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.

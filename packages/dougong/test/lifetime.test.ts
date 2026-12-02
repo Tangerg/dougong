@@ -105,7 +105,7 @@ describe("structured lifetime", () => {
     } finally {
       finish.resolve();
       const outcome = await Promise.allSettled([acquired]);
-      await owner.dispose();
+      await owner.stop();
       expect(outcome).toEqual([{ status: "rejected", reason: null }]);
       expect(release).toHaveBeenCalledOnce();
     }
@@ -137,7 +137,7 @@ describe("structured lifetime", () => {
     await Promise.all([completed.result, started.promise]);
     await completed[Symbol.asyncDispose]();
     expect(owner.snapshot().tasks).toBe(1);
-    await owner.dispose();
+    await owner.stop();
     expect(completedSignal.aborted).toBe(false);
     expect(liveSignal.aborted).toBe(true);
     expect(settled).toBe(true);
@@ -161,7 +161,7 @@ describe("structured lifetime", () => {
     pending.resolve();
     await disposing;
     expect(settled).toBe(true);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("publishes task completion before cancellation can reenter disposal", async () => {
@@ -187,7 +187,7 @@ describe("structured lifetime", () => {
     const completion = task[Symbol.asyncDispose]();
     await completion;
     expect(reentrant).toBe(completion);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("reports failures after cancellation unless rejection is the cancellation outcome", async () => {
@@ -209,7 +209,7 @@ describe("structured lifetime", () => {
     await started.promise;
     await Promise.all([failed[Symbol.asyncDispose](), cancelled[Symbol.asyncDispose]()]);
     expect(report).toHaveBeenCalledExactlyOnceWith(failure);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("runs cleanup in LIFO order and attempts every item despite failure", async () => {
@@ -226,7 +226,7 @@ describe("structured lifetime", () => {
     owner.defer(() => {
       trace.push("third");
     });
-    await expect(owner.dispose()).rejects.toMatchObject({ errors: expect.any(Array) });
+    await expect(owner.stop()).rejects.toMatchObject({ errors: expect.any(Array) });
     expect(trace).toEqual(["third", "second", "first"]);
     expect(owner.snapshot().unresolved).toHaveLength(2);
     expect(owner.phase).toBe("quarantined");
@@ -243,7 +243,7 @@ describe("structured lifetime", () => {
     const early = cleanup[Symbol.asyncDispose]();
     await entered.promise;
     let stopped = false;
-    const stopping = owner.dispose().then(() => {
+    const stopping = owner.stop().then(() => {
       stopped = true;
     });
     await Promise.resolve();
@@ -265,7 +265,7 @@ describe("structured lifetime", () => {
     await completion;
     expect(reentrant).toBe(completion);
     expect(release).toHaveBeenCalledOnce();
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("does not replay early failed cleanup and keeps its unresolved obligation", async () => {
@@ -276,7 +276,7 @@ describe("structured lifetime", () => {
     });
     const cleanup = owner.defer(release);
     await expect(cleanup[Symbol.asyncDispose]()).rejects.toBe(failure);
-    await expect(owner.dispose()).rejects.toBeInstanceOf(AggregateError);
+    await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
     expect(release).toHaveBeenCalledOnce();
     expect(owner.snapshot().unresolved[0]?.error.message).toBe(failure.message);
   });
@@ -298,7 +298,7 @@ describe("structured lifetime", () => {
     await session[Symbol.asyncDispose]();
     expect(owner.snapshot().children).toEqual([]);
     expect(snapshot.children[0]?.children).toHaveLength(1);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("keeps labels descriptive rather than treating them as unique identities", async () => {
@@ -306,7 +306,7 @@ describe("structured lifetime", () => {
     owner.child("worker");
     owner.child("worker");
     expect(owner.snapshot().children.map((child) => child.label)).toEqual(["worker", "worker"]);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("does not publish listeners or contributions from failed setup", async () => {
@@ -380,7 +380,7 @@ describe("structured lifetime", () => {
     }
     expect(() => contribution.update("late")).toThrow("disposed");
     contribution[Symbol.dispose]();
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("supports await using for asynchronous child ownership", async () => {
@@ -398,7 +398,7 @@ describe("structured lifetime", () => {
     }
     trace.push("after");
     expect(trace).toEqual(["open", "closed", "after"]);
-    await owner.dispose();
+    await owner.stop();
     expect(trace).toEqual(["open", "closed", "after"]);
   });
 
@@ -418,7 +418,7 @@ describe("structured lifetime", () => {
     await events.emit(notice, "after");
     expect(rootListener.mock.calls).toEqual([["before"], ["after"]]);
     expect(childListener.mock.calls).toEqual([["before"]]);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("prevents an obsolete contribution from deleting its replacement", async () => {
@@ -428,7 +428,7 @@ describe("structured lifetime", () => {
     const first = lifetime();
     const old = registry.store<string>(token).stage("owner/item", "old", first, () => undefined);
     first.publish();
-    await first.dispose();
+    await first.stop();
     const second = lifetime();
     const current = registry
       .store<string>(token)
@@ -442,7 +442,7 @@ describe("structured lifetime", () => {
     ).toEqual(["new"]);
     current[Symbol.dispose]();
     expect(view.get().length).toBe(0);
-    await second.dispose();
+    await second.stop();
   });
 
   it("closes contribution views with their owning lifetime", async () => {
@@ -450,7 +450,7 @@ describe("structured lifetime", () => {
     const registry = new ContributionRegistry(() => undefined);
     const view = registry.view(extensionPoint("view"), owner);
     expect(view.get().length).toBe(0);
-    await owner.dispose();
+    await owner.stop();
     const closed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
     expect(() => view.get()).toThrowError(closed);
     expect(() => view.subscribe(() => undefined)).toThrowError(closed);
@@ -475,7 +475,7 @@ describe("structured lifetime", () => {
       ),
     ).toEqual(["value"]);
     expect(notified).not.toHaveBeenCalled();
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("settles apply only after contribution publication and coalesces a complete batch", async () => {
@@ -520,7 +520,7 @@ describe("structured lifetime", () => {
       "owner:1/nested:2%2Fitem",
       "owner:1%2Fnested:2/item",
     ]);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("preserves undefined as a live contribution value", async () => {
@@ -546,7 +546,7 @@ describe("structured lifetime", () => {
         ({ value }) => value,
       ),
     ).toEqual([undefined]);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("publishes a scope tree with a child still finishing cleanup", async () => {
@@ -567,7 +567,7 @@ describe("structured lifetime", () => {
     ).toEqual(["value"]);
     draining.resolve();
     await closing;
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("publishes declarations from a child created after the root commit", async () => {
@@ -584,7 +584,7 @@ describe("structured lifetime", () => {
         ({ value }) => value,
       ),
     ).toEqual(["value"]);
-    await owner.dispose();
+    await owner.stop();
   });
 
   it("publishes a whole staged scope tree as one committed snapshot", async () => {
@@ -606,6 +606,6 @@ describe("structured lifetime", () => {
     registry.endBatch();
     expect(view.get().length).toBe(3);
     expect(sizes).toEqual([3]);
-    await owner.dispose();
+    await owner.stop();
   });
 });

@@ -62,6 +62,6 @@ it("retains a consumer and its provider when a synchronous disposer hides a pend
     expect(releases).toBe(1);
   } finally {
     pending.resolve();
-    await competing.dispose();
+    await competing.stop();
   }
 });

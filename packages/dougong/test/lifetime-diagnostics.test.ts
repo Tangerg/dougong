@@ -31,7 +31,7 @@ describe("Lifetime diagnostic projections", () => {
     expect(Object.isFrozen(before)).toBe(true);
     expect(Object.isFrozen(before.children)).toBe(true);
     expect(Object.isFrozen(before.unresolved)).toBe(true);
-    await lifetime.dispose();
+    await lifetime.stop();
     expect(lifetime.snapshot()).toMatchObject({ phase: "disposed", publications: 0 });
   });
 
@@ -51,7 +51,7 @@ describe("Lifetime diagnostic projections", () => {
     expect(snapshot.children.map((child) => [child.label, child.cleanups])).toEqual([
       ["session", 0],
     ]);
-    await lifetime.dispose();
+    await lifetime.stop();
     expect(lifetime.snapshot().children).toEqual([]);
   });
 
@@ -63,7 +63,7 @@ describe("Lifetime diagnostic projections", () => {
       throw new Error("connection not released");
     });
     const before = lifetime.snapshot();
-    await expect(lifetime.dispose()).rejects.toBeInstanceOf(AggregateError);
+    await expect(lifetime.stop()).rejects.toBeInstanceOf(AggregateError);
     const after = lifetime.snapshot();
     expect(before.children[0]?.children[0]?.phase).toBe("active");
     expect(after.phase).toBe("quarantined");
@@ -136,7 +136,7 @@ it("preserves the original child publication failure at its owner without a seco
     },
   }));
   root.publish();
-  const failure = await root.dispose().catch((error: unknown) => error);
+  const failure = await root.stop().catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(AggregateError);
   expect((failure as AggregateError).errors[0].errors[0]).toBe(original);
   expect(root.snapshot().children[0]).toMatchObject({

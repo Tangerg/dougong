@@ -70,10 +70,10 @@ it("gives a resource identity one release obligation across Lifetimes and acquis
   try {
     await expect(acquiring).rejects.toThrow("Resource already has a Lifetime owner");
     expect(() => first.use(resource)).toThrow("Resource already has a Lifetime owner");
-    await second.dispose();
+    await second.stop();
     expect(release).not.toHaveBeenCalled();
   } finally {
-    await Promise.all([first.dispose(), second.dispose()]);
+    await Promise.all([first.stop(), second.stop()]);
   }
   expect(release).toHaveBeenCalledOnce();
 });
@@ -100,11 +100,11 @@ it("reserves a resource before its disposer getter can reenter another Lifetime"
   first.use(resource);
   try {
     expect(competing).toBeInstanceOf(TypeError);
-    await first.dispose();
+    await first.stop();
     expect(release).toHaveBeenCalledOnce();
     second.use(resource);
   } finally {
-    await Promise.all([first.dispose(), second.dispose()]);
+    await Promise.all([first.stop(), second.stop()]);
   }
   expect(release).toHaveBeenCalledTimes(2);
 });
@@ -120,7 +120,7 @@ it("retains the resource claim while cleanup is pending and after its failure", 
   });
   const resource = { [Symbol.asyncDispose]: release };
   first.use(resource);
-  const closing = first.dispose();
+  const closing = first.stop();
   const failure = closing.catch((error: unknown) => error);
   try {
     await started.promise;
@@ -132,7 +132,7 @@ it("retains the resource claim while cleanup is pending and after its failure", 
   await expect(second.acquire(() => resource)).rejects.toThrow(
     "Resource already has a Lifetime owner",
   );
-  await second.dispose();
+  await second.stop();
   expect(first.snapshot().unresolved).toHaveLength(1);
   expect(release).toHaveBeenCalledOnce();
 });
@@ -151,7 +151,7 @@ it("releases a failed capture claim so the resource can be corrected and adopted
   expect(() => first.use(resource)).toThrow("capture failed");
   failure = false;
   second.use(resource);
-  await Promise.all([first.dispose(), second.dispose()]);
+  await Promise.all([first.stop(), second.stop()]);
   expect(release).toHaveBeenCalledOnce();
 });
 
@@ -169,7 +169,7 @@ it("keeps a timed out resource claimed until its actual cleanup settles", async 
   const resource = { [Symbol.asyncDispose]: release };
   first.use(resource);
   try {
-    const closing = first.dispose();
+    const closing = first.stop();
     const failure = closing.catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(10);
     expect(await failure).toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
@@ -178,11 +178,11 @@ it("keeps a timed out resource claimed until its actual cleanup settles", async 
     await vi.advanceTimersByTimeAsync(0);
     expect(first.phase).toBe("disposed");
     second.use(resource);
-    await second.dispose();
+    await second.stop();
     expect(release).toHaveBeenCalledTimes(2);
   } finally {
     pending.resolve();
     vi.useRealTimers();
-    await second.dispose();
+    await second.stop();
   }
 });

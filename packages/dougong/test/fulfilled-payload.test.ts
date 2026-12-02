@@ -38,7 +38,7 @@ it.each([false, true])(
     } catch (error) {
       receipt = error;
     }
-    await owner.dispose();
+    await owner.stop();
     expect({
       receivedResource: (receipt as { resource?: unknown })?.resource === resource,
       reads,
@@ -114,7 +114,7 @@ it("spawn must preserve a fulfilled native Promise payload", async () => {
   } catch (error) {
     result = error;
   }
-  await owner.dispose();
+  await owner.stop();
   expect((result as { readonly value?: unknown })?.value).toBe(payload);
   expect(Object.isFrozen(result)).toBe(true);
   expect(reads).toBe(1);

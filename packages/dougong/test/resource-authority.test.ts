@@ -85,7 +85,7 @@ it.each(["borrow", "task"] as const)(
       expect(owner.snapshot()).toMatchObject({ foreground: 0, tasks: 0 });
     } finally {
       gate.resolve();
-      await owner.dispose();
+      await owner.stop();
     }
   },
 );
@@ -111,7 +111,7 @@ it.each(["borrow", "task"] as const)(
     expect(caught).toEqual([failure]);
     expect(report).toHaveBeenCalledTimes(kind === "task" ? 1 : 0);
     expect(owner.snapshot()).toMatchObject({ foreground: 0, tasks: 0 });
-    await owner.dispose();
+    await owner.stop();
   },
 );
 
@@ -205,7 +205,7 @@ it("isolates listener ownership across retired Lifetime signals", async () => {
   const lifetime = new Lifetime({ resourceAuthority, label: "root", report() {} });
   const firstChild = lifetime.child("a");
   const secondChild = lifetime.child("b");
-  await lifetime.dispose();
+  await lifetime.stop();
   const listener = vi.fn<() => void>();
   const retired = firstChild.signal;
   retired.addEventListener("abort", listener);
@@ -254,7 +254,7 @@ it("propagates only an actual parent cancellation to child scopes and tasks", as
   } finally {
     gate.resolve();
     await task.result;
-    await owner.dispose();
+    await owner.stop();
   }
 });
 
@@ -433,7 +433,7 @@ it.each(["task", "acquisition"] as const)(
     Object.defineProperty(result, "then", {
       value: (accept: () => void) => Promise.resolve().then(accept),
     });
-    const closing = owner.dispose();
+    const closing = owner.stop();
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect(cleanup).not.toHaveBeenCalled();
@@ -512,7 +512,7 @@ it.each(["deferred cleanup", "child"] as const)(
         throw new Error("caller-supplied catch");
       },
     });
-    const result = Promise.allSettled([root.dispose()]);
+    const result = Promise.allSettled([root.stop()]);
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect(releaseParent).not.toHaveBeenCalled();

@@ -76,7 +76,7 @@ type DraftState =
       readonly phase: "open";
       readonly port: ChangePort;
       readonly operations: ChangeOperation[];
-      readonly targets: Set<object>;
+      readonly targets: Set<InstallationRecord | GroupNode>;
     }
   | { readonly phase: "planned" };
 
@@ -163,7 +163,7 @@ class ChangeSetDraft {
     const declaration = captureInstallationDeclaration(plugin, input.configuration, input.origin);
     this.#requireOpen();
     const installation = port.createInstallation(input.id, group);
-    this.#stage(installation, { kind: "install", installation, declaration });
+    this.#stage({ kind: "install", installation, declaration });
     return installation.facade as unknown as Installation<Arguments[0]>;
   }
 
@@ -189,16 +189,12 @@ class ChangeSetDraft {
         }
       : { kind: "configure", configuration: captureConfiguration(input.configuration) };
     const record = port.resolveInstallation(installation);
-    this.#stage(record, {
-      kind: "update",
-      installation: record,
-      update: Object.freeze(replacement),
-    });
+    this.#stage({ kind: "update", installation: record, update: Object.freeze(replacement) });
   }
 
   remove<Declaration extends AnyPlugin>(installation: Installation<Declaration>) {
     const record = this.#requireOpen().port.resolveInstallation(installation);
-    this.#stage(record, { kind: "remove", installation: record });
+    this.#stage({ kind: "remove", installation: record });
   }
 
   group(id: string, parent?: Group) {
@@ -208,17 +204,18 @@ class ChangeSetDraft {
       id,
       parent === undefined ? undefined : port.resolveGroup(parent),
     );
-    this.#stage(group, { kind: "group", group });
+    this.#stage({ kind: "group", group });
     return group.facade;
   }
 
   removeGroup(group: Group) {
     const record = this.#requireOpen().port.resolveGroup(group);
-    this.#stage(record, { kind: "removeGroup", group: record });
+    this.#stage({ kind: "removeGroup", group: record });
   }
 
-  #stage(target: object, operation: ChangeOperation) {
+  #stage(operation: ChangeOperation) {
     const { targets, operations } = this.#requireOpen();
+    const target = "group" in operation ? operation.group : operation.installation;
     if (targets.has(target)) throw new TypeError("A target can appear only once in a ChangeSet");
     if (operation.kind === "install") this.#authority.track(operation.installation);
     targets.add(target);

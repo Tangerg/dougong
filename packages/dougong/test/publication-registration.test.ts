@@ -69,7 +69,7 @@ it.each(["listener", "contribution"] as const)(
       kind: "publication",
       error: failure,
     });
-    await expect(root.dispose()).rejects.toBeInstanceOf(AggregateError);
+    await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
     expect(withdraw).toHaveBeenCalledOnce();
   },
 );
@@ -80,14 +80,14 @@ it.each(["listener", "contribution"] as const)(
     const { root, child, hub, store, view, onMark } = fixture();
     let closing!: Promise<void>;
     onMark(() => {
-      closing = child.dispose();
+      closing = child.stop();
     });
     if (kind === "listener") hub.stage("notice", () => undefined, child);
     else store.stage("owner/item", 1, child, () => undefined);
     await closing;
     expect(child.snapshot()).toMatchObject({ phase: "disposed", publications: 0 });
     expect(view.get()).toEqual([]);
-    await root.dispose();
+    await root.stop();
   },
 );
 
@@ -106,7 +106,7 @@ it.each(["listener", "contribution"] as const)(
     expect(register).toThrow(failure);
     expect(child.snapshot().publications).toBe(0);
     expect(view.get()).toEqual([]);
-    await root.dispose();
+    await root.stop();
   },
 );
 
@@ -121,7 +121,7 @@ it("reserves a contribution identity before control registration can reenter it"
   });
   store.stage("owner/item", 1, child, () => undefined);
   expect(await view.use("owner/item", (value) => value)).toEqual({ value: 1 });
-  await root.dispose();
+  await root.stop();
 });
 
 it("joins a completed withdrawal when control registration closes its owner and then fails", async () => {
@@ -130,7 +130,7 @@ it("joins a completed withdrawal when control registration closes its owner and 
   const withdraw = vi.fn<() => void>();
   let closing!: Promise<void>;
   onMark(() => {
-    closing = child.dispose();
+    closing = child.stop();
     throw failure;
   });
   expect(() =>
@@ -139,7 +139,7 @@ it("joins a completed withdrawal when control registration closes its owner and 
   await closing;
   expect(withdraw).toHaveBeenCalledOnce();
   expect(child.snapshot().publications).toBe(0);
-  await root.dispose();
+  await root.stop();
 });
 
 it("retains a failed registration rollback as one publication obligation", async () => {
@@ -165,6 +165,6 @@ it("retains a failed registration rollback as one publication obligation", async
     publications: 1,
     unresolved: [{ kind: "publication", error: { message: withdrawalFailure.message } }],
   });
-  await expect(root.dispose()).rejects.toBeInstanceOf(AggregateError);
+  await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
   expect(withdraw).toHaveBeenCalledOnce();
 });

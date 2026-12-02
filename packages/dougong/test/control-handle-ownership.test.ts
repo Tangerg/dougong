@@ -90,7 +90,7 @@ it.each(adoptionMethods)(
       expect(other.snapshot()).toMatchObject({ cleanups: 0, acquisitions: 0 });
     } finally {
       finish.resolve();
-      await Promise.all([owner.dispose(), other.dispose()]);
+      await Promise.all([owner.stop(), other.stop()]);
     }
   },
 );
@@ -117,8 +117,8 @@ it("keeps one failed cleanup obligation after refusing its control handle", asyn
     });
     expect(other.snapshot()).toMatchObject({ cleanups: 0, unresolved: [] });
   } finally {
-    await expect(owner.dispose()).rejects.toThrow("unresolved cleanup obligations");
-    await other.dispose();
+    await expect(owner.stop()).rejects.toThrow("unresolved cleanup obligations");
+    await other.stop();
   }
 });
 
@@ -145,6 +145,6 @@ it("retains the first ownership and terminal detachment of contribution view sub
     expect(listener).toHaveBeenCalledOnce();
     expect(other.snapshot().cleanups).toBe(0);
   } finally {
-    await Promise.all([owner.dispose(), other.dispose()]);
+    await Promise.all([owner.stop(), other.stop()]);
   }
 });

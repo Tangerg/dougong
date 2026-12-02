@@ -72,7 +72,7 @@ it.each(["listener", "contribution", "emission"])(
     const reflect = <T extends object>(token: T): T =>
       new Proxy(token, {
         getOwnPropertyDescriptor(target, key) {
-          closing ??= owner.dispose();
+          closing ??= owner.stop();
           return Reflect.getOwnPropertyDescriptor(target, key);
         },
       });
@@ -90,7 +90,7 @@ it.each(["listener", "contribution", "emission"])(
     expect(notified).not.toHaveBeenCalled();
     await otherEvents.emit(notice);
     expect(notified).toHaveBeenCalledOnce();
-    await observer.dispose();
+    await observer.stop();
   },
 );
 

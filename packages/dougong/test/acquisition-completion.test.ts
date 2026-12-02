@@ -132,7 +132,7 @@ it("seals new work while delivering an already admitted acquisition to its Task"
   );
   try {
     await entered.promise;
-    owner.seal();
+    owner.block();
     const factory = vi.fn<() => Disposable>(() => resource);
     expect(() => owner.acquire(factory)).toThrow("closed to new work");
     expect(() => owner.spawn(factory)).toThrow("closed to new work");
@@ -150,7 +150,7 @@ it("seals new work while delivering an already admitted acquisition to its Task"
     expect(release).not.toHaveBeenCalled();
   } finally {
     opening.resolve(resource);
-    await owner.dispose();
+    await owner.stop();
   }
   expect(release).toHaveBeenCalledOnce();
 });
@@ -166,7 +166,7 @@ it("preserves a factory's independent AbortError instead of treating its name as
     expect(report).toHaveBeenCalledExactlyOnceWith(failure);
     expect(owner.snapshot()).toMatchObject({ cleanups: 0, acquisitions: 0, tasks: 0 });
   } finally {
-    await owner.dispose();
+    await owner.stop();
   }
 });
 
@@ -184,7 +184,7 @@ it("reclaims a genuinely cancelled acquisition once with its original cancellati
   const outcome = task.result.catch((error: unknown) => error);
   const taskSignal = await entered.promise;
   const lifetimeSignal = owner.signal;
-  const stopping = owner.dispose();
+  const stopping = owner.stop();
   opening.resolve(resource);
   expect(await outcome).toBe(lifetimeSignal.reason);
   expect(taskSignal.reason).toBe(lifetimeSignal.reason);
