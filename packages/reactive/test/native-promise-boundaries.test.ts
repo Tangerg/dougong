@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
 import { batch, computed, signal } from "../src";
@@ -175,27 +176,10 @@ it.each(["constructor", "species"] as const)(
 );
 
 it("observes rejected decorated native Promises without creating another unhandled rejection", () => {
-  const source = new URL("../../../tooling/internal/async-result.ts", import.meta.url);
-  const program = `
-    import { assertSynchronous } from ${JSON.stringify(source.href)};
-    const unhandled = [];
-    process.on("unhandledRejection", (error) => unhandled.push(error));
-    let rejected = 0;
-    for (const throwing of [false, true]) {
-      const pending = Promise.withResolvers();
-      Object.defineProperty(pending.promise, "then", throwing
-        ? { get() { throw new Error("public getter failure"); } }
-        : { value: undefined });
-      try { assertSynchronous(pending.promise, "synchronous result required"); }
-      catch (error) { if (error instanceof TypeError) rejected++; else throw error; }
-      pending.reject(new Error("original native rejection"));
-    }
-    await new Promise((resolve) => setImmediate(resolve));
-    console.log(JSON.stringify({ rejected, unhandled: unhandled.length }));
-  `;
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", program], {
-    encoding: "utf8",
-    timeout: 5_000,
-  });
+  const fixture = fileURLToPath(
+    new URL("./fixtures/decorated-native-rejection.mjs", import.meta.url),
+  );
+  // An isolated process observes unhandled rejections without failing the test runner.
+  const output = execFileSync(process.execPath, [fixture], { encoding: "utf8", timeout: 5_000 });
   expect(JSON.parse(output)).toEqual({ rejected: 2, unhandled: 0 });
 });

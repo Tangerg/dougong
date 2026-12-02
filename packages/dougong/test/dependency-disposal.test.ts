@@ -9,6 +9,7 @@ import {
   optional,
   service,
   type ChildLifetime,
+  type Service,
   type Task,
 } from "../src/index";
 
@@ -221,10 +222,7 @@ it("retains the previous optional binding after removal fails and drains unaffec
 });
 
 it("retains a failed candidate's actual provider generation instead of its previous binding", async () => {
-  const originalService = service<number>("release/original-provider");
-  const replacementService = service<number>("release/replacement-provider");
-  const releaseOriginalProvider = vi.fn<() => void>();
-  const releaseReplacementProvider = vi.fn<() => void>();
+  const { originalService, replacementService, providers } = switchableProviders("release");
   const releaseOld = vi.fn<() => void>();
   const releaseNew = vi.fn<() => never>(() => {
     throw new Error("new cleanup failed");
@@ -232,28 +230,7 @@ it("retains a failed candidate's actual provider generation instead of its previ
   const host = createHost({
     resourceAuthority,
     installations: [
-      {
-        id: "original-provider",
-        plugin: definePlugin({
-          name: "original-provider",
-          provides: { originalService },
-          setup({ lifetime }) {
-            lifetime.defer(releaseOriginalProvider);
-            return { originalService: 1 };
-          },
-        }),
-      },
-      {
-        id: "replacement-provider",
-        plugin: definePlugin({
-          name: "replacement-provider",
-          provides: { replacementService },
-          setup({ lifetime }) {
-            lifetime.defer(releaseReplacementProvider);
-            return { replacementService: 2 };
-          },
-        }),
-      },
+      ...providers.installations,
       {
         id: "consumer",
         plugin: definePlugin({
@@ -284,8 +261,8 @@ it("retains a failed candidate's actual provider generation instead of its previ
   });
   expect(releaseOld).toHaveBeenCalledOnce();
   expect(releaseNew).toHaveBeenCalledOnce();
-  expect(releaseOriginalProvider).toHaveBeenCalledOnce();
-  expect(releaseReplacementProvider).not.toHaveBeenCalled();
+  expect(providers.releaseOriginal).toHaveBeenCalledOnce();
+  expect(providers.releaseReplacement).not.toHaveBeenCalled();
   expect(
     host.diagnostics
       .get()
@@ -350,38 +327,14 @@ it("drains independent startup candidates after a failed candidate cannot releas
 });
 
 it("uses restored declarations when restoration cleanup retains a dependency", async () => {
-  const originalService = service<number>("release/restore-original-provider");
-  const replacementService = service<number>("release/restore-replacement-provider");
-  const releaseOriginalProvider = vi.fn<() => void>();
-  const releaseReplacementProvider = vi.fn<() => void>();
+  const { originalService, replacementService, providers } = switchableProviders("release/restore");
   const releaseIndependent = vi.fn<() => void>();
   const restorationFailure = new Error("restored cleanup failed");
   let attempts = 0;
   const host = createHost({
     resourceAuthority,
     installations: [
-      {
-        id: "original-provider",
-        plugin: definePlugin({
-          name: "original-provider",
-          provides: { originalService },
-          setup({ lifetime }) {
-            lifetime.defer(releaseOriginalProvider);
-            return { originalService: 1 };
-          },
-        }),
-      },
-      {
-        id: "replacement-provider",
-        plugin: definePlugin({
-          name: "replacement-provider",
-          provides: { replacementService },
-          setup({ lifetime }) {
-            lifetime.defer(releaseReplacementProvider);
-            return { replacementService: 2 };
-          },
-        }),
-      },
+      ...providers.installations,
       {
         id: "independent",
         plugin: definePlugin({
@@ -421,8 +374,8 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
   const error = await host.apply(await host.plan(change)).catch((error: unknown) => error);
   expect(error).toMatchObject({ details: { outcome: "quarantined", phase: "restore" } });
   expect(failures(error).filter((cause) => cause === restorationFailure)).toHaveLength(1);
-  expect(releaseOriginalProvider).not.toHaveBeenCalled();
-  expect(releaseReplacementProvider).toHaveBeenCalledOnce();
+  expect(providers.releaseOriginal).not.toHaveBeenCalled();
+  expect(providers.releaseReplacement).toHaveBeenCalledOnce();
   expect(releaseIndependent).toHaveBeenCalledOnce();
   expect(
     host.diagnostics
@@ -721,3 +674,34 @@ it("starts independent shutdown branches while protecting a provider until its l
   }
   expect(order).toEqual(["independent", "consumer", "provider"]);
 });
+
+// A consumer can move its binding between these providers; each release is recorded separately.
+function switchableProviders(prefix: string) {
+  const originalService = service<number>(`${prefix}/original-provider`);
+  const replacementService = service<number>(`${prefix}/replacement-provider`);
+  const releaseOriginal = vi.fn<() => void>();
+  const releaseReplacement = vi.fn<() => void>();
+  const provider = (id: string, token: Service<number>, value: number, release: () => void) => ({
+    id,
+    plugin: definePlugin({
+      name: id,
+      provides: { provided: token },
+      setup({ lifetime }) {
+        lifetime.defer(release);
+        return { provided: value };
+      },
+    }),
+  });
+  return {
+    originalService,
+    replacementService,
+    providers: {
+      releaseOriginal,
+      releaseReplacement,
+      installations: [
+        provider("original-provider", originalService, 1, releaseOriginal),
+        provider("replacement-provider", replacementService, 2, releaseReplacement),
+      ],
+    },
+  };
+}

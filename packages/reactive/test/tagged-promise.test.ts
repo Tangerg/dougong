@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { batch, observe, signal, type ObservationOwner } from "../src";
 import { captureThenable } from "../src/async-result";
@@ -95,30 +96,10 @@ it("composes observation with a tagged structural Task result", async () => {
 });
 
 it("observes the real structural rejection after rejecting tagged asynchronous misuse", () => {
-  const source = new URL("../../../tooling/internal/async-result.ts", import.meta.url);
-  const program = `
-    import { assertSynchronous } from ${JSON.stringify(source.href)};
-    const pending = Promise.withResolvers();
-    const unhandled = [];
-    process.on("unhandledRejection", (error) => unhandled.push(error));
-    let thenCalls = 0;
-    const prototype = { [Symbol.toStringTag]: "Promise" };
-    const result = Object.create(prototype, {
-      then: { value(resolve, reject) {
-        thenCalls++;
-        return pending.promise.then(resolve, reject);
-      } },
-    });
-    let rejected = false;
-    try { assertSynchronous(result, "synchronous result required"); }
-    catch (error) { rejected = error instanceof TypeError && error.message === "synchronous result required"; }
-    pending.reject(new Error("original structural rejection"));
-    await new Promise((resolve) => setImmediate(resolve));
-    console.log(JSON.stringify({ rejected, thenCalls, unhandled: unhandled.length }));
-  `;
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", program], {
-    encoding: "utf8",
-    timeout: 5_000,
-  });
+  const fixture = fileURLToPath(
+    new URL("./fixtures/tagged-structural-rejection.mjs", import.meta.url),
+  );
+  // An isolated process observes unhandled rejections without failing the test runner.
+  const output = execFileSync(process.execPath, [fixture], { encoding: "utf8", timeout: 5_000 });
   expect(JSON.parse(output)).toEqual({ rejected: true, thenCalls: 1, unhandled: 0 });
 });
