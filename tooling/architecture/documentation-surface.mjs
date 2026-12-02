@@ -12,29 +12,15 @@ import { errorDocumentationFailures, sourceErrorCodes } from "./error-code-surfa
 import { documentationTarget, MarkdownDocument } from "./markdown-document.mjs";
 import { architectureRules, sourceExtensions } from "./rules.mjs";
 import { retiredVocabulary } from "./vocabulary.mjs";
-import { publishedDirectories } from "../packages.mjs";
+import { publishedDirectories, workspaceSourceEntrypoints } from "../packages.mjs";
+import publicContract from "./public-api.json" with { type: "json" };
 
 const retiredIdentifiers = new Set(retiredVocabulary);
-const GUARD_PAGES = ["docs/reference/guards.md", "docs/en/reference/guards.md"];
-
-const PUBLIC_DOCUMENTATION = {
-  "@dougongjs/reactive": [
-    ["Chinese", ["docs/guide/reactive.md"]],
-    ["English", ["docs/en/guide/reactive.md"]],
-  ],
-  dougong: [
-    ["Chinese", ["docs/reference/core-api.md", "docs/reference/errors.md"]],
-    ["English", ["docs/en/reference/core-api.md", "docs/en/reference/errors.md"]],
-  ],
-  "dougong/advanced": [
-    ["Chinese", ["docs/reference/core-api.md"]],
-    ["English", ["docs/en/reference/core-api.md"]],
-  ],
-  "@dougongjs/platform": [
-    ["Chinese", ["docs/reference/platform.md", "docs/reference/errors.md"]],
-    ["English", ["docs/en/reference/platform.md", "docs/en/reference/errors.md"]],
-  ],
-};
+const locales = [
+  { key: "root", name: "Chinese", prefix: "" },
+  { key: "en", name: "English", prefix: "en/" },
+];
+const guardPages = locales.map(({ prefix }) => `docs/${prefix}reference/guards.md`);
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -57,16 +43,14 @@ export async function inspectDocumentation(surfaces) {
   if (!sourceConfiguration || sourceConfiguration.errors.length)
     throw new TypeError("Cannot read the source compiler configuration");
   const sourceProgram = typescript.createProgram(
-    ["packages/dougong/src", "packages/platform/src"].flatMap((directory) =>
-      globSync(`${directory}/**/*.{${sourceExtensions.join(",")}}`),
+    publishedDirectories.flatMap((directory) =>
+      globSync(`${directory}/src/**/*.{${sourceExtensions.join(",")}}`),
     ),
     sourceConfiguration.options,
   );
-  const sourceCodes = sourceErrorCodes(
-    sourceProgram,
-    "packages/dougong/src/index.ts",
-    "DougongError",
-  );
+  const coreEntry = workspaceSourceEntrypoints(process.cwd()).get("dougong");
+  if (!coreEntry) throw new TypeError("Cannot locate the Core source entrypoint for error checks");
+  const sourceCodes = sourceErrorCodes(sourceProgram, coreEntry, "DougongError");
   // Check all pages so retired error codes cannot survive outside the canonical reference table.
   const MARKDOWN_FILES = [
     ...globSync("docs/**/*.md"),
@@ -99,25 +83,12 @@ export async function inspectDocumentation(surfaces) {
   );
 
   // Derive navigation from Markdown pages so a second inventory cannot silently drift.
-  for (const locale of [
-    {
-      key: "root",
-      name: "Chinese",
-      prefix: "",
-      home: "docs/index.md",
-      pages: ["docs/guide/*.md", "docs/reference/*.md", "docs/examples.md"],
-    },
-    {
-      key: "en",
-      name: "English",
-      prefix: "en/",
-      home: "docs/en/index.md",
-      pages: ["docs/en/guide/*.md", "docs/en/reference/*.md", "docs/en/examples.md"],
-    },
-  ]) {
+  for (const locale of locales) {
+    const directory = `docs/${locale.prefix}`;
+    const home = `${directory}index.md`;
     const expected = new Set(
-      locale.pages
-        .flatMap((pattern) => globSync(pattern))
+      ["guide/*.md", "reference/*.md", "examples.md"]
+        .flatMap((pattern) => globSync(directory + pattern))
         .map((file) => `/${file.slice("docs/".length, -".md".length)}`),
     );
     const configuration = documentationConfiguration.site.locales[locale.key].themeConfig;
@@ -131,9 +102,9 @@ export async function inspectDocumentation(surfaces) {
     }
     const homepage = new Set(
       documents
-        .get(locale.home)
+        .get(home)
         .links()
-        .map(({ target }) => documentationTarget(locale.home, target))
+        .map(({ target }) => documentationTarget(home, target))
         .filter((target) => target?.startsWith("/docs/"))
         .map((target) => target.slice("/docs".length, -".md".length)),
     );
@@ -171,7 +142,7 @@ export async function inspectDocumentation(surfaces) {
       failures.push(`${documentPath}: ${failure}`);
   }
 
-  for (const page of GUARD_PAGES) {
+  for (const page of guardPages) {
     const documented = new Set(
       documents
         .get(page)
@@ -187,7 +158,7 @@ export async function inspectDocumentation(surfaces) {
 
   const testConfiguration = await resolveTestConfiguration();
   for (const directory of publishedDirectories) {
-    for (const page of GUARD_PAGES) {
+    for (const page of guardPages) {
       for (const failure of coverageDocumentationFailures(
         testConfiguration.test.coverage.thresholds,
         directory,
@@ -196,22 +167,34 @@ export async function inspectDocumentation(surfaces) {
         failures.push(`${page}: ${failure}`);
     }
   }
-  for (const [packageName, languages] of Object.entries(PUBLIC_DOCUMENTATION)) {
-    const surface = surfaces.get(packageName);
-    if (!surface) continue;
+  for (const [specifier, surface] of surfaces) {
+    const paths = publicContract[specifier]?.documentation;
+    if (!paths?.length) {
+      failures.push(`${specifier}: no public documentation pages assigned`);
+      continue;
+    }
     const exported = [...surface.values, ...surface.types];
-    for (const [language, documentPaths] of languages) {
+    for (const { name, prefix } of locales) {
       const documented = new Set(
-        documentPaths.flatMap((documentPath) =>
-          documents
-            .get(documentPath)
+        paths.flatMap((path) => {
+          const documentPath = `docs/${prefix}${path}`;
+          const document = documents.get(documentPath);
+          if (!document) {
+            failures.push(`${specifier}: ${name} documentation page '${documentPath}' is missing`);
+            return [];
+          }
+          return document
             .codeFragments()
-            .flatMap((code) => [...code.matchAll(/[$A-Z_a-z][$\w]*/g)].map(([name]) => name)),
-        ),
+            .flatMap((code) =>
+              [...code.matchAll(/[$A-Z_a-z][$\w]*/g)].map(([identifier]) => identifier),
+            );
+        }),
       );
-      for (const name of exported) {
-        if (!documented.has(name)) {
-          failures.push(`${packageName}: ${language} documentation omits public export '${name}'`);
+      for (const exportedName of exported) {
+        if (!documented.has(exportedName)) {
+          failures.push(
+            `${specifier}: ${name} documentation omits public export '${exportedName}'`,
+          );
         }
       }
     }

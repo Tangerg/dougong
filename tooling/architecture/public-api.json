@@ -1,5 +1,6 @@
 {
   "@dougongjs/reactive": {
+    "documentation": ["guide/reactive.md"],
     "values": [
       "asyncDisposeSymbol",
       "batch",
@@ -22,6 +23,7 @@
     ]
   },
   "dougong": {
+    "documentation": ["reference/core-api.md", "reference/errors.md"],
     "values": [
       "ConfigurationValidationError",
       "DougongError",
@@ -115,6 +117,7 @@
     ]
   },
   "dougong/advanced": {
+    "documentation": ["reference/core-api.md"],
     "values": [
       "SnapshotPublisher",
       "ReadonlyMapSnapshot",
@@ -132,6 +135,7 @@
     "types": []
   },
   "@dougongjs/platform": {
+    "documentation": ["reference/platform.md", "reference/errors.md"],
     "values": [
       "ImportLoader",
       "MemoryLoader",

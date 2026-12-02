@@ -66,7 +66,7 @@ Core 的安装变更经由 `host.change()` → `host.plan()` → `host.apply()`�
 | 面向 | 当前方案 | 权威位置 |
 | --- | --- | --- |
 | UI 与文档 | VitePress 默认主题和一份局部 CSS，双语导航由同一路由清单生成 | [站点配置](../docs/.vitepress/config.mts)、[主题](../docs/.vitepress/theme) |
-| API 与数据校验 | ESM 和 TypeScript 公开声明，Core 配置使用 Standard Schema，Platform Manifest 使用 Zod 与 semver | [配置捕获](../packages/dougong/src/composition/configuration.ts)、[Manifest](../packages/platform/src/artifacts/manifest.ts) |
+| API 与数据校验 | ESM 和 TypeScript 公开声明。API 清单记录各入口的导出和双语文档路径。Core 配置使用 Standard Schema，Platform Manifest 使用 Zod 与 semver | [API 清单](../tooling/architecture/public-api.json)、[配置捕获](../packages/dougong/src/composition/configuration.ts)、[Manifest](../packages/platform/src/artifacts/manifest.ts) |
 | 状态、存储与缓存 | 核心事实在内存中由明确对象持有，外部存储由应用提供。发行物缓存、加载等待与快照缓存职责各异 | 所有权表及 [Core 架构参考](../docs/reference/architecture.md) |
 | 权限、身份和环境 | 应用提供准入策略，加载隔离由部署环境提供。npm 会话使用工具自己的认证 | [准入](../packages/platform/src/admission/permissions.ts)、[发布请求](../tooling/release/release-request.mjs) |
 | 错误、重试与观测 | 错误码在包内具名声明，诊断记录可序列化投影。恢复与重试由实际义务的所有者决定 | [Core 错误](../packages/dougong/src/contracts/errors.ts)、[Platform 错误码](../packages/platform/src/errors/error-codes.ts)、[Lifetime 指南](../docs/guide/lifetime.md) |
