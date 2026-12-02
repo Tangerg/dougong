@@ -1,4 +1,4 @@
-import { isAborted, onAbort } from "./abort.js";
+import { onAbort } from "./abort.js";
 
 export class SerialQueue {
   readonly #pending = new Set<() => Promise<void>>();
@@ -34,7 +34,7 @@ export class SerialQueue {
             this.#pending.delete(start);
             result.reject(reason);
           });
-    if (signal !== undefined && isAborted(signal)) return result.promise;
+    if (signal?.aborted) return result.promise;
     this.#pending.add(start);
     if (!this.#draining) {
       this.#draining = true;

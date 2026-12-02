@@ -5,9 +5,8 @@ import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build, normalizePath } from "vite";
+import { build } from "vite";
 import { runtimeBaseline } from "../runtime-baseline.mjs";
-import { abortListenerPort } from "../packages.mjs";
 import { candidateOutput, packCandidates, writeVerifiedCandidates } from "./package-candidates.mjs";
 import { installConsumerDependencies } from "./install-dependencies.mjs";
 import { verifyBrowserBundle } from "./browser-runner.mjs";
@@ -73,7 +72,7 @@ try {
       stdio: "inherit",
     });
   }
-  // Compile the packed files as a browser consumer, including each package's private resolution conditions.
+  // Compile the packed files as a browser consumer.
   const browser = await build({
     configFile: false,
     root: workspace,
@@ -88,14 +87,6 @@ try {
   const bundledModules = output
     .filter((file) => file.type === "chunk")
     .flatMap((chunk) => Object.keys(chunk.modules));
-  for (const name of abortListenerPort.packages) {
-    const installed = packed.get(resolve(root, "packages", name));
-    if (
-      !installed ||
-      !bundledModules.includes(normalizePath(join(installed, abortListenerPort.targets.default)))
-    )
-      throw new Error(`${name}: browser build did not use its public cancellation protocol`);
-  }
   if (bundledModules.some((id) => id.includes("__vite-browser-external")))
     throw new Error("Browser consumer includes a Node-only module");
   await verifyBrowserBundle(output);

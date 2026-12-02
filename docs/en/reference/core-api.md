@@ -133,15 +133,9 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 | `isTrimmedText(value)` | Accept a non-empty string without surrounding whitespace. Identities compare by exact string, so this one rule keeps look-alike identities out of every layer. |
 | `captureLogger(logger)` | Capture the four methods and their original receiver once, preserving known return types; unknown input establishes only the method shape. |
 | `capturePluginDeclaration(input)` | Capture and validate an immutable `AnyPlugin` from unknown input through the same implementation used by `definePlugin` and Core installation; it runs neither setup nor schema and cannot recover erased configuration or Service types. |
-| `onAbort(signal, callback)` | Observe genuine cancellation once, passing its reason immediately if already aborted. The returned function detaches the callback. Dispatching an event named `abort` does not cancel a scope. |
+| `onAbort(signal, callback)` | Calls back once with the cancellation reason when the signal aborts, at once if it already has. The returned function detaches the observation. |
 
 `recordFields` requires every field at compile time, including optional fields and fields from each union member, and rejects extra fields. Each tuple element must name one definite field; a union-valued element cannot stand in for an exhaustive enumeration. Widened arrays, numeric or symbol keys, and open index signatures cannot prove completeness. The set declares which fields may occur; the input boundary still owns required-field and value validation.
-
-An earlier listener calling `stopImmediatePropagation()` cannot suppress genuine cancellation. Core and Reactive share the same native-state and detachment protocol.
-
-Node and browsers share one composition of public APIs. A native listener on the source owns subscription retention. A private dependent created with `AbortSignal.any` delegates through a weak reference so an abandoned observation cannot keep its source and callback alive. Both paths share one native-state check and detachment operation; synthetic events cannot advance cancellation, and detaching leaves unrelated source listeners intact. An observation on a temporary composite preserves native listener retention while its upstream source remains active.
-
-Shadowing an ordinary controller signal's `aborted`, `reason` or listener methods cannot change genuine cancellation. For `AbortSignal.timeout()` and composite signals, Node's native listener management still reads `aborted`. If a shadow getter throws, registration rolls back and rethrows that exact error. If it returns `true` before cancellation, retain the source signal or unsubscribe function until observation ends so Node cannot collect the pending signal prematurely.
 
 ## Declaration descriptions and executable plans
 

@@ -1,4 +1,4 @@
-import { isAborted, onAbort } from "./abort.js";
+import { onAbort } from "./abort.js";
 import {
   asyncDisposeSymbol,
   captureReadable,
@@ -155,14 +155,14 @@ class Observation<T, Child extends AsyncDisposable> {
     let detach: (() => void) | undefined;
     try {
       detach = onAbort(signal, () => this.#wakeDrain?.());
-      while (this.#binding && !isAborted(signal)) {
+      while (this.#binding && !signal.aborted) {
         if (!this.#dirty) {
           const wake = Promise.withResolvers<void>();
           this.#wakeDrain = wake.resolve;
           await wake.promise;
           this.#wakeDrain = undefined;
         }
-        while (this.#binding && !isAborted(signal) && this.#dirty) {
+        while (this.#binding && !signal.aborted && this.#dirty) {
           this.#dirty = false;
           await this.#replaceCurrent(signal);
         }
@@ -185,7 +185,7 @@ class Observation<T, Child extends AsyncDisposable> {
   // Clear the observed marker during replacement so interruption cannot leave a value without its owner.
   async #replaceCurrent(signal: AbortSignal) {
     const binding = this.#binding;
-    if (!binding || isAborted(signal)) return;
+    if (!binding || signal.aborted) return;
     const beforeCleanup = binding.source.get();
     // Notifications can preserve the value; compare again before tearing down its live resources.
     if (this.#observed.present && Object.is(beforeCleanup, this.#observed.value)) return;
@@ -198,7 +198,7 @@ class Observation<T, Child extends AsyncDisposable> {
       throw error;
     }
     this.#observed = { present: false };
-    if (!this.#binding || isAborted(signal)) return;
+    if (!this.#binding || signal.aborted) return;
 
     this.#createCurrent(signal);
   }
@@ -211,9 +211,9 @@ class Observation<T, Child extends AsyncDisposable> {
       "ObservationOwner.child() must return an AsyncDisposable",
     );
     // Creating a child can synchronously change the source, so subscribe before ownership and read afterward.
-    if (signal && isAborted(signal)) return;
+    if (signal?.aborted) return;
     const value = this.#requireBinding().source.get();
-    if (signal && isAborted(signal)) return;
+    if (signal?.aborted) return;
     this.#invokeObserver(value, current);
 
     if (!this.#binding) return;

@@ -1,5 +1,4 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { abortReason, isAborted } from "../primitives/abort.js";
 import { captureDataArray } from "../primitives/data-array.js";
 import { assertTrimmedText } from "../primitives/text.js";
 
@@ -166,12 +165,8 @@ export function isPropertyKey(value: unknown): value is PropertyKey {
 
 // Names alone cannot establish causality after cancellation overtakes an independent rejection.
 export function isCancellationReason(signal: AbortSignal, error: unknown) {
-  try {
-    if (!isAborted(signal)) return false;
-  } catch (cause) {
-    throw new TypeError("Cancellation classifier expects an AbortSignal", { cause });
-  }
-  const reason = abortReason(signal);
+  if (!signal.aborted) return false;
+  const reason: unknown = signal.reason;
   if (Object.is(error, reason)) return true;
   return (
     isError(error) &&

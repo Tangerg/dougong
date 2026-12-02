@@ -50,9 +50,9 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 Lifetime 的 `unresolved` 按 `kind` 区分释放登记与关闭等待：`cleanup`、`interrupt`、`publication` 携带原登记的数值 `id`；`shutdown` 表示 Lifetime 自身等待超时，不带登记 `id`。读取身份前先按 `kind` 缩窄。
 
-取消以原生 AbortSignal 的状态为准。手动派发名为 `abort` 的事件不会取消子树或任务，也不会使它们错过随后真正的取消。Lifetime 通过自己拥有的任务和子树传播取消；公开信号的监听器阻止事件派发，也不能阻止这些结构化的取消。
+Lifetime 通过自己拥有的任务和子树直接传播取消，不依赖公开信号上的事件监听器。
 
-`dougong/advanced` 的 `onAbort(signal, callback)` 只接受同步回调。若回调返回受支持的 Promise 或 thenable，它会先观察该异步结果，再以 TypeError 拒绝协议误用。信号已经取消时，回调错误直接从 `onAbort` 抛出；随后才取消时，错误沿原生 AbortSignal 的事件错误通道报告。需要等待的中断或清理应交给 `lifetime.interrupt` 或 `lifetime.defer` 登记。
+`dougong/advanced` 的 `onAbort(signal, callback)` 只接受同步回调。若回调返回 Promise 或其他 thenable，它会先观察该异步结果，再以 TypeError 拒绝协议误用。信号已经取消时，回调错误直接从 `onAbort` 抛出；随后才取消时，错误沿原生 AbortSignal 的事件错误通道报告。需要等待的中断或清理应交给 `lifetime.interrupt` 或 `lifetime.defer` 登记。
 
 成功退出后，每个 Lifetime 都暴露自己已经中止的信号。保留子树句柄不会再保留原控制器及其监听器；其他已退出子树也不能通知这个信号的监听器。
 

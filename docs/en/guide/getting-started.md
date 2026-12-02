@@ -29,8 +29,6 @@ A Service's string ID is its shared identity; its TypeScript parameter describes
 
 Runtime and repository development support <!-- runtime-baseline:start -->Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4<!-- runtime-baseline:end -->. Packages are ESM and accept the standard `Symbol.dispose` and `Symbol.asyncDispose` resource protocols. Use the pinned pnpm version.
 
-Cancellation listeners compose a private dependent with the public `AbortSignal.any` API, so synthetic source events and propagation-stopping listeners cannot interfere. The Node.js floor also preserves native state reads and collection of unused dependency graphs; older releases have no compatibility branch. Loading Dougong checks that `AbortSignal.any` reads native signal state and refuses a runtime that does not with an `Unsupported JavaScript runtime` error, rather than letting a forged `aborted` property suppress cancellation. See the upstream implementations in [Node.js 24.22.0](https://github.com/nodejs/node/blob/v24.22.0/lib/internal/abort_controller.js) and [26.10.0](https://github.com/nodejs/node/blob/v26.10.0/lib/internal/abort_controller.js).
-
 Add `@dougongjs/platform` for external plugin delivery. Add `@dougongjs/reactive` for signals, observation and cross-copy bridges. Import each capability from its own package.
 
 Continue with [core concepts](./concepts.md) and [writing plugins](./writing-plugins.md).
@@ -41,21 +39,15 @@ For explicit disposal on a runtime without native disposal symbols, import `disp
 
 ## Native browser modules
 
-Bundlers such as Vite resolve the browser implementation from each package manifest. To serve native modules directly, keep the shipped `dist/` and `runtime/` directories together and place an import map before the first module script. This example serves the main package under `/vendor/dougong/`.
+Bundlers such as Vite resolve each package through its `exports`. To serve native modules directly, publish the shipped `dist/` directory and map the package entry points with an import map before the first module script. The example below serves the main package from `/vendor/dougong/`.
 
 ```html
 <script type="importmap">
 {
   "imports": {
-    "dougong": "/vendor/dougong/dist/index.js"
-  },
-  "scopes": {
-    "/vendor/dougong/": {
-      "#abort-listener": "/vendor/dougong/runtime/abort-listener.mjs"
-    }
+    "dougong": "/vendor/dougong/dist/index.js",
+    "dougong/advanced": "/vendor/dougong/dist/advanced.js"
   }
 }
 </script>
 ```
-
-When serving `@dougongjs/reactive` too, give its package directory an equivalent scope pointing to its own `runtime/abort-listener.mjs`.

@@ -636,7 +636,6 @@ it.each([false, true])(
     });
     const host = createHost();
     const controller = new AbortController();
-    controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
     const change = host.change();
     const pending = change.install(
       definePlugin({

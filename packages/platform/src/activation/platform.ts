@@ -253,7 +253,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     });
     const signal = declaration.signal;
     const removing = this.#resolveRemoval(declaration.remove);
-    if (signal !== undefined) AbortSignal.prototype.throwIfAborted.call(signal);
+    signal?.throwIfAborted();
     let admittedOperation: ActivationOperation<Reference> | undefined;
     try {
       const { roots, operation } = await this.#admit(() => {

@@ -74,7 +74,7 @@ export class Instance {
 
   // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
   prepare(scope: ExecutionScope, configuration: unknown): Promise<void> {
-    AbortSignal.prototype.throwIfAborted.call(this.lifetime.signal);
+    this.lifetime.signal.throwIfAborted();
     return this.#setup(this.#resolveDependencies(scope), configuration);
   }
 
@@ -99,7 +99,7 @@ export class Instance {
     });
     const { setup } = this.declaration.plugin;
     const output = await this.lifetime.run(() => setup(context, configuration));
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     this.#provide(output, signal);
   }
 
@@ -139,7 +139,7 @@ export class Instance {
     } catch (cause) {
       throw invalidOutput("Plugin returned invalid or unreadable provided Services", { cause });
     }
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     for (const [alias] of entries) {
       if (!Object.hasOwn(values, alias)) throw invalidOutput("Plugin did not provide " + alias);
     }

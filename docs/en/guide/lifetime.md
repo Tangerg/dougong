@@ -50,9 +50,9 @@ A child Lifetime's shutdown deadline remains independent. Its expiry quarantines
 
 Lifetime `unresolved` distinguishes registered releases from shutdown waiting by `kind`. The `cleanup`, `interrupt`, and `publication` branches carry the original registration's numeric `id`. The `shutdown` branch describes the Lifetime's own waiting deadline and has no registration `id`. Narrow by `kind` before reading a registration identity.
 
-Only the native AbortSignal state establishes cancellation. Dispatching an event named `abort` does not cancel a child scope or task and does not consume its subscription to genuine cancellation. The Lifetime propagates cancellation directly to its owned tasks and descendants. A public event listener that stops propagation cannot prevent that structural shutdown.
+The Lifetime propagates cancellation directly to its owned tasks and descendants rather than through event listeners on its public signal.
 
-The `onAbort(signal, callback)` primitive from `dougong/advanced` requires a synchronous callback. A supported Promise or thenable result is observed before the protocol violation is rejected with TypeError. If the signal is already aborted, callback errors escape directly from `onAbort`; on later cancellation, they follow the native AbortSignal event error channel. Register interruptions or cleanup that must be awaited through `lifetime.interrupt` or `lifetime.defer`.
+The `onAbort(signal, callback)` primitive from `dougong/advanced` requires a synchronous callback. A Promise or other thenable result is observed before the protocol violation is rejected with TypeError. If the signal is already aborted, callback errors escape directly from `onAbort`; on later cancellation, they follow the native AbortSignal event error channel. Register interruptions or cleanup that must be awaited through `lifetime.interrupt` or `lifetime.defer`.
 
 After successful shutdown, each Lifetime exposes its own already-aborted signal. A retained child handle no longer holds the original controller or its listeners, and another retired scope cannot notify listeners on this signal.
 

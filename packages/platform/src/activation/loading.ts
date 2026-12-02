@@ -30,7 +30,7 @@ export class LoadedModules<Reference> {
   }
 
   load(artifact: Artifact<Reference>, signal: AbortSignal) {
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     const { loads } = this.#ports();
     let operation = loads.get(artifact);
     if (!operation || operation.cancelled) {
@@ -50,7 +50,7 @@ export class LoadedModules<Reference> {
   }
 
   async #load(artifact: Artifact<Reference>, signal: AbortSignal) {
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     this.#ports().assertPlacement();
     await Preparation.waitFor(
       (admissionSignal) =>
@@ -60,7 +60,7 @@ export class LoadedModules<Reference> {
         ),
       signal,
     );
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     const ports = this.#ports();
     // An admission decision does not keep the destination Host or Group alive across the await.
     ports.assertPlacement();
@@ -85,14 +85,14 @@ async function loadPlugin<Reference>(
       signal,
     );
   } catch (error) {
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     throw new PlatformError(
       moduleLoadFailedCode,
       `Failed to load Artifact '${artifact.manifest.name}'`,
       { cause: error },
     );
   }
-  AbortSignal.prototype.throwIfAborted.call(signal);
+  signal.throwIfAborted();
   let plugin: AnyPlugin;
   try {
     if (!loaded || (typeof loaded !== "object" && typeof loaded !== "function")) {

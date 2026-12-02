@@ -155,115 +155,6 @@ it("isolates listener ownership across retired Lifetime signals", async () => {
   }
 });
 
-it("propagates only an actual parent cancellation to child scopes and tasks", async () => {
-  const parent = new AbortController();
-  const owner = new Lifetime({ label: "root", report() {}, startupSignal: parent.signal });
-  const child = owner.child("child");
-  const ready = Promise.withResolvers<AbortSignal>();
-  const gate = Promise.withResolvers<void>();
-  const task = owner.spawn((signal) => {
-    ready.resolve(signal);
-    return gate.promise;
-  });
-  const taskSignal = await ready.promise;
-  const reason = new Error("cancelled by controller");
-  try {
-    parent.signal.dispatchEvent(new Event("abort"));
-    owner.signal.dispatchEvent(new Event("abort"));
-    expect([owner.signal.aborted, child.signal.aborted, taskSignal.aborted]).toEqual([
-      false,
-      false,
-      false,
-    ]);
-    parent.abort(reason);
-    expect([owner.signal.reason, child.signal.reason, taskSignal.reason]).toEqual([
-      reason,
-      reason,
-      reason,
-    ]);
-  } finally {
-    gate.resolve();
-    await task.result;
-    await owner.stop();
-  }
-});
-
-it("uses native cancellation state, preserves the exact reason, and detaches explicitly", () => {
-  const controller = new AbortController();
-  const { signal } = controller;
-  signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-  const fake = vi.fn<() => never>(() => {
-    throw new Error("untrusted signal method");
-  });
-  Object.defineProperties(signal, {
-    addEventListener: { value: fake },
-    removeEventListener: { value: fake },
-    throwIfAborted: { value: fake },
-    reason: { value: "forged reason" },
-    aborted: { value: true },
-  });
-  const removed = vi.fn<(reason: unknown) => void>();
-  const notified = vi.fn<(reason: unknown) => void>();
-  const detach = onAbort(signal, removed);
-  onAbort(signal, notified);
-  signal.dispatchEvent(new Event("abort"));
-  detach();
-  const reason = new TypeError("real controller reason");
-  controller.abort(reason);
-  signal.dispatchEvent(new Event("abort"));
-  const late = vi.fn<(reason: unknown) => void>();
-  onAbort(signal, late)();
-  expect(removed).not.toHaveBeenCalled();
-  expect(notified).toHaveBeenCalledExactlyOnceWith(reason);
-  expect(late).toHaveBeenCalledExactlyOnceWith(reason);
-  expect(fake).not.toHaveBeenCalled();
-  expect(() => onAbort(new EventTarget() as AbortSignal, notified)).toThrow(TypeError);
-  expect(() => onAbort(signal, null as never)).toThrow(TypeError);
-});
-
-it("observes an existing composite without consulting shadow state on its upstream signal", () => {
-  const controller = new AbortController();
-  const signal = AbortSignal.any([controller.signal]);
-  const reason = new Error("cancelled upstream");
-  Object.defineProperties(controller.signal, {
-    aborted: { value: true },
-    reason: { value: "wrong" },
-  });
-  signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-  const notified = vi.fn<(reason: unknown) => void>();
-  const detach = onAbort(signal, notified);
-  signal.dispatchEvent(new Event("abort"));
-  signal.dispatchEvent(new Event("abort"));
-  expect(notified).not.toHaveBeenCalled();
-  controller.abort(reason);
-  expect(notified).toHaveBeenCalledExactlyOnceWith(reason);
-  detach();
-});
-
-it("ignores throwing shadow accessors and detaches only its own cancellation observation", () => {
-  const controller = new AbortController();
-  const signal = controller.signal;
-  const independent = vi.fn<() => void>();
-  signal.addEventListener("abort", independent);
-  const shadow = vi.fn<() => never>(() => {
-    throw new Error("unreadable instance property");
-  });
-  Object.defineProperties(signal, {
-    aborted: { get: shadow },
-    reason: { get: shadow },
-  });
-  const withdrawn = vi.fn<() => void>();
-  const notified = vi.fn<(reason: unknown) => void>();
-  onAbort(signal, withdrawn)();
-  onAbort(signal, notified);
-  const reason = new Error("controller cancellation");
-  controller.abort(reason);
-  expect(notified).toHaveBeenCalledExactlyOnceWith(reason);
-  expect(independent).toHaveBeenCalledOnce();
-  expect(withdrawn).not.toHaveBeenCalled();
-  expect(shadow).not.toHaveBeenCalled();
-});
-
 it.each(["timeout", "composite"] as const)(
   "rolls back a %s registration when the native listener hook rejects a shadow accessor",
   async (kind) => {
@@ -293,15 +184,6 @@ it.each(["timeout", "composite"] as const)(
     }
   },
 );
-
-it("observes a native timeout despite an earlier listener stopping event dispatch", async () => {
-  const timeoutMilliseconds = 1;
-  const signal = AbortSignal.timeout(timeoutMilliseconds);
-  signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-  const cancelled = Promise.withResolvers<unknown>();
-  onAbort(signal, cancelled.resolve);
-  expect(await cancelled.promise).toMatchObject({ name: "TimeoutError" });
-});
 
 it("retains only ordered IDs in a snapshot when an executable contribution is replaced or removed", async () => {
   const token = extensionPoint<() => string>("authority/snapshot");

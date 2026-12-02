@@ -3,7 +3,6 @@ import { createHost, definePlugin, type AnyPlugin } from "dougong";
 import {
   createPlatform,
   defineManifest,
-  ImportLoader,
   MemoryLoader,
   PermissionSet,
   type Authorizer,
@@ -412,37 +411,6 @@ it.each(["validation", "admission"] as const)(
   },
 );
 
-it("takes cancellation and listener cleanup from the AbortSignal, not synthetic events or replacement methods", async () => {
-  const gate = deferred();
-  const entered = deferred();
-  const platform = createPlatform({
-    id: "signals",
-    host: createHost(),
-    apiVersion: "1.0.0",
-    loader: {
-      async load(reference: string) {
-        entered.resolve();
-        await gate.promise;
-        return { default: emptyPlugin(reference) };
-      },
-    },
-  });
-  const registration = await select(platform, "sample", "sample");
-  const signal = new AbortController().signal;
-  const detach = vi.fn<() => void>(() => {
-    throw new Error("not a cleanup owner");
-  });
-  Object.defineProperty(signal, "removeEventListener", { value: detach });
-  const result = platform.activate([registration], { signal }).catch((error: unknown) => error);
-  await entered.promise;
-  signal.dispatchEvent(new Event("abort"));
-  gate.resolve();
-  expect(await result).toMatchObject({ affectedInstallations: [registration.id] });
-  expect(detach).not.toHaveBeenCalled();
-  expect(registration.status).toBe("installed");
-  await platform[Symbol.asyncDispose]();
-});
-
 it("retiring the last waiter blocks late module evaluation even if admission replaces its signal properties", async () => {
   const started = deferred();
   const resume = deferred();
@@ -491,57 +459,6 @@ it("retiring the last waiter blocks late module evaluation even if admission rep
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it("rejects a cancelled direct import even if the caller replaced its signal check during evaluation", async () => {
-  const controller = new AbortController();
-  const result = new ImportLoader().load(
-    "data:text/javascript,export default 301",
-    controller.signal,
-  );
-  Object.defineProperty(controller.signal, "throwIfAborted", { value: () => undefined });
-  controller.abort("retired import");
-  await expect(result).rejects.toBe("retired import");
-});
-
-it.each(["load", "activate"] as const)(
-  "detaches during %s admission even if an earlier listener intercepts the caller event",
-  async (stage) => {
-    const controller = new AbortController();
-    controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-    const authorizing = deferred();
-    const resume = deferred();
-    const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
-    const host = createHost();
-    const platform = createPlatform({
-      id: "cancellation-boundary",
-      host,
-      apiVersion: "1.0.0",
-      loader: { load },
-      authorizer: {
-        async authorize({ operation }) {
-          if (operation === stage) {
-            authorizing.resolve();
-            await resume.promise;
-          }
-        },
-      },
-    });
-    const registration = await select(platform, "sample", "module");
-    const request = platform.activate([registration], { signal: controller.signal });
-    await authorizing.promise;
-    controller.abort("caller left");
-    try {
-      await expect(Promise.race([request, nextTurn()])).rejects.toBe("caller left");
-    } finally {
-      resume.resolve();
-      await request.catch(() => undefined);
-    }
-    expect(load).toHaveBeenCalledTimes(stage === "load" ? 0 : 1);
-    expect(registration.error).toBeUndefined();
-    expect(registration.installation).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
-  },
-);
-
 it("invokes captured admission and load methods even when their bind properties are decorated", async () => {
   const platformOptions = {
     loader: { load: vi.fn<(name: string) => unknown>((name) => ({ default: emptyPlugin(name) })) },
@@ -565,28 +482,4 @@ it("invokes captured admission and load methods even when their bind properties 
   expect(platformOptions.authorizer.authorize).toHaveBeenCalledTimes(2);
   expect(platformOptions.loader.load).toHaveBeenCalledOnce();
   await platform[Symbol.asyncDispose]();
-});
-
-it("keeps activation admission and its completion paired for a decorated caller signal", async () => {
-  const controller = new AbortController();
-  let reads = 0;
-  Object.defineProperties(controller.signal, {
-    aborted: { get: () => ++reads === 1 },
-    reason: { value: "forged refusal" },
-  });
-  const { platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
-  const registration = await select(platform, "sample", "sample");
-  const result = await platform
-    .activate([registration], { signal: controller.signal })
-    .catch((error: unknown) => error);
-  const status = registration.status;
-  const closed = await Promise.race([
-    platform[Symbol.asyncDispose]().then(() => true),
-    nextTurn().then(() => false),
-  ]);
-  expect({ result, status, closed }).toEqual({
-    result: expect.objectContaining({ affectedInstallations: [registration.id] }),
-    status: "installed",
-    closed: true,
-  });
 });

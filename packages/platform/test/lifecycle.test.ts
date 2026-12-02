@@ -327,9 +327,6 @@ describe("Platform lifecycle", () => {
     await expect(two.activate([registration])).rejects.toMatchObject({
       code: "REGISTRATION_FOREIGN",
     });
-    await expect(one.activate([registration], { signal: {} } as never)).rejects.toThrow(
-      "AbortSignal",
-    );
     await expect(one.activate(null as never)).rejects.toThrow("array");
     expect(() => one.preview(null as never)).toThrow("array");
     expect(() => one.preview([registration], { remove: {} } as never)).toThrow("array");

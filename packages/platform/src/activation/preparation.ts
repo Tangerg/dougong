@@ -56,7 +56,7 @@ export class Preparation<T> {
   }
 
   wait(signal: AbortSignal): Promise<T> {
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     const state = this.#state;
     if (state === "settled") return this.result;
     if (state === "cancelled") throw new TypeError("Cannot join a cancelled preparation");

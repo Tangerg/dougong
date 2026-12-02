@@ -6,7 +6,7 @@
 
 首次执行消费者门禁前，运行 `pnpm exec playwright install` 安装锁定版本对应的浏览器；Linux CI 使用 `pnpm exec playwright install --with-deps` 同时安装系统依赖。Playwright 升级后需要重新安装对应浏览器。
 
-浏览器消费者从受检 tarball 构建，在 Chromium、Firefox、WebKit 中实际执行，分别检查运行时默认环境和原生 disposal Symbol 缺失的环境。用例覆盖原生取消状态、事件传播被停止时的取消、订阅解除、观察资源替换、Platform 激活与 Host 清理。消费代码使用导出的释放 key，不依赖 `using` 转译器安装全局 Symbol。构建目标仍由运行版本策略定义，实际浏览器测试报告其使用的内核，不把当前内核测试等同于所有历史最低版本均已执行。
+浏览器消费者从受检 tarball 构建，在 Chromium、Firefox、WebKit 中实际执行，分别检查运行时默认环境和原生 disposal Symbol 缺失的环境。用例覆盖取消、订阅解除、观察资源替换、Platform 激活与 Host 清理。消费代码使用导出的释放 key，不依赖 `using` 转译器安装全局 Symbol。构建目标仍由运行版本策略定义，实际浏览器测试报告其使用的内核，不把当前内核测试等同于所有历史最低版本均已执行。
 
 ## 架构规则
 

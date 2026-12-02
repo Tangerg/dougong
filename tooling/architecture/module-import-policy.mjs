@@ -1,7 +1,6 @@
 import { isBuiltin } from "node:module";
 import { relative, sep } from "node:path";
 import typescript from "typescript";
-import { abortListenerPort } from "../packages.mjs";
 
 // Shipped and example runtime code lives under each workspace's src directory.
 const runtimeSource = /^(?:packages\/[^/]+|examples)\/src\//;
@@ -44,10 +43,7 @@ export class ModuleImportPolicy {
       );
     if (owner.package !== "examples" && (isBuiltin(specifier) || specifier.startsWith("node:")))
       report("runtime.portable", "runtime libraries cannot import Node built-ins", node);
-    const runtimePort =
-      specifier === abortListenerPort.specifier &&
-      abortListenerPort.packages.includes(owner.package);
-    if (owner.package === "reactive" && !specifier.startsWith(".") && !runtimePort)
+    if (owner.package === "reactive" && !specifier.startsWith("."))
       report("reactive.independent", "reactive must have zero external imports", node);
     const target = typescript.resolveModuleName(
       specifier,
@@ -60,9 +56,8 @@ export class ModuleImportPolicy {
     const targetFile = relative(this.#workspace, target.resolvedFileName).split(sep).join("/");
     if (
       runtimeSource.test(file) &&
-      (runtimePort
-        ? targetFile !== `packages/${owner.package}/${abortListenerPort.targets.types.slice(2)}`
-        : !runtimeSource.test(targetFile) && !targetFile.split("/").includes("node_modules"))
+      !runtimeSource.test(targetFile) &&
+      !targetFile.split("/").includes("node_modules")
     )
       report(
         "ownership.module",

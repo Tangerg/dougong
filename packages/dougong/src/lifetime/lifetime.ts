@@ -1,6 +1,6 @@
 import { DougongError, lifetimeDisposedCode, shutdownTimeoutCode } from "../contracts/errors.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
-import { abortReason, isAborted, onAbort } from "../primitives/abort.js";
+import { onAbort } from "../primitives/abort.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureTimerDelay } from "../primitives/timer.js";
@@ -207,7 +207,7 @@ export class Lifetime {
     return this.#settlement.promise;
   }
   get acceptsWork() {
-    return this.#phase === "active" && !isAborted(this.signal);
+    return this.#phase === "active" && !this.signal.aborted;
   }
   get published() {
     return this.#visibility.published;
@@ -377,8 +377,8 @@ export class Lifetime {
       .then(async (resource): Promise<Awaited<T>> => {
         const record = this.#adopt(resource as Resource);
         // Sealing closes ingress while consumers can still depend on already admitted acquisitions.
-        if (isAborted(this.signal)) {
-          const reason = abortReason(this.signal);
+        if (this.signal.aborted) {
+          const reason: unknown = this.signal.reason;
           await record.dispose();
           throw reason;
         }

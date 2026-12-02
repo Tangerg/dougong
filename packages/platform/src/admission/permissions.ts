@@ -78,7 +78,7 @@ export class PermissionSet implements Authorizer {
   }
 
   readonly authorize = ({ artifact }: AdmissionRequest, signal: AbortSignal) => {
-    AbortSignal.prototype.throwIfAborted.call(signal);
+    signal.throwIfAborted();
     const requested = captureDataArray(artifact.manifest.permissions, "Manifest permissions");
     const denied = requested.filter((permission) => !this.#allowed.has(permission));
     if (denied.length) throw new PermissionDeniedError(artifact.manifest.name, denied);

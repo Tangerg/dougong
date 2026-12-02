@@ -396,33 +396,6 @@ it.each([false, true])(
   },
 );
 
-it("reports a Task's AbortError when only its public signal properties claim cancellation", async () => {
-  const failure = new DOMException("independent failure", "AbortError");
-  const report = vi.fn<(error: unknown) => void>();
-  let task!: Task;
-  const host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          setup({ lifetime }) {
-            task = lifetime.spawn((signal) => {
-              Object.defineProperty(signal, "aborted", { value: true });
-              throw failure;
-            });
-          },
-        }),
-      },
-    ],
-  });
-  await host.start();
-  await expect(task.result).rejects.toBe(failure);
-  expect(report).toHaveBeenCalledExactlyOnceWith(failure);
-  await host.stop();
-});
-
 it("keeps independently disposed Tasks from sharing cancellation provenance", async () => {
   const report = vi.fn<(error: unknown) => void>();
   const previousCancellation = Promise.withResolvers<unknown>();

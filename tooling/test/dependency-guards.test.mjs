@@ -177,12 +177,6 @@ describe("layer violations", () => {
     expect(output).toContain("owner-probe.ts:8: [callbacks.readonly]");
   });
 
-  it("rejects a private runtime port redirected into non-runtime workspace files", () => {
-    expect(output).toContain(
-      "packages/reactive/src/abort.ts:2: [ownership.module] runtime source cannot import a non-runtime workspace file: packages/reactive/runtime/undeclared.d.mts",
-    );
-  });
-
   it("checks NodeNext TypeScript modules reachable from portable source", () => {
     expect(output).toContain("source.mts:1: [runtime.portable]");
     expect(output).toContain("common.cts:1: [runtime.portable]");

@@ -636,58 +636,6 @@ it.each(["bridge", "observe"] as const)(
   },
 );
 
-it.each([false, true])(
-  "obeys the task controller when owner signal properties contradict native state (already aborted: %s)",
-  async (alreadyAborted) => {
-    const controller = new AbortController();
-    const parent = controller.signal;
-    parent.addEventListener("abort", (event) => event.stopImmediatePropagation());
-    if (alreadyAborted) controller.abort("finished before attachment");
-    const foreignMethod = vi.fn<() => never>(() => {
-      throw new Error("signal method overridden by supplier");
-    });
-    Object.defineProperties(parent, {
-      aborted: { value: !alreadyAborted },
-      reason: { value: "forged reason" },
-      addEventListener: { value: foreignMethod },
-      removeEventListener: { value: foreignMethod },
-    });
-    let finished = false;
-    const owner: ObservationOwner = {
-      ...manualOwner(manualLifetime(() => undefined)),
-      spawn(task) {
-        const result = Promise.resolve(task(parent)).finally(() => {
-          finished = true;
-        });
-        return {
-          result,
-          async [Symbol.asyncDispose]() {
-            await result;
-          },
-        };
-      },
-    };
-    const source = new ControlledReadable(1);
-    const seen: number[] = [];
-    const observation = observe(owner, source, (value) => seen.push(value));
-    try {
-      parent.dispatchEvent(new Event("abort"));
-      source.value = 2;
-      source.notify();
-      await tick();
-      expect(finished).toBe(alreadyAborted);
-      expect(seen).toEqual(alreadyAborted ? [1] : [1, 2]);
-      controller.abort("real shutdown");
-      await tick();
-      expect(finished).toBe(true);
-    } finally {
-      await observation[Symbol.asyncDispose]();
-    }
-    expect(source.subscriptionsDisposed).toBe(1);
-    expect(foreignMethod).not.toHaveBeenCalled();
-  },
-);
-
 it.each(["child", "read"] as const)(
   "does not invoke a replacement observer after its %s supplier cancels the task",
   async (boundary) => {

@@ -14,7 +14,6 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "runtime",
     "README.md",
     "LICENSE"
   ],
@@ -26,12 +25,6 @@
     "./advanced": {
       "types": "./dist/advanced.d.ts",
       "import": "./dist/advanced.js"
-    }
-  },
-  "imports": {
-    "#abort-listener": {
-      "types": "./runtime/abort-listener.d.mts",
-      "default": "./runtime/abort-listener.mjs"
     }
   },
   "scripts": {

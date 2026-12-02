@@ -23,6 +23,10 @@ const host = createHost({ name: "application" });
 
 Core records resource ownership itself: an external resource object has one Lifetime owner at a time, and control handles returned by Core cannot be adopted with `use` or `acquire`. These rules hold within one copy of Core; do not hand ownership of one resource between two separately bundled Core copies.
 
+## Update self-hosted import maps
+
+`dougong` and `@dougongjs/reactive` no longer ship a `runtime/` directory or declare the private `#abort-listener` import. When serving native modules directly, remove both packages' `scopes` entries from the import map and map only the package entry points; applications using a bundler need no change.
+
 ## Finish retained-contribution change callbacks synchronously
 
 The `onChange` callback of `retainContributions(source, select, onChange)` is the source's snapshot subscriber. It must finish synchronously: a Promise-returning callback is rejected by type checking and at runtime, and failures go to the source's reporter. Hand asynchronous work to `lifetime.spawn` from inside the callback.

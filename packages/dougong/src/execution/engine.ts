@@ -515,8 +515,7 @@ export class Engine {
         );
         await transition.waitFor(preparation);
         this.#requireHealthy();
-        for (const instance of instances)
-          AbortSignal.prototype.throwIfAborted.call(instance.lifetime.signal);
+        for (const instance of instances) instance.lifetime.signal.throwIfAborted();
       } catch (error) {
         layerCancellation.abort(error);
         throw error;

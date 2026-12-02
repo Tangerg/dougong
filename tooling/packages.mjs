@@ -4,15 +4,6 @@ export const publishedDirectories = Object.freeze([
   "packages/platform",
 ]);
 
-export const abortListenerPort = Object.freeze({
-  specifier: "#abort-listener",
-  packages: Object.freeze(["dougong", "reactive"]),
-  targets: Object.freeze({
-    types: "./runtime/abort-listener.d.mts",
-    default: "./runtime/abort-listener.mjs",
-  }),
-});
-
 // A package specifier is also a relative node_modules path; scoped names own exactly two components.
 export function packageName(name) {
   if (typeof name !== "string" || !name || name.trim() !== name)

@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const toolingSourceExtensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"];
@@ -146,13 +146,5 @@ export function arrangeLayerViolations(workspace) {
   appendFileSync(
     join(reactive, "src/index.ts"),
     '\nexport { read } from "./source.mjs";\nexport { separator } from "./common.cjs";\n',
-  );
-  const manifestFile = join(reactive, "package.json");
-  const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-  manifest.imports["#abort-listener"].types = "./runtime/undeclared.d.mts";
-  writeFileSync(manifestFile, JSON.stringify(manifest));
-  copyFileSync(
-    join(reactive, "runtime/abort-listener.d.mts"),
-    join(reactive, "runtime/undeclared.d.mts"),
   );
 }
