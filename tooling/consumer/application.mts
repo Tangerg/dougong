@@ -248,10 +248,7 @@ assert(
     operation.after.origin?.revision === "probe-1",
   "Plan declaration provenance is not reviewable",
 );
-assert(
-  JSON.parse(JSON.stringify(report)).execution.atomicPublication === true,
-  "Plan report is not serializable",
-);
+assert(JSON.parse(JSON.stringify(report)).intent === "change", "Plan report is not serializable");
 const applied = await host.apply(plan);
 assert(
   applied.stateRevision === host.stateRevision && applied.affectedInstallations.includes("probe"),

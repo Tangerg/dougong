@@ -23,7 +23,6 @@ import { ContributionRegistry } from "../contributions/contribution-registry.js"
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { onAbort } from "../primitives/abort.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
-import { combineFailures } from "../primitives/failures.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
 import { HostIdentities } from "../composition/identities.js";
@@ -824,11 +823,7 @@ export class Engine {
 
   #notify() {
     if (this.#observationPhase === "closed") return;
-    try {
-      batchSnapshotNotifications(() => this.#publisher.invalidate(), this.#report);
-    } catch (error) {
-      this.#report(error);
-    }
+    batchSnapshotNotifications(() => this.#publisher.invalidate());
     this.#sealObservationsWhenComplete();
   }
 
@@ -845,18 +840,8 @@ export class Engine {
     // The enclosing notification batch must deliver its final snapshot before subscriptions detach.
     queueMicrotask(() => {
       this.#observationPhase = "closed";
-      const errors: unknown[] = [];
-      try {
-        this.#contributions.sealHostViews();
-      } catch (error) {
-        errors.push(error);
-      }
-      try {
-        this.#publisher[disposeSymbol]();
-      } catch (error) {
-        errors.push(error);
-      }
-      if (errors.length) this.#report(combineFailures(errors, "Host observation sealing failed"));
+      this.#contributions.sealHostViews();
+      this.#publisher[disposeSymbol]();
     });
   }
 }

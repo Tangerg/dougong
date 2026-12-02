@@ -7,7 +7,6 @@ import {
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { combineFailures } from "../primitives/failures.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import {
   ContributionStore,
@@ -68,15 +67,7 @@ export class ContributionRegistry {
   sealHostViews() {
     if (this.#hostViewsSealed) return;
     this.#hostViewsSealed = true;
-    const errors: unknown[] = [];
-    for (const store of this.#stores.values()) {
-      try {
-        store.sealHostView();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length) throw combineFailures(errors, "Contribution view sealing failed");
+    for (const store of this.#stores.values()) store.sealHostView();
   }
 
   scope(
@@ -91,7 +82,6 @@ export class ContributionRegistry {
     this.#batchDepth++;
   }
 
-  // Attempt every publication so one broken store cannot strand the others with stale snapshots.
   endBatch() {
     if (!this.#batchDepth) throw new Error("Contribution batch is not active");
     this.#batchDepth--;
@@ -99,15 +89,7 @@ export class ContributionRegistry {
     const stores = [...this.#invalidated];
     this.#invalidated.clear();
     batchSnapshotNotifications(() => {
-      const errors: unknown[] = [];
-      for (const store of stores) {
-        try {
-          store.publishSnapshot();
-        } catch (error) {
-          errors.push(error);
-        }
-      }
-      if (errors.length) throw combineFailures(errors, "Contribution batch publication failed");
+      for (const store of stores) store.publishSnapshot();
     });
   }
 

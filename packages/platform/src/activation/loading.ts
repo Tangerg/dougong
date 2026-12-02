@@ -2,13 +2,13 @@ import type { AnyPlugin } from "dougong";
 import { capturePluginDeclaration } from "dougong/advanced";
 import type { Authorizer } from "../admission/permissions.js";
 import { describeArtifact, type Artifact } from "../artifacts/artifact.js";
+import { PlatformError } from "../errors/platform-error.js";
 import {
-  PlatformError,
   artifactIdentityCode,
   moduleLoadFailedCode,
   moduleInvalidCode,
   platformUnavailableCode,
-} from "../errors.js";
+} from "../errors/error-codes.js";
 import type { Loader } from "../loaders/loader.js";
 import { Preparation } from "./preparation.js";
 

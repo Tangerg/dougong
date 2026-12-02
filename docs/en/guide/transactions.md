@@ -63,7 +63,7 @@ Dependency-view acquisition and setup belong to one preparation attempt with the
 | Original declarations restored | Reject with `details.outcome === "restored"` |
 | Safe restoration impossible | Reject with `details.outcome === "quarantined"` |
 
-Atomic visibility applies to framework publications. Network requests, filesystem writes and effects in external systems do not automatically roll back. `plan.report.execution.externalEffectsRollback` is explicitly false.
+Atomic visibility applies to framework publications. Network requests, filesystem writes and effects in external systems do not automatically roll back.
 
 Promise completion is the sole success signal; `ApplyResult` has no redundant constant success field. It returns the actual state revision and affected installations. Empty changes and repeated start or stop commands do not manufacture commits. Error `details.outcome` describes state after failure, not a second success-return protocol.
 

@@ -5,16 +5,11 @@ import { createPlatform, MemoryLoader } from "../src";
 import { add, deferred, emptyPlugin, nextTurn, select } from "./fixtures";
 
 it.each(["select", "activate", "dispose"] as const)(
-  "does not reject a committed Platform %s when another snapshot reporter fails",
+  "does not reject a committed Platform %s when another publisher's observer fails",
   async (operation) => {
     const observerFailure = new Error("external observer failed");
-    const reporterFailure = new Error("external reporter failed");
-    using publisher = new SnapshotPublisher(
-      () => 1,
-      () => {
-        throw reporterFailure;
-      },
-    );
+    const foreignReport = vi.fn<(error: unknown) => void>();
+    using publisher = new SnapshotPublisher(() => 1, foreignReport);
     using _externalSubscription = publisher.view.subscribe(() => {
       throw observerFailure;
     });
@@ -69,26 +64,17 @@ it.each(["select", "activate", "dispose"] as const)(
     expect(observed).toBe(true);
     expect(committed).toBe(true);
     expect(outcome).toBe("fulfilled");
-    expect(report).toHaveBeenCalledOnce();
-    const failure = report.mock.calls[0]![0];
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toHaveLength(2);
-    expect((failure as AggregateError).errors[0]).toBe(observerFailure);
-    expect((failure as AggregateError).errors[1]).toBe(reporterFailure);
+    expect(foreignReport).toHaveBeenCalledWith(observerFailure);
+    expect(report).not.toHaveBeenCalled();
   },
 );
 
 it.each(["after activation", "during notification"] as const)(
-  "finishes activation ownership when observer reporting fails and disposal starts %s",
+  "finishes activation ownership when another observer fails and disposal starts %s",
   async (disposalTiming) => {
     const observerFailure = new Error("external observer failed");
-    const reporterFailure = new Error("external reporter failed");
-    using publisher = new SnapshotPublisher(
-      () => 1,
-      () => {
-        throw reporterFailure;
-      },
-    );
+    const foreignReport = vi.fn<(error: unknown) => void>();
+    using publisher = new SnapshotPublisher(() => 1, foreignReport);
     using _externalSubscription = publisher.view.subscribe(() => {
       throw observerFailure;
     });
@@ -130,24 +116,15 @@ it.each(["after activation", "during notification"] as const)(
         ? registrationStatus === "installed"
         : registrationStatus !== "activating";
     expect(activationSettled).toBe(true);
-    expect(report).toHaveBeenCalledOnce();
-    const failure = report.mock.calls[0]![0];
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toHaveLength(2);
-    expect((failure as AggregateError).errors[0]).toBe(observerFailure);
-    expect((failure as AggregateError).errors[1]).toBe(reporterFailure);
+    expect(foreignReport).toHaveBeenCalledWith(observerFailure);
+    expect(report).not.toHaveBeenCalled();
   },
 );
 
-it("reports notifications queued by cancelled loader callbacks without rejecting the new selection", async () => {
+it("keeps notifications queued by cancelled loader callbacks from rejecting the new selection", async () => {
   const observerFailure = new Error("cancel observer failed");
-  const reporterFailure = new Error("cancel reporter failed");
-  using publisher = new SnapshotPublisher(
-    () => 1,
-    () => {
-      throw reporterFailure;
-    },
-  );
+  const foreignReport = vi.fn<(error: unknown) => void>();
+  using publisher = new SnapshotPublisher(() => 1, foreignReport);
   using _subscription = publisher.view.subscribe(() => {
     throw observerFailure;
   });
@@ -175,12 +152,8 @@ it("reports notifications queued by cancelled loader callbacks without rejecting
     expect(await platform.select([replacement])).toEqual([registration]);
     expect(registration.selectedArtifact).toBe(replacement);
     expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
-    expect(report).toHaveBeenCalledOnce();
-    const failure = report.mock.calls[0]![0];
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toHaveLength(2);
-    expect((failure as AggregateError).errors[0]).toBe(observerFailure);
-    expect((failure as AggregateError).errors[1]).toBe(reporterFailure);
+    expect(foreignReport).toHaveBeenCalledWith(observerFailure);
+    expect(report).not.toHaveBeenCalled();
   } finally {
     resume.resolve({ default: emptyPlugin("sample") });
     await activation;

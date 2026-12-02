@@ -1,14 +1,13 @@
 import { satisfies } from "semver";
 import { describeArtifact, type ArtifactDescriptor } from "../artifacts/artifact.js";
 import type { Registration, RegistrationRecord, Selection } from "../catalog/registration.js";
+import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";
 import {
-  PlatformError,
-  artifactPlanningPhase,
   registrationDependencyMissingCode,
   registrationDependencyIncompatibleCode,
   registrationDependencyInactiveCode,
   registrationCycleCode,
-} from "../errors.js";
+} from "../errors/error-codes.js";
 
 type ActivationBlockerCode =
   | typeof registrationDependencyMissingCode
@@ -22,15 +21,8 @@ export interface ActivationBlocker {
   readonly dependencyPath: ReadonlyArray<string>;
 }
 
-// Preview validates only the delivery graph; these checks run during activation itself.
-const deferredChecks = Object.freeze([
-  "admission",
-  "moduleValidation",
-  "configurationValidation",
-  "coreBinding",
-  "setup",
-] as const);
-
+// Preview validates only the delivery graph; admission, module and configuration validation,
+// Core binding and setup run during activation itself.
 export interface ActivationPreview {
   readonly removals: ReadonlyArray<{
     readonly registrationId: string;
@@ -43,7 +35,6 @@ export interface ActivationPreview {
     readonly action: "install" | "update" | "reuse";
   }>;
   readonly blockers: ReadonlyArray<ActivationBlocker>;
-  readonly deferred: typeof deferredChecks;
 }
 
 export interface ActivationPreviewOptions<Reference> {
@@ -121,7 +112,6 @@ export class ActivationPlan<Reference> {
         ),
       ),
       blockers: Object.freeze(blockers),
-      deferred: deferredChecks,
     });
     Object.freeze(this);
   }

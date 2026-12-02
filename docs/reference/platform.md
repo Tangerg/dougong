@@ -15,7 +15,7 @@
 | `catalog.remove(artifact)` | 移除发现记录 |
 | `registrations()` | 枚举当前可用于命令的 Registration 句柄，返回冻结数组 |
 | `select(artifacts)` | 整组接纳选择意图，按输入顺序返回冻结的 Registration 数组 |
-| `preview(registrations, { remove })` | 数据层检查和延迟验证清单 |
+| `preview(registrations, { remove })` | 只检查声明数据 |
 | `activate(registrations, { remove, signal })` | 准入、加载并编译为一笔 Core Plan |
 | `trigger(event, options)` | 从已选 Manifest 派生激活集合 |
 | `remove(...registrations)` | 复用同一 Core Plan 执行移除 |
@@ -55,7 +55,7 @@ Platform 创建及加载、最终准入期间都会订阅 Host 诊断。关闭�
 
 `Platform.status` 描述可用性，退出结果由 `[Symbol.asyncDispose]()` 返回的同一 Promise 表达。Core 移除完成后，Platform 终止可用性并撤销观察绑定；外部解绑回调读取时，实时状态和诊断快照已经同时反映终态。诊断解绑失败会使该回执拒绝，终态通知仍会投递。重复关闭保留原失败且不重试解绑。Core 移除被拒绝时仍保留原有 `active` 状态及选择，以便处理该拒绝。
 
-`ActivationPreview.deferred` 明确包含 `admission`、`moduleValidation`、`configurationValidation`、`coreBinding`、`setup`。预览不是运行验证通过的凭证。activate 捕获选择版本与 Artifact 身份，准备完成后再次核对，过期结果不能覆盖新选择。
+预览不执行准入、模块验证、配置验证、Core 绑定与 setup，这些都在激活时执行，因此预览不是运行验证通过的凭证。activate 捕获选择版本与 Artifact 身份，准备完成后再次核对，过期结果不能覆盖新选择。
 
 `ActivationBlocker["code"]` 仅包含发行依赖规划能产生的四种错误：`REGISTRATION_DEPENDENCY_MISSING`、`REGISTRATION_DEPENDENCY_INCOMPATIBLE`、`REGISTRATION_DEPENDENCY_INACTIVE`、`REGISTRATION_CYCLE`。加载、权限和 Core 执行错误不能作为预览 blocker；它们在各自的执行边界报告。
 

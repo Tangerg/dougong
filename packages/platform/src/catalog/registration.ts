@@ -7,7 +7,8 @@ import {
   type ArtifactDescriptor,
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
-import { PlatformError, registrationUnavailableCode, selectionSupersededCode } from "../errors.js";
+import { PlatformError } from "../errors/platform-error.js";
+import { registrationUnavailableCode, selectionSupersededCode } from "../errors/error-codes.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
 

@@ -1,7 +1,8 @@
 import { valid, validRange } from "semver";
 import { z } from "zod";
 import { capturePlainRecord, isTrimmedText } from "dougong/advanced";
-import { PlatformError, manifestInvalidCode } from "../errors.js";
+import { PlatformError } from "../errors/platform-error.js";
+import { manifestInvalidCode } from "../errors/error-codes.js";
 
 // Both components of an Installation ID are URI encoded; malformed UTF-16 cannot identify a Registration.
 export function isRegistrationIdPart(value: unknown): value is string {

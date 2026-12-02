@@ -161,7 +161,6 @@ export class CleanupRecord {
 
 interface PublicationBinding extends ReleaseObserver {
   readonly detach: () => void;
-  readonly report: (error: unknown) => void;
 }
 
 type PublicationState =
@@ -224,7 +223,7 @@ export class PublicationRecord<Handle extends object = object> {
       this.#state = { phase: "withdrawn" };
       state.binding.detach();
       state.binding.changed();
-    }, state.binding.report);
+    });
   }
 
   #dispose() {

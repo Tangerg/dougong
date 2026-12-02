@@ -74,7 +74,6 @@ export interface PlanReport {
   readonly reasons: ReadonlyArray<ImpactReason>;
   readonly stopOrder: ReadonlyArray<string>;
   readonly prepareOrder: ReadonlyArray<string>;
-  readonly execution: { readonly atomicPublication: true; readonly externalEffectsRollback: false };
 }
 declare const planBrand: unique symbol;
 export interface Plan {

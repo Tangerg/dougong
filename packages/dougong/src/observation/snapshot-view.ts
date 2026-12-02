@@ -11,8 +11,6 @@ export interface SnapshotView<T> {
 
 type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;
 
-const snapshotReportingFailureMessage = "Snapshot error reporting failed";
-
 interface SnapshotSubscriptionBinding {
   readonly listener: () => void;
   readonly report: SnapshotErrorReporter;
@@ -26,23 +24,11 @@ const snapshotSubscriptionBindings = new WeakMap<
 >();
 
 class SnapshotNotificationQueue {
-  readonly #pending = new Map<SnapshotSubscription, SnapshotErrorReporter | undefined>();
+  readonly #pending = new Set<SnapshotSubscription>();
   #batchDepth = 0;
   #flushing = false;
-  #boundary: SnapshotErrorReporter | undefined;
 
-  batch<Result>(
-    operation: () => SynchronousResult<Result>,
-    reportNotificationFailure?: SnapshotErrorReporter,
-  ) {
-    if (
-      reportNotificationFailure !== undefined &&
-      typeof reportNotificationFailure !== "function"
-    ) {
-      throw new TypeError("Snapshot notification error reporter must be a function");
-    }
-    const previousBoundary = this.#boundary;
-    this.#boundary = reportNotificationFailure ?? previousBoundary;
+  batch<Result>(operation: () => SynchronousResult<Result>) {
     this.#batchDepth++;
     const errors: unknown[] = [];
     try {
@@ -51,22 +37,19 @@ class SnapshotNotificationQueue {
       errors.push(error);
     } finally {
       this.#batchDepth--;
+    }
+    if (!this.#batchDepth) {
       try {
-        if (!this.#batchDepth) this.#flush();
+        this.#flush();
       } catch (error) {
         errors.push(error);
-      } finally {
-        this.#boundary = previousBoundary;
       }
     }
     if (errors.length) throw combineFailures(errors, "Snapshot batch failed");
   }
 
   enqueue(subscriptions: ReadonlySet<SnapshotSubscription>) {
-    for (const subscription of subscriptions) {
-      // Coalescing adds no new notification; its first enqueue keeps responsibility until delivery.
-      if (!this.#pending.has(subscription)) this.#pending.set(subscription, this.#boundary);
-    }
+    for (const subscription of subscriptions) this.#pending.add(subscription);
     if (!this.#batchDepth) this.#flush();
   }
 
@@ -77,38 +60,23 @@ class SnapshotNotificationQueue {
   #flush() {
     if (this.#flushing) return;
     this.#flushing = true;
-    const failures: unknown[] = [];
     try {
-      while (this.#pending.size) {
-        const [subscription, boundary] = this.#pending.entries().next().value!;
+      // Set iteration also visits subscriptions enqueued by the listeners it notifies.
+      for (const subscription of this.#pending) {
         this.#pending.delete(subscription);
-        const previousBoundary = this.#boundary;
-        // The creating batch can already have returned; reentrant notifications retain its error boundary.
-        this.#boundary = boundary;
-        try {
-          notifySnapshotSubscription(subscription, boundary, failures);
-        } finally {
-          this.#boundary = previousBoundary;
-        }
+        notifySnapshotSubscription(subscription);
       }
     } finally {
       this.#flushing = false;
-      this.#pending.clear();
-    }
-    if (failures.length) {
-      throw new AggregateError(failures, snapshotReportingFailureMessage);
     }
   }
 }
 
-// One queue keeps related snapshots atomic without making its drain caller own every notification failure.
+// One queue keeps related snapshots atomic across every publisher.
 const snapshotNotifications = new SnapshotNotificationQueue();
 
-export function batchSnapshotNotifications<Result>(
-  operation: () => SynchronousResult<Result>,
-  reportNotificationFailure?: SnapshotErrorReporter,
-) {
-  snapshotNotifications.batch<Result>(operation, reportNotificationFailure);
+export function batchSnapshotNotifications<Result>(operation: () => SynchronousResult<Result>) {
+  snapshotNotifications.batch<Result>(operation);
 }
 
 type SnapshotPublisherState<T> =
@@ -235,44 +203,26 @@ class SnapshotSubscription implements Disposable {
   }
 }
 
-function notifySnapshotSubscription(
-  subscription: SnapshotSubscription,
-  reportNotificationFailure: SnapshotErrorReporter | undefined,
-  failures: unknown[],
-) {
+// A subscriber failure belongs to its publisher's reporter. A reporter is the last boundary, so its
+// own failure surfaces like an event listener's, never through whichever operation delivered it.
+function notifySnapshotSubscription(subscription: SnapshotSubscription) {
   const binding = snapshotSubscriptionBindings.get(subscription);
   if (!binding) return;
+  // Detached calls keep the binding, which can withdraw the subscription, out of callback receivers.
+  const { listener, report } = binding;
   try {
-    const { listener } = binding;
     assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
   } catch (subscriberError) {
     try {
-      const { report } = binding;
       assertSynchronous(report(subscriberError), "Snapshot error reporters must be synchronous");
     } catch (reporterError) {
-      if (!reportNotificationFailure) {
-        failures.push(subscriberError, reporterError);
-        return;
-      }
-      const notificationFailure = new AggregateError(
+      const failure = new AggregateError(
         [subscriberError, reporterError],
-        snapshotReportingFailureMessage,
+        "Snapshot error reporting failed",
       );
-      try {
-        assertSynchronous(
-          reportNotificationFailure(notificationFailure),
-          "Snapshot notification error reporters must be synchronous",
-        );
-      } catch (boundaryError) {
-        const terminalFailure = new AggregateError(
-          [notificationFailure, boundaryError],
-          "Snapshot notification error boundary failed",
-        );
-        // A terminal reporter has no lower boundary; its failure cannot rewrite the operation's result.
-        queueMicrotask(() => {
-          throw terminalFailure;
-        });
-      }
+      queueMicrotask(() => {
+        throw failure;
+      });
     }
   }
 }

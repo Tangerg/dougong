@@ -1,4 +1,4 @@
-export { PlatformError, type PlatformErrorCode } from "./errors.js";
+export { PlatformError, type PlatformErrorCode } from "./errors/platform-error.js";
 export { defineManifest, type Manifest, type ManifestInput } from "./artifacts/manifest.js";
 export type {
   Artifact,

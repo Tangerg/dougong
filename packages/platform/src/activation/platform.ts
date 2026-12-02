@@ -36,16 +36,15 @@ import {
   type Registration,
   type Selection,
 } from "../catalog/registration.js";
+import { PlatformError, admissionPhase } from "../errors/platform-error.js";
 import {
-  PlatformError,
-  admissionPhase,
   artifactIdentityCode,
   platformBusyCode,
   platformUnavailableCode,
   registrationForeignCode,
   registrationUnavailableCode,
   activationStaleCode,
-} from "../errors.js";
+} from "../errors/error-codes.js";
 import { recordActivationFailure } from "./activation-failure.js";
 import { LoadedModules } from "./loading.js";
 import { HostObservation } from "./host-observation.js";
@@ -528,7 +527,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         // Foreign withdrawal can synchronously read both the boundary and its snapshot.
         this.#publisher.invalidate();
         this.#hostObservation.close();
-      }, ports.reportNotificationFailure);
+      });
     } finally {
       this.#publisher[disposeSymbol]();
     }
@@ -561,7 +560,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     batchSnapshotNotifications(() => {
       this.#publish();
       cancel();
-    }, this.#ports().reportNotificationFailure);
+    });
   }
 
   #resolveRemoval(registrations: ReadonlyArray<Registration<Reference>> | undefined) {
@@ -669,9 +668,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #publish() {
     if (this.#state.phase === "disposed") return;
-    const ports = this.#ports();
-    // Diagnostic failures must not interrupt the command's cancellation or settlement.
-    batchSnapshotNotifications(() => this.#publisher.invalidate(), ports.reportNotificationFailure);
+    batchSnapshotNotifications(() => this.#publisher.invalidate());
   }
 
   #synchronize() {

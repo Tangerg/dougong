@@ -35,6 +35,10 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 声明、选项与配置仍须是普通数据记录，但 Core 不再为可疑输入付出额外代价：访问器属性按普通读取取值，符号键与不可枚举属性被忽略，配置不再限制嵌套深度。`ErrorSnapshot` 去掉了 `truncated` 字段，诊断不再截断消息、栈或数组；循环的错误链记录为 `CircularReference`。依赖 `truncated` 或截断长度的代码直接读取完整字段即可。
 
+## 调整报告形态
+
+`batchSnapshotNotifications` 只接受一个操作回调，不再接收通知错误边界。订阅者失败交给其发布者的错误报告函数；报告函数自身失败时，错误作为未捕获错误在独立微任务中报告，不再经由批处理调用方抛出。`PlanReport.execution` 与 `ActivationPreview.deferred` 这两个恒定字段已移除：框架发布始终原子可见、不回滚外部副作用，预览也始终不执行准入、模块与配置验证、Core 绑定和 setup。`PlatformErrorCode` 仍是同一组错误码。
+
 ## 更新错误码处理
 
 `LIFETIME_BUSY` 已移除。影响忙碌工作的 Host 变更一直以 `HOST_BUSY` 拒绝；按 `LIFETIME_BUSY` 分支的代码改为处理 `HOST_BUSY`。

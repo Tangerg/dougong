@@ -15,7 +15,7 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 | `catalog.remove(artifact)` | Removes a discovery record |
 | `registrations()` | Enumerates a frozen array of current Registration handles for commands |
 | `select(artifacts)` | Admits the complete selection batch and returns frozen Registration handles in input order |
-| `preview(registrations, { remove })` | Checks declaration data and lists deferred checks |
+| `preview(registrations, { remove })` | Checks declaration data only |
 | `activate(registrations, { remove, signal })` | Admits, loads and compiles one Core Plan |
 | `trigger(event, options)` | Derives activation targets from selected Manifests |
 | `remove(...registrations)` | Reuses the same Core Plan execution for removal |
@@ -55,7 +55,7 @@ If preparation and diagnostic withdrawal both fail, the caller receives an `Aggr
 
 `Platform.status` describes availability, while the same Promise returned by `[Symbol.asyncDispose]()` carries the disposal outcome. After Core removal completes, Platform ends availability and revokes its observation binding; external withdrawal callbacks already read the terminal state through both live status and diagnostics. Failed diagnostic withdrawal rejects that receipt while final notifications still reach subscribers. Repeated disposal preserves the failure without retrying withdrawal. Rejected Core removal retains the original `active` state and selections so the rejection can be handled.
 
-`ActivationPreview.deferred` explicitly contains `admission`, `moduleValidation`, `configurationValidation`, `coreBinding` and `setup`. Preview is not proof that runtime validation passed. Activation captures selection revision and Artifact identity and rechecks after preparation; stale work cannot overwrite a newer selection.
+Preview does not run admission, module validation, configuration validation, Core binding or setup; activation runs them, so a preview is not proof that runtime validation passed. Activation captures selection revision and Artifact identity and rechecks after preparation; stale work cannot overwrite a newer selection.
 
 `ActivationBlocker["code"]` contains only the four delivery dependency planning failures: `REGISTRATION_DEPENDENCY_MISSING`, `REGISTRATION_DEPENDENCY_INCOMPATIBLE`, `REGISTRATION_DEPENDENCY_INACTIVE` and `REGISTRATION_CYCLE`. Loading, permission and Core execution failures cannot be preview blockers; their own execution boundaries report them.
 

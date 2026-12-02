@@ -1,6 +1,7 @@
 import { onAbort } from "dougong/advanced";
 import type { RegistrationRecord } from "../catalog/registration.js";
-import { PlatformError, selectionSupersededCode } from "../errors.js";
+import { PlatformError } from "../errors/platform-error.js";
+import { selectionSupersededCode } from "../errors/error-codes.js";
 import type { ActivationPlan } from "./plan.js";
 
 export class ActivationOperation<Reference> {

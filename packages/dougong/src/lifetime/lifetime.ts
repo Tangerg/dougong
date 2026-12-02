@@ -396,19 +396,18 @@ export class Lifetime {
   }
 
   stage<T extends Publication>(create: (withdraw: () => void) => T): T["handle"] {
-    const { report } = this.#requireActive();
+    this.#requireActive();
     const record: PublicationRecord<T["handle"]> = new PublicationRecord(++this.#sequence, create, {
       detach: () => this.#publications.delete(record),
       changed: () => this.#changed(),
       releaseFailed: (error) => this.#notifyReleaseFailure(error, "publication"),
-      report,
     });
     this.#publications.add(record);
     markControlHandle(record.handle);
     batchSnapshotNotifications(() => {
       this.#changed();
       if (this.published) record.publish();
-    }, report);
+    });
     return record.handle;
   }
 
@@ -490,7 +489,6 @@ export class Lifetime {
   }
 
   #shutdown(): Promise<void> {
-    const { report } = this.#binding!;
     const entering = [...this.#tree()].filter((scope) => !scope.#completion);
     const errors: unknown[] = [];
     // Reserve every real join before withdrawal or cancellation can reenter a child or its parent.
@@ -502,11 +500,11 @@ export class Lifetime {
       batchSnapshotNotifications(() => {
         for (const scope of entering) scope.#withdraw();
         this.#changed();
-      }, report);
+      });
     } catch (error) {
       errors.push(error);
     }
-    batchSnapshotNotifications(() => this.#cancelTree(createDisposalReason()), report);
+    batchSnapshotNotifications(() => this.#cancelTree(createDisposalReason()));
     return this.#completion!;
   }
 

@@ -133,7 +133,8 @@ describe("SnapshotPublisher", () => {
     publisher[Symbol.dispose]();
   });
 
-  it("settles nested snapshot batches and preserves both operation and reporter failures", () => {
+  it("settles nested snapshot batches and preserves the operation failure", () => {
+    const uncaught = captureUncaught();
     const subscriberError = new Error("subscriber failed");
     const reporterError = new Error("reporter failed");
     const publisher = new SnapshotPublisher(
@@ -154,9 +155,8 @@ describe("SnapshotPublisher", () => {
         throw undefined;
       }),
     );
-    expect(error).toBeInstanceOf(AggregateError);
-    expect((error as AggregateError).errors).toEqual([
-      undefined,
+    expect(error).toBeUndefined();
+    expect(uncaught.errors()).toEqual([
       new AggregateError([subscriberError, reporterError], "Snapshot error reporting failed"),
     ]);
     expect(listener).toHaveBeenCalledOnce();
@@ -278,7 +278,8 @@ describe("SnapshotPublisher", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it("finishes notification and preserves both failures when error reporting fails", () => {
+  it("finishes notification and surfaces a failing error reporter as uncaught", () => {
+    const uncaught = captureUncaught();
     const subscriberFailure = new Error("subscriber failed");
     const reporterFailure = new Error("reporter failed");
     const publisher = new SnapshotPublisher(
@@ -293,14 +294,16 @@ describe("SnapshotPublisher", () => {
     });
     publisher.view.subscribe(succeeding);
 
-    const failure = captureError(() => publisher.invalidate());
+    publisher.invalidate();
 
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toEqual([subscriberFailure, reporterFailure]);
+    expect(uncaught.errors()).toEqual([
+      new AggregateError([subscriberFailure, reporterFailure], "Snapshot error reporting failed"),
+    ]);
     expect(succeeding).toHaveBeenCalledOnce();
   });
 
   it("rejects asynchronous error reporters without leaking their rejection", async () => {
+    const uncaught = captureUncaught();
     const subscriberFailure = new Error("subscriber failed");
     const reporterFailure = new Error("asynchronous reporter failed");
     const rejected = Promise.reject(reporterFailure);
@@ -309,12 +312,13 @@ describe("SnapshotPublisher", () => {
       throw subscriberFailure;
     });
 
-    const failure = captureError(() => publisher.invalidate());
+    publisher.invalidate();
 
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toEqual([
-      subscriberFailure,
-      new TypeError("Snapshot error reporters must be synchronous"),
+    expect(uncaught.errors()).toEqual([
+      new AggregateError(
+        [subscriberFailure, new TypeError("Snapshot error reporters must be synchronous")],
+        "Snapshot error reporting failed",
+      ),
     ]);
     await expect(rejected).rejects.toBe(reporterFailure);
   });
@@ -471,3 +475,24 @@ it("rejects an asynchronous notification batch without losing its rejection", ()
     }) as never),
   ).toThrow("batches must be synchronous");
 });
+
+// A failing reporter surfaces through queueMicrotask; collect those failures instead of crashing the run.
+function captureUncaught() {
+  const callbacks: Array<() => void> = [];
+  const spy = vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
+    callbacks.push(callback);
+  });
+  return {
+    errors() {
+      spy.mockRestore();
+      return callbacks.map((callback) => {
+        try {
+          callback();
+        } catch (error) {
+          return error;
+        }
+        return undefined;
+      });
+    },
+  };
+}

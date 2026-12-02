@@ -1,5 +1,3 @@
-import { DougongError } from "dougong";
-
 export const manifestInvalidCode = "MANIFEST_INVALID";
 export const apiIncompatibleCode = "API_INCOMPATIBLE";
 export const artifactDuplicateCode = "ARTIFACT_DUPLICATE";
@@ -19,31 +17,3 @@ export const registrationDependencyMissingCode = "REGISTRATION_DEPENDENCY_MISSIN
 export const registrationDependencyIncompatibleCode = "REGISTRATION_DEPENDENCY_INCOMPATIBLE";
 export const registrationDependencyInactiveCode = "REGISTRATION_DEPENDENCY_INACTIVE";
 export const registrationCycleCode = "REGISTRATION_CYCLE";
-
-export const admissionPhase = "admission";
-export const artifactPlanningPhase = "artifactPlanning";
-
-export type PlatformErrorCode =
-  | typeof manifestInvalidCode
-  | typeof apiIncompatibleCode
-  | typeof artifactDuplicateCode
-  | typeof artifactUnavailableCode
-  | typeof artifactIdentityCode
-  | typeof moduleLoadFailedCode
-  | typeof moduleInvalidCode
-  | typeof permissionDeniedCode
-  | typeof platformBusyCode
-  | typeof platformUnavailableCode
-  | typeof registrationForeignCode
-  | typeof registrationUnavailableCode
-  | typeof selectionSupersededCode
-  | typeof activationStaleCode
-  | typeof activationFailedCode
-  | typeof registrationDependencyMissingCode
-  | typeof registrationDependencyIncompatibleCode
-  | typeof registrationDependencyInactiveCode
-  | typeof registrationCycleCode;
-
-export class PlatformError extends DougongError<PlatformErrorCode> {
-  override readonly name: string = "PlatformError";
-}

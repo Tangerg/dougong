@@ -29,7 +29,7 @@ await platform.trigger("command:format");
 await platform[asyncDisposeSymbol]();
 ```
 
-预览只检查声明数据，列出明确延后的准入、模块验证、配置验证和 Core 绑定检查。查看 Catalog、选择或预览不会执行插件代码。懒激活之前没有可执行 placeholder；应用根据 Manifest 展示可发现信息，触发激活后才借用真实能力。
+预览只检查声明数据；准入、模块验证、配置验证和 Core 绑定检查在激活时执行。查看 Catalog、选择或预览不会执行插件代码。懒激活之前没有可执行 placeholder；应用根据 Manifest 展示可发现信息，触发激活后才借用真实能力。
 
 授权有两个精确边界：模块求值之前的 `load`，以及 Core 规划完成、向 Core 提交计划之前的 `activate`。自定义 `Authorizer` 接收 Artifact 身份、操作与 AbortSignal。等待加载授权或模块加载时，如果目标 Group 被删除或 Host 进入隔离，Platform 会立即结束等待，并取消传给适配器的信号；无关的 Host 提交不影响加载。取消激活也会结束对加载器、配置验证器或授权器的等待，即使它们不配合取消。一旦进入 `host.apply`，调用方收到的就是 Core 的实际结果。
 

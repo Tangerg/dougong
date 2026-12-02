@@ -124,7 +124,6 @@ type ClaimPhase = "staged" | "pending" | "published";
 
 export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatchMember {
   readonly #callbacks: StoreCallbacks;
-  #report: ((error: unknown) => void) | undefined;
   readonly #claims = new Map<
     string,
     { readonly contribution: ContributionRecord<T>; phase: ClaimPhase }
@@ -139,7 +138,6 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
 
   constructor(callbacks: StoreCallbacks, report: (error: unknown) => void) {
     this.#callbacks = callbacks;
-    this.#report = report;
     this.#publisher = new SnapshotPublisher(() => this.#snapshot, report);
   }
 
@@ -265,7 +263,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     if (!changed && ids.length === this.#snapshot.length) return;
     // A snapshot may outlive the generation. Only the store lends its executable values.
     this.#snapshot = Object.freeze(ids);
-    batchSnapshotNotifications(() => this.#publisher.invalidate(), this.#report);
+    batchSnapshotNotifications(() => this.#publisher.invalidate());
   }
 
   #requireClaim(id: string, contribution: ContributionRecord<T>) {
@@ -292,7 +290,6 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     try {
       this.#publisher[disposeSymbol]();
     } finally {
-      this.#report = undefined;
       this.#callbacks.release(this);
     }
   }

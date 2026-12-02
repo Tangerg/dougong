@@ -92,9 +92,7 @@ function location(path) {
       ? undefined
       : relative === "index.ts" || relative === "advanced.ts"
         ? "public"
-        : relative === "errors.ts" && name === "platform"
-          ? "errors"
-          : "undeclared";
+        : "undeclared";
   return { package: name, module };
 }
 

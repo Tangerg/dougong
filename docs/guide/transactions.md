@@ -63,7 +63,7 @@ Use `isRestoredCancellation(signal, error)` to classify a restored transaction c
 | 已恢复旧声明 | reject：`details.outcome` 为 `restored` |
 | 无法安全恢复 | reject：`details.outcome` 为 `quarantined` |
 
-这里承诺框架发布的原子可见性。插件已经发送的网络请求、写入的文件或外部系统副作用不会自动回滚。`plan.report.execution.externalEffectsRollback` 明确为 false。
+这里承诺框架发布的原子可见性。插件已经发送的网络请求、写入的文件或外部系统副作用不会自动回滚。
 
 成功只有 Promise 正常完成这一种表达，`ApplyResult` 不再附加固定的成功字段。它返回实际状态修订和影响安装；空变更、重复 start 或重复 stop 不制造新的提交。错误的 `details.outcome` 描述失败后的状态，不是另一套成功返回协议。
 

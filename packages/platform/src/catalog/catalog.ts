@@ -1,11 +1,11 @@
 import { ReadonlyMapSnapshot } from "dougong/advanced";
 import { captureArtifact, type Artifact, type ArtifactInput } from "../artifacts/artifact.js";
+import { PlatformError } from "../errors/platform-error.js";
 import {
-  PlatformError,
   artifactDuplicateCode,
   artifactUnavailableCode,
   platformUnavailableCode,
-} from "../errors.js";
+} from "../errors/error-codes.js";
 
 export interface Catalog<Reference> {
   readonly add: (input: ArtifactInput<Reference>) => Artifact<Reference>;

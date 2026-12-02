@@ -1,7 +1,8 @@
 import type { Awaitable } from "dougong";
 import { captureDataArray, isTrimmedText } from "dougong/advanced";
 import type { ArtifactDescriptor } from "../artifacts/artifact.js";
-import { PlatformError, admissionPhase, permissionDeniedCode } from "../errors.js";
+import { PlatformError, admissionPhase } from "../errors/platform-error.js";
+import { permissionDeniedCode } from "../errors/error-codes.js";
 
 export interface AdmissionRequest {
   readonly artifact: ArtifactDescriptor;

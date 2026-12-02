@@ -63,7 +63,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
     id: "08",
     title: "Code that arrives from outside the build",
     facts: [
-      `The data-only preview described ${preview.selections.length} selection with ${preview.deferred.length} deferred checks.`,
+      `The data-only preview described ${preview.selections.length} selection and ${preview.blockers.length} blockers.`,
       `Before activation the ExtensionPoint held ${before} executable commands; loading published ${after}.`,
       `The borrowed command returned '${command.output}', and its implementation came from the committed Artifact origin.`,
       `Action '${remoteAction.id}' supplied the title '${command.title}' and the contribution '${commandId}'; its event '${actionActivation(remoteAction)}' loaded the Artifact.`,

@@ -245,9 +245,5 @@ function describeTransition(
     reasons: describeImpact(current.graph, graph, affected, direct),
     stopOrder: Object.freeze(running ? ordered(current.graph.order).reverse() : []),
     prepareOrder: Object.freeze(prepares ? ordered(graph.order) : []),
-    execution: Object.freeze({
-      atomicPublication: true as const,
-      externalEffectsRollback: false as const,
-    }),
   });
 }

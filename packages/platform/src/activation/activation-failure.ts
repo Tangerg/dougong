@@ -1,6 +1,7 @@
 import { isError, RecordedFailure } from "dougong";
 import type { PermissionDeniedError } from "../admission/permissions.js";
-import { PlatformError, activationFailedCode } from "../errors.js";
+import { PlatformError } from "../errors/platform-error.js";
+import { activationFailedCode } from "../errors/error-codes.js";
 import type { ActivationPlan } from "./plan.js";
 
 const diagnosticFields = Object.freeze([

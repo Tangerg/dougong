@@ -109,7 +109,7 @@ describe("ContributionStore invariants", () => {
     await lifetime.stop();
   });
 
-  it("keeps publication committed and escalates a failed notification boundary once", async () => {
+  it("keeps publication committed and surfaces a failing reporter once", async () => {
     const terminalReports: Array<() => void> = [];
     vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
       terminalReports.push(callback);
@@ -129,18 +129,10 @@ describe("ContributionStore invariants", () => {
       throw subscriberFailure;
     }, lifetime);
     lifetime.publish();
-    expect(report).toHaveBeenCalledTimes(2);
-    expect(report).toHaveBeenNthCalledWith(1, subscriberFailure);
-    expect(report).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ errors: [subscriberFailure, reporterFailure] }),
-    );
+    expect(report).toHaveBeenCalledExactlyOnceWith(subscriberFailure);
     expect(terminalReports).toHaveLength(1);
     expect(captureFailure(terminalReports[0]!)).toMatchObject({
-      errors: [
-        expect.objectContaining({ errors: [subscriberFailure, reporterFailure] }),
-        reporterFailure,
-      ],
+      errors: [subscriberFailure, reporterFailure],
     });
     subscription[Symbol.dispose]();
     contribution.update(2);
@@ -148,7 +140,7 @@ describe("ContributionStore invariants", () => {
     await lifetime.stop();
   });
 
-  it("publishes every invalidated Store before escalating its notification failures", async () => {
+  it("publishes every invalidated Store before surfacing its reporter failures", async () => {
     const terminalReports: Array<() => void> = [];
     vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
       terminalReports.push(callback);
@@ -176,21 +168,10 @@ describe("ContributionStore invariants", () => {
     registry.endBatch();
     expect(await firstStore.use("owner/item", (value) => value)).toBe(1);
     expect(await secondStore.use("owner/item", (value) => value)).toBe(2);
-    expect(report).toHaveBeenCalledTimes(4);
-    expect(terminalReports).toHaveLength(2);
+    expect(report).toHaveBeenCalledTimes(2);
     expect(terminalReports.map(captureFailure)).toMatchObject([
-      {
-        errors: [
-          expect.objectContaining({ errors: [firstFailure, reporterFailure] }),
-          reporterFailure,
-        ],
-      },
-      {
-        errors: [
-          expect.objectContaining({ errors: [secondFailure, reporterFailure] }),
-          reporterFailure,
-        ],
-      },
+      { errors: [firstFailure, reporterFailure] },
+      { errors: [secondFailure, reporterFailure] },
     ]);
     firstSubscription[Symbol.dispose]();
     secondSubscription[Symbol.dispose]();

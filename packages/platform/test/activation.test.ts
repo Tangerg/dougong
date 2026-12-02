@@ -27,13 +27,6 @@ describe("activation compilation", () => {
         action: "install",
       }),
     ]);
-    expect(report.deferred).toEqual([
-      "admission",
-      "moduleValidation",
-      "configurationValidation",
-      "coreBinding",
-      "setup",
-    ]);
     expect(report.blockers).toEqual([]);
     expect(load).not.toHaveBeenCalled();
     expect(authorize).not.toHaveBeenCalled();

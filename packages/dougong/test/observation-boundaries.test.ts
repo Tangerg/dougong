@@ -3,16 +3,11 @@ import { createHost, definePlugin } from "../src/index";
 import { SnapshotPublisher } from "../src/advanced";
 
 it.each(["start", "apply", "stop"] as const)(
-  "reports foreign observation failures without rejecting a committed Host %s",
+  "keeps foreign observation failures with their publisher without rejecting a committed Host %s",
   async (operation) => {
     const observerFailure = new Error("external observer failed");
-    const reporterFailure = new Error("external reporter failed");
-    using publisher = new SnapshotPublisher(
-      () => 1,
-      () => {
-        throw reporterFailure;
-      },
-    );
+    const foreignReport = vi.fn<(error: unknown) => void>();
+    using publisher = new SnapshotPublisher(() => 1, foreignReport);
     using _externalSubscription = publisher.view.subscribe(() => {
       throw observerFailure;
     });
@@ -43,26 +38,17 @@ it.each(["start", "apply", "stop"] as const)(
     await host.stop();
     expect(outcome.status).toBe("fulfilled");
     expect(observed).toBe(true);
-    expect(report).toHaveBeenCalledOnce();
-    const failure = report.mock.calls[0]![0];
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toHaveLength(2);
-    expect((failure as AggregateError).errors[0]).toBe(observerFailure);
-    expect((failure as AggregateError).errors[1]).toBe(reporterFailure);
+    expect(foreignReport).toHaveBeenCalledExactlyOnceWith(observerFailure);
+    expect(report).not.toHaveBeenCalled();
   },
 );
 
-it("preserves the failed-and-restored outcome while separately reporting observation failures", async () => {
+it("preserves the failed-and-restored outcome while foreign observation failures stay with their publisher", async () => {
   const setupFailure = new Error("candidate failed");
   const observerFailure = new Error("observer failed");
-  const reporterFailure = new Error("reporter failed");
   const report = vi.fn<(error: unknown) => void>();
-  using publisher = new SnapshotPublisher(
-    () => 1,
-    () => {
-      throw reporterFailure;
-    },
-  );
+  const foreignReport = vi.fn<(error: unknown) => void>();
+  using publisher = new SnapshotPublisher(() => 1, foreignReport);
   using _externalSubscription = publisher.view.subscribe(() => {
     throw observerFailure;
   });
@@ -96,10 +82,6 @@ it("preserves the failed-and-restored outcome while separately reporting observa
     cause: setupFailure,
   });
   expect(observed).toBe(true);
-  expect(report).toHaveBeenCalledOnce();
-  const failure = report.mock.calls[0]![0];
-  expect(failure).toBeInstanceOf(AggregateError);
-  expect((failure as AggregateError).errors).toHaveLength(2);
-  expect((failure as AggregateError).errors[0]).toBe(observerFailure);
-  expect((failure as AggregateError).errors[1]).toBe(reporterFailure);
+  expect(foreignReport).toHaveBeenCalledExactlyOnceWith(observerFailure);
+  expect(report).not.toHaveBeenCalled();
 });
