@@ -39,27 +39,12 @@ try {
     "observation-boundary.mts",
     "fallback-disposal.mjs",
     "mask-native-disposal.mjs",
+    "tsconfig.json",
   ])
     cpSync(new URL(fixture, import.meta.url), join(workspace, fixture));
   writeFileSync(
     join(workspace, "package.json"),
     JSON.stringify({ name: "isolated-consumer", private: true, type: "module" }),
-  );
-  writeFileSync(
-    join(workspace, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2024",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        strict: true,
-        skipLibCheck: false,
-        lib: ["ES2024", "DOM", "ESNext.Disposable"],
-        outDir: "output",
-        types: [],
-      },
-      include: ["application.mts", "browser.mts"],
-    }),
   );
   execFileSync(
     process.execPath,

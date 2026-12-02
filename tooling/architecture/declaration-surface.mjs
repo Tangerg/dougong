@@ -8,10 +8,7 @@ const retiredIdentifiers = new Set(retiredVocabulary);
 export function inspectDeclarations(entries, shippedFiles) {
   const publicImports = [...entries.keys()];
   const files = new Set([...entries.values(), ...shippedFiles]);
-  const options = compilerOptions("tsconfig.dist.json", {
-    noEmit: true,
-    skipLibCheck: false,
-  });
+  const options = compilerOptions("tooling/consumer/tsconfig.json", { noEmit: true });
   const host = typescript.createCompilerHost(options);
   const program = typescript.createProgram(
     [...files].map((file) => resolve(file)),

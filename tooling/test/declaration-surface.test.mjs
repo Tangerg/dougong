@@ -54,3 +54,10 @@ it("checks declarations shipped outside the public entrypoint graph", () => {
     expect.stringContaining("private.d.cts:1: declaration surface contains an any type"),
   ]);
 });
+
+it("checks browser declarations without ambient types from workspace tooling", () => {
+  const { failures } = inspect({
+    "index.d.ts": "export declare const timer: NodeJS.Timeout;",
+  });
+  expect(failures).toEqual([expect.stringContaining("Cannot find namespace 'NodeJS'")]);
+});

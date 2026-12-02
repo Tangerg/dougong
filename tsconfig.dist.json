@@ -1,9 +1,9 @@
 {
-  "extends": "./tsconfig.base.json",
+  "extends": ["./tsconfig.base.json", "./tooling/consumer/tsconfig.json"],
   "compilerOptions": {
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
     "paths": {},
+    "noEmit": true,
+    "skipLibCheck": true,
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.cache/dist-types.tsbuildinfo"
   },
