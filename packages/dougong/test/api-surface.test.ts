@@ -152,6 +152,15 @@ describe("public API surface", () => {
     });
   });
 
+  it("records a shared error in both the aggregate list and its cause", () => {
+    const failure = new TypeError("initial attempt failed");
+    const aggregate = new AggregateError([failure], "retry failed", { cause: failure });
+    const snapshot = new core.RecordedFailure(aggregate).snapshot;
+
+    expect(snapshot.cause).toMatchObject({ name: "TypeError", message: "initial attempt failed" });
+    expect(snapshot.errors).toEqual([snapshot.cause]);
+  });
+
   it("keeps both failures when a resource throws while unwinding another failure", () => {
     let failure: unknown;
     try {

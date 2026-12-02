@@ -193,10 +193,15 @@ describe("Plugin configuration validation", () => {
     cyclic.self = cyclic;
     expect(() => captureConfiguration(cyclic)).toThrow(/Circular configuration/);
     const shared = { enabled: true };
-    expect(captureConfiguration({ left: shared, right: shared })).toEqual({
-      left: shared,
-      right: shared,
-    });
+    const configuration = captureConfiguration({ options: shared, presets: [shared] }) as {
+      readonly options: { readonly enabled: boolean };
+      readonly presets: ReadonlyArray<{ readonly enabled: boolean }>;
+    };
+    shared.enabled = false;
+
+    expect(configuration.options).toEqual({ enabled: true });
+    expect(configuration.presets[0]).toBe(configuration.options);
+    expect(Object.isFrozen(configuration.options)).toBe(true);
   });
 
   it("rejects unsupported input before planning can execute setup", () => {

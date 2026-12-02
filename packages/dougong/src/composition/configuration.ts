@@ -19,25 +19,30 @@ export type ReadonlyConfiguration<Value> =
       : Value;
 
 export function captureConfiguration(input: unknown): ConfigurationValue | undefined {
-  const ancestors = new Set<object>();
+  const visiting = Symbol("visiting");
+  const captured = new Map<object, ConfigurationValue | typeof visiting>();
   const visit = (value: unknown, path: string): ConfigurationValue => {
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
     if (typeof value !== "object")
       throw new TypeError(`Unsupported configuration value at ${path}`);
-    if (ancestors.has(value)) throw new TypeError(`Circular configuration at ${path}`);
-    ancestors.add(value);
-    try {
+    const previous = captured.get(value);
+    if (previous === visiting) throw new TypeError(`Circular configuration at ${path}`);
+    if (previous !== undefined) return previous;
+
+    captured.set(value, visiting);
+    let copy: ConfigurationValue;
+    if (Array.isArray(value)) {
       // Array.from visits holes, so a sparse array is rejected like any other undefined value.
-      if (Array.isArray(value))
-        return Object.freeze(Array.from(value, (item, index) => visit(item, `${path}[${index}]`)));
+      copy = Object.freeze(Array.from(value, (item, index) => visit(item, `${path}[${index}]`)));
+    } else {
       const record: Record<string, ConfigurationValue> = Object.create(null);
       for (const [key, field] of Object.entries(capturePlainRecord(value, path)))
         if (field !== undefined) record[key] = visit(field, `${path}.${key}`);
-      return Object.freeze(record);
-    } finally {
-      ancestors.delete(value);
+      copy = Object.freeze(record);
     }
+    captured.set(value, copy);
+    return copy;
   };
   return input === undefined ? undefined : visit(input, "configuration");
 }

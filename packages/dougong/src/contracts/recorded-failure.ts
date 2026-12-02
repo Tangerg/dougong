@@ -53,11 +53,11 @@ export class RecordedFailure extends Error {
   }
 }
 
-// One recorder owns a whole report, so an error reachable twice is recorded once.
 class FailureRecorder {
   readonly #recorded: (value: unknown) => ErrorSnapshot | undefined;
   readonly #fields: ReadonlyArray<string>;
-  readonly #seen = new Set<unknown>();
+  // null marks an ancestor whose snapshot has not finished. Later references share its data.
+  readonly #snapshots = new Map<Error, ErrorSnapshot | null>();
 
   constructor(
     recorded: (value: unknown) => ErrorSnapshot | undefined,
@@ -71,9 +71,17 @@ class FailureRecorder {
     const recorded = this.#recorded(value);
     if (recorded) return recorded;
     if (!isError(value)) return nonErrorSnapshot(value);
-    if (this.#seen.has(value)) return circularReference;
-    this.#seen.add(value);
-    const source = value as Error & Readonly<Record<string, unknown>>;
+    const previous = this.#snapshots.get(value);
+    if (previous === null) return circularReference;
+    if (previous) return previous;
+
+    this.#snapshots.set(value, null);
+    const snapshot = this.#project(value as Error & Readonly<Record<string, unknown>>);
+    this.#snapshots.set(value, snapshot);
+    return snapshot;
+  }
+
+  #project(source: Error & Readonly<Record<string, unknown>>): ErrorSnapshot {
     const { name, message, stack, code, cause, errors, details, issues } = source;
     const fields = this.#selectFields(source);
     const snapshot = {
