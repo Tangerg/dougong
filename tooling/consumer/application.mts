@@ -231,6 +231,7 @@ change.install(probe, { id: "probe", origin: { kind: "fixture", revision: "probe
 const plan = await host.plan(change);
 const report: PlanReport = plan.report;
 assert(!("blockers" in report), "An executable Plan exposes a permanent empty blocker list");
+assert(!("intent" in report), "An explicit change Plan exposes a constant transition intent");
 assert(report.baseStateRevision === host.diagnostics.get().stateRevision, "Plan baseline differs");
 assert(
   report.bindings.before.length === report.bindings.after.length,
@@ -248,7 +249,10 @@ assert(
     operation.after.origin?.revision === "probe-1",
   "Plan declaration provenance is not reviewable",
 );
-assert(JSON.parse(JSON.stringify(report)).intent === "change", "Plan report is not serializable");
+assert(
+  JSON.parse(JSON.stringify(report)).operations[0]?.after?.origin?.revision === "probe-1",
+  "Plan report serialization omitted the proposed declaration",
+);
 const applied = await host.apply(plan);
 assert(
   applied.stateRevision === host.stateRevision && applied.affectedInstallations.includes("probe"),

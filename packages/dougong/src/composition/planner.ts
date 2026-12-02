@@ -245,7 +245,6 @@ function describeChange(
     order.filter((record) => affected.has(record)).map((record) => record.id);
   return Object.freeze({
     baseStateRevision: current.revision,
-    intent: "change",
     operations: describeOperations(operations, current.graph, graph),
     bindings: Object.freeze({
       before: current.graph.bindings(),

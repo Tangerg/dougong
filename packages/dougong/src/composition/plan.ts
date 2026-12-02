@@ -15,8 +15,7 @@ import type { ConfigurationValue } from "./configuration.js";
 import type { InstallationOrigin } from "./declarations.js";
 import type { ChangeOperation } from "./change-set.js";
 
-export type TransitionIntent = "change" | "start" | "stop";
-export type DirectImpactKind = "installed" | "updated" | "removed" | "started" | "stopped";
+export type DirectImpactKind = "installed" | "updated" | "removed";
 type ProviderChange =
   | { readonly provider: string; readonly previousProvider?: string }
   | { readonly provider?: never; readonly previousProvider: string };
@@ -63,7 +62,6 @@ export type PlanOperation =
     };
 export interface PlanReport {
   readonly baseStateRevision: number;
-  readonly intent: TransitionIntent;
   readonly operations: ReadonlyArray<PlanOperation>;
   readonly bindings: {
     readonly before: ReadonlyArray<BindingReport>;
@@ -84,7 +82,7 @@ export type ResolvedConfigurations = ReadonlyMap<
   ConfigurationValue | undefined
 >;
 export interface PreparedTransition {
-  readonly intent: TransitionIntent;
+  readonly intent: "change" | "start" | "stop";
   readonly groups: ReadonlyMap<string, GroupNode>;
   readonly graph: InstallationGraph;
   readonly affected: ReadonlySet<InstallationRecord>;

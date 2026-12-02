@@ -983,6 +983,10 @@ void missingChangedContract;
 void missingChangedProviders;
 void providerOnDirectReason;
 
+expectTypeOf<core.ImpactReason["kind"]>().toEqualTypeOf<
+  "installed" | "updated" | "removed" | "providerChanged"
+>();
+
 function verifyReportCorrelations(operation: core.PlanOperation, reason: core.ImpactReason) {
   if (operation.kind === "install") {
     expectTypeOf(operation.before).toEqualTypeOf<undefined>();
