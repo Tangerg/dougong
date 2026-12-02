@@ -220,7 +220,7 @@ it("keeps a newer selection when publication reenters the reader", async () => {
   }
 });
 
-it("allows one selection per publication even when the selector reads the same view", async () => {
+it("rejects recursive selection and lets the next read select again", async () => {
   const host = contributingHost();
   await host.start();
   let nested = false;
@@ -229,13 +229,14 @@ it("allows one selection per publication even when the selector reads the same v
     (values) => {
       if (!nested) {
         nested = true;
-        expect(() => retained.get()).toThrow("while selecting");
+        retained.get();
       }
       return values.keys();
     },
     () => undefined,
   );
   try {
+    expect(() => retained.get()).toThrow("while selecting");
     expect(retained.get()).toEqual([{ title: "Ready" }]);
   } finally {
     retained[Symbol.dispose]();
