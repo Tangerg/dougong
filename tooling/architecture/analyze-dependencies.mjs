@@ -50,7 +50,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
   const options = compilerOptions(workspace);
   const extensionPattern = sourceExtensions.join(",");
   const roots = globSync(
-    ["packages", "examples"].map((root) => `${root}/**/*.{${extensionPattern}}`),
+    ["packages", "examples", "tooling"].map((root) => `${root}/**/*.{${extensionPattern}}`),
     {
       cwd: workspace,
       exclude: ["**/node_modules/**", "packages/*/dist/**", "examples/dist/**"],

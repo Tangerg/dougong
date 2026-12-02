@@ -185,6 +185,14 @@ describe("layer violations", () => {
     expect(output).not.toContain("public-api.types.ts:");
   });
 
+  it("checks compiler directives in source and tooling while allowing their names as data", () => {
+    for (const path of ["ignored.ts", "expected.ts", "unchecked.mjs"])
+      expect(output).toContain(path + ": [types.suppressions]");
+    expect(output).not.toContain("tooling/commands/example.mjs:");
+    expect(output).not.toContain("packages/reactive/src/directive-data.ts:");
+    expect(output).not.toContain("public-api.types.ts: [types.suppressions]");
+  });
+
   it("checks import types, re-exports and dynamic imports against the same package boundaries", () => {
     expect(output).toContain("access-probe.ts:1: [exports.public]");
     expect(output).toContain("access-probe.ts:2: [exports.public]");
@@ -262,8 +270,5 @@ describe("layer violations", () => {
   it("preserves foreign API names, tool-defined keys and unrelated tooling concepts", () => {
     expect(output).not.toContain("tooling/commands/foreign.");
     expect(output).not.toContain("tooling/test/fixtures/vocabulary.mjs");
-    const violations = output.split("\n").filter((line) => line.includes("tooling/"));
-    expect(violations.length).toBeGreaterThan(0);
-    expect(violations.every((line) => line.includes("[vocabulary.current]"))).toBe(true);
   });
 });

@@ -1,19 +1,16 @@
 #!/usr/bin/env node
 
-import { globSync, readFileSync } from "node:fs";
-import { sep } from "node:path";
 import typescript from "typescript";
 import { workspaceSourceEntrypoints } from "../packages.mjs";
 import { analyzeDependencies, findDependencyCycle } from "./analyze-dependencies.mjs";
 import { inspectModuleImport } from "./module-import-policy.mjs";
-import { architectureRules, sourceExtensions } from "./rules.mjs";
+import { architectureRules } from "./rules.mjs";
 import {
   DeclarationOwnership,
   inspectDeclarationContracts,
   inspectRuntimeEffects,
   inspectVocabulary,
 } from "./source-policy.mjs";
-import { abbreviatedDeclaration } from "./vocabulary.mjs";
 
 const packageDependencies = {
   dougong: new Set(),
@@ -106,15 +103,23 @@ function violation(file, rule, message, node, source) {
 }
 
 for (const [file, { source, imports, dependencies }] of modules) {
-  const text = source.text;
   const owner = location(file);
+  const tooling = file.startsWith("tooling/");
   const test = /\/test\//.test(file);
   const typedAssertions = file.endsWith("/public-api.types.ts");
   const sourceContext = Object.freeze({ file, source, owner, test, typedAssertions });
   const report = (rule, message, node) => violation(file, rule, message, node, source);
-  if (/@ts-(?:ignore|nocheck)\b/.test(text))
+  // These are the directives the compiler parsed, including in JavaScript tooling.
+  const directives = source.commentDirectives ?? [];
+  if (
+    source.pragmas.has("ts-nocheck") ||
+    directives.some(({ type }) => type === typescript.CommentDirectiveType.Ignore)
+  )
     violation(file, "types.suppressions", "silent TypeScript suppressions are forbidden");
-  if (/@ts-expect-error\b/.test(text) && !typedAssertions)
+  if (
+    !typedAssertions &&
+    directives.some(({ type }) => type === typescript.CommentDirectiveType.ExpectError)
+  )
     violation(file, "types.suppressions", "expected type errors belong in public-api.types.ts");
 
   if (owner) {
@@ -171,30 +176,11 @@ for (const [file, { source, imports, dependencies }] of modules) {
 
   const visit = (node) => {
     inspectDeclarationContracts(node, checker, sourceContext, report);
+    if (!test && (owner || tooling)) inspectVocabulary(node, publicImports, owner, report);
     if (owner && !test) {
-      inspectVocabulary(node, publicImports, report);
       inspectRuntimeEffects(node, owner, report);
       declarationOwnership.inspect(node, sourceContext, report);
     }
-    typescript.forEachChild(node, visit);
-  };
-  visit(source);
-}
-
-// Node tooling shares naming ownership, but does not belong to the portable runtime graph.
-for (const path of globSync(`tooling/**/*.{${sourceExtensions.join(",")}}`, {
-  exclude: ["tooling/test/**"],
-})) {
-  const file = path.split(sep).join("/");
-  const source = typescript.createSourceFile(
-    file,
-    readFileSync(file, "utf8"),
-    typescript.ScriptTarget.Latest,
-    true,
-  );
-  const visit = (node) => {
-    const abbreviated = abbreviatedDeclaration(node, publicImports);
-    if (abbreviated) violation(file, "vocabulary.current", abbreviated, node, source);
     typescript.forEachChild(node, visit);
   };
   visit(source);

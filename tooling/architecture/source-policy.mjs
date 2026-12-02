@@ -27,10 +27,11 @@ export function inspectDeclarationContracts(node, checker, { test, typedAssertio
     report("tests.types", "compile-only assertions belong in public-api.types.ts", node);
 }
 
-export function inspectVocabulary(node, publicImports, report) {
+export function inspectVocabulary(node, publicImports, runtimeOwner, report) {
   const abbreviated = abbreviatedDeclaration(node, publicImports);
   if (abbreviated) report("vocabulary.current", abbreviated, node);
   if (
+    runtimeOwner &&
     (typescript.isIdentifier(node) || typescript.isStringLiteralLike(node)) &&
     retired.has(node.text)
   )

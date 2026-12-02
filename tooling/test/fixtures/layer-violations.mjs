@@ -80,6 +80,18 @@ const files = {
   "packages/dougong/test/public-api.types.ts": [
     'import { expectTypeOf } from "vitest";',
     "expectTypeOf(1).toBeNumber();",
+    "// @ts-expect-error intentional type assertion",
+    "const value: number = false;",
+  ],
+  "packages/reactive/src/ignored.ts": ["/* @ts-ignore */", "export const value: number = false;"],
+  "packages/reactive/src/directive-data.ts": ['export const message = "@ts-ignore";'],
+  "packages/reactive/src/expected.ts": [
+    "// @ts-expect-error invalid location",
+    "export const value: number = false;",
+  ],
+  "tooling/commands/unchecked.mjs": ["// @ts-nocheck", "export const value = 0;"],
+  "tooling/commands/example.mjs": [
+    'export const directives = ["@ts-ignore", "@ts-nocheck", "@ts-expect-error"];',
   ],
   "examples/src/ambient-policy.ts": [
     'export { readFile } from "node:fs";',
@@ -164,6 +176,7 @@ export function arrangeLayerViolations(workspace) {
   Object.assign(configuration.compilerOptions.paths, {
     "dougong/inspect": ["packages/dougong/src/inspect.ts"],
     "dougong/routed": ["packages/dougong/src/execution/engine.ts"],
+    "#project": ["tooling/commands/arguments.mts"],
   });
   writeFileSync(configurationFile, JSON.stringify(configuration));
   for (const extension of toolingSourceExtensions)
