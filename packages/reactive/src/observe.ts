@@ -29,7 +29,11 @@ type Release = () => PromiseLike<void>;
 
 const observationLifetimeLabel = "observation";
 
-type ObservedValue<T> = { readonly present: false } | { readonly present: true; readonly value: T };
+interface ObservationGeneration<T> {
+  readonly release: Release;
+  observed: { readonly value: T } | undefined;
+  completion: Promise<void> | undefined;
+}
 
 interface ObservationBinding<T, Child extends AsyncDisposable> {
   readonly owner: ObservationOwner<Child>;
@@ -42,10 +46,8 @@ class Observation<T, Child extends AsyncDisposable> {
   // Stopping and disposal both end the binding; their different joins live in #stop and dispose.
   #binding: ObservationBinding<T, Child> | undefined;
   #unsubscribe: (() => void) | undefined;
-  #current: Release | undefined;
-  #currentRelease: Promise<void> | undefined;
+  #current: ObservationGeneration<T> | undefined;
   #starting = false;
-  #observed: ObservedValue<T> = { present: false };
   #dirty = false;
   #drainTask: Release | undefined;
   #ownerCleanup: Release | undefined;
@@ -182,13 +184,13 @@ class Observation<T, Child extends AsyncDisposable> {
     if (errors.length) throw combineFailures(errors, "Observation drain and cleanup failed");
   }
 
-  // Clear the observed marker during replacement so interruption cannot leave a value without its owner.
   async #replaceCurrent(signal: AbortSignal) {
     const binding = this.#binding;
     if (!binding || signal.aborted) return;
     const beforeCleanup = binding.source.get();
     // Notifications can preserve the value; compare again before tearing down its live resources.
-    if (this.#observed.present && Object.is(beforeCleanup, this.#observed.value)) return;
+    const observed = this.#current?.observed;
+    if (observed && Object.is(beforeCleanup, observed.value)) return;
 
     try {
       await this.#releaseCurrent();
@@ -197,7 +199,6 @@ class Observation<T, Child extends AsyncDisposable> {
       if (this.#binding) await this.#stop();
       throw error;
     }
-    this.#observed = { present: false };
     if (!this.#binding || signal.aborted) return;
 
     this.#createCurrent(signal);
@@ -205,19 +206,19 @@ class Observation<T, Child extends AsyncDisposable> {
 
   #createCurrent(signal?: AbortSignal) {
     const { owner } = this.#requireBinding();
-    const current = owner.child(observationLifetimeLabel);
-    this.#current = asyncDisposerOf(
-      current,
-      "ObservationOwner.child() must return an AsyncDisposable",
-    );
+    const child = owner.child(observationLifetimeLabel);
+    const generation: ObservationGeneration<T> = {
+      release: asyncDisposerOf(child, "ObservationOwner.child() must return an AsyncDisposable"),
+      observed: undefined,
+      completion: undefined,
+    };
+    this.#current = generation;
     // Creating a child can synchronously change the source, so subscribe before ownership and read afterward.
     if (signal?.aborted) return;
     const value = this.#requireBinding().source.get();
     if (signal?.aborted) return;
-    this.#invokeObserver(value, current);
-
-    if (!this.#binding) return;
-    this.#observed = { present: true, value };
+    this.#invokeObserver(value, child);
+    if (this.#binding) generation.observed = { value };
   }
 
   #invokeObserver(value: T, lifetime: Child) {
@@ -230,11 +231,10 @@ class Observation<T, Child extends AsyncDisposable> {
     const current = this.#current;
     if (!current) return;
     // Replacement and terminal shutdown share the same attempt, including its rejection.
-    return (this.#currentRelease ??= Promise.resolve()
-      .then(() => current())
+    return (current.completion ??= Promise.resolve()
+      .then(current.release)
       .then(() => {
         this.#current = undefined;
-        this.#currentRelease = undefined;
       }));
   }
 
@@ -263,7 +263,7 @@ class Observation<T, Child extends AsyncDisposable> {
 
   #releaseBinding() {
     this.#binding = undefined;
-    this.#observed = { present: false };
+    if (this.#current) this.#current.observed = undefined;
     this.#dirty = false;
   }
 }
