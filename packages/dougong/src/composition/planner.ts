@@ -44,24 +44,38 @@ interface ChangeRequest {
 
 export async function compileChange(request: ChangeRequest): Promise<CompiledChange> {
   const { current, operations, contracts, validity } = request;
+  if (!operations.length) {
+    return {
+      report: describeChange(request, current.graph, new Set(), new Map()),
+      transition: null,
+    };
+  }
   const draft = new CompositionDraft(current);
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
   draft.assertGroupsCommitted();
-  const graph = new InstallationGraph(draft.declarations);
-  contracts.assertKinds(graph.contractKinds);
+  let graph = current.graph;
+  let configurations = current.configurations;
+  if (draft.direct.size) {
+    graph = new InstallationGraph(draft.declarations);
+    contracts.assertKinds(graph.contractKinds);
+    configurations = await resolveConfigurations(
+      current,
+      graph,
+      (record) => draft.direct.has(record),
+      validity,
+    );
+  }
   const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
-  const configurations = await resolveConfigurations(
-    current,
-    graph,
-    (record) => draft.direct.has(record),
-    validity,
-  );
   return {
     report: describeChange(request, graph, affected, draft.direct),
-    transition: operations.length
-      ? Object.freeze({ intent: "change", groups: draft.groups, graph, affected, configurations })
-      : null,
+    transition: Object.freeze({
+      intent: "change",
+      groups: draft.groups,
+      graph,
+      affected,
+      configurations,
+    }),
   };
 }
 
@@ -242,7 +256,9 @@ function describeChange(
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): PlanReport {
   const ordered = (order: ReadonlyArray<InstallationRecord>) =>
-    order.filter((record) => affected.has(record)).map((record) => record.id);
+    running && affected.size
+      ? order.filter((record) => affected.has(record)).map((record) => record.id)
+      : [];
   return Object.freeze({
     baseStateRevision: current.revision,
     operations: describeOperations(operations, current.graph, graph),
@@ -252,7 +268,7 @@ function describeChange(
     }),
     affectedInstallations: installationIds(affected),
     reasons: describeImpact(current.graph, graph, affected, direct),
-    stopOrder: Object.freeze(running ? ordered(current.graph.order).reverse() : []),
-    prepareOrder: Object.freeze(running ? ordered(graph.order) : []),
+    stopOrder: Object.freeze(ordered(current.graph.order).reverse()),
+    prepareOrder: Object.freeze(ordered(graph.order)),
   });
 }

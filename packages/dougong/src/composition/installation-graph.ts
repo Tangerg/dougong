@@ -33,6 +33,7 @@ export class InstallationGraph {
   readonly dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
   readonly contractKinds: ReadonlyMap<string, ContractKind>;
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
+  #bindingReport: ReadonlyArray<BindingReport> | undefined;
 
   constructor(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
     const installations = [...declarations.keys()];
@@ -64,9 +65,12 @@ export class InstallationGraph {
     return this.#dependencies.get(installation)!;
   }
 
-  bindings(
-    installations: ReadonlyArray<InstallationRecord> = this.order,
-  ): ReadonlyArray<BindingReport> {
+  bindings(installations?: ReadonlyArray<InstallationRecord>): ReadonlyArray<BindingReport> {
+    if (installations) return this.#projectBindings(installations);
+    return (this.#bindingReport ??= this.#projectBindings(this.order));
+  }
+
+  #projectBindings(installations: ReadonlyArray<InstallationRecord>): ReadonlyArray<BindingReport> {
     return Object.freeze(
       installations.flatMap((installation) =>
         this.dependenciesFor(installation).flatMap((binding): BindingReport[] => {

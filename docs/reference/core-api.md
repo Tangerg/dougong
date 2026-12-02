@@ -146,3 +146,5 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 `PlanReport.bindings.before/after` 展示绑定前后差异，`stopOrder` 与 `prepareOrder` 分别说明停止与准备顺序；所有候选准备成功后统一原子发布，因此没有单独的发布顺序。安装类 `PlanOperation` 携带 before/after `DeclarationSnapshot`，其中只含 pluginName 与公开 origin，不含配置载荷；分组操作只描述 id 与 parentId。`ImpactReason.previousProvider` 与 provider 保留提供者变化原因，包括可选依赖的提供者移除。
 
 `BindingReport.optional` 同时判别提供者是否可以缺失：`optional: false` 的 `provider` 必为字符串；只有 `optional: true` 才允许 `provider: undefined`。必需 Service 的提供者缺失时，图构建直接拒绝，不会生成这种报告。`Host.explain()`、诊断快照和 Plan 使用同一个绑定类型。
+
+空 Plan 和只改变 Group 的 Plan 复用已提交安装图及其冻结的绑定清单。只改变 Group 的提交推进 Host 修订，沿用现有 Instance。移除 Group 同时移除其拥有的 Installation 时，按实际安装变更重新编译依赖。

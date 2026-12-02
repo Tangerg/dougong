@@ -48,7 +48,7 @@ flowchart LR
 | 事实 | 写入或发布者 | 读取方式与边界 |
 | --- | --- | --- |
 | 契约 ID 与种类 | 各契约工厂声明身份，Core 的 `ContractRegistry` 登记 Host 内已接纳种类 | 插件声明提供和依赖，准备阶段的声明随提交生效 |
-| 安装身份、分组归属、配置和候选依赖图 | `ChangeSet` 暂存意图，`InstallationGraph` 编译候选依赖绑定，供注入、诊断和退出读取 | Installation、Group 和 PlanReport 暴露只读信息 |
+| 安装身份、分组归属、配置和候选依赖图 | `ChangeSet` 暂存意图，`InstallationGraph` 编译依赖绑定并持有其冻结的公开投影 | Installation、Group 和 PlanReport 暴露只读信息，纯 Group 提交复用已提交图与配置 |
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |

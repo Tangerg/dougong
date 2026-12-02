@@ -297,13 +297,20 @@ export class Engine {
     this.#contributions.beginBatch();
     if (!reserved) this.#notify();
     try {
-      if (previous.phase === "stopped" && prepared.intent !== "start") {
+      if (
+        prepared.intent === "change" &&
+        (previous.phase === "stopped" || !prepared.affected.size)
+      ) {
         transition.checkpoint();
         transition.close();
-        return this.#commitStopped(prepared, writer);
+        return this.#commitWithoutPreparation(
+          prepared,
+          writer,
+          previous.phase === "running" ? previous.instances : undefined,
+        );
       }
       await this.#stopAffected(previous, affectedInstances, prepared, writer);
-      if (prepared.intent === "stop") return this.#commitStopped(prepared, writer);
+      if (prepared.intent === "stop") return this.#commitWithoutPreparation(prepared, writer);
       return await this.#startCandidate(prepared, previous, writer, transition);
     } finally {
       transition.close();
@@ -318,7 +325,7 @@ export class Engine {
 
   // Busy rejects before the Plan is consumed, so the caller may retry the same Plan.
   #idleAffectedInstances(previous: HealthyState, prepared: PreparedTransition) {
-    if (previous.phase !== "running") return [];
+    if (previous.phase !== "running" || !prepared.affected.size) return [];
     const instances = previous.graph.order
       .filter((record) => prepared.affected.has(record))
       .flatMap((record) => previous.instances.get(record) ?? []);
@@ -335,9 +342,13 @@ export class Engine {
     return instances;
   }
 
-  #commitStopped(prepared: PreparedTransition, writer: ContractRegistryWriter) {
+  #commitWithoutPreparation(
+    prepared: PreparedTransition,
+    writer: ContractRegistryWriter,
+    instances?: ReadonlyMap<InstallationRecord, Instance>,
+  ) {
     writer.commit();
-    this.#commit(prepared);
+    this.#commit(prepared, instances);
     return this.#result(prepared.affected);
   }
 
@@ -566,7 +577,7 @@ export class Engine {
     });
     this.#failure = undefined;
     this.#requireHealthy();
-    if (instances) this.#publishAffected(instances, prepared.affected);
+    if (instances && prepared.affected.size) this.#publishAffected(instances, prepared.affected);
   }
 
   // Publication runs application code that can quarantine the Host, so each step rechecks health.

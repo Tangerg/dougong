@@ -133,6 +133,45 @@ it("commits a Group-only Plan even when no Installation is affected", async () =
   expect(host.group("group")).toBe(group);
 });
 
+it("shares committed bindings through an empty Plan and a Group-only commit", async () => {
+  const value = service<number>("group/shared-binding");
+  const provider = definePlugin({
+    name: "provider",
+    provides: { value },
+    setup: () => ({ value: 1 }),
+  });
+  const consumer = definePlugin({ name: "consumer", requires: { value }, setup() {} });
+  const host = createHost({
+    installations: [
+      { id: "provider", plugin: provider },
+      { id: "consumer", plugin: consumer },
+    ],
+  });
+  await host.start();
+  try {
+    const before = host.diagnostics.get();
+    const empty = await host.plan(host.change());
+    expect(empty.report.bindings.before).toBe(before.bindings);
+    expect(empty.report.bindings.after).toBe(before.bindings);
+    await host.apply(empty);
+    expect(host.diagnostics.get()).toBe(before);
+
+    const change = host.change();
+    const group = change.group("independent");
+    const plan = await host.plan(change);
+    expect(plan.report.bindings.after).toBe(before.bindings);
+    expect(plan.report.prepareOrder).toEqual([]);
+    await host.apply(plan);
+    expect(host.group("independent")).toBe(group);
+    expect(host.stateRevision).toBe(before.stateRevision + 1);
+    expect(host.diagnostics.get().bindings).toBe(before.bindings);
+    expect(host.diagnostics.get().installations).toEqual(before.installations);
+    expect(await host.use(value, (current) => current)).toBe(1);
+  } finally {
+    await host.stop();
+  }
+});
+
 it("rejects late plans targeting removed Group identity", async () => {
   const host = createHost({ groups: [{ id: "x" }] });
   const group = host.group("x")!;
