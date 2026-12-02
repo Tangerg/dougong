@@ -112,13 +112,12 @@ export class PlanAuthority {
     return (this.#validation ??= new AbortController()).signal;
   }
 
-  issue({ report, transition }: CompiledChange, base: InstallationGraph): Plan {
+  issue(
+    { report, transition }: CompiledChange,
+    newInstallations: ReadonlyArray<InstallationRecord>,
+  ): Plan {
     const plan = Object.freeze({ report } satisfies Omit<Plan, typeof planBrand>) as Plan;
-    if (transition) {
-      for (const record of transition.graph.declarations.keys()) {
-        if (!base.declarations.has(record)) this.#pending.attach(record);
-      }
-    }
+    for (const record of newInstallations) this.#pending.attach(record);
     this.#issued.set(plan, "issued");
     this.#prepared.set(plan, transition);
     return plan;

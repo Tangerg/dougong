@@ -149,6 +149,9 @@ export class Engine {
   async plan(change: ChangeSet, signal?: AbortSignal): Promise<Plan> {
     const current = this.#requireHealthy();
     const operations = this.#drafts.take(change);
+    const newInstallations = operations.flatMap((operation) =>
+      operation.kind === "install" ? [operation.installation] : [],
+    );
     try {
       const revision = this.#plans.validationSignal;
       const validity = signal === undefined ? revision : AbortSignal.any([revision, signal]);
@@ -163,13 +166,9 @@ export class Engine {
       validity.throwIfAborted();
       // Validation is application code; a Contract kind claimed meanwhile still rejects the Plan.
       if (compiled.transition) this.#contracts.assertKinds(compiled.transition.graph.contractKinds);
-      return this.#plans.issue(compiled, current.graph);
+      return this.#plans.issue(compiled, newInstallations);
     } catch (error) {
-      this.#detachUncommitted(
-        operations.flatMap((operation) =>
-          operation.kind === "install" ? [operation.installation] : [],
-        ),
-      );
+      this.#detachUncommitted(newInstallations);
       throw error;
     }
   }
@@ -278,7 +277,7 @@ export class Engine {
     try {
       writer = this.#contracts.writer(prepared.graph.contractKinds);
     } catch (error) {
-      this.#detachUncommitted(prepared.graph.declarations.keys());
+      this.#detachUncommitted(prepared.affected);
       throw error;
     }
     const reserved = this.#transition;
@@ -315,7 +314,7 @@ export class Engine {
     } finally {
       transition.close();
       this.#transition = undefined;
-      this.#detachUncommitted(prepared.graph.declarations.keys());
+      this.#detachUncommitted(prepared.affected);
       batchSnapshotNotifications(() => {
         this.#contributions.endBatch();
         this.#notify();
