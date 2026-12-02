@@ -1,7 +1,7 @@
 import type { AnyPlugin } from "dougong";
 import { capturePluginDeclaration } from "dougong/advanced";
 import type { Authorizer } from "../admission/permissions.js";
-import { describeArtifact, type Artifact } from "../artifacts/artifact.js";
+import type { Artifact } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
 import {
   artifactIdentityCode,
@@ -10,6 +10,7 @@ import {
   platformUnavailableCode,
 } from "../errors/error-codes.js";
 import type { Loader } from "../loaders/loader.js";
+import { authorizeArtifact } from "./authorization.js";
 import { Preparation } from "./preparation.js";
 
 interface LoadingPorts<Reference> {
@@ -52,14 +53,7 @@ export class LoadedModules<Reference> {
   async #load(artifact: Artifact<Reference>, signal: AbortSignal) {
     signal.throwIfAborted();
     this.#ports().assertPlacement();
-    await Preparation.waitFor(
-      (admissionSignal) =>
-        this.#ports().authorizer.authorize(
-          Object.freeze({ artifact: describeArtifact(artifact), operation: "load" }),
-          admissionSignal,
-        ),
-      signal,
-    );
+    await authorizeArtifact(this.#ports().authorizer, artifact, "load", signal);
     signal.throwIfAborted();
     const ports = this.#ports();
     // An admission decision does not keep the destination Host or Group alive across the await.

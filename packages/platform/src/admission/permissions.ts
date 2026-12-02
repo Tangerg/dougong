@@ -45,23 +45,6 @@ export class PermissionDeniedError extends PlatformError {
   }
 }
 
-// A policy that answers false must not read as approval: only a returned undefined admits.
-export function captureAuthorizer(policy: Authorizer): Authorizer {
-  if (typeof policy?.authorize !== "function")
-    throw new TypeError("Platform authorizer must implement authorize()");
-  return Object.freeze<Authorizer>({
-    authorize: (request, signal) => admitted(policy.authorize(request, signal)),
-  });
-}
-
-// Waiting in a separate frame keeps a decision that never settles from retaining the request.
-async function admitted(decision: unknown) {
-  if ((await decision) !== undefined)
-    throw new TypeError(
-      "Authorizer must return no value on approval and throw or reject on denial",
-    );
-}
-
 export class PermissionSet implements Authorizer {
   readonly #allowed: ReadonlySet<string>;
 

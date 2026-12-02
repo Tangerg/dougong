@@ -25,7 +25,6 @@ import type { Authorizer } from "../admission/permissions.js";
 import {
   artifactOrigin,
   assertCompatibleManifest,
-  describeArtifact,
   type Artifact,
   type ArtifactDescriptor,
 } from "../artifacts/artifact.js";
@@ -46,6 +45,7 @@ import {
   activationStaleCode,
 } from "../errors/error-codes.js";
 import { recordActivationFailure } from "./activation-failure.js";
+import { authorizeArtifact } from "./authorization.js";
 import { LoadedModules } from "./loading.js";
 import { HostObservation } from "./host-observation.js";
 import { ActivationOperation } from "./operation.js";
@@ -373,16 +373,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     await this.#whileDestinationValid(
       operation.signal,
       async (signal) => {
-        for (const artifact of admission) {
-          await Preparation.waitFor(
-            (admissionSignal) =>
-              authorizer.authorize(
-                Object.freeze({ artifact: describeArtifact(artifact), operation: "activate" }),
-                admissionSignal,
-              ),
-            signal,
-          );
-        }
+        for (const artifact of admission)
+          await authorizeArtifact(authorizer, artifact, "activate", signal);
       },
       plan,
     );

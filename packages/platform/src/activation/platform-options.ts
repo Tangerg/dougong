@@ -1,6 +1,6 @@
 import { captureLogger, capturePlainRecord, recordFields } from "dougong/advanced";
 import type { Group, Host, Logger } from "dougong";
-import { captureAuthorizer, PermissionSet, type Authorizer } from "../admission/permissions.js";
+import { PermissionSet, type Authorizer } from "../admission/permissions.js";
 import { isConcreteVersion, isRegistrationIdPart } from "../artifacts/manifest.js";
 import type { Loader } from "../loaders/loader.js";
 
@@ -57,13 +57,16 @@ export function capturePlatformOptions<Reference>(
     throw new TypeError("Platform Group must be committed in its Host");
   if (typeof loader?.load !== "function")
     throw new TypeError("Platform loader must implement load()");
+  const policy = authorizer === undefined ? new PermissionSet() : authorizer;
+  if (typeof policy?.authorize !== "function")
+    throw new TypeError("Platform authorizer must implement authorize()");
   return Object.freeze({
     id,
     apiVersion,
     host,
     group,
     loader,
-    authorizer: captureAuthorizer(authorizer === undefined ? new PermissionSet() : authorizer),
+    authorizer: policy,
     report: createReporter(captureLogger(logger === undefined ? console : logger)),
   });
 }

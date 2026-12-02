@@ -405,10 +405,19 @@ it("retiring the last waiter blocks late module evaluation even if admission rep
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it("invokes captured admission and load methods even when their bind properties are decorated", async () => {
+it("uses the adapter receivers and supplies the Artifact descriptor in both admission phases", async () => {
   const platformOptions = {
-    loader: { load: vi.fn<(name: string) => unknown>((name) => ({ default: emptyPlugin(name) })) },
-    authorizer: { authorize: vi.fn<Authorizer["authorize"]>() },
+    loader: {
+      load: vi.fn<(name: string) => unknown>(function (this: unknown, name) {
+        expect(this).toBe(platformOptions.loader);
+        return { default: emptyPlugin(name) };
+      }),
+    },
+    authorizer: {
+      authorize: vi.fn<Authorizer["authorize"]>(function (this: unknown) {
+        expect(this).toBe(platformOptions.authorizer);
+      }),
+    },
   };
   for (const method of [platformOptions.loader.load, platformOptions.authorizer.authorize]) {
     Object.defineProperty(method, "bind", {
@@ -425,7 +434,21 @@ it("invokes captured admission and load methods even when their bind properties 
   });
   const record = await select(platform, "sample", "sample");
   await platform.activate([record]);
-  expect(platformOptions.authorizer.authorize).toHaveBeenCalledTimes(2);
+  const requests = platformOptions.authorizer.authorize.mock.calls.map(([request]) => request);
+  expect(requests).toEqual([
+    {
+      artifact: expect.objectContaining({ revision: record.selectedArtifact.revision }),
+      operation: "load",
+    },
+    {
+      artifact: expect.objectContaining({ revision: record.selectedArtifact.revision }),
+      operation: "activate",
+    },
+  ]);
+  for (const request of requests) {
+    expect(Object.isFrozen(request)).toBe(true);
+    expect(request.artifact).not.toHaveProperty("reference");
+  }
   expect(platformOptions.loader.load).toHaveBeenCalledOnce();
   await platform[Symbol.asyncDispose]();
 });

@@ -21,3 +21,9 @@ Core 负责依赖、实例提交和结构化生命周期。Platform 负责选择
 `InstallationGraph` 在检查需求时选定提供者，并保留每个别名的绑定。拓扑和退出使用去重后的安装关系，注入使用各代际的安装实例，诊断使用相同绑定中的契约与提供者 ID。ExtensionPoint 仍由所属 Lifetime 借用，缺失的可选 Service 保留明确的空绑定。
 
 继续让执行和诊断各自重读声明，会把可选性与提供者查找分散到三个位置。把所有解析放进安装图，使调用方只处理各自的投影。这个取舍遵循深模块的信息隐藏原则。[A Philosophy of Software Design](https://web.stanford.edu/~ouster/cgi-bin/aposd.php)
+
+## 两个交付阶段共用准入执行
+
+模块加载和最终激活保留各自的触发条件、失效范围和取消信号。两者通过 `authorizeArtifact` 构建同样的不可变请求、调用应用提供的 Authorizer 并等待批准。批准值必须是 `undefined`，异常或其他决策值阻止该阶段继续。
+
+在装配时用包装对象验证批准值、再让两个调用点分别构建请求，会分散一个协议的知识。一个准入入口可以去掉包装对象，将真实 Authorizer 保留在 Platform 端口，调用通过调用方各自拥有的信号取消。
