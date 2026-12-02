@@ -3,7 +3,7 @@ import { disposeSymbol, type Disposable, type HostSnapshot, type SnapshotView } 
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
 export class HostObservation {
   #synchronize: (() => void) | undefined;
-  readonly #subscription: Disposable;
+  #subscription: Disposable | undefined;
 
   constructor(source: SnapshotView<HostSnapshot>, synchronize: () => void) {
     this.#synchronize = synchronize;
@@ -15,6 +15,8 @@ export class HostObservation {
 
   close() {
     this.#synchronize = undefined;
-    this.#subscription[disposeSymbol]();
+    const subscription = this.#subscription;
+    this.#subscription = undefined;
+    subscription?.[disposeSymbol]();
   }
 }

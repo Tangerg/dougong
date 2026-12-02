@@ -51,9 +51,9 @@ Diagnostics materialize snapshots when read or observed by a subscriber. Consecu
 
 Host diagnostic reads belong to observation. A failed read propagates to its reader or notification reporter; it cannot reject an already committed selection or activation, or prevent disposal from cancelling admitted preparation.
 
-Platform subscribes to Host diagnostics during construction, loading and final admission. Closing an observation revokes the local callback before releasing the subscription, so a notification already queued cannot reach a disposed Platform.
+Platform subscribes to Host diagnostics during construction, loading and final admission. Closing an observation drops its references to the callback and subscription handle before invoking withdrawal. A retained diagnostic view can still read its final snapshot.
 
-If preparation and diagnostic withdrawal both fail, the caller receives an `AggregateError` preserving both causes in that order. A cancellation request cannot mask an independent failure. Only an error carrying the request's actual cancellation reason is treated as cancellation without replacing a previously recorded failure.
+Platform withdraws its diagnostic subscription when preparation ends. An error thrown by withdrawal propagates to the caller. A failure carrying the request's cancellation reason leaves the previously recorded failure intact.
 
 `Platform.status` describes availability, while the same Promise returned by `[Symbol.asyncDispose]()` carries the disposal outcome. After Core removal completes, Platform ends availability and revokes its observation binding; external withdrawal callbacks already read the terminal state through both live status and diagnostics. Failed diagnostic withdrawal rejects that receipt while final notifications still reach subscribers. Repeated disposal preserves the failure without retrying withdrawal. Rejected Core removal retains the original `active` state and selections so the rejection can be handled.
 

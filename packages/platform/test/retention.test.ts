@@ -8,13 +8,16 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
   const host = createHost();
   const failure = new Error("withdrawal failed before releasing its source subscription");
   let subscription: Disposable | undefined;
+  let withdrawal: WeakRef<Disposable>;
   const observed = withDiagnosticsSubscription(host, (listener) => {
     subscription = host.diagnostics.subscribe(listener);
-    return {
+    const handle = {
       [Symbol.dispose]() {
         throw failure;
       },
     };
+    withdrawal = new WeakRef(handle);
+    return handle;
   });
   async function rejectDisposal() {
     const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
@@ -36,6 +39,7 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
         loader: new WeakRef(loader),
         authorizer: new WeakRef(authorizer),
         logger: new WeakRef(logger),
+        withdrawal,
       },
     };
   }
