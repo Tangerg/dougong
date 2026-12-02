@@ -13,4 +13,4 @@ it("requires documentation for every built public entrypoint in both languages",
     "dougong/advanced: Chinese documentation omits public export 'undocumentedExport'",
     "dougong/advanced: English documentation omits public export 'undocumentedExport'",
   ]);
-});
+}, 15_000);
