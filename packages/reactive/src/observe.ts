@@ -30,9 +30,8 @@ type Release = () => PromiseLike<void>;
 const observationLifetimeLabel = "observation";
 
 interface ObservationGeneration<T> {
-  readonly release: Release;
+  disposal: Release | Promise<void>;
   observed: { readonly value: T } | undefined;
-  completion: Promise<void> | undefined;
 }
 
 interface ObservationBinding<T, Child extends AsyncDisposable> {
@@ -212,9 +211,8 @@ class Observation<T, Child extends AsyncDisposable> {
     const { owner, source, observer } = this.#requireBinding();
     const child = owner.child(observationLifetimeLabel);
     const generation: ObservationGeneration<T> = {
-      release: asyncDisposerOf(child, "ObservationOwner.child() must return an AsyncDisposable"),
+      disposal: asyncDisposerOf(child, "ObservationOwner.child() must return an AsyncDisposable"),
       observed: undefined,
-      completion: undefined,
     };
     this.#current = generation;
     // Creating a child can synchronously change the source, so subscribe before ownership and read afterward.
@@ -229,12 +227,12 @@ class Observation<T, Child extends AsyncDisposable> {
   #releaseCurrent() {
     const current = this.#current;
     if (!current) return;
-    // Replacement and terminal shutdown share the same attempt, including its rejection.
-    return (current.completion ??= Promise.resolve()
-      .then(current.release)
-      .then(() => {
-        this.#current = undefined;
-      }));
+    // Hand off the child once. Replacement and shutdown join the receipt, including its rejection.
+    if (typeof current.disposal === "function") {
+      current.observed = undefined;
+      current.disposal = Promise.resolve().then(current.disposal);
+    }
+    return current.disposal;
   }
 
   #takeDrainTask() {

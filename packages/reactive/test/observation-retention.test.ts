@@ -49,11 +49,14 @@ it.each(["missing release", "release getter failure", "registration failure"] as
   },
 );
 
-it.each([false, true])("detaches the closed observation (unsubscribe fails: %s)", async (fails) => {
+const releaseOutcomes = ["success", "unsubscribe failure", "child failure"] as const;
+
+it.each(releaseOutcomes)("detaches the closed observation after %s", async (outcome) => {
   let registeredCleanup!: () => unknown;
   const observed: number[] = [];
   let releasedChildren = 0;
-  const failure = fails ? new Error("unsubscribe failed") : undefined;
+  const failure = outcome === "success" ? undefined : new Error(outcome);
+  let childReference!: WeakRef<AsyncDisposable>;
   const release = async (cleanup: () => unknown) => {
     try {
       await cleanup();
@@ -72,7 +75,7 @@ it.each([false, true])("detaches the closed observation (unsubscribe fails: %s)"
         return {
           [Symbol.dispose]() {
             subscription[Symbol.dispose]();
-            if (failure) throw failure;
+            if (outcome === "unsubscribe failure") throw failure;
           },
         };
       },
@@ -90,11 +93,14 @@ it.each([false, true])("detaches the closed observation (unsubscribe fails: %s)"
         };
       },
       child() {
-        return {
+        const child = {
           async [Symbol.asyncDispose]() {
             releasedChildren++;
+            if (outcome === "child failure") throw failure;
           },
         };
+        childReference = new WeakRef(child);
+        return child;
       },
       spawn(task) {
         const controller = new AbortController();
@@ -114,6 +120,7 @@ it.each([false, true])("detaches the closed observation (unsubscribe fails: %s)"
     return {
       handle,
       references: {
+        child: childReference,
         source: new WeakRef(source),
         observer: new WeakRef(observer),
         owner: new WeakRef(owner),
