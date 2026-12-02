@@ -112,6 +112,8 @@ it("captures its input before queuing and returns the same positional membership
   const second = add(platform, "second", "two");
   const replacement = add(platform, "replacement", "three");
   const input = [first, second];
+  const reversed = [second, first];
+  input[Symbol.iterator] = () => reversed.values();
   const selecting = platform.select(input);
   input[0] = replacement;
   input.length = 0;

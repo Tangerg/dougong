@@ -1,6 +1,7 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { onAbort } from "../primitives/abort.js";
 import { capturePlainRecord } from "../primitives/record.js";
+import { captureDataArray } from "../primitives/data-array.js";
 import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
 
 export type ConfigurationValue =
@@ -33,8 +34,9 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
     captured.set(value, visiting);
     let copy: ConfigurationValue;
     if (Array.isArray(value)) {
-      // Array.from visits holes, so a sparse array is rejected like any other undefined value.
-      copy = Object.freeze(Array.from(value, (item, index) => visit(item, `${path}[${index}]`)));
+      copy = Object.freeze(
+        captureDataArray(value, path).map((item, index) => visit(item, `${path}[${index}]`)),
+      );
     } else {
       const record: Record<string, ConfigurationValue> = Object.create(null);
       for (const [key, field] of Object.entries(capturePlainRecord(value, path)))

@@ -138,6 +138,8 @@ describe("Plugin configuration validation", () => {
 
   it("copies records and dense arrays without retaining caller mutation", () => {
     const input = { values: [1, { enabled: true }], optional: undefined };
+    const reversed = input.values.toReversed();
+    input.values[Symbol.iterator] = () => reversed.values();
     const captured = captureConfiguration(input);
     input.values[0] = 9;
     expect(captured).toEqual({ values: [1, { enabled: true }] });

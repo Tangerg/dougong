@@ -129,7 +129,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 | `capturePlainRecord` | 捕获普通记录的数据字段。插件配置请用 `captureConfiguration`。 |
 | `recordFields<T>()(...keys)` | 从声明类型建立穷尽的允许字段集合，供 `capturePlainRecord` 使用。 |
 | `assertSynchronous(value, message)` | 按同一协议拒绝异步返回值，并观察其完成或拒绝，避免留下未处理的拒绝。供同步协议适配边界使用；不会撤回已经开始的工作。 |
-| `captureDataArray(input, label)` | 浅拷贝数组并冻结副本；元素的校验归调用方。 |
+| `captureDataArray(input, label)` | 按下标浅拷贝数组并冻结副本，元素校验由调用方负责。 |
 | `isTrimmedText(value)` | 接受非空且首尾无空白的字符串。身份按精确字符串比较，各层共用这一条规则，避免出现形似的身份。 |
 | `captureLogger(logger)` | 接管日志后端时一次捕获四个方法及其原始接收者，保留已知方法的返回类型；未知输入只证明方法形状。 |
 | `capturePluginDeclaration(input)` | 从未知输入捕获并验证不可变的 `AnyPlugin` 声明，复用 `definePlugin` 与 Core 安装边界的同一校验实现；不执行 setup 或 schema，不恢复已擦除的配置和 Service 类型。 |
