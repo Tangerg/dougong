@@ -33,6 +33,8 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 ## 只提交普通数据
 
+`Manifest.dependencies` 只接收以 Registration 名称为键的普通对象。把数组或 Map 转成明确的名称到 semver 范围的记录，再交给 `defineManifest()` 或 `catalog.add()`。
+
 声明、选项与配置仍须是普通数据记录，但 Core 不再为可疑输入付出额外代价：访问器属性按普通读取取值，符号键与不可枚举属性被忽略，配置不再限制嵌套深度。`ErrorSnapshot` 去掉了 `truncated` 字段，诊断不再截断消息、栈或数组；循环的错误链记录为 `CircularReference`。多个分支引用同一个错误时，分别保留该错误的诊断内容。依赖 `truncated` 或截断长度的代码直接读取完整字段即可。
 
 ## 调整报告形态

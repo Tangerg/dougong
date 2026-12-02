@@ -23,13 +23,11 @@ const versionRange = identifier.refine((range) => validRange(range) !== null, {
   error: "must be a valid semantic version range",
 });
 
-// A Map validates arbitrary Registration names without invoking or stripping Object prototype keys.
+// A Map validates arbitrary Registration names without stripping Object prototype keys.
 const dependencyRanges = z
   .preprocess(
-    (dependencies) =>
-      dependencies !== null && typeof dependencies === "object"
-        ? new Map(Object.entries(dependencies))
-        : dependencies,
+    (dependencies: Readonly<Record<string, string>>) =>
+      new Map(Object.entries(captureManifestRecord(dependencies, "Manifest dependencies"))),
     z.map(registrationName, versionRange),
   )
   .transform((dependencies) => Object.fromEntries(dependencies));
@@ -60,9 +58,7 @@ export function defineManifest(input: ManifestInput): Manifest {
 
 // Persisted origins arrive as data, not authored input, so every invalid manifest fails with one code.
 export function captureManifest(input: unknown): Manifest {
-  const declaration = capturePlainRecord(input, "Manifest declaration", {
-    createError: (message) => new PlatformError(manifestInvalidCode, message),
-  });
+  const declaration = captureManifestRecord(input, "Manifest declaration");
   const result = manifestSchema.safeParse(declaration);
   if (!result.success)
     throw new PlatformError(manifestInvalidCode, z.prettifyError(result.error), {
@@ -72,6 +68,12 @@ export function captureManifest(input: unknown): Manifest {
   assertUnique(manifest.activation, "activation event", manifest.name);
   assertUnique(manifest.permissions, "permission", manifest.name);
   return manifest;
+}
+
+function captureManifestRecord(value: unknown, label: string) {
+  return capturePlainRecord(value, label, {
+    createError: (message) => new PlatformError(manifestInvalidCode, message),
+  });
 }
 
 function assertUnique(values: ReadonlyArray<string>, label: string, manifestName: string) {

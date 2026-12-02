@@ -25,6 +25,15 @@ describe("manifest declarations", () => {
       );
   });
 
+  it.each([
+    ["an array", ["^1.0.0"]],
+    ["a Map", new Map([["dependency", "^1.0.0"]])],
+  ])("rejects a dependency declaration supplied as %s", (_kind, dependencies) => {
+    expect(() => defineManifest({ name: "root", version: "1.0.0", dependencies } as never)).toThrow(
+      expect.objectContaining({ code: "MANIFEST_INVALID" }),
+    );
+  });
+
   it("captures and freezes every declared collection", () => {
     const input = {
       name: "capture",

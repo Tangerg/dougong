@@ -2,6 +2,8 @@
 
 Platform 组合 Dougong 的公开 API，负责发行事实、选择意图、加载、准入与激活。Catalog 拥有不可变 Artifact；Registration 拥有选择。实际执行来源直接读取 Core Installation 的 `origin`。
 
+Manifest 的 `dependencies` 使用普通对象，以 Registration 名称为键、semver 范围为值，例如 `{ formatter: "^1.0.0" }`。省略该字段表示没有依赖。
+
 ```ts
 import { asyncDisposeSymbol } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";

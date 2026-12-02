@@ -2,6 +2,8 @@
 
 Platform composes Dougong's public API to manage delivery facts, selection intent, loading, admission and activation. Catalog owns immutable Artifacts; Registration owns selection. Actual running origin is read directly from the Core Installation's `origin`.
 
+Manifest `dependencies` is a plain object with Registration names as keys and semver ranges as values, such as `{ formatter: "^1.0.0" }`. Omit it for an Artifact with no dependencies.
+
 ```ts
 import { asyncDisposeSymbol } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";

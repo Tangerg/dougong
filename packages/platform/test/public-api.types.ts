@@ -68,6 +68,9 @@ const declaration = {
   permissions: ["read"],
 } as const;
 const manifest: ManifestInput = defineManifest(declaration);
+expectTypeOf<ManifestInput["dependencies"]>().toEqualTypeOf<
+  Readonly<Record<string, string>> | undefined
+>();
 
 const artifact: Artifact<string> = platform.catalog.add({
   revision: "release-1",
