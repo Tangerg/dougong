@@ -4,8 +4,8 @@ import { globSync, readFileSync } from "node:fs";
 import { sep } from "node:path";
 import typescript from "typescript";
 import { packageEntrypoints, publishedDirectories } from "../packages.mjs";
-import { analyzeDependencies, compilerOptions } from "./analyze-dependencies.mjs";
-import { ModuleImportPolicy } from "./module-import-policy.mjs";
+import { analyzeDependencies } from "./analyze-dependencies.mjs";
+import { inspectModuleImport } from "./module-import-policy.mjs";
 import { architectureRules, sourceExtensions } from "./rules.mjs";
 import {
   DeclarationOwnership,
@@ -74,11 +74,8 @@ const publicImports = new Set(
   ),
 );
 const failures = [];
-const options = compilerOptions();
-const graph = (await analyzeDependencies(options)).obj();
-const program = typescript.createProgram(Object.keys(graph), options);
+const { modules, program } = analyzeDependencies();
 const checker = program.getTypeChecker();
-const moduleImportPolicy = new ModuleImportPolicy(checker, options, publicImports, process.cwd());
 const declarationOwnership = new DeclarationOwnership(program);
 
 function location(path) {
@@ -104,9 +101,7 @@ function violation(file, rule, message, node, source) {
   failures.push(`${file}${line}: [${rule}] ${message}`);
 }
 
-for (const [file, dependencies] of Object.entries(graph)) {
-  if (!sourceExtensions.some((extension) => file.endsWith(`.${extension}`))) continue;
-  const source = program.getSourceFile(file);
+for (const [file, { source, imports, dependencies }] of modules) {
   const text = source.text;
   const owner = location(file);
   const test = /\/test\//.test(file);
@@ -166,8 +161,11 @@ for (const [file, dependencies] of Object.entries(graph)) {
     }
   }
 
+  if (owner && !test)
+    for (const reference of imports)
+      inspectModuleImport(reference, sourceContext, publicImports, report);
+
   const visit = (node) => {
-    if (owner && !test) moduleImportPolicy.inspect(node, sourceContext, report);
     inspectDeclarationContracts(node, checker, sourceContext, report);
     if (owner && !test) {
       inspectVocabulary(node, publicImports, report);

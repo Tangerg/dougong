@@ -1,17 +1,16 @@
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-const analyzer = new URL("../architecture/analyze-dependencies.mjs", import.meta.url).href;
+import { analyzeDependencies } from "../architecture/analyze-dependencies.mjs";
 
 function analyze(imports) {
   const workspace = mkdtempSync(join(tmpdir(), "dougong-dependency-analysis-"));
   try {
     const files = {
       "tsconfig.base.json": JSON.stringify({
-        compilerOptions: { module: "ESNext", moduleResolution: "Bundler" },
+        compilerOptions: { module: "ESNext", moduleResolution: "Bundler", noLib: true, types: [] },
       }),
       "packages/index.ts": imports,
       "packages/model.ts": "export interface Model { value: string }",
@@ -29,15 +28,8 @@ function analyze(imports) {
       mkdirSync(join(absolute, ".."), { recursive: true });
       writeFileSync(absolute, content);
     }
-    return spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `import { analyzeDependencies } from ${JSON.stringify(analyzer)}; console.log(JSON.stringify((await analyzeDependencies()).obj()));`,
-      ],
-      { cwd: workspace, encoding: "utf8" },
-    );
+    const { modules } = analyzeDependencies(workspace);
+    return [...modules.get("packages/index.ts").dependencies].sort();
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }
@@ -47,18 +39,15 @@ it("resolves ESM exports while retaining type-only and dynamic import edges", ()
   const result = analyze(
     'import { plugin } from "esm-only/plugin"; import type { Model } from "./model"; export const load = () => import("./lazy");',
   );
-  expect(result.stderr).toBe("");
-  expect(result.status).toBe(0);
-  expect(JSON.parse(result.stdout)["packages/index.ts"]).toEqual([
-    "packages/lazy.ts",
-    "packages/model.ts",
-  ]);
+  expect(result).toEqual(["packages/lazy.ts", "packages/model.ts"]);
+});
+
+it("includes a dynamic import whose specifier is a literal template", () => {
+  expect(analyze("export const load = () => import(`./lazy.js`);")).toEqual(["packages/lazy.ts"]);
 });
 
 it("still rejects missing imports", () => {
-  const result = analyze('import "missing-package";');
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain(
+  expect(() => analyze('import "missing-package";')).toThrow(
     "Dependency analysis could not resolve imports:\nmissing-package",
   );
 });

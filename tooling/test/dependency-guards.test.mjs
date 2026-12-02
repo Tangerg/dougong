@@ -34,8 +34,6 @@ function runGuard(script, arrange = () => undefined) {
       cpSync(join(repository, "packages", name, "src"), join(directory, "src"), {
         recursive: true,
       });
-      const runtime = join(repository, "packages", name, "runtime");
-      if (existsSync(runtime)) cpSync(runtime, join(directory, "runtime"), { recursive: true });
       copyFileSync(
         join(repository, "packages", name, "package.json"),
         join(directory, "package.json"),
@@ -92,7 +90,10 @@ it.each(["check-circular.mjs", "check-layers.mjs"])(
 it("rejects an actual dependency cycle", () => {
   const result = runGuard("check-circular.mjs", (workspace) => {
     const directory = join(workspace, "packages/reactive/src");
-    writeFileSync(join(directory, "cycle-a.ts"), 'import "./cycle-b";\nexport const a = 1;\n');
+    writeFileSync(
+      join(directory, "cycle-a.ts"),
+      "export const load = () => import(`./cycle-b.js`);\n",
+    );
     writeFileSync(join(directory, "cycle-b.ts"), 'import "./cycle-a";\nexport const b = 1;\n');
   });
   expect(result.status).toBe(1);
@@ -115,6 +116,12 @@ describe("layer violations", () => {
   it("rejects an actual upward layer dependency", () => {
     expect(output).toContain(
       "contracts/direction-probe.ts: [direction.module] forbidden responsibility direction contracts -> execution",
+    );
+  });
+
+  it("checks the direction of a dynamic import with a literal template", () => {
+    expect(output).toContain(
+      "contracts/template-probe.ts: [direction.module] forbidden responsibility direction contracts -> execution",
     );
   });
 

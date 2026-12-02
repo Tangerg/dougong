@@ -30,6 +30,9 @@ const files = {
     'import "../execution/host.js";',
     'import "@dougongjs/platform";',
   ],
+  "packages/dougong/src/contracts/template-probe.ts": [
+    "export const load = () => import(`../execution/host.js`);",
+  ],
   "packages/dougong/src/unowned/registry.ts": ["export const value = 1;"],
   "packages/dougong/src/composition/ownership-probe.ts": [
     'import { service as declare } from "../contracts/contracts.js";',
