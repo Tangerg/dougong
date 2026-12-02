@@ -60,26 +60,6 @@ it("classifies only a restored transition caused by this caller's cancellation",
   expect(() => isRestoredCancellation(null as never, restored)).toThrow(TypeError);
 });
 
-it("does not invoke rejection accessors or throw on an unreadable rejection", () => {
-  const reason = new Error("caller cancelled");
-  const signal = AbortSignal.abort(reason);
-  for (const field of ["cause", "code", "details"] as const) {
-    const failure = new DougongError("TRANSITION_FAILED", "untrusted error", {
-      cause: reason,
-      details: { outcome: "restored" },
-    });
-    const read = vi.fn<() => never>(() => {
-      throw new Error("rejection accessor must not run");
-    });
-    Object.defineProperty(failure, field, { get: read });
-    expect(isRestoredCancellation(signal, failure)).toBe(false);
-    expect(read).not.toHaveBeenCalled();
-  }
-  const { proxy, revoke } = Proxy.revocable({}, {});
-  revoke();
-  expect(isRestoredCancellation(signal, proxy)).toBe(false);
-});
-
 it.each([false, true])(
   "classifies startup only after its original setup and cleanup settle (cleanup failure: %s)",
   async (cleanupFails) => {

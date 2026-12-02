@@ -2,16 +2,11 @@ import { expect, it, vi } from "vitest";
 import {
   createHost,
   definePlugin,
-  event,
-  extensionPoint,
   service,
   type Plan,
   type Plugin,
   type ChildLifetime,
 } from "../src";
-import { EventHub } from "../src/events/event-hub";
-import { Lifetime } from "../src/lifetime/lifetime";
-import { ContributionRegistry } from "../src/contributions/contribution-registry";
 
 it.each(["install", "update"])(
   "refuses %s staging when input normalization has already consumed the draft",
@@ -41,50 +36,6 @@ it.each(["install", "update"])(
     expect(installation.status).toBe("running");
     await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
     await host.stop();
-  },
-);
-
-it.each(["listener", "contribution", "emission"])(
-  "refuses %s after Contract reflection closes its owning Lifetime",
-  async (operation) => {
-    const notice = event<void>("staging/notice");
-    const items = extensionPoint<number>("staging/items");
-    const notified = vi.fn<() => void>();
-    const owner = new Lifetime({ label: "owner", report() {} });
-    const observer = new Lifetime({ label: "observer", report() {} });
-    const hub = new EventHub();
-    const registry = new ContributionRegistry(() => undefined);
-    const events = hub.scope(owner, () => undefined);
-    const otherEvents = hub.scope(observer, () => undefined);
-    const contributions = registry.scope(owner, "owner", () => undefined);
-    const view = registry.view(items);
-    events.on(notice, notified);
-    otherEvents.on(notice, notified);
-    owner.publish();
-    observer.publish();
-    let closing: PromiseLike<void> | undefined;
-    const reflect = <T extends object>(token: T): T =>
-      new Proxy(token, {
-        getOwnPropertyDescriptor(target, key) {
-          closing ??= owner.stop();
-          return Reflect.getOwnPropertyDescriptor(target, key);
-        },
-      });
-    let failure: unknown;
-    try {
-      if (operation === "emission") await events.emit(reflect(notice));
-      else if (operation === "listener") events.on(reflect(notice), notified);
-      else contributions.add(reflect(items), "late", 1);
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toMatchObject({ code: "LIFETIME_DISPOSED" });
-    await closing;
-    expect(view.get().length).toBe(0);
-    expect(notified).not.toHaveBeenCalled();
-    await otherEvents.emit(notice);
-    expect(notified).toHaveBeenCalledOnce();
-    await observer.stop();
   },
 );
 

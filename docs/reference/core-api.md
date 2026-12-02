@@ -101,7 +101,7 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 终端报告函数也必须同步完成且不返回业务结果。它自身失败时，两个阶段的错误通过独立微任务作为未捕获错误报告，不覆盖已经确定的业务结果。通知仍然同步投递，相关快照仍然原子可见。Core 和 Platform 在自己的发布与取消边界绑定既有 `onError` 或 logger 通道；真正的发布、资源清理和执行失败仍遵守原来的拒绝与隔离规则。
 
-`ErrorDetails` 给出 outcome、phase、stateRevision 和可选的安装、契约、依赖路径与影响范围。`RecordedFailure` 是有界脱离资源图的诊断投影；原始拒绝的 cause 仍由直接调用者接收。
+`ErrorDetails` 给出 outcome、phase、stateRevision 和可选的安装、契约、依赖路径与影响范围。`RecordedFailure` 是脱离资源图的诊断投影；原始拒绝的 cause 仍由直接调用者接收。
 
 `isCancellationReason` 按原生信号的取消原因身份分类，不把任意同名错误视为取消；带有同一原因的 `AbortError.cause` 数据属性也可建立因果。完整契约见[生命周期与资源](../guide/lifetime.md)。
 
@@ -111,7 +111,7 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 从上一版 API 更新时，将已删除的 Host inspect 方法替换为 `host.diagnostics.get()`。删除对旧 ApplyResult outcome 字段的判断；await 正常完成后处理成功，catch 中处理失败及结构化 details。不提供别名或兼容适配器。
 
-Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装列表或分组列表会被拒绝。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获只读取共享输入对象一次并冻结结果；循环引用和过深嵌套仍然拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不能作为资源接管。Host 创建时一次性捕获日志方法，保留原后端作为接收者；错误兜底同样使用捕获的方法。
+Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装列表或分组列表会被拒绝。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获冻结结果，循环引用会被拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不能作为资源接管。Host 创建时一次性捕获日志方法，保留原后端作为接收者；错误兜底同样使用捕获的方法。
 
 宿主通过 `HostOptions.log(record)` 接收日志。`HostLogRecord` 保存级别、消息和业务参数。插件日志的 `instance` 来自原始 `InstanceMetadata`，Core 日志省略这个字段。插件继续调用 `context.logger` 的四个同步方法。宿主通过 `onError` 接收异步错误报告。Platform 拥有自己的终端日志接收方。
 

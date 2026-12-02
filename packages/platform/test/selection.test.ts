@@ -106,16 +106,12 @@ it("rechecks the complete captured batch when the selection enters its queue", a
   }
 });
 
-it("captures indexed input before queuing and returns the same positional membership", async () => {
+it("captures its input before queuing and returns the same positional membership", async () => {
   const { platform } = fixture();
   const first = add(platform, "first", "one");
   const second = add(platform, "second", "two");
   const replacement = add(platform, "replacement", "three");
   const input = [first, second];
-  Object.setPrototypeOf(input, {
-    __proto__: Array.prototype,
-    [Symbol.iterator]: () => [replacement][Symbol.iterator](),
-  });
   const selecting = platform.select(input);
   input[0] = replacement;
   input.length = 0;
@@ -131,14 +127,10 @@ it("captures indexed input before queuing and returns the same positional member
   }
 });
 
-it("rejects duplicate names, sparse arrays and accessors before any selection", async () => {
+it("rejects duplicate names before any selection", async () => {
   const { platform } = fixture();
   const first = add(platform, "sample", "one");
   const second = add(platform, "sample", "two", "2.0.0");
-  const getter = vi.fn<() => typeof first>(() => first);
-  const accessor = Object.defineProperty([first], "1", { enumerable: true, get: getter });
-  const sparse: Artifact<string>[] = [];
-  sparse.length = 1;
   try {
     await expect(platform.select([first, second])).rejects.toThrow(
       "Duplicate selected Registration 'sample'",
@@ -146,9 +138,6 @@ it("rejects duplicate names, sparse arrays and accessors before any selection", 
     await expect(platform.select([first, first])).rejects.toThrow(
       "Duplicate selected Registration 'sample'",
     );
-    await expect(platform.select(sparse)).rejects.toThrow(TypeError);
-    await expect(platform.select(accessor)).rejects.toThrow(TypeError);
-    expect(getter).not.toHaveBeenCalled();
     expect(platform.registrations()).toEqual([]);
     await expect(platform.select([])).resolves.toEqual([]);
   } finally {

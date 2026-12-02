@@ -258,51 +258,28 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
   return capturePlugin(plugin);
 }
 
-// Composed declarations can reuse our frozen protocol without chaining another validator or exporter.
-const capturedSchemas = new WeakSet<object>();
-
 function captureSchema(value: unknown, name: string): PluginSchema<unknown, unknown> {
-  const invalid = () =>
-    new TypeError("Plugin '" + name + "' configuration must implement Standard Schema V1");
-  if (!value || (typeof value !== "object" && typeof value !== "function")) throw invalid();
-  if (capturedSchemas.has(value)) return value as PluginSchema<unknown, unknown>;
-  const standard = (value as { readonly "~standard"?: unknown })["~standard"];
-  if (!standard || typeof standard !== "object") throw invalid();
-  const { version, vendor, validate, jsonSchema } = standard as {
-    readonly version?: unknown;
-    readonly vendor?: unknown;
-    readonly validate?: unknown;
-    readonly jsonSchema?: unknown;
-  };
-  if (version !== 1 || typeof vendor !== "string" || typeof validate !== "function")
-    throw invalid();
-  const captured: StandardSchemaV1["~standard"]["validate"] = (...validationArguments) =>
-    Reflect.apply(validate, standard, validationArguments);
-  const converter = jsonSchema === undefined ? undefined : captureSchemaConverter(jsonSchema, name);
-  const schema = Object.freeze({
-    "~standard": Object.freeze({
-      version: 1 as const,
-      vendor,
-      validate: captured,
-      ...(converter === undefined ? {} : { jsonSchema: converter }),
-    }),
-  });
-  capturedSchemas.add(schema);
-  return schema;
-}
-
-function captureSchemaConverter(value: unknown, name: string): StandardJSONSchemaV1.Converter {
-  const invalid = () =>
-    new TypeError(
-      "Plugin '" + name + "' jsonSchema must implement Standard JSON Schema input/output exporters",
+  const standard = (
+    value as
+      | { readonly "~standard"?: Partial<PluginSchema<unknown, unknown>["~standard"]> }
+      | null
+      | undefined
+  )?.["~standard"];
+  if (
+    standard?.version !== 1 ||
+    typeof standard.vendor !== "string" ||
+    typeof standard.validate !== "function"
+  )
+    throw new TypeError(`Plugin '${name}' configuration must implement Standard Schema V1`);
+  const { jsonSchema } = standard;
+  if (
+    jsonSchema !== undefined &&
+    (typeof jsonSchema?.input !== "function" || typeof jsonSchema.output !== "function")
+  )
+    throw new TypeError(
+      `Plugin '${name}' jsonSchema must implement Standard JSON Schema input/output exporters`,
     );
-  if (!value || (typeof value !== "object" && typeof value !== "function")) throw invalid();
-  const { input, output } = value as { readonly input?: unknown; readonly output?: unknown };
-  if (typeof input !== "function" || typeof output !== "function") throw invalid();
-  return Object.freeze({
-    input: (options: StandardJSONSchemaV1.Options) => Reflect.apply(input, value, [options]),
-    output: (options: StandardJSONSchemaV1.Options) => Reflect.apply(output, value, [options]),
-  });
+  return value as PluginSchema<unknown, unknown>;
 }
 
 class PluginContracts {

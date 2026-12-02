@@ -88,37 +88,4 @@ describe("Plugin declaration contracts", () => {
     expect(validate).toHaveBeenCalledExactlyOnceWith(1);
     await host.stop();
   });
-
-  it("captures a Standard Schema protocol once while preserving its receiver", async () => {
-    const validate = vi.fn<(input: unknown) => { value: unknown }>(function (
-      this: { marker: string },
-      input,
-    ) {
-      expect(this.marker).toBe("schema receiver");
-      return { value: input };
-    });
-    const standard = { version: 1 as const, vendor: "test", marker: "schema receiver", validate };
-    const read = vi.fn<() => typeof standard>(() => standard);
-    const schema = Object.defineProperty({}, "~standard", { get: read });
-    const received: unknown[] = [];
-    const plugin = definePlugin<unknown>({
-      name: "captured-schema",
-      configuration: schema as never,
-      setup(_context, configuration) {
-        received.push(configuration);
-      },
-    });
-    expect(read).toHaveBeenCalledOnce();
-    standard.validate = vi.fn<() => never>(() => {
-      throw new Error("replaced");
-    }) as typeof validate;
-    const host = createHost({
-      installations: [{ id: "configuration", plugin, configuration: { value: 1 } }],
-    });
-    await host.start();
-    expect(read).toHaveBeenCalledOnce();
-    expect(validate).toHaveBeenCalledOnce();
-    expect(received).toEqual([{ value: 1 }]);
-    await host.stop();
-  });
 });

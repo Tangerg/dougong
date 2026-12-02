@@ -75,23 +75,6 @@ it.each(["preview roots", "preview removals", "activation removals"] as const)(
   },
 );
 
-it("reads only own registration slots, never getters or a supplier's iterator", async () => {
-  const { platform } = fixture(new Map([["one", emptyPlugin("sample")]]));
-  const registration = await select(platform, "sample", "one");
-  const getter = vi.fn<() => Registration<string>>(() => registration);
-  const bad = Object.defineProperty([], "0", { enumerable: true, get: getter });
-  await expect(platform.activate(bad)).rejects.toThrow(TypeError);
-  expect(getter).not.toHaveBeenCalled();
-  const handles = [registration];
-  Object.setPrototypeOf(handles, {
-    __proto__: Array.prototype,
-    *[Symbol.iterator]() {},
-  });
-  await platform.activate(handles);
-  expect(registration.status).toBe("installed");
-  await platform[Symbol.asyncDispose]();
-});
-
 it("binds the selectable command to the Platform that issued it", async () => {
   const { platform } = fixture();
   const choose = platform.select;

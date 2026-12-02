@@ -31,6 +31,10 @@ Core records resource ownership itself: an external resource object has one Life
 
 The `onChange` callback of `retainContributions(source, select, onChange)` is the source's snapshot subscriber. It must finish synchronously: a Promise-returning callback is rejected by type checking and at runtime, and failures go to the source's reporter. Hand asynchronous work to `lifetime.spawn` from inside the callback.
 
+## Pass plain data
+
+Declarations, options and configuration must still be plain data records, but Core no longer pays extra for suspicious input: accessor properties are read like ordinary fields, symbol keys and non-enumerable properties are ignored, and configuration has no nesting limit. `ErrorSnapshot` drops its `truncated` field, and diagnostics no longer clip messages, stacks or arrays; a cyclic error chain records `CircularReference`. Code that read `truncated` or relied on clipped lengths reads the complete fields directly.
+
 ## Update error-code handling
 
 `LIFETIME_BUSY` is removed. A Host change affecting busy work has always rejected with `HOST_BUSY`; branch on `HOST_BUSY` instead.

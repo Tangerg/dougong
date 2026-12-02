@@ -1,7 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { onAbort } from "../primitives/abort.js";
 import { capturePlainRecord } from "../primitives/record.js";
-import { captureDataArray } from "../primitives/data-array.js";
 import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
 
 export type ConfigurationValue =
@@ -19,53 +18,28 @@ export type ReadonlyConfiguration<Value> =
       ? { readonly [Key in keyof Value]: ReadonlyConfiguration<Value[Key]> }
       : Value;
 
-const maximumConfigurationDepth = 64;
-
-interface CapturedValue {
-  readonly value: ConfigurationValue;
-  readonly height: number;
-}
-
 export function captureConfiguration(input: unknown): ConfigurationValue | undefined {
   const ancestors = new Set<object>();
-  const captured = new Map<object, CapturedValue>();
-  const visit = (value: unknown, path: string): CapturedValue => {
-    if (value === null || typeof value === "string" || typeof value === "boolean")
-      return { value, height: 0 };
-    if (typeof value === "number" && Number.isFinite(value)) return { value, height: 0 };
-    if (typeof value !== "object" || value === null)
+  const visit = (value: unknown, path: string): ConfigurationValue => {
+    if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value !== "object")
       throw new TypeError(`Unsupported configuration value at ${path}`);
     if (ancestors.has(value)) throw new TypeError(`Circular configuration at ${path}`);
-    // Shared input is read once; its cached height must still fit every path that reuses it.
-    const known = captured.get(value);
-    if (ancestors.size + (known?.height ?? 1) > maximumConfigurationDepth)
-      throw new TypeError("Configuration exceeds the supported nesting depth");
-    if (known) return known;
     ancestors.add(value);
-    let height = 1;
-    const member = (raw: unknown, memberPath: string) => {
-      const child = visit(raw, memberPath);
-      height = Math.max(height, child.height + 1);
-      return child.value;
-    };
-    let result: ConfigurationValue;
-    if (Array.isArray(value)) {
-      const items = captureDataArray(value, `Configuration array at ${path}`);
-      result = Object.freeze(items.map((item, index) => member(item, `${path}[${index}]`)));
-    } else {
-      const fields = capturePlainRecord(value, path);
+    try {
+      // Array.from visits holes, so a sparse array is rejected like any other undefined value.
+      if (Array.isArray(value))
+        return Object.freeze(Array.from(value, (item, index) => visit(item, `${path}[${index}]`)));
       const record: Record<string, ConfigurationValue> = Object.create(null);
-      for (const [key, field] of Object.entries(fields)) {
-        if (field !== undefined) record[key] = member(field, `${path}.${key}`);
-      }
-      result = Object.freeze(record);
+      for (const [key, field] of Object.entries(capturePlainRecord(value, path)))
+        if (field !== undefined) record[key] = visit(field, `${path}.${key}`);
+      return Object.freeze(record);
+    } finally {
+      ancestors.delete(value);
     }
-    ancestors.delete(value);
-    const entry = { value: result, height };
-    captured.set(value, entry);
-    return entry;
   };
-  return input === undefined ? undefined : visit(input, "configuration").value;
+  return input === undefined ? undefined : visit(input, "configuration");
 }
 
 export function captureConfigurationRecord(

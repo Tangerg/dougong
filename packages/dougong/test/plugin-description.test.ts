@@ -83,7 +83,7 @@ it("describes schema absence without claiming a required typed configuration is 
   }
 });
 
-it("captures standard JSON Schema methods and receivers and only exports on explicit description", () => {
+it("calls standard JSON Schema exporters with their receivers only on explicit description", () => {
   const calls: Array<readonly [string, string]> = [];
   const input = { type: "string", description: "A numeric string" };
   const output = { type: "number", minimum: 0 };
@@ -111,12 +111,6 @@ it("captures standard JSON Schema methods and receivers and only exports on expl
     setup() {},
   });
   expect(calls).toEqual([]);
-  converter.input = () => {
-    throw new Error("replaced input method");
-  };
-  converter.output = () => {
-    throw new Error("replaced output method");
-  };
   const descriptor = describePlugin(plugin);
   expect(descriptor.configuration).toEqual({
     status: "available",

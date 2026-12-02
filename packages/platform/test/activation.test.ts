@@ -646,32 +646,6 @@ describe("activation compilation", () => {
     expect(JSON.stringify(registration.error?.snapshot)).not.toContain("privateResource");
     await platform[Symbol.asyncDispose]();
   });
-
-  it("preserves an inaccessible authorization rejection without retaining it in diagnostics", async () => {
-    const reason = Proxy.revocable({}, {});
-    reason.revoke();
-    const platform = createPlatform({
-      id: "admission-failure",
-      host: createHost(),
-      apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map()),
-      authorizer: {
-        authorize() {
-          throw reason.proxy;
-        },
-      },
-    });
-    const registration = await select(platform, "sample", "unused");
-    const failure: unknown = await platform
-      .activate([registration])
-      .catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(Error);
-    expect(Object.is((failure as Error).cause, reason.proxy)).toBe(true);
-    expect((failure as { code: string }).code).toBe("ACTIVATION_FAILED");
-    expect(registration.status).toBe("failed");
-    expect(registration.error?.snapshot).toMatchObject({ code: "ACTIVATION_FAILED" });
-    await platform[Symbol.asyncDispose]();
-  });
 });
 
 it("plans deep delivery closures without consuming the JS call stack or copying every ancestor path", () => {

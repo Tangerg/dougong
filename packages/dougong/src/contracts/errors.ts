@@ -1,5 +1,4 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { captureDataArray } from "../primitives/data-array.js";
 import { assertTrimmedText } from "../primitives/text.js";
 
 export const changeConflictCode = "CHANGE_CONFLICT";
@@ -33,8 +32,8 @@ export const transitionFailedCode = "TRANSITION_FAILED";
 
 export const configurationPhase = "configuration";
 
-// One schema serves both strict construction and bounded diagnostic projection.
-export const detailKinds = Object.freeze({
+// One schema serves both strict construction and lenient diagnostic recording.
+const detailKinds = Object.freeze({
   outcome: "outcome",
   phase: "text",
   installation: "text",
@@ -44,9 +43,9 @@ export const detailKinds = Object.freeze({
   stateRevision: "revision",
   expectedRevision: "revision",
 } as const);
-export const outcomes = Object.freeze(["rejected", "restored", "quarantined"] as const);
+const outcomes = Object.freeze(["rejected", "restored", "quarantined"] as const);
 
-export type DetailField = keyof typeof detailKinds;
+type DetailField = keyof typeof detailKinds;
 
 interface DetailValues {
   readonly outcome: (typeof outcomes)[number];
@@ -59,38 +58,46 @@ export type ErrorDetails = {
   readonly [Field in DetailField]?: DetailValues[(typeof detailKinds)[Field]];
 };
 
-export function isDetailRevision(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+function readDetail(field: DetailField, raw: unknown) {
+  switch (detailKinds[field]) {
+    case "outcome":
+      return outcomes.find((outcome) => outcome === raw);
+    case "text":
+      return typeof raw === "string" ? raw : undefined;
+    case "revision":
+      return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
+    case "path":
+      return Array.isArray(raw) && raw.every((item) => typeof item === "string")
+        ? Object.freeze([...raw])
+        : undefined;
+  }
+}
+
+function isDetailField(key: string): key is DetailField {
+  return Object.hasOwn(detailKinds, key);
 }
 
 // Construction rejects invalid declarations instead of silently dropping a caller's detail.
 function captureDetails(source: object): ErrorDetails {
-  const fields: Record<string, string | number | ReadonlyArray<string>> = {};
-  for (const key of Reflect.ownKeys(source)) {
-    if (typeof key !== "string" || !Object.hasOwn(detailKinds, key))
-      throw new TypeError(`Unknown error detail '${String(key)}'`);
-    const raw: unknown = Reflect.get(source, key);
+  const fields: Record<string, unknown> = {};
+  for (const [key, raw] of Object.entries(source)) {
+    if (!isDetailField(key)) throw new TypeError(`Unknown error detail '${key}'`);
     if (raw === undefined) continue;
-    const field = captureDetail(detailKinds[key as DetailField], raw, key);
+    const field = readDetail(key, raw);
     if (field === undefined) throw new TypeError(`Invalid error detail '${key}'`);
     fields[key] = field;
   }
   return Object.freeze(fields);
 }
 
-function captureDetail(kind: (typeof detailKinds)[DetailField], raw: unknown, key: string) {
-  switch (kind) {
-    case "outcome":
-      return outcomes.find((outcome) => outcome === raw);
-    case "text":
-      return typeof raw === "string" ? raw : undefined;
-    case "revision":
-      return isDetailRevision(raw) ? raw : undefined;
-    case "path": {
-      const items = captureDataArray(raw, key);
-      return items.every((item): item is string => typeof item === "string") ? items : undefined;
-    }
+// Diagnostics of a foreign error keep only the readable, valid details.
+export function projectDetails(source: object): ErrorDetails {
+  const fields: Record<string, unknown> = {};
+  for (const key of Object.keys(detailKinds) as DetailField[]) {
+    const field = readDetail(key, (source as Readonly<Record<string, unknown>>)[key]);
+    if (field !== undefined) fields[key] = field;
   }
+  return Object.freeze(fields);
 }
 
 export class DougongError<Code extends string = string> extends Error {
@@ -123,67 +130,34 @@ export function quarantinedHost(revision: number) {
   });
 }
 
-// Unreadable prototypes do not prove that a rejection value is an Error.
 export function isError(value: unknown): value is Error {
-  try {
-    if (value instanceof Error) return true;
-    if (value === null || typeof value !== "object") return false;
-    if ("isError" in Error && typeof Error.isError === "function") return Error.isError(value);
-    // Older engines expose the native cross-realm brand only when no custom string tag shadows it.
-    return (
-      !(Symbol.toStringTag in value) && Object.prototype.toString.call(value) === "[object Error]"
-    );
-  } catch {
-    return false;
-  }
-}
-
-// Selecting a domain field must not invoke a second application getter while recording a failure.
-export function ownDataField(value: unknown, key: string) {
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    return descriptor && "value" in descriptor ? descriptor : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-// A throwing accessor on a rejection value must not replace the failure being reported.
-export function readErrorProperty(value: unknown, key: PropertyKey): unknown {
-  try {
-    return value && typeof value === "object"
-      ? (value as Record<PropertyKey, unknown>)[key]
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function isPropertyKey(value: unknown): value is PropertyKey {
-  return typeof value === "string" || typeof value === "number" || typeof value === "symbol";
+  if (value instanceof Error) return true;
+  if (value === null || typeof value !== "object") return false;
+  // An Error from another realm carries the native brand without this realm's prototype.
+  if ("isError" in Error && typeof Error.isError === "function") return Error.isError(value);
+  return (
+    !(Symbol.toStringTag in value) && Object.prototype.toString.call(value) === "[object Error]"
+  );
 }
 
 // Names alone cannot establish causality after cancellation overtakes an independent rejection.
 export function isCancellationReason(signal: AbortSignal, error: unknown) {
   if (!signal.aborted) return false;
   const reason: unknown = signal.reason;
-  if (Object.is(error, reason)) return true;
   return (
-    isError(error) &&
-    readErrorProperty(error, "name") === "AbortError" &&
-    Object.is(ownDataField(error, "cause")?.value, reason)
+    Object.is(error, reason) ||
+    (isError(error) && error.name === "AbortError" && Object.is(error.cause, reason))
   );
 }
 
 // Restoration belongs to the original Host transaction, not an arbitrary cause chain.
 // This classifies its receipt; it does not retire the Host or its external resources.
 export function isRestoredCancellation(signal: AbortSignal, error: unknown): boolean {
-  if (!isCancellationReason(signal, ownDataField(error, "cause")?.value)) return false;
   return (
-    isError(error) &&
     error instanceof DougongError &&
-    ownDataField(error, "code")?.value === transitionFailedCode &&
-    ownDataField(ownDataField(error, "details")?.value, "outcome")?.value === "restored"
+    error.code === transitionFailedCode &&
+    error.details.outcome === "restored" &&
+    isCancellationReason(signal, error.cause)
   );
 }
 
@@ -206,60 +180,23 @@ export class ConfigurationValidationError extends DougongError {
 }
 
 // Copy validator issues so retained errors cannot retain third-party object graphs.
-function snapshotValidationIssues(issues: unknown): ReadonlyArray<StandardSchemaV1.Issue> {
+function snapshotValidationIssues(
+  issues: ReadonlyArray<StandardSchemaV1.Issue>,
+): ReadonlyArray<StandardSchemaV1.Issue> {
   return Object.freeze(
-    captureValidationArray(issues, "Configuration validation issues").map((issue, index) => {
-      if (!issue || (typeof issue !== "object" && typeof issue !== "function")) {
-        throw new TypeError(`Configuration validation issue at index ${index} must be an object`);
-      }
-      const candidate = issue as { readonly message?: unknown; readonly path?: unknown };
-      const message = candidate.message;
-      if (typeof message !== "string") {
-        throw new TypeError(
-          `Configuration validation issue at index ${index} message must be a string`,
-        );
-      }
-      const path = candidate.path;
-      return Object.freeze({
+    issues.map(({ message, path }) =>
+      Object.freeze({
         message,
-        ...(path === undefined ? {} : { path: snapshotValidationPath(path, index) }),
-      });
-    }),
-  );
-}
-
-function snapshotValidationPath(path: unknown, issueIndex: number) {
-  return Object.freeze(
-    captureValidationArray(path, `Configuration validation issue at index ${issueIndex} path`).map(
-      (part, pathIndex) => {
-        if (isPropertyKey(part)) return part;
-        if (!part || (typeof part !== "object" && typeof part !== "function")) {
-          throw new TypeError(
-            `Configuration validation issue at index ${issueIndex} path segment ${pathIndex} must be a property key`,
-          );
-        }
-        const key = (part as { readonly key?: unknown }).key;
-        if (!isPropertyKey(key)) {
-          throw new TypeError(
-            `Configuration validation issue at index ${issueIndex} path segment ${pathIndex} must contain a property key`,
-          );
-        }
-        return Object.freeze({ key });
-      },
+        ...(path === undefined
+          ? {}
+          : {
+              path: Object.freeze(
+                path.map((segment) =>
+                  typeof segment === "object" ? Object.freeze({ key: segment.key }) : segment,
+                ),
+              ),
+            }),
+      }),
     ),
   );
-}
-
-// Standard Schema arrays may carry metadata or accessors; only their indexed protocol values are retained.
-function captureValidationArray(input: unknown, label: string): ReadonlyArray<unknown> {
-  if (!Array.isArray(input)) throw new TypeError(`${label} must be an array`);
-  const length: unknown = input.length;
-  if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 0)
-    throw new TypeError(`${label} must have a valid array length`);
-  const values: unknown[] = [];
-  for (let index = 0; index < length; index++) {
-    if (!(index in input)) throw new TypeError(`${label} must be a dense array`);
-    values.push(input[index]);
-  }
-  return Object.freeze(values);
 }

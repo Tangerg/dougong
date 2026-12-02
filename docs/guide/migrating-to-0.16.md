@@ -31,6 +31,10 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 `retainContributions(source, select, onChange)` 的 `onChange` 是源快照的订阅者：它必须同步完成，返回 Promise 的回调会被类型检查和运行时拒绝，失败交给源的报告器。需要异步工作时，在回调里交给 `lifetime.spawn`。
 
+## 只提交普通数据
+
+声明、选项与配置仍须是普通数据记录，但 Core 不再为可疑输入付出额外代价：访问器属性按普通读取取值，符号键与不可枚举属性被忽略，配置不再限制嵌套深度。`ErrorSnapshot` 去掉了 `truncated` 字段，诊断不再截断消息、栈或数组；循环的错误链记录为 `CircularReference`。依赖 `truncated` 或截断长度的代码直接读取完整字段即可。
+
 ## 更新错误码处理
 
 `LIFETIME_BUSY` 已移除。影响忙碌工作的 Host 变更一直以 `HOST_BUSY` 拒绝；按 `LIFETIME_BUSY` 分支的代码改为处理 `HOST_BUSY`。

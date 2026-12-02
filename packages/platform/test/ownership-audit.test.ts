@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import { createHost, definePlugin, type AnyPlugin } from "dougong";
-import { createPlatform, defineManifest, type Platform, type Registration } from "../src";
+import { createPlatform, type Platform, type Registration } from "../src";
 import { add, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
 
 it("enumerates current command handles independently of historical snapshots", async () => {
@@ -74,18 +74,6 @@ it("does not accept a different artifact name as the selected revision's active 
   expect(sample.activeOrigin?.manifest.name).toBe("sample");
   await platform[Symbol.asyncDispose]();
 });
-
-it.each(["activation", "permissions"] as const)(
-  "does not execute accessors in manifest %s",
-  (field) => {
-    const getter = vi.fn<() => string>(() => "arbitrary-user-code");
-    const values = Object.defineProperty([], "0", { enumerable: true, get: getter });
-    expect(() => defineManifest({ name: "sample", version: "1.0.0", [field]: values })).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID" }),
-    );
-    expect(getter).not.toHaveBeenCalled();
-  },
-);
 
 it.each(["validation", "admission", "setup", "release"] as const)(
   "rejects commands that would await their own %s callback",

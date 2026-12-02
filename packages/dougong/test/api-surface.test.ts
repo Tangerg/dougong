@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as core from "../src/index";
 
 describe("public API surface", () => {
-  it("captures structured error context as bounded data without retaining custom resources", () => {
+  it("captures structured error context as data without retaining custom resources", () => {
     const path = ["consumer", "provider"];
     const error = new core.DougongError("SERVICE_CYCLE", "cycle", {
       details: {
@@ -42,23 +42,10 @@ describe("public API surface", () => {
     });
     const snapshot = new core.RecordedFailure(hostile).snapshot;
     expect(snapshot.details).toEqual({
-      phase: "x".repeat(256),
-      dependencyPath: Array(32).fill("node"),
-      affectedInstallations: ["one"],
+      phase: "x".repeat(300),
+      dependencyPath: Array(40).fill("node"),
     });
-    expect(snapshot.truncated).toBe(true);
   });
-  it("classifies inaccessible rejection values without reflecting a replacement failure", () => {
-    const reason = Proxy.revocable({}, {});
-    reason.revoke();
-
-    expect(core.isError(new Error("explicit"))).toBe(true);
-    expect(core.isError(reason.proxy)).toBe(false);
-    expect(core.isError(null)).toBe(false);
-    expect(core.isCancellationReason(AbortSignal.abort(), reason.proxy)).toBe(false);
-    expect(core.isCancellationReason(AbortSignal.abort(reason.proxy), reason.proxy)).toBe(true);
-  });
-
   it("keeps the Core value-export budget explicit", () => {
     expect(Object.keys(core).sort()).toEqual([...budget["dougong"].values].sort());
   });
@@ -125,31 +112,6 @@ describe("public API surface", () => {
     expect(recorded).not.toHaveProperty("cause");
     expect(new core.RecordedFailure(recorded).snapshot).toBe(recorded.snapshot);
     expect(new core.RecordedFailure(null).snapshot).toEqual({ name: "NonError", message: "null" });
-    const hostile = Object.defineProperties(new Error(), {
-      name: { get: () => 1 },
-      message: {
-        get() {
-          throw new Error("must not escape");
-        },
-      },
-    });
-    expect(new core.RecordedFailure(hostile).snapshot).toMatchObject({
-      name: "Error",
-      message: "",
-    });
-  });
-
-  it("captures external error identity once when sealing a failure record", () => {
-    let reads = 0;
-    const failure = new Proxy(new Error("original"), {
-      getPrototypeOf() {
-        if (reads++ > 0) throw new Error("prototype read twice");
-        return Error.prototype;
-      },
-    });
-
-    expect(new core.RecordedFailure(failure).snapshot.message).toBe("original");
-    expect(reads).toBe(1);
   });
 
   it("records errors that inherit a RecordedFailure prototype without trusting their payload", () => {
@@ -169,61 +131,7 @@ describe("public API surface", () => {
     expect(Object.isFrozen(recorded.snapshot)).toBe(true);
   });
 
-  it("records an inaccessible cause without replacing the original failure", () => {
-    const cause = Proxy.revocable({}, {});
-    cause.revoke();
-    const failure = new Error("original failure", { cause: cause.proxy });
-
-    expect(new core.RecordedFailure(failure).snapshot).toMatchObject({
-      name: "Error",
-      message: "original failure",
-      cause: { name: "NonError", message: "Non-Error object omitted" },
-    });
-  });
-
-  it.each(["errors", "issues"])("omits an inaccessible diagnostic array (%s)", (field) => {
-    const items = Proxy.revocable([], {});
-    items.revoke();
-    const failure = Object.assign(new Error("original failure"), { [field]: items.proxy });
-
-    const snapshot = new core.RecordedFailure(failure).snapshot;
-    expect(snapshot.message).toBe("original failure");
-    expect(snapshot).not.toHaveProperty(field);
-  });
-
-  it("captures diagnostic array length once through the external field boundary", () => {
-    let reads = 0;
-    const failures = new Proxy([new Error("nested failure")], {
-      get(target, key, receiver) {
-        if (key === "length") {
-          if (reads++ > 0) throw new Error("array length read twice");
-          return 1;
-        }
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    const failure = Object.assign(new Error("original failure"), { errors: failures });
-
-    expect(new core.RecordedFailure(failure).snapshot.errors?.[0]?.message).toBe("nested failure");
-    expect(reads).toBe(1);
-  });
-
-  it("omits an inaccessible validation path while retaining its issue message", () => {
-    const path = new Proxy(["field"], {
-      get() {
-        throw new Error("path is inaccessible");
-      },
-    });
-    const failure = Object.assign(new Error("original failure"), {
-      issues: [{ message: "expected value", path }],
-    });
-
-    expect(new core.RecordedFailure(failure).snapshot.issues).toEqual([
-      { message: "expected value" },
-    ]);
-  });
-
-  it("bounds diagnostic chains and preserves aggregate causes and validation issues", () => {
+  it("records aggregate causes, validation issues and circular chains", () => {
     const configuration = new core.ConfigurationValidationError([
       { message: "expected integer", path: [{ key: "port" }] },
     ]);
@@ -237,17 +145,11 @@ describe("public API surface", () => {
       issues: [{ message: "expected integer", path: ["port"] }],
     });
     expect(snapshot.errors?.[1]?.name).toBe("TypeError");
-    const cyclic = new Error("x".repeat(5000));
+    const cyclic = new Error("cyclic");
     cyclic.cause = cyclic;
-    const bounded = new core.RecordedFailure(cyclic).snapshot;
-    expect(bounded.message.length).toBe(4096);
-    expect(bounded.truncated).toBe(true);
-    expect(bounded.cause?.truncated).toBe(true);
-    expect(
-      new core.RecordedFailure(
-        new AggregateError(Array.from({ length: 100 }, () => new Error("child"))),
-      ).snapshot.errors,
-    ).toHaveLength(8);
+    expect(new core.RecordedFailure(cyclic).snapshot.cause).toMatchObject({
+      name: "CircularReference",
+    });
   });
 
   it("keeps both failures when a resource throws while unwinding another failure", () => {
@@ -274,33 +176,6 @@ describe("public API surface", () => {
     ).toEqual(recorded.snapshot);
   });
 
-  it("records primitive causes and bounds validation paths and deep failure trees", () => {
-    for (const cause of [null, false, 42, "reason", 1n, Symbol("reason")]) {
-      expect(new core.RecordedFailure(new Error("failed", { cause })).snapshot.cause).toEqual({
-        name: "NonError",
-        message: String(cause),
-      });
-    }
-    const configuration = new core.ConfigurationValidationError([
-      { message: "index", path: [2, Symbol.for("field"), "field", { key: 3 }] },
-      { message: "x".repeat(5000), path: Array.from({ length: 20 }, () => "segment") },
-      { message: "without path" },
-    ]);
-    const snapshot = new core.RecordedFailure(configuration).snapshot;
-    expect(snapshot.issues?.[0]?.path).toEqual([2, "Symbol(field)", "field", 3]);
-    expect(snapshot.issues?.[1]?.path).toHaveLength(16);
-    expect(snapshot.issues?.[1]?.message).toHaveLength(4096);
-    expect(snapshot.issues?.[2]).toEqual({ message: "without path" });
-    expect(snapshot.truncated).toBe(true);
-    let deep = new Error("root");
-    for (let depth = 0; depth < 10; depth++) deep = new Error("parent", { cause: deep });
-    let recorded = new core.RecordedFailure(deep).snapshot;
-    for (let depth = 0; depth < 5; depth++) recorded = recorded.cause!;
-    expect(recorded.truncated).toBe(true);
-    const empty = Object.defineProperty(new Error("no stack"), "stack", { value: undefined });
-    expect(new core.RecordedFailure(empty).snapshot).not.toHaveProperty("stack");
-  });
-
   it.each(["configuration", "external"])(
     "preserves %s validation property keys in JSON diagnostics",
     (source) => {
@@ -319,7 +194,6 @@ describe("public API surface", () => {
 
       expect(JSON.parse(JSON.stringify(snapshot)).issues).toEqual(expectedIssues);
       expect(snapshot.issues).toEqual(expectedIssues);
-      expect(snapshot.truncated).toBeUndefined();
       expect(failure.issues[0]?.path).toEqual(keys);
       expect(failure.issues[1]?.path).toEqual(keys.map((key) => ({ key })));
       expect(Object.isFrozen(snapshot.issues)).toBe(true);
@@ -327,7 +201,7 @@ describe("public API surface", () => {
     },
   );
 
-  it("captures only selected domain fields and preserves their bounded projection when nested", () => {
+  it("captures only selected domain fields and preserves them when nested", () => {
     const tags = ["x".repeat(300), "blue"];
     const error = Object.assign(new Error("invalid delivery"), {
       subject: "revision-1",
@@ -339,43 +213,12 @@ describe("public API surface", () => {
     tags.pop();
     expect(recorded.snapshot.fields).toEqual({
       subject: "revision-1",
-      tags: ["x".repeat(256), "blue"],
+      tags: ["x".repeat(300), "blue"],
     });
     expect(Object.isFrozen(recorded.snapshot.fields?.tags)).toBe(true);
-    expect(recorded.snapshot.truncated).toBe(true);
     expect(
       new core.RecordedFailure(new Error("outer", { cause: recorded })).snapshot.cause,
     ).toEqual(recorded.snapshot);
-  });
-
-  it("does not execute domain accessors or trust unreadable metadata", () => {
-    const failure = Object.defineProperty(new Error("denied"), "extra", {
-      get() {
-        throw new Error("unexpected getter");
-      },
-    });
-    Object.defineProperty(failure, "code", { value: "TEST" });
-    const value = new Proxy(failure, {
-      getOwnPropertyDescriptor(target, key) {
-        if (key === "blocked") throw new Error("inaccessible");
-        return Reflect.getOwnPropertyDescriptor(target, key);
-      },
-    });
-    expect(new core.RecordedFailure(value, ["extra", "blocked"]).snapshot).toMatchObject({
-      code: "TEST",
-    });
-    expect(new core.RecordedFailure(value, ["extra", "blocked"]).snapshot).not.toHaveProperty(
-      "fields",
-    );
-    expect(() => new core.RecordedFailure(value, Array(9).fill("key"))).toThrow(TypeError);
-  });
-
-  it("marks clipped primitive rejection reasons as truncated", () => {
-    expect(new core.RecordedFailure("x".repeat(5000)).snapshot).toMatchObject({
-      name: "NonError",
-      message: "x".repeat(4096),
-      truncated: true,
-    });
   });
 
   it("validates structured error identity at the JavaScript boundary", () => {
@@ -388,16 +231,6 @@ describe("public API surface", () => {
     expect(() => new core.DougongError("TEST", null as never)).toThrowError(
       new TypeError("DougongError message must be a string"),
     );
-  });
-
-  it("does not replace a failure when its cancellation name cannot be read", () => {
-    const failure = Object.defineProperty(new Error("original failure"), "name", {
-      get() {
-        throw new Error("name accessor failed");
-      },
-    });
-    expect(core.isCancellationReason(AbortSignal.abort(), failure)).toBe(false);
-    expect(core.isCancellationReason(AbortSignal.abort(failure), failure)).toBe(true);
   });
 
   it("owns the exact validation issue fields that it accepted", () => {
@@ -516,22 +349,6 @@ describe("public API surface", () => {
   });
 });
 
-it("reads error detail fields once and retains a snapshot independent of caller mutation", () => {
-  const path = ["one"];
-  let reads = 0;
-  const failure = new core.DougongError("TEST", "failure", {
-    details: {
-      get dependencyPath() {
-        return ++reads === 1 ? path : undefined;
-      },
-    } as { dependencyPath: string[] },
-  });
-  path.push("two");
-  expect(reads).toBe(1);
-  expect(failure.details.dependencyPath).toEqual(["one"]);
-  expect(Object.isFrozen(failure.details.dependencyPath)).toBe(true);
-});
-
 it.each([
   { extra: new Map() },
   { outcome: "unknown" },
@@ -546,7 +363,7 @@ it.each([
   );
 });
 
-it("keeps complete declared details and bounds their recorded projection", () => {
+it("keeps complete declared details in their recorded projection", () => {
   const phase = "p".repeat(300);
   const affectedInstallations = Array.from({ length: 40 }, (_, index) => String(index));
   const failure = new core.DougongError("FAILED", "failed", {
@@ -556,12 +373,11 @@ it("keeps complete declared details and bounds their recorded projection", () =>
   expect(failure.details.phase).toBe(phase);
   expect(failure.details.affectedInstallations).toHaveLength(40);
   const recorded = new core.RecordedFailure(failure);
-  expect(recorded.snapshot.details?.phase).toHaveLength(256);
-  expect(recorded.snapshot.details?.affectedInstallations).toHaveLength(32);
-  expect(recorded.snapshot.truncated).toBe(true);
+  expect(recorded.snapshot.details?.phase).toBe(phase);
+  expect(recorded.snapshot.details?.affectedInstallations).toHaveLength(40);
 });
 
-it("preserves the bounded diagnostic tree of a failure nested by another owner", () => {
+it("preserves the diagnostic tree of a failure nested by another owner", () => {
   const cause = new core.DougongError("PLUGIN_FAILURE", "deferred operation failed", {
     cause: new TypeError("root"),
     details: { phase: "prepare", installation: "worker" },
@@ -569,12 +385,6 @@ it("preserves the bounded diagnostic tree of a failure nested by another owner",
   const first = new core.RecordedFailure(cause);
   const second = new core.RecordedFailure(new AggregateError([first], "shutdown"));
   expect(second.snapshot.errors).toEqual([first.snapshot]);
-  let wrapped = first;
-  for (let index = 0; index < 12; index++) {
-    wrapped = new core.RecordedFailure(new Error("outer", { cause: wrapped }));
-  }
-  let child = wrapped.snapshot;
-  for (let depth = 0; depth < 5; depth++) child = child.cause!;
-  expect(child).toMatchObject({ truncated: true });
-  expect(child.cause).toBeUndefined();
+  const wrapped = new core.RecordedFailure(new Error("outer", { cause: first }));
+  expect(wrapped.snapshot.cause).toBe(first.snapshot);
 });

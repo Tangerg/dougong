@@ -224,25 +224,6 @@ it("reports committed removal observer failures without changing the transition 
   await host.stop();
 });
 
-it("rejects executable Contract identities before validation can read a different fact", () => {
-  let reads = 0;
-  const capability = Object.defineProperty({ ...service<number>("audit/inert") }, "id", {
-    enumerable: true,
-    get() {
-      reads++;
-      return reads <= 4 ? "audit/inert" : " invalid identity ";
-    },
-  });
-  expect(() =>
-    definePlugin({
-      name: "audit.executable-contract",
-      provides: { value: capability },
-      setup: () => ({ value: 1 }),
-    }),
-  ).toThrow(TypeError);
-  expect(reads).toBe(0);
-});
-
 it("rejects the stale concurrent removal Plan without releasing one Installation twice", async () => {
   const cleanup = vi.fn<() => void>();
   const host = createHost({

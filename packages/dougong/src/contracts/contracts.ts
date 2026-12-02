@@ -104,15 +104,8 @@ function contract<T, Kind extends ContractKind>(kind: Kind, id: string): Contrac
   >;
 }
 
-function readDataProperty(value: object, key: string): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  if (descriptor && !("value" in descriptor))
-    throw new TypeError(`Contract field '${key}' must be a data property`);
-  return descriptor?.value;
-}
-
-function readContractIdentity(value: object, kind: unknown): ContractIdentity | undefined {
-  const id = readDataProperty(value, "id");
+function readContractIdentity(value: object): ContractIdentity | undefined {
+  const { id, kind } = value as { readonly id?: unknown; readonly kind?: unknown };
   if (!isTrimmedText(id) || !isContractKind(kind)) return undefined;
   return { id, kind };
 }
@@ -132,10 +125,7 @@ export function captureContract(
   expected: ContractKind,
   message?: string,
 ): ContractIdentity {
-  const identity =
-    value && typeof value === "object"
-      ? readContractIdentity(value, readDataProperty(value, "kind"))
-      : undefined;
+  const identity = value && typeof value === "object" ? readContractIdentity(value) : undefined;
   if (identity?.kind !== expected) throw new TypeError(message ?? expectedContract(expected));
   return Object.freeze(identity);
 }
@@ -165,14 +155,14 @@ export function captureRequirement(
   optionalMessage = expectedContract("service"),
 ): Requirement {
   if (!value || typeof value !== "object") throw new TypeError(message);
-  const kind = readDataProperty(value, "kind");
+  const { kind, service } = value as { readonly kind?: unknown; readonly service?: unknown };
   if (kind === "optional") {
     return Object.freeze({
       kind,
-      service: captureContract(readDataProperty(value, "service"), "service", optionalMessage),
+      service: captureContract(service, "service", optionalMessage),
     } satisfies ContractFields<OptionalServiceIdentity>) as OptionalServiceIdentity;
   }
-  const identity = readContractIdentity(value, kind);
+  const identity = readContractIdentity(value);
   if (!identity || identity.kind === "event") throw new TypeError(message);
   return Object.freeze({ id: identity.id, kind: identity.kind } satisfies ContractFields<
     ServiceIdentity | ExtensionPointIdentity

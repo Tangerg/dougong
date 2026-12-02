@@ -5,57 +5,6 @@ import { SnapshotPublisher } from "../src/advanced";
 import { batchSnapshotNotifications } from "../src/observation/snapshot-view";
 
 describe("SnapshotPublisher", () => {
-  it("seals an inaccessible non-Error final rejection instead of retaining an obsolete value", () => {
-    const reason = Proxy.revocable({}, {});
-    reason.revoke();
-    let failed = false;
-    const publisher = new SnapshotPublisher(
-      () => {
-        if (failed) throw reason.proxy;
-        return { obsolete: true };
-      },
-      () => undefined,
-    );
-    failed = true;
-    publisher.invalidate();
-
-    expect(
-      Object.is(
-        captureError(() => publisher[Symbol.dispose]()),
-        reason.proxy,
-      ),
-    ).toBe(true);
-    const recorded = captureError(() => publisher.view.get());
-    expect(recorded).toBeInstanceOf(RecordedFailure);
-    expect((recorded as RecordedFailure).snapshot.name).toBe("NonError");
-    publisher[Symbol.dispose]();
-  });
-
-  it("seals a failed final read whose error cause is inaccessible", () => {
-    const cause = Proxy.revocable({}, {});
-    cause.revoke();
-    const failure = new Error("original reader failure", { cause: cause.proxy });
-    let failed = false;
-    const publisher = new SnapshotPublisher(
-      () => {
-        if (failed) throw failure;
-        return 1;
-      },
-      () => undefined,
-    );
-    failed = true;
-    publisher.invalidate();
-
-    expect(
-      Object.is(
-        captureError(() => publisher[Symbol.dispose]()),
-        failure,
-      ),
-    ).toBe(true);
-    expect(captureError(() => publisher.view.get())).toBeInstanceOf(RecordedFailure);
-    publisher[Symbol.dispose]();
-  });
-
   it("rejects a circular reader instead of returning its previous cached value", () => {
     let value = 0;
     const publisher = new SnapshotPublisher(

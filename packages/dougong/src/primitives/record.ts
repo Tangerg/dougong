@@ -26,22 +26,14 @@ export function recordFields<T extends object>() {
   ): ReadonlySet<string> => new Set(keys);
 }
 
-const objectConstructorSource = Function.prototype.toString.call(Object);
-
-function hasPlainPrototype(value: object): boolean {
+// Declarations and configuration are plain data: a class instance, Map or Date would lose its state.
+// An Object.prototype from another realm still ends its prototype chain directly.
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype: object | null = Object.getPrototypeOf(value);
-  if (prototype === Object.prototype || prototype === null) return true;
-  if (Object.getPrototypeOf(prototype) !== null) return false;
-  // A foreign realm has its own intrinsic Object. A borrowed constructor does not authenticate a custom prototype.
-  const constructor: unknown = Object.getOwnPropertyDescriptor(prototype, "constructor")?.value;
-  return (
-    typeof constructor === "function" &&
-    Function.prototype.toString.call(constructor) === objectConstructorSource &&
-    Object.getOwnPropertyDescriptor(constructor, "prototype")?.value === prototype
-  );
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
-// Capture inert descriptors so accessors and Proxy reads cannot replace already-validated declaration values.
 export function capturePlainRecord<T extends object>(
   value: T,
   label: string,
@@ -57,22 +49,12 @@ export function capturePlainRecord(
   label: string,
   options: PlainRecordOptions = {},
 ): Readonly<Record<string, unknown>> {
-  if (!value || typeof value !== "object" || Array.isArray(value) || !hasPlainPrototype(value)) {
-    throw recordError(options, `${label} must be a plain record`);
-  }
+  if (!isPlainRecord(value)) throw recordError(options, `${label} must be a plain record`);
   const record: Record<string, unknown> = Object.create(null);
-  for (const key of Reflect.ownKeys(value)) {
-    const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
-    if (typeof key !== "string" || !descriptor?.enumerable) {
-      throw recordError(options, `${label} keys must be enumerable strings`);
-    }
-    if (!("value" in descriptor)) {
-      throw recordError(options, `${label} field '${key}' must be a data property`);
-    }
-    if (options.fields && !options.fields.has(key)) {
+  for (const [key, field] of Object.entries(value)) {
+    if (options.fields && !options.fields.has(key))
       throw recordError(options, `${label}: unknown field '${key}'`);
-    }
-    record[key] = descriptor.value;
+    record[key] = field;
   }
   return Object.freeze(record);
 }

@@ -111,18 +111,6 @@ describe("manifest declarations", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("does not invoke top-level declaration accessors", () => {
-    const getter = vi.fn<() => string>(() => "name");
-    const input = Object.defineProperty({ version: "1.0.0" }, "name", {
-      enumerable: true,
-      get: getter,
-    });
-    expect(() => defineManifest(input as never)).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID" }),
-    );
-    expect(getter).not.toHaveBeenCalled();
-  });
-
   it("preserves reflection failure provenance without trusting an external code", () => {
     const reason = new PlatformError("MANIFEST_INVALID", "external");
     const input = new Proxy(
@@ -189,18 +177,6 @@ describe("manifest declarations", () => {
     }
     expect(Object.isFrozen(failure)).toBe(true);
     expect(Reflect.set(failure as object, "code", "MODULE_INVALID")).toBe(false);
-  });
-
-  it("preserves an unexpected collection validation failure under the manifest boundary", () => {
-    const cause = new Error("unreadable activation events");
-    const activation = new Proxy(["startup"], {
-      ownKeys() {
-        throw cause;
-      },
-    });
-    expect(() => defineManifest({ name: "invalid", version: "1.0.0", activation })).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID", cause }),
-    );
   });
 
   it("contains field reflection failures during validation error materialization", () => {

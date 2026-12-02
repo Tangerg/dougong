@@ -104,7 +104,6 @@ it("broadcasts to available owners while a sealed listener waits for its depende
 it("rejects invalid ownership declarations before either publication can escape to the root", async () => {
   const notice = event<void>("notice");
   const point = extensionPoint<number>("items");
-  const readOwner = vi.fn<() => unknown>();
   const host = createHost({
     installations: [
       {
@@ -113,20 +112,13 @@ it("rejects invalid ownership declarations before either publication can escape 
           name: "owner",
           setup({ lifetime, events, contributions }) {
             const child = lifetime.child("session");
-            readOwner.mockReturnValue(child);
-            const invalid = [
-              child,
-              { owner: child },
-              null,
-              Object.defineProperty({}, "lifetime", { enumerable: true, get: readOwner }),
-            ];
+            const invalid = [child, { owner: child }, null];
             for (const options of invalid) {
               expect(() => events.on(notice, () => undefined, options as never)).toThrow(TypeError);
               expect(() => contributions.add(point, "item", 1, options as never)).toThrow(
                 TypeError,
               );
             }
-            expect(readOwner).not.toHaveBeenCalled();
           },
         }),
       },

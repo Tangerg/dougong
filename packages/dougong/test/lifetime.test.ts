@@ -46,15 +46,6 @@ describe("structured lifetime", () => {
     );
   });
 
-  it("does not execute an accessor to manufacture cancellation provenance", () => {
-    const reason = new Error("requested cancellation");
-    const read = vi.fn<() => Error>(() => reason);
-    const failure = new DOMException("independent failure", "AbortError");
-    Object.defineProperty(failure, "cause", { get: read });
-    expect(isCancellationReason(AbortSignal.abort(reason), failure)).toBe(false);
-    expect(read).not.toHaveBeenCalled();
-  });
-
   it("uses actual cancellation to close every scoped operation and reclaim late acquisitions", async () => {
     const controller = new AbortController();
     const owner = new Lifetime({ label: "owner", startupSignal: controller.signal, report() {} });

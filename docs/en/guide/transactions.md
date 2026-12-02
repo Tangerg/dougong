@@ -94,7 +94,7 @@ Engine seals observation after terminal execution and actual release finish. Dia
 Application code at the Host management boundary should:
 
 1. Stop dispatching new requests to this Host and mark the corresponding functionality unavailable. Do not try recovery by replaying apply, start, stop or Platform activation; external effects may already have occurred.
-2. Save a bounded `host.diagnostics.get()` snapshot and the direct operation failure, including installation, generation, failure phase and unresolved obligations. Continue observing the same diagnostic view if late completion matters. This explains an incident; it does not authorize recovery.
+2. Save a `host.diagnostics.get()` snapshot and the direct operation failure, including installation, generation, failure phase and unresolved obligations. Continue observing the same diagnostic view if late completion matters. This explains an incident; it does not authorize recovery.
 3. Have the actual application or executor owner handle the old boundary. For plugins in a terminable Worker or process, its supervisor reclaims the executor and checks connections, leases, locks and other exclusive resources according to the external system's contract. If code remains in the same realm and cannot be proven stopped, merely creating another Host is not safe takeover; escalate to a boundary that can actually be reclaimed.
 4. Once the old boundary and exclusive external resources have been handled, create a new Host from application-owned declarations, configuration or Artifact selection. Diagnostic snapshots omit complete configuration and modules and are not executable recovery images.
 

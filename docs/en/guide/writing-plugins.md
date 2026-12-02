@@ -10,7 +10,7 @@ An independently selected `provides` union and setup result can choose different
 
 Without a schema, configuration input passes directly to `setup`, so its type must be assignable to the output type. A typical schema-free Plugin declares one configuration type, such as `definePlugin<{ port: number }>(...)`. A transformation such as string input to number output requires an actual Standard Schema; type parameters cannot create that transformation. The schema input determines installation configuration, and its output determines the second `setup` parameter.
 
-Validation results follow Standard Schema's structural protocol: result, Issue and PathSegment members may be inherited or exposed through accessors, and Core captures each protocol member once when needed. Functions carrying the required fields can implement these protocols without being called. Dense `issues` and `path` arrays are captured by index; unrelated metadata is neither read nor retained. Non-`undefined` `issues` rejects configuration; a successful `value` then passes through immutable data capture and must still satisfy the plain-data constraints.
+Validation results follow Standard Schema: present `issues` rejects configuration; a successful `value` then passes through immutable data capture and must still satisfy the plain-data constraints.
 
 ```ts
 const COMMANDS = extensionPoint<{ title: string; run(): Promise<string> }>("editor/commands");
@@ -33,11 +33,11 @@ const editor = definePlugin({
 
 Register ownership as resources are acquired. Pass standard resources to `lifetime.use(resource)`, cleanup functions to `lifetime.defer(cleanup)`, and asynchronous standard-resource factories to `lifetime.acquire(factory)`. Consume declared dependencies through `context.dependencies.alias` so the assembly graph captures real dependencies.
 
-Listeners and contributions belong to the current Instance's Lifetime by default. Pass `{ lifetime: child }` to assign a child owner. The options must be a plain data record. Unknown fields and accessors are rejected before registration. Candidate Instances can register both, but neither becomes externally visible until the entire execution commits. Calling `events.emit` during candidate setup fails. Emit from business operations after publication. Between Host transitions, adding or removing a contribution updates its collection and the owning Lifetime's publication count before either view notifies subscribers.
+Listeners and contributions belong to the current Instance's Lifetime by default. Pass `{ lifetime: child }` to assign a child owner. The options must be a plain data record. Unknown fields are rejected before registration. Candidate Instances can register both, but neither becomes externally visible until the entire execution commits. Calling `events.emit` during candidate setup fails. Emit from business operations after publication. Between Host transitions, adding or removing a contribution updates its collection and the owning Lifetime's publication count before either view notifies subscribers.
 
 Event listeners can return synchronously or return a Promise. `events.emit` skips listeners whose Lifetime has sealed entry, waits for every invoked listener and rejects with their aggregated failures. Each invocation borrows the listener's Lifetime until completion, so asynchronous handling stays owned. Use `lifetime.spawn` for work that should continue independently of this broadcast; its Task owns background error reporting. Register interruptions required for shutdown with `lifetime.interrupt`.
 
-Configuration is data: ordinary records, arrays, strings, finite numbers, booleans and null. Capture rejects accessors, unusual prototypes, cycles, functions, symbols and sparse arrays. Validator output is captured again. A schema executes once during planning; applying consumes the validated result already in the Plan.
+Configuration is data: ordinary records, arrays, strings, finite numbers, booleans and null. Capture copies only enumerable string keys and rejects class instances (including Map and Date), cycles, functions, symbol values and sparse arrays. Validator output is captured again. A schema executes once during planning; applying consumes the validated result already in the Plan.
 
 ## Describing declarations for documentation and agents
 

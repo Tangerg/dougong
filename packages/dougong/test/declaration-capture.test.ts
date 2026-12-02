@@ -1,14 +1,7 @@
 import { runInNewContext } from "node:vm";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
-import {
-  ConfigurationValidationError,
-  createHost,
-  definePlugin,
-  optional,
-  type HostOptions,
-  service,
-} from "../src/index";
+import { createHost, definePlugin, optional, type HostOptions, service } from "../src/index";
 
 it("captures plugin declarations and configuration before external mutation", async () => {
   const token = service<number>("capture/value");
@@ -128,15 +121,6 @@ it.each(["omitted", "replacement-undefined", "configuration-undefined"] as const
   },
 );
 
-it("rejects executable identity data rather than invoking getters", () => {
-  const getter = vi.fn<() => string>(() => "unsafe");
-  const token = Object.defineProperty({ kind: "service" }, "id", { get: getter, enumerable: true });
-  expect(() =>
-    definePlugin({ name: "invalid", requires: { value: token as never }, setup() {} }),
-  ).toThrow(/data propert/);
-  expect(getter).not.toHaveBeenCalled();
-});
-
 it("accepts the same cross-realm Contract identity for provisions, requirements and borrowing", async () => {
   const token = runInNewContext(
     'Object.freeze({kind: "service", id: "realm/value"})',
@@ -209,19 +193,6 @@ it("captures optional token identity only once during use", async () => {
   const wrapper = optional(token);
   expect(await host.use(wrapper, (value) => value)).toBe(7);
   await host.stop();
-});
-
-it("does not execute custom iterators on declarations or validation issues", () => {
-  const iterator = vi.fn<() => Generator<{ message: string }>>(function* () {
-    yield { message: "substituted" };
-  });
-  for (const key of ["installations", "groups"] as const) {
-    const array = Object.assign([], { [Symbol.iterator]: iterator });
-    expect(() => createHost({ [key]: array })).toThrow(/dense/);
-  }
-  const issues = Object.assign([{ message: "real" }], { [Symbol.iterator]: iterator });
-  expect(new ConfigurationValidationError(issues).issues).toEqual([{ message: "real" }]);
-  expect(iterator).not.toHaveBeenCalled();
 });
 
 it("preserves Standard Schema options and method identity through capture", () => {

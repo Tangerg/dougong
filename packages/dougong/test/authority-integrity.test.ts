@@ -1,7 +1,6 @@
 import { getEventListeners } from "node:events";
 import { expect, it, vi } from "vitest";
 import {
-  captureConfiguration,
   createHost,
   definePlugin,
   event,
@@ -93,36 +92,6 @@ it("validates a candidate's own staged Contract kind even after a competing dura
   expect(host.status).toBe("running");
   expect(view.get().length).toBe(0);
   await host.stop();
-});
-
-it("captures an array's own length without invoking a Proxy read that can replace it", () => {
-  const value = new Proxy([1, 2], {
-    get(target, key, receiver) {
-      if (key === "length") throw new Error("configuration read an executable length");
-      return Reflect.get(target, key, receiver);
-    },
-  });
-  expect(captureConfiguration(value)).toEqual([1, 2]);
-});
-
-it("captures a shared input node once across all its paths and still enforces the depth limit", () => {
-  let reads = 0;
-  const shared = new Proxy(
-    { value: 0 },
-    {
-      getOwnPropertyDescriptor(target, key) {
-        const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
-        if (key === "value" && descriptor) return { ...descriptor, value: ++reads };
-        return descriptor;
-      },
-    },
-  );
-  const captured = captureConfiguration({ left: shared, right: shared });
-  expect(captured).toEqual({ left: { value: 1 }, right: { value: 1 } });
-  expect(reads).toBe(1);
-  let nested: object = shared;
-  for (let depth = 0; depth < 63; depth++) nested = { next: nested };
-  expect(() => captureConfiguration({ first: shared, nested })).toThrow(/nesting depth/);
 });
 
 it("provides callable logging methods without authority to retire the Instance logger", async () => {

@@ -8,7 +8,7 @@ When migrating Registration diagnostics, read `snapshot.fields?.manifestName` an
 
 `details.outcome` distinguishes rejected, restored and quarantined execution. Promise resolution communicates success; `ApplyResult` returns only the state revision and affected installations, without a constant success field. `RecordedFailure` and `ErrorSnapshot` are bounded diagnostic projections, while direct callers receive original failures. Argument and protocol misuse can throw TypeError. Cancellation follows the owning AbortSignal and is not a successful commit.
 
-Diagnostic projections encode direct property keys and `{ key }` path segments through the same rule: finite numbers remain numbers, while non-finite numbers and symbols become bounded strings. `NaN`, `Infinity` and `-Infinity` retain those textual forms instead of becoming `null` during JSON serialization. The original `ConfigurationValidationError.issues` retain their captured Standard Schema property keys.
+Diagnostic projections encode direct property keys and `{ key }` path segments through the same rule: finite numbers remain numbers, while non-finite numbers and symbols become strings. `NaN`, `Infinity` and `-Infinity` retain those textual forms instead of becoming `null` during JSON serialization. The original `ConfigurationValidationError.issues` retain their captured Standard Schema property keys.
 
 A native Error from another realm retains its message and causes. When cleanup throws during unwinding, the recorder reads the own data fields `error` and `suppressed` even if the application has renamed the error. Both branches share the diagnostic depth and size budget.
 
