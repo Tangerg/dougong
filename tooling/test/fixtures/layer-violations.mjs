@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const toolingSourceExtensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"];
@@ -34,6 +34,12 @@ const files = {
     "export const load = () => import(`../execution/host.js`);",
   ],
   "packages/dougong/src/unowned/registry.ts": ["export const value = 1;"],
+  "packages/dougong/src/inspect.ts": ['export { definePlugin } from "./composition/plugin.js";'],
+  "packages/dougong/src/composition/inspect.ts": ["export const version = 1;"],
+  "packages/platform/src/activation/valid-entry.ts": [
+    'export { definePlugin } from "dougong/inspect";',
+  ],
+  "packages/platform/src/activation/routed-entry.ts": ['export { Engine } from "dougong/routed";'],
   "packages/dougong/src/composition/ownership-probe.ts": [
     'import { service as declare } from "../contracts/contracts.js";',
     'import * as contract from "../contracts/contracts.js";',
@@ -140,6 +146,22 @@ export function arrangeValidToolingVocabulary(workspace) {
 export function arrangeLayerViolations(workspace) {
   writeSources(workspace, files);
   arrangeValidToolingVocabulary(workspace);
+  const manifestFile = join(workspace, "packages/dougong/package.json");
+  const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  for (const [subpath, output] of [
+    ["./inspect", "./dist/inspect"],
+    ["./implementation", "./dist/composition/inspect"],
+    ["./routed", "./dist/inspect"],
+  ])
+    manifest.exports[subpath] = { types: `${output}.d.ts`, import: `${output}.js` };
+  writeFileSync(manifestFile, JSON.stringify(manifest));
+  const configurationFile = join(workspace, "tsconfig.base.json");
+  const configuration = JSON.parse(readFileSync(configurationFile, "utf8"));
+  Object.assign(configuration.compilerOptions.paths, {
+    "dougong/inspect": ["packages/dougong/src/inspect.ts"],
+    "dougong/routed": ["packages/dougong/src/execution/engine.ts"],
+  });
+  writeFileSync(configurationFile, JSON.stringify(configuration));
   for (const extension of toolingSourceExtensions)
     writeFileSync(
       join(workspace, `tooling/commands/arguments.${extension}`),

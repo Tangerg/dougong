@@ -106,54 +106,6 @@ it("rejects an actual dependency cycle", () => {
   expect(result.output).toContain("cycle-a.ts");
 });
 
-it.each([
-  {
-    source: "inspect.ts",
-    statement: 'export { definePlugin } from "./composition/plugin.js";',
-    status: 0,
-    output: "OK:",
-  },
-  {
-    source: "composition/inspect.ts",
-    statement: "export const version = 1;",
-    status: 1,
-    output: "composition/inspect.ts:1: [exports.public]",
-  },
-])("uses the manifest to classify $source as a public entrypoint", (entry) => {
-  const result = runGuard("check-layers.mjs", (workspace) => {
-    const directory = join(workspace, "packages/dougong");
-    const manifestFile = join(directory, "package.json");
-    const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-    const output = "./dist/" + entry.source.slice(0, -".ts".length);
-    manifest.exports["./inspect"] = { types: `${output}.d.ts`, import: `${output}.js` };
-    writeFileSync(manifestFile, JSON.stringify(manifest));
-    writeFileSync(join(directory, "src", entry.source), `${entry.statement}\n`);
-  });
-  expect(result).toMatchObject({
-    status: entry.status,
-    output: expect.stringContaining(entry.output),
-  });
-});
-
-it("rejects a public specifier routed to a private implementation", () => {
-  const result = runGuard("check-layers.mjs", (workspace) => {
-    const configurationFile = join(workspace, "tsconfig.base.json");
-    const configuration = JSON.parse(readFileSync(configurationFile, "utf8"));
-    configuration.compilerOptions.paths["dougong/advanced"] = [
-      "packages/dougong/src/execution/engine.ts",
-    ];
-    writeFileSync(configurationFile, JSON.stringify(configuration));
-    writeFileSync(
-      join(workspace, "packages/platform/src/activation/routed-entry.ts"),
-      'export { Engine } from "dougong/advanced";\n',
-    );
-  });
-  expect(result).toMatchObject({
-    status: 1,
-    output: expect.stringContaining("routed-entry.ts:1: [exports.public]"),
-  });
-});
-
 describe("layer violations", () => {
   let output;
 
@@ -187,6 +139,21 @@ describe("layer violations", () => {
   it("requires new implementation directories to declare a responsibility", () => {
     expect(output).toContain(
       "unowned/registry.ts: [ownership.module] module 'unowned' has no declared responsibility",
+    );
+  });
+
+  it("accepts a new named re-export entrypoint declared in the manifest", () => {
+    expect(output).not.toContain("packages/dougong/src/inspect.ts:");
+    expect(output).not.toContain("valid-entry.ts:");
+  });
+
+  it("rejects implementation code in a public entrypoint nested under a responsibility", () => {
+    expect(output).toContain("composition/inspect.ts:1: [exports.public]");
+  });
+
+  it("rejects a public specifier routed to a private implementation", () => {
+    expect(output).toContain(
+      "routed-entry.ts:1: [exports.public] public entrypoint 'dougong/routed' must resolve to packages/dougong/src/inspect.ts, found packages/dougong/src/execution/engine.ts",
     );
   });
 
