@@ -610,13 +610,14 @@ export class Engine {
     const { graph } = this.#state;
     if (this.#isQuarantined()) {
       for (const [record, declaration] of graph.declarations)
-        record.detach({ status: "quarantined", origin: declaration.origin });
+        record.projectFrom({ status: "quarantined", origin: declaration.origin });
       return;
     }
     for (const record of graph.declarations.keys())
       if (!previous.declarations.has(record)) this.#attachInstallation(record);
     for (const record of previous.declarations.keys())
-      if (!graph.declarations.has(record)) record.detach({ status: "removed", origin: undefined });
+      if (!graph.declarations.has(record))
+        record.projectFrom({ status: "removed", origin: undefined });
   }
 
   #releaseFailed(instance: Instance, failure: ReleaseFailure) {
@@ -771,16 +772,21 @@ export class Engine {
 
   // Only committed records are attached, and they are detached in the step that removes them.
   #attachInstallation(record: InstallationRecord) {
-    record.attach(() => ({
-      status: installationExecution(record, this.#state, this.#transition?.affected).status,
-      origin: this.#state.graph.declarationFor(record).origin,
-    }));
+    const engine = this;
+    record.projectFrom({
+      get status() {
+        return installationExecution(record, engine.#state, engine.#transition?.affected).status;
+      },
+      get origin() {
+        return engine.#state.graph.declarationFor(record).origin;
+      },
+    });
   }
 
   #detachUncommitted(records: Iterable<InstallationRecord>) {
     for (const record of records) {
       if (!this.#state.graph.declarations.has(record))
-        record.detach({ status: "removed", origin: undefined });
+        record.projectFrom({ status: "removed", origin: undefined });
     }
   }
 

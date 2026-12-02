@@ -45,7 +45,7 @@ export function captureOrigin(value: unknown): InstallationOrigin | undefined {
   return value === undefined ? undefined : captureConfigurationRecord(value, "Installation origin");
 }
 
-export interface InstallationProjection {
+interface InstallationProjection {
   readonly status: InstallationState;
   readonly origin: InstallationOrigin | undefined;
 }
@@ -57,8 +57,7 @@ export class PendingInstallations {
     origin: undefined,
   };
   attach(installation: InstallationRecord) {
-    const projection = this.#projection;
-    installation.attach(() => projection);
+    installation.projectFrom(this.#projection);
   }
   retire() {
     this.#projection.status = "removed";
@@ -71,8 +70,7 @@ export class InstallationRecord {
   readonly id: string;
   readonly group: GroupNode | undefined;
   readonly facade: Installation;
-  #read: (() => InstallationProjection) | undefined;
-  #terminal: InstallationProjection = Object.freeze({ status: "pending", origin: undefined });
+  #projection: InstallationProjection = { status: "pending", origin: undefined };
 
   constructor(id: string, group: GroupNode | undefined) {
     this.id = id;
@@ -82,10 +80,10 @@ export class InstallationRecord {
       id,
       groupId: group?.id,
       get status() {
-        return record.#projection().status;
+        return record.#projection.status;
       },
       get origin() {
-        return record.#projection().origin;
+        return record.#projection.origin;
       },
     } satisfies HandleFields<Installation>) as Installation;
   }
@@ -94,16 +92,7 @@ export class InstallationRecord {
     return this.group?.id;
   }
 
-  attach(read: () => InstallationProjection) {
-    this.#read = read;
-  }
-
-  detach(projection: InstallationProjection) {
-    this.#terminal = Object.freeze(projection);
-    this.#read = undefined;
-  }
-
-  #projection() {
-    return this.#read?.() ?? this.#terminal;
+  projectFrom(projection: InstallationProjection) {
+    this.#projection = projection;
   }
 }
