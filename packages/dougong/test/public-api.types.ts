@@ -1077,6 +1077,7 @@ function verifySynchronousSnapshotCallbacks(
   view.subscribe(synchronous);
   view.subscribe<void>(synchronous);
   contributions.subscribe(() => undefined);
+  core.retainContributions(contributions, (values) => values.keys(), synchronous);
   batchSnapshotNotifications(() => undefined);
   batchSnapshotNotifications(() => 1);
   batchSnapshotNotifications(() => (uncertain ? 1 : "unavailable"));
@@ -1104,6 +1105,12 @@ function verifySynchronousSnapshotCallbacks(
   view.subscribe(() => (uncertain ? undefined : asynchronous));
   // @ts-expect-error Contribution views use the same synchronous snapshot protocol.
   contributions.subscribe(async () => undefined);
+  core.retainContributions(
+    contributions,
+    (values) => values.keys(),
+    // @ts-expect-error A retained reader's change callback is the source's snapshot subscriber.
+    async () => undefined,
+  );
   // @ts-expect-error A publication batch ends before an asynchronous callback settles.
   batchSnapshotNotifications(async () => undefined);
   // @ts-expect-error Explicit void cannot erase a visible asynchronous publication result.

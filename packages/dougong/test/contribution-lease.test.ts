@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
 import {
   createHost,
   createResourceAuthority,
@@ -6,6 +7,7 @@ import {
   extensionPoint,
   retainContributions,
   type ChildLifetime,
+  type ContributionView,
   type LifetimeContext,
 } from "../src/index";
 
@@ -155,4 +157,72 @@ it("keeps only selected registration leases and refreshes the same ID after repu
   expect(retained.get()).not.toBe(first);
   retained[Symbol.dispose]();
   await host.stop();
+});
+
+it("reports a change callback that escapes the notification instead of dropping its result", async () => {
+  const onError = vi.fn<(error: unknown) => void>();
+  const failure = new Error("asynchronous change callback");
+  const host = createHost({
+    resourceAuthority,
+    onError,
+    installations: [
+      {
+        id: "producer",
+        plugin: definePlugin({
+          name: "lease.reported-producer",
+          setup({ contributions }) {
+            contributions.add(labels, "title", { title: "Ready" });
+          },
+        }),
+      },
+    ],
+  });
+  await host.start();
+  const asynchronous = (async () => {
+    throw failure;
+  }) as unknown as () => undefined;
+  const retained = retainContributions(
+    host.contributions(labels),
+    (values) => values.keys(),
+    asynchronous,
+  );
+  retained.get();
+  const change = host.change();
+  change.install(
+    definePlugin({
+      name: "lease.second-producer",
+      setup({ contributions }) {
+        contributions.add(labels, "second", { title: "Second" });
+      },
+    }),
+    { id: "second" },
+  );
+  await host.apply(await host.plan(change));
+  expect(onError).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ message: "Snapshot subscribers must be synchronous" }),
+  );
+  retained[Symbol.dispose]();
+  await host.stop();
+});
+
+it("lets a closed retained handle release its source and selection", async () => {
+  function close() {
+    const source: ContributionView<number> = Object.freeze({
+      get: () => Object.freeze([]),
+      subscribe: () => Object.freeze({ [Symbol.dispose]: () => undefined }),
+      use: () => Promise.reject(new Error("unused")),
+      retain: () => {
+        throw new Error("unused");
+      },
+    });
+    const select = () => [];
+    const retained = retainContributions(source, select, () => undefined);
+    retained.get();
+    retained[Symbol.dispose]();
+    return { retained, references: { source: new WeakRef(source), select: new WeakRef(select) } };
+  }
+  const { retained, references } = close();
+  await expectCollected(references);
+  expect(() => retained.get()).toThrowError(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+  retained[Symbol.dispose]();
 });
