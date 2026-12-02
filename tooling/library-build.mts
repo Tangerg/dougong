@@ -32,7 +32,7 @@ export function libraryBuild(
       }),
     ],
     build: {
-      target: runtimeBaseline.buildTargets,
+      target: [...runtimeBaseline.buildTargets],
       lib: {
         entry: { ...entries, ...programs },
         formats: ["es"],
