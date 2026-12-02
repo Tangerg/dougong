@@ -63,7 +63,10 @@ export async function lazyPlatform(): Promise<ExampleResult> {
   await platform.trigger(actionActivation(remoteAction));
   const commandId = commands.get()[0];
   if (!commandId) throw new Error("Activation did not publish the command");
-  const { value: output } = await commands.use(commandId, (command) => command.run());
+  const { value: command } = await commands.use(commandId, ({ title, run }) => ({
+    title,
+    output: run(),
+  }));
   const after = commands.get().length;
   await platform.remove(registration);
   await platform[asyncDisposeSymbol]();
@@ -74,8 +77,8 @@ export async function lazyPlatform(): Promise<ExampleResult> {
     facts: [
       `The data-only preview described ${preview.selections.length} selection with ${preview.deferred.length} deferred checks.`,
       `Before activation the ExtensionPoint held ${before} executable commands; loading published ${after}.`,
-      `The borrowed command returned '${output}', and its implementation came from the committed Artifact origin.`,
-      "One action declaration supplied discovery metadata, contribution identity and derived activation events.",
+      `The borrowed command returned '${command.output}', and its implementation came from the committed Artifact origin.`,
+      `Action '${remoteAction.id}' supplied the title '${command.title}' and the contribution '${commandId}'; its event '${actionActivation(remoteAction)}' loaded the Artifact.`,
       "Manifest, permission and loading policy stayed in Platform; capability semantics stayed in Core.",
     ],
   });

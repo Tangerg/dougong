@@ -566,11 +566,13 @@ describe("observe composition", () => {
     source.value = 2;
     source.getError = new Error("read failed");
     source.notify();
-    await tick();
-    await tick();
-    expect(trace).toEqual(["start:1", "stop:1"]);
-    expect(source.subscriptionsDisposed).toBe(1);
-    expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ message: "read failed" }));
+    await vi.waitFor(() => {
+      expect(trace).toEqual(["start:1", "stop:1"]);
+      expect(source.subscriptionsDisposed).toBe(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "read failed" }),
+      );
+    });
 
     source.notify();
     await tick();
@@ -605,10 +607,7 @@ describe("observe composition", () => {
 
     source.getError = new Error("read failed");
     source.notify();
-    await tick();
-    await tick();
-
-    expect(ownedCleanups.size).toBe(0);
+    await vi.waitFor(() => expect(ownedCleanups.size).toBe(0));
     await handle[Symbol.asyncDispose]();
   });
 
@@ -638,6 +637,8 @@ describe("observe composition", () => {
     const barrier = new Promise<void>((resolve) => {
       release = resolve;
     });
+    const releasing = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
     let childIndex = 0;
     let spawnCount = 0;
     const values: number[] = [];
@@ -652,7 +653,11 @@ describe("observe composition", () => {
       },
       child(_label: string) {
         const index = childIndex++;
-        return manualLifetime(() => (index === 0 ? barrier : undefined));
+        return manualLifetime(() => {
+          if (index !== 0) return undefined;
+          releasing.resolve();
+          return barrier;
+        });
       },
       spawn(task) {
         spawnCount++;
@@ -671,12 +676,14 @@ describe("observe composition", () => {
         };
       },
     };
-    const observation = observe(owner, source, (value) => values.push(value));
+    const observation = observe(owner, source, (value) => {
+      values.push(value);
+      if (value === 20) delivered.resolve();
+    });
 
     source.value = 1;
     source.notify();
-    await Promise.resolve();
-    await Promise.resolve();
+    await releasing.promise;
     for (let value = 2; value <= 20; value++) {
       source.value = value;
       source.notify();
@@ -685,7 +692,7 @@ describe("observe composition", () => {
 
     expect(spawnCount).toBe(1);
     release();
-    await tick();
+    await delivered.promise;
     expect(values).toEqual([0, 20]);
     await observation[Symbol.asyncDispose]();
   });
@@ -714,8 +721,7 @@ describe("observe composition", () => {
 
     source.value = 2;
     source.notify();
-    await tick();
-    await tick();
+    await vi.waitFor(() => expect(source.subscriptionsDisposed).toBe(1));
     source.value = 3;
     source.notify();
     await tick();
@@ -767,10 +773,10 @@ describe("observe composition", () => {
 
     source.value = 2;
     source.notify();
-    await tick();
-    await tick();
-    expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-    expect(source.subscriptionsDisposed).toBe(1);
+    await vi.waitFor(() => {
+      expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
+      expect(source.subscriptionsDisposed).toBe(1);
+    });
 
     source.notify();
     await tick();
@@ -829,11 +835,10 @@ describe("observe composition", () => {
 
     source.value = 2;
     source.notify();
-    await tick();
-    await tick();
-
-    expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-    expect(source.subscriptionsDisposed).toBe(1);
+    await vi.waitFor(() => {
+      expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
+      expect(source.subscriptionsDisposed).toBe(1);
+    });
     const failures: unknown[] = logger.error.mock.calls.map(([failure]) => failure);
     const quarantines = failures.filter(isQuarantineFailure);
     const taskFailures = failures.filter((failure) => !isQuarantineFailure(failure));
@@ -888,9 +893,7 @@ async function createStoppedObservationRetentionFixture() {
 
   source.getError = new Error("stop observation");
   source.notify();
-  await tick();
-  await tick();
-  expect(source.subscriptionsDisposed).toBe(1);
+  await vi.waitFor(() => expect(source?.subscriptionsDisposed).toBe(1));
 
   source.value = undefined;
   declaration.source = undefined;

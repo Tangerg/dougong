@@ -77,14 +77,14 @@ describe("the learning path", () => {
     expect(facts.get("06")).toContain("/beta kept serving version 2");
 
     expect(facts.get("07")).toContain("tasks 1 → 0, with the plugin still active");
-    expect(facts.get("07")).toContain("declarations and no live Lifetime references");
+    expect(facts.get("07")).toContain("retaining 2 declarations and 0 live Lifetime references");
 
     expect(facts.get("08")).toContain(
       "ExtensionPoint held 0 executable commands; loading published 1",
     );
 
     expect(facts.get("08")).toContain(
-      "One action declaration supplied discovery metadata, contribution identity and derived activation events",
+      "Action 'remote.run' supplied the title 'Run remote command' and the contribution 'platform:commands%2Fexamples.platform.remote-command/remote.run'; its event 'command:remote.run' loaded the Artifact",
     );
 
     expect(facts.get("09")).toContain(

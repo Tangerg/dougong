@@ -71,6 +71,7 @@ export async function diagnostics(): Promise<ExampleResult> {
   subscription[disposeSymbol]();
   await host.stop();
   const stopped = host.diagnostics.get();
+  const liveLifetimes = stopped.installations.filter((item) => item.lifetime).length;
   return exampleResult({
     id: "07",
     title: "Reading the running system without being able to steer it",
@@ -79,7 +80,7 @@ export async function diagnostics(): Promise<ExampleResult> {
       `Ownership is a labeled tree: ${describe(busy)}.`,
       `The task finished and detached itself: tasks ${busy.tasks} → ${settled.tasks}, with the plugin still active.`,
       `${revisions.length} notifications included resource changes without inventing extra state revisions.`,
-      `After stop the snapshot reports '${stopped.status}', retaining ${stopped.installations.length} declarations and no live Lifetime references.`,
+      `After stop the snapshot reports '${stopped.status}', retaining ${stopped.installations.length} declarations and ${liveLifetimes} live Lifetime references.`,
     ],
   });
 }

@@ -1,6 +1,6 @@
 import { createResourceAuthority, createHost, definePlugin } from "dougong";
 import { batch, computed, observe, signal } from "@dougongjs/reactive";
-import { exampleResult, nextTurn, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.js";
 
 const resourceAuthority = createResourceAuthority();
 
@@ -9,6 +9,7 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
   const account = signal("alice");
   const endpoint = computed(() => `${origin.get()}/events/${account.get()}`);
   const trace: string[] = [];
+  const rebuilt = Promise.withResolvers<void>();
 
   const connectionPlugin = definePlugin({
     name: "examples.reactive.connection",
@@ -16,6 +17,7 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
       observe(context.lifetime, endpoint, (url, lifetime) => {
         trace.push(`connect:${url}`);
         lifetime.defer(() => trace.push(`disconnect:${url}`));
+        if (url === "https://edge.example/events/bob") rebuilt.resolve();
       });
     },
   });
@@ -31,8 +33,7 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
     origin.set("https://edge.example");
     account.set("bob");
   });
-  await nextTurn();
-  await nextTurn();
+  await rebuilt.promise;
 
   const connects = trace.filter((entry) => entry.startsWith("connect:")).length;
   await host.stop();

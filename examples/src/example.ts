@@ -101,10 +101,6 @@ export function exampleResult(value: Pick<ExampleResult, "id" | "title" | "facts
   });
 }
 
-export function nextTurn() {
-  return new Promise<void>((resolve) => setTimeout(resolve, 0));
-}
-
 export function whenAborted(signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     onAbort(signal, () => resolve());
