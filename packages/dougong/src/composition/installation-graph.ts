@@ -61,9 +61,7 @@ export class InstallationGraph {
   }
 
   dependenciesFor(installation: InstallationRecord): ReadonlyArray<DependencyBinding> {
-    const dependencies = this.#dependencies.get(installation);
-    if (!dependencies) throw new Error(`Installation '${installation.id}' is not in this graph`);
-    return dependencies;
+    return this.#dependencies.get(installation)!;
   }
 
   bindings(

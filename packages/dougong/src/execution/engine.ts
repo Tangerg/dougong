@@ -278,11 +278,20 @@ export class Engine {
 
   async #execute(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
     const previous = this.#requireHealthy();
-    signal?.throwIfAborted();
     const prepared = this.#plans.read(plan, previous.revision);
     if (prepared.report.intent === "change" && prepared.report.operations.length === 0) {
       this.#plans.consume(plan);
       return this.#result([]);
+    }
+
+    const affectedInstances = this.#idleAffectedInstances(previous, prepared);
+    this.#plans.consume(plan);
+    let writer: ContractRegistryWriter;
+    try {
+      writer = this.#contracts.writer(prepared.graph.contractKinds);
+    } catch (error) {
+      this.#detachUncommitted(prepared.graph.declarations.keys());
+      throw error;
     }
     const reserved = this.#transition;
     const transition =
@@ -292,25 +301,6 @@ export class Engine {
         prepared.affected,
         signal,
       );
-    let affectedInstances: ReadonlyArray<Instance>;
-    try {
-      // A cancelled caller or busy affected work rejects here, before the Plan is consumed.
-      this.#requireHealthy();
-      transition.checkpoint();
-      affectedInstances = this.#idleAffectedInstances(previous, prepared);
-    } catch (error) {
-      transition.close();
-      throw error;
-    }
-    this.#plans.consume(plan);
-    let writer: ContractRegistryWriter;
-    try {
-      writer = this.#contracts.writer(prepared.graph.contractKinds);
-    } catch (error) {
-      transition.close();
-      this.#detachUncommitted(prepared.graph.declarations.keys());
-      throw error;
-    }
     for (const instance of affectedInstances) instance.lifetime.block();
     // Startup validation and preparation share one visible transition; scopes are not snapshot state.
     this.#transition = transition;
