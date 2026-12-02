@@ -16,7 +16,7 @@ flowchart LR
 
 ## 模块依赖
 
-下表按生产源码归并工作区内的直接依赖，包含类型依赖。包内入口聚合对应包的公开导出。[架构守卫](../tooling/architecture/check-architecture.mjs)从同一份[文件依赖图](../tooling/architecture/analyze-dependencies.mjs)检查循环和模块边界。
+下表按生产源码归并工作区内的直接依赖，包含类型依赖。包内入口聚合对应包的公开导出。运行包、示例和仓库工具都是依赖图的根，独立命令之间的循环也在检查范围内。循环、分层和源码规则共用 TypeScript 解析出的模块。[架构守卫](../tooling/architecture/check-architecture.mjs) · [文件依赖图](../tooling/architecture/analyze-dependencies.mjs)
 
 | 包 | 职责 | 直接依赖 |
 | --- | --- | --- |
@@ -43,20 +43,29 @@ flowchart LR
 | Reactive | `observe` | `abort`、`async-result`、`failures`、`protocol` |
 | Examples | 学习路径、集成示例和基准 | Core、Platform、Reactive |
 
+仓库工具也有明确的调用方向。下表列出三条独立命令在本仓库内使用的能力。
+
+| 工具 | 自己负责 | 使用的能力 |
+| --- | --- | --- |
+| `tooling/architecture` | 解析模块图、检查职责边界、核对发行声明和文档 | 工作区包清单、运行版本与配置投影 |
+| `tooling/consumer` | 准备候选包，在临时消费者中安装并运行 | 打包归档、工作区包清单、运行版本。消费者代码从四个公开入口调用运行包 |
+| `tooling/release` | 组织发布会话、回读注册表、提交 Git 发行记录 | 复用 consumer 的候选包处理、归档与包清单，通过 `pnpm check` 运行完整门禁 |
+
 ## 状态和业务规则的所有者
 
 | 事实 | 写入或发布者 | 读取方式与边界 |
 | --- | --- | --- |
 | 契约 ID 与种类 | 各契约工厂声明身份，Core 的 `ContractRegistry` 登记 Host 内已接纳种类 | 插件声明提供和依赖，准备阶段的声明随提交生效 |
 | 安装身份、分组归属、配置和候选依赖图 | `ChangeSet` 暂存意图，`InstallationGraph` 编译依赖绑定并持有其冻结的公开投影 | Installation、Group 和 PlanReport 暴露只读信息，纯 Group 提交复用已提交图与配置 |
+| Installation 的状态和来源 | 待提交的身份读取所属草案或 Plan 的待提交投影，提交后读取 Engine，移除或隔离时切换为终态数据 | 同一个公开句柄从当前投影分别读取 `status` 和 `origin` |
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |
-| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标，`ContributionRegistry` 协调批次，Lifetime 撤回资源 | 事件短暂可见，贡献借用读取最近一次发布值 |
+| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标，`ContributionRegistry` 协调批次，Lifetime 撤回资源 | 贡献借用读取最近一次发布值。`retainContributions` 拥有它的订阅、回调和选中租约，关闭时一并撤回 |
 | 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | 激活沿用同一份 `ActivationPlan` 捕获的闭包，提交前以 Core 最新提交来源重新校验。预览按需投影 |
 | 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | 同一个捕获的策略方法分别执行加载准入和最终 Plan 的激活准入 |
-| 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度 | bridge 读外部 Readable，observe 通过子所有者管理当前代次。终态适配器记录释放结果并移除源的订阅回调引用 |
-| 日志和诊断 | 业务事实由各自的所有者推进。`SnapshotPublisher` 投影结果并报告订阅者失败 | 普通业务失败、执行隔离和观察者错误各有报告边界 |
+| 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度。每次写入先传播依赖失效，再按订阅顺序通知 | bridge 读外部 Readable，observe 通过子所有者管理当前代次。终态适配器记录释放结果并移除源的订阅回调引用 |
+| 日志和诊断 | Instance 的 Lifetime 撤回作用域内的日志方法。`SnapshotPublisher` 发布所有者的状态并报告订阅者失败 | Platform 拥有自己的 Host 诊断订阅，在关闭时撤回。普通业务失败、执行隔离和观察者错误各有报告边界 |
 | 版本、归档与发行记录 | 包清单声明发布内容。发布会话拥有私有 staging、核验结果及恢复义务。注册表与 Git 持有各自的提交事实 | 只有经过打包消费者核验、注册表回读和来源校验的产物才进入 Git 发行记录 |
 
 Core 的安装变更经由 `host.change()` → `host.plan()` → `host.apply()`。启动和停止直接从已提交的安装图准备转换，与安装变更进入同一个执行器。Platform 先对选中修订准入和加载，再将一组选择及移除编译为一个 Core Plan。应用从 Host 取得结构化借用和诊断，从 Reactive 取得信号和观察工具。外部副作用归应用或适配器管理。
