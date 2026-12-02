@@ -53,7 +53,7 @@ flowchart LR
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |
 | 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标，`ContributionRegistry` 协调批次，Lifetime 撤回资源 | 事件短暂可见，贡献借用读取最近一次发布值 |
-| 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | `ActivationPlan` 捕获选择和移除并校验交付图，预览按需投影。实际来源与实现一起由 Core 提交 |
+| 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | 激活沿用同一份 `ActivationPlan` 捕获的闭包，提交前以 Core 最新提交来源重新校验。预览按需投影 |
 | 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | 同一个捕获的策略方法分别执行加载准入和最终 Plan 的激活准入 |
 | 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度 | bridge 读外部 Readable，observe 通过子所有者管理当前代次。终态适配器记录释放结果并移除源的订阅回调引用 |
 | 日志和诊断 | 业务事实由各自的所有者推进。`SnapshotPublisher` 投影结果并报告订阅者失败 | 普通业务失败、执行隔离和观察者错误各有报告边界 |

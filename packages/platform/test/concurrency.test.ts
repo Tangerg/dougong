@@ -356,6 +356,49 @@ describe("selection and activation races", () => {
     expect(dependency.activeOrigin?.revision).toBe("1.0.0");
     await platform[Symbol.asyncDispose]();
   });
+
+  it("rechecks active registrations outside the admitted closure after loading", async () => {
+    const gate = deferred();
+    const entered = deferred();
+    const host = createHost();
+    const platform = createPlatform({
+      id: "committed-origins",
+      host,
+      apiVersion: "1.0.0",
+      loader: {
+        async load(name: string) {
+          if (name === "root") {
+            entered.resolve();
+            await gate.promise;
+          }
+          return { default: emptyPlugin(name) };
+        },
+      },
+    });
+    const dependency = await select(platform, "dependency", "dependency");
+    const consumer = await select(platform, "consumer", "consumer", {
+      dependencies: { dependency: "*" },
+    });
+    const root = await select(platform, "root", "root");
+    await platform.activate([consumer]);
+    const result = platform.activate([root]).catch((error: unknown) => error);
+    await entered.promise;
+    try {
+      const change = host.change();
+      change.remove(dependency.installation!);
+      await host.apply(await host.plan(change));
+      gate.resolve();
+      expect(await result).toMatchObject({
+        code: "REGISTRATION_DEPENDENCY_INACTIVE",
+        details: { dependencyPath: ["consumer", "dependency"] },
+      });
+      expect(root.installation).toBeUndefined();
+    } finally {
+      gate.resolve();
+      await result;
+      await platform[Symbol.asyncDispose]();
+    }
+  });
 });
 
 it.each([true, false])(

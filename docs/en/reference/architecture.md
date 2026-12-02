@@ -80,7 +80,7 @@ Separate Hosts can narrow logical failure domains for independently available fe
 
 ## Why delivery does not own another execution truth
 
-Platform discovers artifacts, records selection, authorizes and loads, then compiles the dependency closure and removals into one Core Plan. An older load cannot commit after selection changes. Admission precedes loading and is checked again before activation. Core commits implementation and origin together, so delivery does not introduce an unexplained intermediate state by patching origin afterward.
+Platform discovers Artifacts, records selection, authorizes and loads. At activation admission it captures the selected dependency closure and removals. After loading it checks the captured revisions and revalidates the same delivery plan against Core's committed origins before compiling one Core Plan. Admission takes place before loading and before the Core commit. Core commits implementation and origin together, and delivery diagnostics read the committed origin.
 
 Admission permits an attempt; it does not sandbox same-realm JavaScript. A Loader must define its integrity guarantees, isolation and module-cache behavior. Manifest permissions and Group membership cannot constrain arbitrary plugin access to the global environment.
 

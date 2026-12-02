@@ -48,7 +48,9 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
 export class ActivationPlan<Reference> {
   readonly selections: ReadonlyArray<Selection<Reference>>;
   readonly removals: ReadonlyArray<Selection<Reference>>;
-  readonly #blockers: ReadonlyArray<ActivationBlocker>;
+  readonly #removed: ReadonlySet<RegistrationRecord<Reference>>;
+  readonly #parents: ReadonlyMap<string, string | undefined>;
+  readonly #rootBlockers: ReadonlyArray<ActivationBlocker>;
 
   constructor(
     registrations: ReadonlyMap<string, RegistrationRecord<Reference>>,
@@ -83,20 +85,15 @@ export class ActivationPlan<Reference> {
         leave: (registration) => selections.push(registration.capture()),
       },
     );
-    const candidate = activeArtifacts(
-      [...registrations.values()].filter((registration) => !removed.has(registration)),
-    );
-    for (const selection of selections)
-      candidate.set(selection.registration.name, selection.artifact);
-    validateArtifacts(candidate, parents, blockers);
-
     this.selections = Object.freeze(selections);
     this.removals = Object.freeze(removing.map((registration) => registration.capture()));
-    this.#blockers = Object.freeze(blockers);
+    this.#removed = removed;
+    this.#parents = parents;
+    this.#rootBlockers = Object.freeze(blockers);
     Object.freeze(this);
   }
 
-  preview(): ActivationPreview {
+  preview(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(
         this.removals.map((selection) =>
@@ -116,27 +113,33 @@ export class ActivationPlan<Reference> {
           }),
         ),
       ),
-      blockers: this.#blockers,
+      blockers: Object.freeze(this.#blockers(registrations)),
     });
   }
 
-  assertValid() {
-    assertNoBlockers(this.#blockers);
+  assertValid(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>) {
+    assertNoBlockers(this.#blockers(registrations));
   }
 
   assertCurrent() {
     for (const selection of [...this.selections, ...this.removals])
       selection.registration.assertCurrent(selection);
   }
-}
 
-function activeArtifacts<Reference>(registrations: Iterable<RegistrationRecord<Reference>>) {
-  const result = new Map<string, ArtifactDescriptor>();
-  for (const registration of registrations) {
-    const origin = registration.activeOrigin;
-    if (origin) result.set(registration.name, origin);
+  // Selection revisions are fixed for this activation. Committed origins can change while it loads.
+  #blockers(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>) {
+    const candidate = new Map<string, ArtifactDescriptor>();
+    for (const registration of registrations.values()) {
+      if (this.#removed.has(registration)) continue;
+      const origin = registration.activeOrigin;
+      if (origin) candidate.set(registration.name, origin);
+    }
+    for (const selection of this.selections)
+      candidate.set(selection.registration.name, selection.artifact);
+    const blockers = [...this.#rootBlockers];
+    validateArtifacts(candidate, this.#parents, blockers);
+    return blockers;
   }
-  return result;
 }
 
 // A delivery graph may be deeper than the JS stack. Only a reported blocker needs a materialized path.

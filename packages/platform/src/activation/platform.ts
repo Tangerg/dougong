@@ -219,7 +219,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#registrations,
       this.#resolveAll(registrations),
       this.#resolveRemoval(declaration.remove),
-    ).preview();
+    ).preview(this.#registrations);
   };
 
   readonly activate: Platform<Reference>["activate"] = async (registrations, options = {}) => {
@@ -249,7 +249,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     signal?.throwIfAborted();
     let admittedOperation: ActivationOperation<Reference> | undefined;
     try {
-      const { roots, operation } = await this.#admit(() => {
+      const operation = await this.#admit(() => {
         // Resolve an event against the same admitted selections whose revisions the Plan captures.
         const roots =
           typeof target === "string"
@@ -258,7 +258,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
               )
             : target;
         admittedOperation = this.#beginActivation(roots, removing, signal);
-        return { roots, operation: admittedOperation };
+        return admittedOperation;
       }, signal);
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
       for (const selection of operation.plan.selections) {
@@ -274,7 +274,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         }
       }
       return await this.#execute({ kind: "activation", operation }, () =>
-        this.#commitActivation(operation, roots, loaded),
+        this.#commitActivation(operation, loaded),
       );
     } catch (error) {
       if (!admittedOperation) throw error;
@@ -314,7 +314,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
       if (roots.length) this.#assertPlacement();
-      plan.assertValid();
+      plan.assertValid(this.#registrations);
     } catch (error) {
       const failure = recordActivationFailure(plan, error);
       this.#publish();
@@ -342,40 +342,43 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   async #commitActivation(
     operation: ActivationOperation<Reference>,
-    roots: ReadonlyArray<RegistrationRecord<Reference>>,
     loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
   ): Promise<ApplyResult | undefined> {
+    const activation = operation.plan;
     this.#assertActive();
-    if (roots.length) this.#assertPlacement();
+    if (activation.selections.length) this.#assertPlacement();
     operation.checkpoint();
-    operation.plan.assertCurrent();
-    const removing = operation.plan.removals.map(({ registration }) => registration);
-    const candidate = new ActivationPlan(this.#registrations, roots, removing);
-    candidate.assertValid();
+    activation.assertCurrent();
+    activation.assertValid(this.#registrations);
     const { host, group, authorize } = this.#ports();
-    const pending = candidate.selections.filter(
+    const pending = activation.selections.filter(
       (selection) => selection.registration.actionFor(selection.artifact) !== "reuse",
     );
-    const removedInstallations = ownedInstallations(removing);
+    const removedInstallations = ownedInstallations(
+      activation.removals.map(({ registration }) => registration),
+    );
     if (!pending.length && !removedInstallations.length) {
-      this.#commitSelections(candidate);
+      this.#commitSelections(activation);
       return undefined;
     }
     const change = this.#compileChange(pending, removedInstallations, loaded, group);
-    const plan = await Preparation.waitFor((signal) => host.plan(change, signal), operation.signal);
-    const admission = this.#admission(pending, plan);
+    const corePlan = await Preparation.waitFor(
+      (signal) => host.plan(change, signal),
+      operation.signal,
+    );
+    const admission = this.#admission(pending, corePlan);
     await this.#whileDestinationValid(
       operation.signal,
       async (signal) => {
         for (const artifact of admission)
           await authorizeArtifact(authorize, artifact, "activate", signal);
       },
-      plan,
+      corePlan,
     );
-    operation.plan.assertCurrent();
+    activation.assertCurrent();
     operation.handoff();
-    const result = await host.apply(plan, operation.signal);
-    this.#commitSelections(candidate);
+    const result = await host.apply(corePlan, operation.signal);
+    this.#commitSelections(activation);
     return result;
   }
 
