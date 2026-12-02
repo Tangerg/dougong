@@ -18,10 +18,14 @@ interface RetainedSelection<T> {
   readonly leases: ReadonlyArray<ContributionLease<T>>;
 }
 
-interface SelectionBinding<T> {
+type SelectionState<T> = RetainedSelection<T> | "selecting" | undefined;
+
+interface SelectionBinding<T, Result> {
   readonly source: ContributionView<T>;
   readonly select: ContributionSelection<T>;
-  selection: RetainedSelection<T> | "selecting" | undefined;
+  readonly onChange: () => SynchronousResult<Result>;
+  subscription?: Disposable;
+  selection: SelectionState<T>;
 }
 
 // select orders the IDs to expose. A rejected candidate need only be borrowed
@@ -33,14 +37,22 @@ export function retainContributions<T, Result>(
   onChange: () => SynchronousResult<Result>,
 ): RetainedContributions<T> {
   // A publication replaces the binding before calling observers, so an older read cannot publish.
-  let binding: SelectionBinding<T> | undefined = { source, select, selection: undefined };
+  let binding: SelectionBinding<T, Result> | undefined = {
+    source,
+    select,
+    onChange,
+    selection: undefined,
+  };
   const subscription = source.subscribe<Result | undefined>(() => {
     const previous = binding;
     if (!previous) return;
-    binding = { source: previous.source, select: previous.select, selection: undefined };
+    binding = { ...previous, selection: undefined };
     releaseSelection(previous.selection);
-    return onChange();
+    const { onChange: notify } = previous;
+    return notify();
   });
+  // A source may publish during subscribe. The returned subscription belongs to the latest binding.
+  binding.subscription = subscription;
 
   return Object.freeze({
     get() {
@@ -65,7 +77,8 @@ export function retainContributions<T, Result>(
         }
         const values = new Map(Array.from(candidates, ([id, lease]) => [id, lease.value] as const));
         const selected = new Set<string>();
-        for (const id of current.select(values)) {
+        const { select } = current;
+        for (const id of select(values)) {
           if (!candidates.has(id) || selected.has(id))
             throw new TypeError("Contribution selection must return distinct offered IDs");
           selected.add(id);
@@ -98,7 +111,7 @@ export function retainContributions<T, Result>(
       if (!current) return;
       binding = undefined;
       try {
-        subscription[disposeSymbol]();
+        current.subscription?.[disposeSymbol]();
       } finally {
         releaseSelection(current.selection);
       }
@@ -106,7 +119,7 @@ export function retainContributions<T, Result>(
   });
 }
 
-function releaseSelection<T>(selection: SelectionBinding<T>["selection"]) {
+function releaseSelection<T>(selection: SelectionState<T>) {
   if (selection && selection !== "selecting")
     for (const lease of selection.leases) lease[disposeSymbol]();
 }

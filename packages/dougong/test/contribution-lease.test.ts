@@ -289,24 +289,76 @@ it("reports a change callback that escapes the notification instead of dropping 
   await host.stop();
 });
 
-it("lets a closed retained handle release its source and selection", async () => {
+it("releases the source subscription and application callbacks while the closed handle is retained", async () => {
   function close() {
+    const listeners = new Set<() => void>();
     const source: ContributionView<number> = Object.freeze({
       get: () => Object.freeze([]),
-      subscribe: () => Object.freeze({ [Symbol.dispose]: () => undefined }),
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        listener();
+        return {
+          [Symbol.dispose]: () => {
+            listeners.delete(listener);
+          },
+        };
+      },
       use: () => Promise.reject(new Error("unused")),
       retain: () => {
         throw new Error("unused");
       },
     });
     const select = () => [];
-    const retained = retainContributions(source, select, () => undefined);
+    const onChange = () => undefined;
+    const retained = retainContributions(source, select, onChange);
     retained.get();
     retained[Symbol.dispose]();
-    return { retained, references: { source: new WeakRef(source), select: new WeakRef(select) } };
+    expect(listeners.size).toBe(0);
+    return {
+      retained,
+      references: {
+        source: new WeakRef(source),
+        select: new WeakRef(select),
+        listeners: new WeakRef(listeners),
+        onChange: new WeakRef(onChange),
+      },
+    };
   }
   const { retained, references } = close();
   await expectCollected(references);
   expect(() => retained.get()).toThrowError(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
   retained[Symbol.dispose]();
+});
+
+it("invokes selection callbacks without exposing the binding as their receiver", async () => {
+  const host = contributingHost();
+  await host.start();
+  try {
+    const receivers: unknown[] = [];
+    using retained = retainContributions(
+      host.contributions(labels),
+      function (this: unknown, values) {
+        receivers.push(this);
+        return values.keys();
+      },
+      function (this: unknown) {
+        receivers.push(this);
+      },
+    );
+    expect(retained.get()).toEqual([{ title: "Ready" }]);
+    const change = host.change();
+    change.install(
+      definePlugin({
+        name: "additional",
+        setup({ contributions }) {
+          contributions.add(labels, "second", { title: "Second" });
+        },
+      }),
+      { id: "additional" },
+    );
+    await host.apply(await host.plan(change));
+    expect(receivers).toEqual([undefined, undefined]);
+  } finally {
+    await host.stop();
+  }
 });
