@@ -25,6 +25,10 @@ export function claimInstallationId(ids: Set<string>, id: string) {
   ids.add(id);
 }
 
+export function installationIds(records: Iterable<InstallationRecord>): ReadonlyArray<string> {
+  return Object.freeze(Array.from(records, (record) => record.id));
+}
+
 export function captureInstallationDeclaration(
   plugin: AnyPlugin,
   configuration: unknown,

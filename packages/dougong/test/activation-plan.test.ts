@@ -328,7 +328,8 @@ it("does not execute setup while planning and retains empty change identity", as
   expect(setup).not.toHaveBeenCalled();
   const revision = host.stateRevision;
   const empty = await host.plan(host.change());
-  await host.apply(empty);
+  expect(await host.apply(empty)).toEqual({ stateRevision: revision, affectedInstallations: [] });
+  await expect(host.apply(empty)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
   expect(host.stateRevision).toBe(revision);
   await host.start();
   expect(setup).toHaveBeenCalledOnce();

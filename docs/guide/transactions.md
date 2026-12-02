@@ -11,11 +11,11 @@ const result = await host.apply(plan);
 console.log(result.stateRevision, result.affectedInstallations);
 ```
 
-规划捕获配置、运行 schema、检查契约与分组、确定绑定、计算受影响闭包，并生成只读 `PlanReport`。规划不会运行 setup、获取插件运行资源或发布监听；schema 验证器是应用代码，应保持无外部副作用。`report` 包含基线版本、操作、前后绑定、来源变化、原因、准备顺序、停止顺序与原子发布承诺。
+规划捕获配置、运行 schema、检查契约与分组、确定绑定、计算受影响闭包，并生成只读 `PlanReport`。规划不会运行 setup、获取插件运行资源或发布监听；schema 验证器是应用代码，应保持无外部副作用。`report` 包含基线版本、操作、前后绑定、来源变化、原因、准备顺序、停止顺序。
 
 Plan 只能由签发它的 Host 使用一次。apply 在任何执行副作用之前核对归属、是否已消费和 `stateRevision`。另一个提交或改变运行状态的失败会使旧 Plan 失效。任务计数和通知次数不会使 Plan 失效。
 
-`apply(plan, signal)` 在消费 Plan 或封闭当前代次之前建立取消观察，并在登记完成后检查取消与前台空闲性。原生登记失败、登记期间取消，或登记重入产生前台借用时，当前执行保持不变；基线仍有效的同一 Plan 可以再次使用。已经建立的取消观察随这次拒绝解除。
+`start()` 和 `stop()` 使用已经提交的安装图，直接准备同一个执行器需要的转换。只有 `host.plan()` 签发带检查报告的 Plan。
 
 调用 `host.plan(change, signal)` 可以撤回这一次规划。取消后，调用以信号的原始原因拒绝，草案中的待安装项转为 `removed`，同一修订上的其他 Plan 仍然有效。已经签发的 Plan 继续遵守原有的修订和单次使用规则。
 

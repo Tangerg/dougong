@@ -11,11 +11,11 @@ const result = await host.apply(plan);
 console.log(result.stateRevision, result.affectedInstallations);
 ```
 
-Planning captures configuration, runs schemas, validates contracts and groups, resolves bindings, computes affected closure and produces a read-only `PlanReport`. It does not run setup, acquire plugin runtime resources or publish listeners. Schema validators are application code and should avoid external effects. The report contains the baseline revision, operations, before/after bindings, origin changes, impact reasons, preparation order, stop order and atomic-publication guarantee.
+Planning captures configuration, runs schemas, validates contracts and groups, resolves bindings, computes affected closure and produces a read-only `PlanReport`. It does not run setup, acquire plugin runtime resources or publish listeners. Schema validators are application code and should avoid external effects. The report contains the baseline revision, operations, before/after bindings, origin changes, impact reasons, preparation order and stop order.
 
 A Plan is issued by one Host and can be consumed once. Before execution effects, apply checks authority, consumption and `stateRevision`. Another commit or a failure that changes running state invalidates old Plans. Task counts and notification counts do not.
 
-`apply(plan, signal)` establishes cancellation observation before consuming the Plan or sealing the current generation, then checks cancellation and foreground idleness. Failed native registration, cancellation during attachment, or a foreground borrow admitted by reentrant registration leaves execution unchanged. The same Plan remains usable while its baseline is current. Rejection detaches any established cancellation observation.
+`start()` and `stop()` use the committed installation graph to prepare transitions for the same executor. Reporting and issuance of a Plan belong to `host.plan()`.
 
 Core issues executable Plans only: invalid declarations reject during `host.plan()`, so its report has no constant empty list of blockers. A permanent contract-kind conflict discovered at execution preflight consumes that Plan: correct the declarations and plan again. Platform’s data preview can still report actual blockers.
 

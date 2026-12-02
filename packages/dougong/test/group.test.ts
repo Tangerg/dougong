@@ -119,6 +119,20 @@ it("rejects duplicate, missing and cyclic Group ownership", async () => {
   );
 });
 
+it("commits a Group-only Plan even when no Installation is affected", async () => {
+  const host = createHost();
+  const revision = host.stateRevision;
+  const change = host.change();
+  const group = change.group("group");
+  const plan = await host.plan(change);
+  expect(plan.report.affectedInstallations).toEqual([]);
+  expect(await host.apply(plan)).toEqual({
+    stateRevision: revision + 1,
+    affectedInstallations: [],
+  });
+  expect(host.group("group")).toBe(group);
+});
+
 it("rejects late plans targeting removed Group identity", async () => {
   const host = createHost({ groups: [{ id: "x" }] });
   const group = host.group("x")!;

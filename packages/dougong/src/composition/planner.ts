@@ -12,12 +12,14 @@ import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.j
 import type { GroupNode } from "./group.js";
 import {
   claimInstallationId,
+  installationIds,
   type InstallationDeclaration,
   type InstallationRecord,
 } from "./installation.js";
 import {
   describeImpact,
   describeOperations,
+  type CompiledChange,
   type DirectImpactKind,
   type PlanReport,
   type PreparedTransition,
@@ -34,38 +36,50 @@ export interface CompositionState {
 
 type LifecycleIntent = Exclude<TransitionIntent, "change">;
 
-const lifecycleImpact: Readonly<Record<LifecycleIntent, DirectImpactKind>> = Object.freeze({
-  start: "started",
-  stop: "stopped",
-});
-
 // Planning sees whether the committed graph runs, never how execution reached that state.
-export interface TransitionRequest {
+interface ChangeRequest {
   readonly current: CompositionState;
   readonly running: boolean;
   readonly operations: ReadonlyArray<ChangeOperation>;
-  readonly intent: TransitionIntent;
   readonly contracts: ContractRegistry;
-  readonly validity: AbortSignal | undefined;
+  readonly validity: AbortSignal;
 }
 
-export async function compileTransition(request: TransitionRequest): Promise<PreparedTransition> {
-  const { current, operations, intent, contracts, validity } = request;
+export async function compileChange(request: ChangeRequest): Promise<CompiledChange> {
+  const { current, operations, contracts, validity } = request;
   const draft = new CompositionDraft(current);
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
   draft.assertGroupsCommitted();
   const graph = new InstallationGraph(draft.declarations);
   contracts.assertKinds(graph.contractKinds);
-  const affected =
-    intent === "change"
-      ? current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()])
-      : new Set(graph.order);
-  const configurations = await resolveConfigurations(current, draft, intent, validity);
-  if (intent !== "change")
-    for (const record of affected) draft.direct.set(record, lifecycleImpact[intent]);
-  const report = describeTransition(request, graph, affected, draft.direct);
-  return Object.freeze({ groups: draft.groups, graph, affected, configurations, report });
+  const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
+  const configurations = await resolveConfigurations(
+    current,
+    graph,
+    (record) => draft.direct.has(record),
+    validity,
+  );
+  return {
+    report: describeChange(request, graph, affected, draft.direct),
+    transition: operations.length
+      ? Object.freeze({ intent: "change", groups: draft.groups, graph, affected, configurations })
+      : null,
+  };
+}
+
+export async function prepareLifecycle(
+  current: CompositionState,
+  intent: LifecycleIntent,
+  affected: ReadonlySet<InstallationRecord>,
+  validity: AbortSignal | undefined,
+): Promise<PreparedTransition> {
+  const { graph, groups } = current;
+  const configurations =
+    intent === "start"
+      ? await resolveConfigurations(current, graph, () => true, validity)
+      : current.configurations;
+  return Object.freeze({ intent, groups, graph, affected, configurations });
 }
 
 // Applies staged operations to a copy of the committed composition; nothing here touches the Host.
@@ -198,18 +212,18 @@ class CompositionDraft {
 // Unchanged declarations reuse their validated output instead of consulting a validator again.
 async function resolveConfigurations(
   current: CompositionState,
-  draft: CompositionDraft,
-  intent: TransitionIntent,
+  graph: InstallationGraph,
+  validate: (record: InstallationRecord) => boolean,
   validity: AbortSignal | undefined,
 ): Promise<ResolvedConfigurations> {
   const configurations = new Map<InstallationRecord, ConfigurationValue | undefined>();
-  for (const [record, declaration] of draft.declarations) {
+  for (const [record, declaration] of graph.declarations) {
     if (
       current.graph.declarations.get(record) === declaration &&
       current.configurations.has(record)
     )
       configurations.set(record, current.configurations.get(record));
-    else if (intent === "start" || draft.direct.has(record)) {
+    else if (validate(record)) {
       configurations.set(
         record,
         await resolvePluginConfiguration(
@@ -224,26 +238,25 @@ async function resolveConfigurations(
   return configurations;
 }
 
-function describeTransition(
-  { current, running, operations, intent }: TransitionRequest,
+function describeChange(
+  { current, running, operations }: ChangeRequest,
   graph: InstallationGraph,
   affected: ReadonlySet<InstallationRecord>,
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): PlanReport {
-  const prepares = intent === "start" || (intent === "change" && running);
   const ordered = (order: ReadonlyArray<InstallationRecord>) =>
     order.filter((record) => affected.has(record)).map((record) => record.id);
   return Object.freeze({
     baseStateRevision: current.revision,
-    intent,
+    intent: "change",
     operations: describeOperations(operations, current.graph, graph),
     bindings: Object.freeze({
       before: current.graph.bindings(),
       after: graph.bindings(),
     }),
-    affectedInstallations: Object.freeze([...affected].map((record) => record.id)),
+    affectedInstallations: installationIds(affected),
     reasons: describeImpact(current.graph, graph, affected, direct),
     stopOrder: Object.freeze(running ? ordered(current.graph.order).reverse() : []),
-    prepareOrder: Object.freeze(prepares ? ordered(graph.order) : []),
+    prepareOrder: Object.freeze(running ? ordered(graph.order) : []),
   });
 }

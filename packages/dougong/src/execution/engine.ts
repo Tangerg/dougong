@@ -26,9 +26,9 @@ import { SerialQueue } from "../primitives/serial-queue.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
 import { HostIdentities } from "../composition/identities.js";
-import type { InstallationRecord } from "../composition/installation.js";
+import { installationIds, type InstallationRecord } from "../composition/installation.js";
 import { InstallationGraph } from "../composition/installation-graph.js";
-import { compileTransition } from "../composition/planner.js";
+import { compileChange, prepareLifecycle } from "../composition/planner.js";
 import {
   PlanAuthority,
   stalePlan,
@@ -161,18 +161,17 @@ export class Engine {
         validity = request.signal;
         validity.throwIfAborted();
       }
-      const prepared = await compileTransition({
+      const compiled = await compileChange({
         current,
         running: current.phase === "running",
         operations,
-        intent: "change",
         contracts: this.#contracts,
         validity,
       });
       validity.throwIfAborted();
       // Validation is application code; a Contract kind claimed meanwhile still rejects the Plan.
-      this.#contracts.assertKinds(prepared.graph.contractKinds);
-      return this.#plans.issue(prepared, this.#state);
+      if (compiled.transition) this.#contracts.assertKinds(compiled.transition.graph.contractKinds);
+      return this.#plans.issue(compiled, current.graph);
     } catch (error) {
       this.#detachUncommitted(
         operations.flatMap((operation) =>
@@ -187,7 +186,13 @@ export class Engine {
   }
 
   apply(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
-    return this.#enqueue(() => this.#execute(plan, signal), signal);
+    return this.#enqueue(async () => {
+      const previous = this.#requireHealthy();
+      const prepared = this.#plans.read(plan, previous.revision);
+      if (prepared) return this.#execute(previous, prepared, signal, plan);
+      this.#plans.consume(plan);
+      return this.#result([]);
+    }, signal);
   }
 
   start(signal?: AbortSignal): Promise<ApplyResult> {
@@ -246,26 +251,18 @@ export class Engine {
       const running = current.phase === "running";
       const reached = intent === "start" ? running : !running;
       if (reached) return this.#result([]);
-      // Validation is user code too: reserve the same transition before entering it.
-      if (intent === "start") {
-        this.#transition = new ExecutionTransition(
-          "starting",
-          new Set(this.#state.graph.declarations.keys()),
-          signal,
-        );
-        this.#notify();
-      }
+      const affected = new Set(current.graph.order);
+      const startup =
+        intent === "start" ? new ExecutionTransition("starting", affected, signal) : undefined;
       try {
-        const prepared = await compileTransition({
-          current,
-          running,
-          operations: [],
-          intent,
-          contracts: this.#contracts,
-          validity: this.#transition?.signal,
-        });
-        this.#transition?.checkpoint();
-        return await this.#execute(this.#plans.issue(prepared, this.#state), signal);
+        // Validation is user code too: reserve the same transition before entering it.
+        if (startup) {
+          this.#transition = startup;
+          this.#notify();
+        }
+        const prepared = await prepareLifecycle(current, intent, affected, startup?.signal);
+        startup?.checkpoint();
+        return await this.#execute(this.#requireHealthy(), prepared, signal);
       } finally {
         if (this.#transition) {
           this.#transition.close();
@@ -276,16 +273,14 @@ export class Engine {
     }, signal);
   }
 
-  async #execute(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
-    const previous = this.#requireHealthy();
-    const prepared = this.#plans.read(plan, previous.revision);
-    if (prepared.report.intent === "change" && prepared.report.operations.length === 0) {
-      this.#plans.consume(plan);
-      return this.#result([]);
-    }
-
+  async #execute(
+    previous: HealthyState,
+    prepared: PreparedTransition,
+    signal?: AbortSignal,
+    plan?: Plan,
+  ): Promise<ApplyResult> {
     const affectedInstances = this.#idleAffectedInstances(previous, prepared);
-    this.#plans.consume(plan);
+    if (plan) this.#plans.consume(plan);
     let writer: ContractRegistryWriter;
     try {
       writer = this.#contracts.writer(prepared.graph.contractKinds);
@@ -297,7 +292,7 @@ export class Engine {
     const transition =
       reserved ??
       new ExecutionTransition(
-        prepared.report.intent === "stop" ? "stopping" : "changing",
+        prepared.intent === "stop" ? "stopping" : "changing",
         prepared.affected,
         signal,
       );
@@ -309,13 +304,13 @@ export class Engine {
     this.#contributions.beginBatch();
     if (!reserved) this.#notify();
     try {
-      if (previous.phase === "stopped" && prepared.report.intent !== "start") {
+      if (previous.phase === "stopped" && prepared.intent !== "start") {
         transition.checkpoint();
         transition.close();
         return this.#commitStopped(prepared, writer);
       }
       await this.#stopAffected(previous, affectedInstances, prepared, writer);
-      if (prepared.report.intent === "stop") return this.#commitStopped(prepared, writer);
+      if (prepared.intent === "stop") return this.#commitStopped(prepared, writer);
       return await this.#startCandidate(prepared, previous, writer, transition);
     } finally {
       transition.close();
@@ -350,7 +345,7 @@ export class Engine {
   #commitStopped(prepared: PreparedTransition, writer: ContractRegistryWriter) {
     writer.commit();
     this.#commit(prepared);
-    return this.#result(prepared.report.affectedInstallations);
+    return this.#result(prepared.affected);
   }
 
   async #stopAffected(
@@ -414,7 +409,7 @@ export class Engine {
     } catch (error) {
       throw await this.#quarantine(this.#state, [error], prepared, "publish");
     }
-    return this.#result(prepared.report.affectedInstallations);
+    return this.#result(prepared.affected);
   }
 
   // Resolves to the rejection for the failed operation; it is "restored" only when the previous
@@ -444,7 +439,7 @@ export class Engine {
       [...candidates].some((instance) => instance.lifetime.phase !== "disposed")
     )
       return this.#quarantine(previous, [failure, ...cleanupErrors], prepared, "prepare");
-    const affected = prepared.report.affectedInstallations;
+    const affected = installationIds(prepared.affected);
     if (previous.phase === "stopped") {
       // The committed graph is unchanged, so a failed start records diagnostics without a revision.
       this.#failure = new RecordedFailure(failure);
@@ -650,7 +645,7 @@ export class Engine {
           "Operation failed while Host was quarantined",
           new AggregateError([...errors, quarantine], "Execution failed during quarantine"),
           "quarantined",
-          prepared?.report.affectedInstallations ?? [],
+          prepared ? installationIds(prepared.affected) : [],
           phase,
         ),
       );
@@ -661,9 +656,9 @@ export class Engine {
     ];
     const owned = new Set(execution.flatMap((scope) => [...scope.instances.values()]));
     const remaining = [...owned].filter((instance) => instance.lifetime.phase !== "disposed");
-    const affectedInstallations = prepared?.report.affectedInstallations ?? [
-      ...new Set(remaining.map((instance) => instance.installation.id)),
-    ];
+    const affectedInstallations = prepared
+      ? installationIds(prepared.affected)
+      : [...new Set(remaining.map((instance) => instance.installation.id))];
     const work = Promise.resolve().then(async () => {
       const cleanupErrors = await this.#retirements.release(execution, new Set(remaining));
       const cause = new AggregateError([...errors, ...cleanupErrors], quarantineFailureMessage);
@@ -747,10 +742,10 @@ export class Engine {
     });
   }
 
-  #result(affectedInstallations: ReadonlyArray<string>): ApplyResult {
+  #result(affected: Iterable<InstallationRecord>): ApplyResult {
     return Object.freeze({
       stateRevision: this.#state.revision,
-      affectedInstallations: Object.freeze([...affectedInstallations]),
+      affectedInstallations: installationIds(affected),
     });
   }
 

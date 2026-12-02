@@ -50,7 +50,7 @@ flowchart LR
 | 契约 ID 与种类 | 各契约工厂声明身份，Core 的 `ContractRegistry` 登记 Host 内已接纳种类 | 插件声明提供和依赖，准备阶段的声明随提交生效 |
 | 安装身份、分组归属、配置和候选依赖图 | `ChangeSet` 暂存意图，`InstallationGraph` 编译候选依赖绑定，供注入、诊断和退出读取 | Installation、Group 和 PlanReport 暴露只读信息 |
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
-| Plan 的 Host 身份、基线和消费状态 | Core 的 `PlanAuthority` | 报告可持久化作检查，执行权限留在进程内 |
+| Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 超时只影响等待，原义务持续到实际完成或记录失败 |
 | 事件和贡献 | `EventHub`、`ContributionRegistry` 和单个 `ContributionStore`，由 Lifetime 撤回 | 事件短暂可见。贡献只在发布后可借用 |
 | 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 拥有选择和选择修订 | 激活用捕获的选择编译 Core Plan。实际来源与实现一起由 Core 提交 |
@@ -59,7 +59,7 @@ flowchart LR
 | 日志和诊断 | 业务事实由各自的所有者推进。`SnapshotPublisher` 投影结果并报告订阅者失败 | 普通业务失败、执行隔离和观察者错误各有报告边界 |
 | 版本、归档与发行记录 | 包清单声明发布内容。发布会话拥有私有 staging、核验结果及恢复义务。注册表与 Git 持有各自的提交事实 | 只有经过打包消费者核验、注册表回读和来源校验的产物才进入 Git 发行记录 |
 
-Core 执行路径为 `host.change()` → `host.plan()` → `host.apply()`。Platform 先对选中修订准入和加载，再将一组选择及移除编译为一个 Core Plan。应用从 Host 取得结构化借用和诊断，从 Reactive 取得信号和观察工具。外部副作用归应用或适配器管理。
+Core 的安装变更经由 `host.change()` → `host.plan()` → `host.apply()`。启动和停止直接从已提交的安装图准备转换，与安装变更进入同一个执行器。Platform 先对选中修订准入和加载，再将一组选择及移除编译为一个 Core Plan。应用从 Host 取得结构化借用和诊断，从 Reactive 取得信号和观察工具。外部副作用归应用或适配器管理。
 
 ## 技术方案和验证
 

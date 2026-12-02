@@ -1,4 +1,3 @@
-import { requiredContract } from "../contracts/contracts.js";
 import {
   DougongError,
   planConsumedCode,
@@ -85,16 +84,16 @@ export type ResolvedConfigurations = ReadonlyMap<
   ConfigurationValue | undefined
 >;
 export interface PreparedTransition {
+  readonly intent: TransitionIntent;
   readonly groups: ReadonlyMap<string, GroupNode>;
   readonly graph: InstallationGraph;
   readonly affected: ReadonlySet<InstallationRecord>;
   readonly configurations: ResolvedConfigurations;
-  readonly report: PlanReport;
 }
 
-interface PlanBase {
-  readonly revision: number;
-  readonly graph: InstallationGraph;
+export interface CompiledChange {
+  readonly report: PlanReport;
+  readonly transition: PreparedTransition | null;
 }
 
 export function stalePlan(expectedRevision: number, stateRevision: number) {
@@ -107,7 +106,7 @@ export function stalePlan(expectedRevision: number, stateRevision: number) {
 // Replacing the prepared map at each revision drops every superseded graph without retaining Plans.
 export class PlanAuthority {
   readonly #issued = new WeakMap<Plan, "issued" | "consumed">();
-  #prepared = new WeakMap<Plan, PreparedTransition>();
+  #prepared = new WeakMap<Plan, PreparedTransition | null>();
   #pending = new PendingInstallations();
   #validation: AbortController | undefined;
 
@@ -115,27 +114,26 @@ export class PlanAuthority {
     return (this.#validation ??= new AbortController()).signal;
   }
 
-  issue(prepared: PreparedTransition, base: PlanBase): Plan {
-    const { report } = prepared;
-    if (report.baseStateRevision !== base.revision)
-      throw stalePlan(report.baseStateRevision, base.revision);
+  issue({ report, transition }: CompiledChange, base: InstallationGraph): Plan {
     const plan = Object.freeze({ report } satisfies Omit<Plan, typeof planBrand>) as Plan;
-    for (const record of prepared.graph.declarations.keys()) {
-      if (!base.graph.declarations.has(record)) this.#pending.attach(record);
+    if (transition) {
+      for (const record of transition.graph.declarations.keys()) {
+        if (!base.declarations.has(record)) this.#pending.attach(record);
+      }
     }
     this.#issued.set(plan, "issued");
-    this.#prepared.set(plan, prepared);
+    this.#prepared.set(plan, transition);
     return plan;
   }
 
-  read(plan: Plan, revision: number): PreparedTransition {
+  read(plan: Plan, revision: number): PreparedTransition | null {
     const issued = this.#issued.get(plan);
     if (issued === undefined)
       throw new DougongError(planForeignCode, "Plan was not issued by this Host");
     if (issued === "consumed")
       throw new DougongError(planConsumedCode, "Plan has already been consumed");
     const prepared = this.#prepared.get(plan);
-    if (!prepared) {
+    if (prepared === undefined) {
       this.consume(plan);
       throw stalePlan(plan.report.baseStateRevision, revision);
     }
@@ -212,16 +210,10 @@ export function describeImpact(
       continue;
     }
     // Indirectly affected declarations are unchanged; only their actual providers may have moved.
-    for (const requirement of Object.values(
-      candidate.declarationFor(installation).plugin.requires,
-    )) {
-      if (requirement.kind === "extensionPoint") continue;
-      const contract = requiredContract(requirement).id;
-      const providers = providerChange(
-        previous.providers.get(contract),
-        candidate.providers.get(contract),
-        affected,
-      );
+    for (const binding of candidate.dependenciesFor(installation)) {
+      if ("point" in binding) continue;
+      const { contract, provider } = binding;
+      const providers = providerChange(previous.providers.get(contract), provider, affected);
       if (!providers) continue;
       reasons.push(
         Object.freeze({
