@@ -79,15 +79,16 @@ it("keeps a pending removal superseded after the original artifact is selected a
   const old = add(platform, "retiring", "retiring");
   const next = add(platform, "retiring", "retiring", "2.0.0");
   const [root, retiring] = await platform.select([add(platform, "root", "root"), old]);
-  const activation = platform.activate([root], { remove: [retiring] });
-  const rejection = expect(activation).rejects.toMatchObject({ code: "SELECTION_SUPERSEDED" });
+  const activation = platform
+    .activate([root], { remove: [retiring] })
+    .catch((error: unknown) => error);
   try {
     await entered.promise;
     expect([root.status, retiring.status]).toEqual(["activating", "removing"]);
     await platform.select([next]);
     await platform.select([old]);
     release.resolve();
-    await rejection;
+    expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
     expect(retiring.selectedArtifact).toBe(old);
     expect(retiring.selectionRevision).toBe(3);
     expect(retiring.status).toBe("selected");

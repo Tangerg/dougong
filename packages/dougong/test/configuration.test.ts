@@ -207,7 +207,7 @@ describe("Plugin configuration validation", () => {
   });
 
   it("captures an enumerable getter once as an immutable configuration value", () => {
-    const read = vi.fn(() => "first");
+    const read = vi.fn<() => string>(() => "first");
     const shared = {
       get name() {
         return read();
