@@ -5,36 +5,33 @@ import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 
-// Plugins may pass logging functions around; the Instance alone revokes them when its Lifetime ends.
-// Revocation runs as an ordinary cleanup, so cleanups registered later may still log.
-export class ScopedLogger {
-  readonly handle: Logger = Object.freeze<Logger>({
-    debug: (message, ...details) => this.#write("debug", message, details),
-    info: (message, ...details) => this.#write("info", message, details),
-    warn: (message, ...details) => this.#write("warn", message, details),
-    error: (message, ...details) => this.#write("error", message, details),
+export function createScopedLogger(
+  log: (record: HostLogRecord) => unknown,
+  metadata: InstanceMetadata,
+  owner: Lifetime,
+): Logger {
+  let binding: { readonly log: typeof log; readonly metadata: InstanceMetadata } | undefined = {
+    log,
+    metadata,
+  };
+  // Cleanups registered later may still log. Retained methods lose the sink at this cleanup.
+  owner.defer(() => {
+    binding = undefined;
   });
-  #binding:
-    | { readonly log: (record: HostLogRecord) => unknown; readonly metadata: InstanceMetadata }
-    | undefined;
-
-  constructor(
-    log: (record: HostLogRecord) => unknown,
-    metadata: InstanceMetadata,
-    owner: Lifetime,
-  ) {
-    this.#binding = { log, metadata };
-    owner.defer(() => {
-      this.#binding = undefined;
-    });
-  }
-
-  #write(level: keyof Logger, message: unknown, details: ReadonlyArray<unknown>) {
-    const binding = this.#binding;
-    if (!binding) throw new DougongError(lifetimeDisposedCode, "Logger scope has ended");
-    assertSynchronous(
-      binding.log({ level, message, instance: binding.metadata, details }),
-      "Logger methods must be synchronous",
-    );
-  }
+  const method =
+    (level: keyof Logger): Logger[typeof level] =>
+    (message, ...details) => {
+      if (!binding) throw new DougongError(lifetimeDisposedCode, "Logger scope has ended");
+      const { log: write, metadata: instance } = binding;
+      assertSynchronous(
+        write({ level, message, instance, details }),
+        "Logger methods must be synchronous",
+      );
+    };
+  return Object.freeze({
+    debug: method("debug"),
+    info: method("info"),
+    warn: method("warn"),
+    error: method("error"),
+  });
 }

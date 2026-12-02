@@ -9,7 +9,7 @@ import type { InstallationRecord, InstallationDeclaration } from "../composition
 import type { InstanceContext } from "../composition/plugin.js";
 import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable } from "../contracts/resource.js";
-import { ScopedLogger } from "./scoped-logger.js";
+import { createScopedLogger } from "./scoped-logger.js";
 
 // One generation's actual bindings: release must follow these, not a candidate graph or another
 // generation that happens to share an Installation id.
@@ -94,7 +94,7 @@ export class Instance {
       events: environment.events.scope(this.lifetime, remember),
       contributions: environment.contributions.scope(this.lifetime, this.installation.id, remember),
       metadata,
-      logger: new ScopedLogger(environment.log, metadata, this.lifetime).handle,
+      logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });
     const { setup } = this.declaration.plugin;
     const output = await this.lifetime.run(() => setup(context, configuration));

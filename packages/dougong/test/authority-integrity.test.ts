@@ -141,13 +141,15 @@ it("gives application callbacks only their explicit context", async () => {
   };
   const host = createHost({
     onError: report,
+    log: report,
     installations: [
       {
         id: "owner",
         plugin: definePlugin({
           name: "owner",
-          setup: function (this: unknown) {
+          setup: function (this: unknown, { logger }) {
             receivers.push(this);
+            logger.info("ready");
           },
         }),
       },
