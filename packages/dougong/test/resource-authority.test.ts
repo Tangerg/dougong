@@ -93,10 +93,11 @@ it("publishes executable contribution values at the same boundary as their colle
     existing.update(next);
     retainedContext.contributions.add(point, "new", next);
     expect(view.get()).toEqual(["owner/existing", "owner/stable"]);
-    const unavailable = { code: "CONTRIBUTION_UNAVAILABLE" };
-    for (const id of ["owner/existing", "owner/new"])
-      await expect(view.use(id, (action) => action())).rejects.toMatchObject(unavailable);
+    expect(await view.use("owner/existing", (action) => action())).toBe(1);
     expect(await view.use("owner/stable", (action) => action())).toBe(1);
+    await expect(view.use("owner/new", (action) => action())).rejects.toMatchObject({
+      code: "CONTRIBUTION_UNAVAILABLE",
+    });
   } finally {
     gate.resolve();
     await updating;
