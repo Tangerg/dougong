@@ -63,16 +63,15 @@ class ReadableBridge<T> implements Disposable {
       const state = this.#value?.get();
       if (!state) throw new Error(disposedBridgeMessage);
       const release = disposerOf(state.source.subscribe(() => this.#refresh()));
-      this.#release = release;
       if (!this.#value?.get()) {
         try {
           release();
-          this.#release = undefined;
         } catch (error) {
           this.#failure = { value: error };
         }
         throw new Error(disposedBridgeMessage);
       }
+      this.#release = release;
       // Re-read after subscription so a source change during attachment cannot be lost.
       this.#refresh();
       this.view.get();
@@ -143,9 +142,10 @@ class ReadableBridge<T> implements Disposable {
     }
     // A retained terminal bridge must no longer root the computed graph that observed this signal.
     this.#value = undefined;
+    const release = this.#release;
+    this.#release = undefined;
     try {
-      this.#release?.();
-      this.#release = undefined;
+      release?.();
     } catch (error) {
       errors.push(error);
     }

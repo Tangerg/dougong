@@ -131,9 +131,10 @@ class Observation<T, Child extends AsyncDisposable> {
 
   async #disposeResources() {
     const errors: unknown[] = [];
+    const unsubscribe = this.#unsubscribe;
+    this.#unsubscribe = undefined;
     try {
-      this.#unsubscribe?.();
-      this.#unsubscribe = undefined;
+      unsubscribe?.();
     } catch (error) {
       errors.push(error);
     }

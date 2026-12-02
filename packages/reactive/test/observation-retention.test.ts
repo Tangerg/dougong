@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
-import { observe, signal, type ObservationOwner, type Readable } from "../src";
+import { ControlledReadable } from "../../../tooling/testing/controlled-readable";
+import { observe, type ObservationOwner, type Readable } from "../src";
 
 it.each(["missing release", "release getter failure", "registration failure"] as const)(
   "detaches a rejected observation when its owner reports %s",
@@ -48,13 +49,34 @@ it.each(["missing release", "release getter failure", "registration failure"] as
   },
 );
 
-it("releases the owner after successful observation shutdown while its cleanup and handle remain reachable", async () => {
+it.each([false, true])("detaches the closed observation (unsubscribe fails: %s)", async (fails) => {
   let registeredCleanup!: () => unknown;
   const observed: number[] = [];
   let releasedChildren = 0;
+  const failure = fails ? new Error("unsubscribe failed") : undefined;
+  const release = async (cleanup: () => unknown) => {
+    try {
+      await cleanup();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
 
   async function closeObservation() {
-    const source = signal(1);
+    const source = new ControlledReadable(1);
+    const readable: Readable<number> = {
+      get: () => source.get(),
+      subscribe(listener) {
+        const subscription = source.subscribe(listener);
+        return {
+          [Symbol.dispose]() {
+            subscription[Symbol.dispose]();
+            if (failure) throw failure;
+          },
+        };
+      },
+    };
     const observer = (value: number) => observed.push(value);
     const context = { source, observer };
     const owner: ObservationOwner & { readonly context: typeof context } = {
@@ -86,8 +108,9 @@ it("releases the owner after successful observation shutdown while its cleanup a
         };
       },
     };
-    const handle = observe(owner, source, observer);
-    await handle[Symbol.asyncDispose]();
+    const handle = observe(owner, readable, observer);
+    expect(await release(() => handle[Symbol.asyncDispose]())).toBe(failure);
+    expect(source.subscriptionsDisposed).toBe(1);
     return {
       handle,
       references: {
@@ -102,7 +125,7 @@ it("releases the owner after successful observation shutdown while its cleanup a
   expect(observed).toEqual([1]);
   expect(releasedChildren).toBe(1);
   await expectCollected(references);
-  await registeredCleanup();
-  await handle[Symbol.asyncDispose]();
+  expect(await release(registeredCleanup)).toBe(failure);
+  expect(await release(() => handle[Symbol.asyncDispose]())).toBe(failure);
   expect(releasedChildren).toBe(1);
 });

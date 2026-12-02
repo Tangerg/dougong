@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
+import { ControlledReadable } from "../../../tooling/testing/controlled-readable";
 import {
   bridge,
   batch,
@@ -134,17 +135,28 @@ describe("Readable bridge", () => {
   });
 
   it("reports disposal failures while clearing the value and observers", async () => {
-    const owner = new Owner();
     const failure = new Error("cannot unsubscribe");
-    const local = bridge(owner, {
-      get: () => "value",
-      subscribe: () => ({
-        [Symbol.dispose]() {
-          throw failure;
+    async function closeBridge() {
+      const owner = new Owner();
+      const source = new ControlledReadable("value");
+      const local = bridge(owner, {
+        get: () => source.get(),
+        subscribe(listener) {
+          const subscription = source.subscribe(listener);
+          return {
+            [Symbol.dispose]() {
+              subscription[Symbol.dispose]();
+              throw failure;
+            },
+          };
         },
-      }),
-    });
-    await expect(owner[Symbol.asyncDispose]()).rejects.toBe(failure);
+      });
+      await expect(owner[Symbol.asyncDispose]()).rejects.toBe(failure);
+      expect(source.subscriptionsDisposed).toBe(1);
+      return { local, source: new WeakRef(source) };
+    }
+    const { local, source } = await closeBridge();
+    await expectCollected({ source });
     expect(() => local.get()).toThrow("disposed");
   });
 
