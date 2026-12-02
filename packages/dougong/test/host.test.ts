@@ -552,7 +552,7 @@ describe("Host execution", () => {
     async (outcome) => {
       const observed = new Error("observer");
       const failure = new Error("logger failed");
-      const log = vi.fn<(record: HostLogRecord) => unknown>(() => {
+      const log = vi.fn<(record: HostLogRecord) => void>(() => {
         if (outcome === "throw") throw failure;
         return Promise.reject(failure);
       });
