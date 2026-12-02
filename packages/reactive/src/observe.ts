@@ -137,7 +137,11 @@ class Observation<T, Child extends AsyncDisposable> {
     } catch (error) {
       errors.push(error);
     }
-    await collect(this.#takeDrainTask(), errors);
+    try {
+      await this.#takeDrainTask()?.();
+    } catch (error) {
+      errors.push(error);
+    }
     try {
       await this.#releaseCurrent();
     } catch (error) {
@@ -158,15 +162,14 @@ class Observation<T, Child extends AsyncDisposable> {
     try {
       detach = onAbort(signal, () => this.#wakeDrain?.());
       while (this.#binding && !signal.aborted) {
-        if (!this.#dirty) {
+        if (this.#dirty) {
+          this.#dirty = false;
+          await this.#replaceCurrent(signal);
+        } else {
           const wake = Promise.withResolvers<void>();
           this.#wakeDrain = wake.resolve;
           await wake.promise;
           this.#wakeDrain = undefined;
-        }
-        while (this.#binding && !signal.aborted && this.#dirty) {
-          this.#dirty = false;
-          await this.#replaceCurrent(signal);
         }
       }
     } catch (error) {
@@ -205,7 +208,7 @@ class Observation<T, Child extends AsyncDisposable> {
   }
 
   #createCurrent(signal?: AbortSignal) {
-    const { owner } = this.#requireBinding();
+    const { owner, source, observer } = this.#requireBinding();
     const child = owner.child(observationLifetimeLabel);
     const generation: ObservationGeneration<T> = {
       release: asyncDisposerOf(child, "ObservationOwner.child() must return an AsyncDisposable"),
@@ -214,17 +217,12 @@ class Observation<T, Child extends AsyncDisposable> {
     };
     this.#current = generation;
     // Creating a child can synchronously change the source, so subscribe before ownership and read afterward.
-    if (signal?.aborted) return;
-    const value = this.#requireBinding().source.get();
-    if (signal?.aborted) return;
-    this.#invokeObserver(value, child);
-    if (this.#binding) generation.observed = { value };
-  }
-
-  #invokeObserver(value: T, lifetime: Child) {
-    const { observer } = this.#requireBinding();
-    const result: unknown = observer(value, lifetime);
+    if (!this.#binding || signal?.aborted) return;
+    const value = source.get();
+    if (!this.#binding || signal?.aborted) return;
+    const result = observer(value, child);
     assertSynchronous(result, "Observers must be synchronous; use owner.spawn() for async work");
+    if (this.#binding) generation.observed = { value };
   }
 
   #releaseCurrent() {
@@ -300,14 +298,5 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
       throw new AggregateError([error, cleanupError], "Observation construction failed");
     }
     throw error;
-  }
-}
-
-async function collect(resource: Release | undefined, errors: unknown[]) {
-  if (!resource) return;
-  try {
-    await resource();
-  } catch (error) {
-    errors.push(error);
   }
 }

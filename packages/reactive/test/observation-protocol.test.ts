@@ -606,6 +606,52 @@ it("does not create a drain after the initial observer closes its owner", async 
   expect(source.subscriptionsDisposed).toBe(1);
 });
 
+it("joins a replacement child returned after its factory closes the observation", async () => {
+  const originalRelease = vi.fn<() => void>();
+  const replacementRelease = vi.fn<() => void>();
+  const base = manualOwner(manualLifetime(originalRelease));
+  const closing = Promise.withResolvers<void>();
+  let releaseObservation!: () => unknown;
+  let result!: PromiseLike<unknown>;
+  let children = 0;
+  const source = signal(1);
+  const observed: number[] = [];
+  const handle = observe(
+    {
+      ...base,
+      defer(dispose) {
+        releaseObservation = dispose;
+        return base.defer(dispose);
+      },
+      child(label) {
+        if (++children === 1) return base.child(label);
+        void Promise.resolve(releaseObservation()).then(() => closing.resolve(), closing.reject);
+        return manualLifetime(replacementRelease);
+      },
+      spawn(task) {
+        const runner = base.spawn(task);
+        result = runner.result;
+        return {
+          result,
+          async [Symbol.asyncDispose]() {
+            await Promise.resolve();
+            await runner[Symbol.asyncDispose]();
+          },
+        };
+      },
+    },
+    source,
+    (value) => observed.push(value),
+  );
+  source.set(2);
+  await closing.promise;
+  await handle[Symbol.asyncDispose]();
+  await expect(Promise.resolve(result)).resolves.toBeUndefined();
+  expect(observed).toEqual([1]);
+  expect(originalRelease).toHaveBeenCalledOnce();
+  expect(replacementRelease).toHaveBeenCalledOnce();
+});
+
 it("keeps a terminal observation handle without retaining the external registration", async () => {
   function attach() {
     const base = manualOwner(manualLifetime(() => undefined));
