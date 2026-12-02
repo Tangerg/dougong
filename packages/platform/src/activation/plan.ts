@@ -48,7 +48,7 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
 export class ActivationPlan<Reference> {
   readonly selections: ReadonlyArray<Selection<Reference>>;
   readonly removals: ReadonlyArray<Selection<Reference>>;
-  readonly report: ActivationPreview;
+  readonly #blockers: ReadonlyArray<ActivationBlocker>;
 
   constructor(
     registrations: ReadonlyMap<string, RegistrationRecord<Reference>>,
@@ -92,7 +92,12 @@ export class ActivationPlan<Reference> {
 
     this.selections = Object.freeze(selections);
     this.removals = Object.freeze(removing.map((registration) => registration.capture()));
-    this.report = Object.freeze({
+    this.#blockers = Object.freeze(blockers);
+    Object.freeze(this);
+  }
+
+  preview(): ActivationPreview {
+    return Object.freeze({
       removals: Object.freeze(
         this.removals.map((selection) =>
           Object.freeze({
@@ -102,7 +107,7 @@ export class ActivationPlan<Reference> {
         ),
       ),
       selections: Object.freeze(
-        selections.map((selection) =>
+        this.selections.map((selection) =>
           Object.freeze({
             registrationId: selection.registration.id,
             selectionRevision: selection.revision,
@@ -111,13 +116,12 @@ export class ActivationPlan<Reference> {
           }),
         ),
       ),
-      blockers: Object.freeze(blockers),
+      blockers: this.#blockers,
     });
-    Object.freeze(this);
   }
 
   assertValid() {
-    assertNoBlockers(this.report.blockers);
+    assertNoBlockers(this.#blockers);
   }
 
   assertCurrent() {

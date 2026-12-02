@@ -225,7 +225,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#registrations,
       this.#resolveAll(registrations),
       this.#resolveRemoval(declaration.remove),
-    ).report;
+    ).preview();
   };
 
   readonly activate: Platform<Reference>["activate"] = async (registrations, options = {}) => {
@@ -280,7 +280,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         }
       }
       return await this.#execute({ kind: "activation", operation }, () =>
-        this.#commitActivation(operation, roots, removing, loaded),
+        this.#commitActivation(operation, roots, loaded),
       );
     } catch (error) {
       if (!admittedOperation) throw error;
@@ -349,13 +349,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   async #commitActivation(
     operation: ActivationOperation<Reference>,
     roots: ReadonlyArray<RegistrationRecord<Reference>>,
-    removing: ReadonlyArray<RegistrationRecord<Reference>>,
     loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
   ): Promise<ApplyResult | undefined> {
     this.#assertActive();
     if (roots.length) this.#assertPlacement();
     operation.checkpoint();
     operation.plan.assertCurrent();
+    const removing = operation.plan.removals.map(({ registration }) => registration);
     const candidate = new ActivationPlan(this.#registrations, roots, removing);
     candidate.assertValid();
     const { host, group, authorizer } = this.#ports();
