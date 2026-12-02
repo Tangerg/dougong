@@ -7,21 +7,10 @@ import typeScriptConfiguration from "./tsconfig.base.json" with { type: "json" }
 
 const sourceRoot = fileURLToPath(new URL("./", import.meta.url));
 const aliases = Object.entries(typeScriptConfiguration.compilerOptions.paths).map(
-  ([specifier, targets]) => {
-    const [target] = targets;
-    if (
-      specifier.includes("*") ||
-      targets.length !== 1 ||
-      typeof target !== "string" ||
-      target.includes("*")
-    ) {
-      throw new TypeError("Workspace test paths must have an exact specifier and one exact target");
-    }
-    return {
-      find: new RegExp(`^${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
-      replacement: resolve(sourceRoot, typeScriptConfiguration.compilerOptions.baseUrl, target),
-    };
-  },
+  ([specifier, [target]]) => ({
+    find: new RegExp(`^${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+    replacement: resolve(sourceRoot, typeScriptConfiguration.compilerOptions.baseUrl, target!),
+  }),
 );
 
 export default defineConfig({

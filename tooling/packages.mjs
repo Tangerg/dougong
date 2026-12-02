@@ -67,3 +67,12 @@ export function packageEntrypoints(manifest) {
     return { specifier, types: target(entry.types, ".d.ts"), module: target(entry.import, ".js") };
   });
 }
+
+export function libraryEntrypoints(manifest) {
+  return packageEntrypoints(manifest).map(({ specifier, module }) => {
+    if (!module.startsWith("dist/"))
+      throw new Error(`${manifest.name}: library outputs must be under dist/`);
+    const name = module.slice("dist/".length, -".js".length);
+    return { specifier, name, source: `src/${name}.ts` };
+  });
+}

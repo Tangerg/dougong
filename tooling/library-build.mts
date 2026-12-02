@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import generateDeclarations from "unplugin-dts/vite";
-import { packageEntrypoints } from "./packages.mjs";
+import { libraryEntrypoints } from "./packages.mjs";
 import { runtimeBaseline } from "./runtime-baseline.mjs";
 
 export function libraryBuild(
@@ -13,12 +13,7 @@ export function libraryBuild(
   programs: Record<string, string> = {},
 ) {
   const entries = Object.fromEntries(
-    packageEntrypoints(manifest).map(({ module }: { module: string }) => {
-      if (!module.startsWith("dist/"))
-        throw new Error(`${manifest.name}: library outputs must be under dist/`);
-      const name = module.slice("dist/".length, -".js".length);
-      return [name, `src/${name}.ts`];
-    }),
+    libraryEntrypoints(manifest).map(({ name, source }) => [name, source]),
   );
   const dependencies = Object.keys(manifest.dependencies ?? {});
   return defineConfig({
