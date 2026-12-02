@@ -415,6 +415,23 @@ describe("SnapshotPublisher", () => {
     expect(fixture.view.get()).toBe(1);
     expect(() => fixture.subscription[Symbol.dispose]()).not.toThrow();
   });
+
+  it("releases a withdrawn listener while other subscriptions remain live", async () => {
+    using publisher = new SnapshotPublisher(() => 1, () => undefined);
+    const other = vi.fn<() => void>();
+    using _active = publisher.view.subscribe(other);
+    function withdraw() {
+      const listener = () => undefined;
+      const subscription = publisher.view.subscribe(listener);
+      subscription[Symbol.dispose]();
+      return { subscription, listener: new WeakRef(listener) };
+    }
+    const { subscription, listener } = withdraw();
+    await expectCollected({ listener });
+    subscription[Symbol.dispose]();
+    publisher.invalidate();
+    expect(other).toHaveBeenCalledOnce();
+  });
 });
 
 function createFailedTerminalPublisherFixture() {

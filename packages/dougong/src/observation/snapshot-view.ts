@@ -10,18 +10,6 @@ export interface SnapshotView<T> {
 
 type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;
 
-interface SnapshotSubscriptionBinding {
-  readonly listener: () => void;
-  readonly report: SnapshotErrorReporter;
-  readonly detach: (subscription: SnapshotSubscription) => void;
-}
-
-// Separate bindings let retained subscription handles release their callback and owner edges on disposal.
-const snapshotSubscriptionBindings = new WeakMap<
-  SnapshotSubscription,
-  SnapshotSubscriptionBinding
->();
-
 class SnapshotNotificationQueue {
   readonly #pending = new Set<SnapshotSubscription>();
   #batchDepth = 0;
@@ -53,7 +41,7 @@ class SnapshotNotificationQueue {
       // Set iteration also visits subscriptions enqueued by the listeners it notifies.
       for (const subscription of this.#pending) {
         this.#pending.delete(subscription);
-        notifySnapshotSubscription(subscription);
+        subscription.notify();
       }
     } finally {
       this.#flushing = false;
@@ -120,9 +108,7 @@ export class SnapshotPublisher<T> implements Disposable {
       this.#materialize(state.read);
     } finally {
       this.#dirty = false;
-      const subscriptions = [...this.#subscriptions];
-      this.#subscriptions.clear();
-      for (const subscription of subscriptions) closeSnapshotSubscription(subscription);
+      for (const subscription of this.#subscriptions) subscription.close();
     }
   }
 
@@ -139,11 +125,9 @@ export class SnapshotPublisher<T> implements Disposable {
     if (typeof listener !== "function") throw new TypeError("Subscriber must be a function");
     const { report } = this.#requireActive();
 
-    const subscription = new SnapshotSubscription(listener, report, (current) => {
-      this.#subscriptions.delete(current);
-    });
+    const subscription = new SnapshotSubscription(this.#subscriptions, listener, report);
     this.#subscriptions.add(subscription);
-    return subscription;
+    return subscription.handle;
   }
 
   #materialize(read: () => T) {
@@ -174,49 +158,50 @@ export class SnapshotPublisher<T> implements Disposable {
   }
 }
 
-class SnapshotSubscription implements Disposable {
+class SnapshotSubscription {
+  #binding:
+    | {
+        readonly subscriptions: Set<SnapshotSubscription>;
+        readonly listener: () => void;
+        readonly report: SnapshotErrorReporter;
+      }
+    | undefined;
+  readonly handle: Disposable = Object.freeze({ [disposeSymbol]: () => this.close() });
+
   constructor(
+    subscriptions: Set<SnapshotSubscription>,
     listener: () => void,
     report: SnapshotErrorReporter,
-    detach: (subscription: SnapshotSubscription) => void,
   ) {
-    snapshotSubscriptionBindings.set(this, { listener, report, detach });
-    Object.freeze(this);
+    this.#binding = { subscriptions, listener, report };
   }
 
-  [disposeSymbol]() {
-    const binding = snapshotSubscriptionBindings.get(this);
+  close() {
+    const binding = this.#binding;
     if (!binding) return;
-    closeSnapshotSubscription(this);
-    binding.detach(this);
+    this.#binding = undefined;
+    binding.subscriptions.delete(this);
+    snapshotNotifications.cancel(this);
   }
-}
 
-// A subscriber failure belongs to its publisher's reporter. A reporter is the last boundary, so its
-// own failure surfaces like an event listener's, never through whichever operation delivered it.
-function notifySnapshotSubscription(subscription: SnapshotSubscription) {
-  const binding = snapshotSubscriptionBindings.get(subscription);
-  if (!binding) return;
-  // Detached calls keep the binding, which can withdraw the subscription, out of callback receivers.
-  const { listener, report } = binding;
-  try {
-    assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
-  } catch (subscriberError) {
+  notify() {
+    // Withdrawal removes this subscription from the queue before it can take another turn.
+    const { listener, report } = this.#binding!;
     try {
-      assertSynchronous(report(subscriberError), "Snapshot error reporters must be synchronous");
-    } catch (reporterError) {
-      const failure = new AggregateError(
-        [subscriberError, reporterError],
-        "Snapshot error reporting failed",
-      );
-      queueMicrotask(() => {
-        throw failure;
-      });
+      assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
+    } catch (subscriberError) {
+      try {
+        assertSynchronous(report(subscriberError), "Snapshot error reporters must be synchronous");
+      } catch (reporterError) {
+        // A reporter's own failure surfaces independently of the operation delivering notifications.
+        const failure = new AggregateError(
+          [subscriberError, reporterError],
+          "Snapshot error reporting failed",
+        );
+        queueMicrotask(() => {
+          throw failure;
+        });
+      }
     }
   }
-}
-
-function closeSnapshotSubscription(subscription: SnapshotSubscription) {
-  snapshotNotifications.cancel(subscription);
-  snapshotSubscriptionBindings.delete(subscription);
 }
