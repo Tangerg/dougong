@@ -42,7 +42,7 @@ export function capturePlatformOptions<Reference>(
   const { id, host, group, apiVersion, loader, authorizer, logger } = declaration;
   if (!isRegistrationIdPart(id))
     throw new TypeError("Platform id must be a non-empty trimmed Unicode identifier");
-  if (typeof apiVersion !== "string" || !isConcreteVersion(apiVersion))
+  if (!isConcreteVersion(apiVersion))
     throw new TypeError("Platform apiVersion must be a semantic version");
   if (
     !host ||

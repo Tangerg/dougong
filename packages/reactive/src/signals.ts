@@ -116,6 +116,8 @@ function subscribeSlot(
   kind: ListenerSlot["kind"],
 ): Disposable {
   assertListener(listener);
+  // Each subscription owns a slot and publication queues slots, not callbacks, so one callback
+  // subscribed twice is notified twice.
   const slot: ListenerSlot = { kind, listener };
   listeners.add(slot);
   return new ReactiveSubscription(() => {
@@ -124,7 +126,6 @@ function subscribeSlot(
   });
 }
 
-// Queue subscriptions rather than callbacks so distinct subscriptions are never merged.
 export function batch<T>(callback: () => SynchronousResult<T>): T {
   if (typeof callback !== "function") throw new TypeError("batch() expects a function");
   batchDepth++;
@@ -208,16 +209,23 @@ class SignalNode<T> implements ReactiveNode {
   }
 }
 
-type ComputedResult<T> =
+export type Outcome<T> =
   | { readonly outcome: "value"; readonly value: T }
   | { readonly outcome: "error"; readonly error: unknown };
+
+// Two reads agree when they produced the identical value or threw the identical error.
+export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {
+  return left.outcome === "value"
+    ? right.outcome === "value" && Object.is(left.value, right.value)
+    : right.outcome === "error" && Object.is(left.error, right.error);
+}
 
 // Unobserved computed nodes hold no subscriptions, so live sources cannot retain unused derived values.
 class ComputedNode<T> implements ReactiveNode {
   readonly #calculate: () => T;
   readonly #listeners = new Set<ListenerSlot>();
   readonly #dependencies = new Map<ReactiveNode, Dependency>();
-  #result: ComputedResult<T> | undefined;
+  #result: Outcome<T> | undefined;
   #checkedAt = -1;
   #evaluationDepth: number | undefined;
   #sources: Set<ReactiveNode> | undefined;
@@ -344,14 +352,7 @@ class ComputedNode<T> implements ReactiveNode {
     const next = this.#evaluate(sources);
     this.#reconcileDependencies(sources);
 
-    if (
-      !current ||
-      (next.outcome === "value"
-        ? current.outcome !== "value" || !Object.is(current.value, next.value)
-        : current.outcome !== "error" || !Object.is(current.error, next.error))
-    ) {
-      this.#version++;
-    }
+    if (!current || !sameOutcome(current, next)) this.#version++;
     this.#result = next;
     this.#checkedAt = writeVersion;
     if (this.#listeners.size) this.#attachDependencies();
@@ -367,7 +368,7 @@ class ComputedNode<T> implements ReactiveNode {
     return this.#invalidatedAt > this.#checkedAt;
   }
 
-  #evaluate(sources: Set<ReactiveNode>): ComputedResult<T> {
+  #evaluate(sources: Set<ReactiveNode>): Outcome<T> {
     const previous = activeSources;
     this.#sources = sources;
     activeSources = sources;

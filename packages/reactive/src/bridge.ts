@@ -8,7 +8,15 @@ import {
   type Disposable,
   type Readable,
 } from "./protocol.js";
-import { batch, readonlySignal, signal, type ReadonlySignal, type Signal } from "./signals.js";
+import {
+  batch,
+  readonlySignal,
+  sameOutcome,
+  signal,
+  type Outcome,
+  type ReadonlySignal,
+  type Signal,
+} from "./signals.js";
 import { resolveValue } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 
@@ -18,10 +26,7 @@ export interface BridgeOwner {
 
 const disposedBridgeMessage = "Readable bridge has been disposed";
 
-type BridgeValue<T> =
-  | { readonly outcome: "value"; readonly source: Readable<T>; readonly value: T }
-  | { readonly outcome: "error"; readonly source: Readable<T>; readonly error: unknown }
-  | undefined;
+type BridgeValue<T> = (Outcome<T> & { readonly source: Readable<T> }) | undefined;
 
 class ReadableBridge<T> implements Disposable {
   #value: Signal<BridgeValue<T>> | undefined;
@@ -106,18 +111,7 @@ class ReadableBridge<T> implements Disposable {
           next = { outcome: "error", source, error };
         }
         if (this.#reading !== read || this.#value?.get() !== before) return;
-        if (
-          before.outcome === "value" &&
-          next.outcome === "value" &&
-          Object.is(before.value, next.value)
-        )
-          return;
-        if (
-          before.outcome === "error" &&
-          next.outcome === "error" &&
-          Object.is(before.error, next.error)
-        )
-          return;
+        if (sameOutcome(before, next)) return;
         this.#value?.set(next);
       } finally {
         this.#reading = undefined;

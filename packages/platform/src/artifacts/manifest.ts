@@ -46,8 +46,9 @@ const manifestSchema = z
 export type Manifest = z.output<typeof manifestSchema>;
 export type ManifestInput = z.input<typeof manifestSchema>;
 
-export function isConcreteVersion(version: string) {
-  return isTrimmedText(version) && valid(version) !== null;
+// semver's valid() trims its input, so a concrete version must already be trimmed text.
+export function isConcreteVersion(value: unknown): value is string {
+  return isTrimmedText(value) && valid(value) !== null;
 }
 
 export function defineManifest(input: ManifestInput): Manifest {

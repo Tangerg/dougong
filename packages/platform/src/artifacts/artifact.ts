@@ -129,12 +129,7 @@ export function readArtifactOrigin(
   try {
     const manifest = captureManifest(value.manifest);
     if (manifest.name !== name) return undefined;
-    const origin = Object.freeze({
-      kind: "artifact",
-      platformId,
-      revision: value.revision,
-      manifest,
-    });
+    const origin = artifactOrigin(platformId, { revision: value.revision, manifest });
     originProjections.set(value, origin);
     return origin;
   } catch (error) {

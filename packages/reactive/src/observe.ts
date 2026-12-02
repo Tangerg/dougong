@@ -42,16 +42,10 @@ interface ObservationBinding<T, Child extends AsyncDisposable> {
   readonly observer: (value: T, lifetime: Child) => unknown;
 }
 
-type ObservationState<T, Child extends AsyncDisposable> =
-  | {
-      readonly phase: "active";
-      readonly binding: ObservationBinding<T, Child>;
-    }
-  | { readonly phase: "stopped" | "disposed" };
-
 // Serialize replacement so the previous resource owner finishes before the next observer begins.
 class Observation<T, Child extends AsyncDisposable> {
-  #state: ObservationState<T, Child>;
+  // Stopping and disposal both end the binding; their different joins live in #stop and dispose.
+  #binding: ObservationBinding<T, Child> | undefined;
   #unsubscribe: (() => void) | undefined;
   #current: Release | undefined;
   #currentRelease: Promise<void> | undefined;
@@ -69,7 +63,7 @@ class Observation<T, Child extends AsyncDisposable> {
     source: Readable<T>,
     observer: ObservationBinding<T, Child>["observer"],
   ) {
-    this.#state = { phase: "active", binding: { owner, source, observer } };
+    this.#binding = { owner, source, observer };
   }
 
   start() {
@@ -130,7 +124,7 @@ class Observation<T, Child extends AsyncDisposable> {
     const completion = Promise.withResolvers<void>();
     this.#disposePromise = completion.promise;
     this.#ownerCleanup = undefined;
-    this.#releaseBinding("disposed");
+    this.#releaseBinding();
     this.#wakeDrain?.();
     // A reentrant close must also join resources the active factory has not returned yet.
     const work = this.#starting
@@ -158,7 +152,7 @@ class Observation<T, Child extends AsyncDisposable> {
   }
 
   #invalidate() {
-    if (this.#state.phase !== "active") return;
+    if (!this.#binding) return;
     this.#dirty = true;
     this.#wakeDrain?.();
   }
@@ -168,14 +162,14 @@ class Observation<T, Child extends AsyncDisposable> {
     let detach: (() => void) | undefined;
     try {
       detach = onAbort(signal, () => this.#wakeDrain?.());
-      while (this.#state.phase === "active" && !isAborted(signal)) {
+      while (this.#binding && !isAborted(signal)) {
         if (!this.#dirty) {
           const wake = Promise.withResolvers<void>();
           this.#wakeDrain = wake.resolve;
           await wake.promise;
           this.#wakeDrain = undefined;
         }
-        while (this.#state.phase === "active" && !isAborted(signal) && this.#dirty) {
+        while (this.#binding && !isAborted(signal) && this.#dirty) {
           this.#dirty = false;
           await this.#replaceCurrent(signal);
         }
@@ -185,7 +179,7 @@ class Observation<T, Child extends AsyncDisposable> {
     } finally {
       detach?.();
     }
-    if (this.#state.phase === "active") {
+    if (this.#binding) {
       try {
         await this.#stop();
       } catch (error) {
@@ -197,8 +191,9 @@ class Observation<T, Child extends AsyncDisposable> {
 
   // Clear the observed marker during replacement so interruption cannot leave a value without its owner.
   async #replaceCurrent(signal: AbortSignal) {
-    if (this.#state.phase !== "active" || isAborted(signal)) return;
-    const beforeCleanup = this.#state.binding.source.get();
+    const binding = this.#binding;
+    if (!binding || isAborted(signal)) return;
+    const beforeCleanup = binding.source.get();
     // Notifications can preserve the value; compare again before tearing down its live resources.
     if (this.#observed.present && Object.is(beforeCleanup, this.#observed.value)) return;
 
@@ -206,11 +201,11 @@ class Observation<T, Child extends AsyncDisposable> {
       await this.#releaseCurrent();
     } catch (error) {
       // Disposal joins this exact release; its rejection already includes the failed child.
-      if (this.#state.phase === "active") await this.#stop();
+      if (this.#binding) await this.#stop();
       throw error;
     }
     this.#observed = { present: false };
-    if (this.#state.phase !== "active" || isAborted(signal)) return;
+    if (!this.#binding || isAborted(signal)) return;
 
     this.#createCurrent(signal);
   }
@@ -228,7 +223,7 @@ class Observation<T, Child extends AsyncDisposable> {
     if (signal && isAborted(signal)) return;
     this.#invokeObserver(value, current);
 
-    if (this.#state.phase !== "active") return;
+    if (!this.#binding) return;
     this.#observed = { present: true, value };
   }
 
@@ -261,20 +256,20 @@ class Observation<T, Child extends AsyncDisposable> {
   }
 
   async #stop() {
-    this.#releaseBinding("stopped");
+    this.#releaseBinding();
     // The drain is the caller here; joining it from the owner's cleanup would wait on itself.
     this.#drainTask = undefined;
     await this.#closeRegistration();
   }
 
   #requireBinding() {
-    const state = this.#state;
-    if (state.phase !== "active") throw new Error("Observation is not active");
-    return state.binding;
+    const binding = this.#binding;
+    if (!binding) throw new Error("Observation is not active");
+    return binding;
   }
 
-  #releaseBinding(phase: "stopped" | "disposed") {
-    this.#state = { phase };
+  #releaseBinding() {
+    this.#binding = undefined;
     this.#observed = { present: false };
     this.#dirty = false;
   }

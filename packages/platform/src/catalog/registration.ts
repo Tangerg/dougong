@@ -9,11 +9,24 @@ import {
 } from "../artifacts/artifact.js";
 import { PlatformError, registrationUnavailableCode, selectionSupersededCode } from "../errors.js";
 
+type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
+
+// Outside installed and quarantined, the Core execution and its committed origin vary together.
+type ExecutionProjection =
+  | { readonly activeOrigin: undefined; readonly execution: undefined }
+  | { readonly activeOrigin: ArtifactOrigin | undefined; readonly execution: ActiveExecution };
+
+// Independently of the execution, the Platform status determines which failure it reports.
+type SelectionProgress =
+  | { readonly status: "selected"; readonly error: undefined }
+  | { readonly status: "failed"; readonly error: RecordedFailure }
+  | { readonly status: "activating" | "removing"; readonly error: RecordedFailure | undefined };
+
 type RegistrationStateSnapshot =
   | {
       readonly status: "installed";
       readonly activeOrigin: ArtifactOrigin;
-      readonly execution: Exclude<InstallationSnapshot["status"], "quarantined">;
+      readonly execution: ActiveExecution;
       readonly error: undefined;
     }
   | {
@@ -22,21 +35,7 @@ type RegistrationStateSnapshot =
       readonly execution: "quarantined";
       readonly error: RecordedFailure | undefined;
     }
-  | ((
-      | { readonly activeOrigin: undefined; readonly execution: undefined }
-      | {
-          readonly activeOrigin: ArtifactOrigin | undefined;
-          readonly execution: Exclude<InstallationSnapshot["status"], "quarantined">;
-        }
-    ) &
-      (
-        | { readonly status: "selected"; readonly error: undefined }
-        | { readonly status: "failed"; readonly error: RecordedFailure }
-        | {
-            readonly status: "activating" | "removing";
-            readonly error: RecordedFailure | undefined;
-          }
-      ));
+  | (ExecutionProjection & SelectionProgress);
 
 export type RegistrationStatus = RegistrationStateSnapshot["status"] | "removed";
 

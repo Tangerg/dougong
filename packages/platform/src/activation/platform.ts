@@ -4,9 +4,11 @@ import {
   isCancellationReason,
   type AnyPlugin,
   type ApplyResult,
+  type ChangeSet,
   type Group,
   type Host,
   type HostSnapshot,
+  type Installation,
   type Plan,
   type SnapshotView,
 } from "dougong";
@@ -33,6 +35,7 @@ import {
   RegistrationRecord,
   type RegistrationPort,
   type Registration,
+  type Selection,
 } from "../catalog/registration.js";
 import {
   PlatformError,
@@ -366,7 +369,42 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#commitSelections(candidate);
       return undefined;
     }
-    const change = host.change();
+    const change = this.#compileChange(pending, removedInstallations, loaded, group);
+    const { value: plan } = await Preparation.waitFor(
+      (signal) => host.plan(change, signal),
+      operation.signal,
+    );
+    const admission = this.#admission(pending, plan);
+    await this.#whileDestinationValid(
+      operation.signal,
+      async (signal) => {
+        for (const artifact of admission) {
+          await Preparation.waitFor(
+            (admissionSignal) =>
+              authorizer.authorize(
+                Object.freeze({ artifact: describeArtifact(artifact), operation: "activate" }),
+                admissionSignal,
+              ),
+            signal,
+          );
+        }
+      },
+      plan,
+    );
+    operation.plan.assertCurrent();
+    operation.handoff();
+    const { value: result } = await resolveValue(host.apply(plan, operation.signal));
+    this.#commitSelections(candidate);
+    return result;
+  }
+
+  #compileChange(
+    pending: ReadonlyArray<Selection<Reference>>,
+    removedInstallations: ReadonlyArray<Installation>,
+    loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
+    group: Group | undefined,
+  ): ChangeSet {
+    const change = this.#ports().host.change();
     for (const installation of removedInstallations) change.remove(installation);
     for (const selection of pending) {
       const plugin = loaded.get(selection.artifact);
@@ -390,14 +428,18 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
           }),
         );
     }
-    const { value: plan } = await Preparation.waitFor(
-      (signal) => host.plan(change, signal),
-      operation.signal,
-    );
+    return change;
+  }
+
+  // Every Artifact the plan prepares needs admission. A binding change can also restart a
+  // committed Artifact whose selected revision was never requested; it is admitted by its origin.
+  #admission(
+    pending: ReadonlyArray<Selection<Reference>>,
+    plan: Plan,
+  ): ReadonlyArray<ArtifactDescriptor> {
     const admission = new Map<string, ArtifactDescriptor>(
       pending.map(({ registration, artifact }) => [registration.id, artifact]),
     );
-    // A binding change can restart a committed Artifact whose selected revision was never requested.
     const preparing = new Set(plan.report.prepareOrder);
     for (const registration of this.#registrations.values()) {
       if (
@@ -415,27 +457,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       assertCompatibleManifest(this.apiVersion, origin.manifest);
       admission.set(registration.id, origin);
     }
-    await this.#whileDestinationValid(
-      operation.signal,
-      async (signal) => {
-        for (const artifact of admission.values()) {
-          await Preparation.waitFor(
-            (admissionSignal) =>
-              authorizer.authorize(
-                Object.freeze({ artifact: describeArtifact(artifact), operation: "activate" }),
-                admissionSignal,
-              ),
-            signal,
-          );
-        }
-      },
-      plan,
-    );
-    operation.plan.assertCurrent();
-    operation.handoff();
-    const { value: result } = await resolveValue(host.apply(plan, operation.signal));
-    this.#commitSelections(candidate);
-    return result;
+    return [...admission.values()];
   }
 
   async #whileDestinationValid<T>(
