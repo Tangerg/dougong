@@ -47,6 +47,7 @@ it("runs owned work whose failure belongs to the caller, not the Host reporter",
 it("cancels only the work whose caller signal aborts", async () => {
   const { host, lifetime } = await startedLifetime();
   const caller = new AbortController();
+  caller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
   let observed: AbortSignal | undefined;
   const pending = lifetime.run(
     untilAborted((signal) => (observed = signal)),

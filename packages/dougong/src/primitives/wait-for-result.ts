@@ -5,7 +5,7 @@ export function waitForResult<T>(signal: AbortSignal, start: () => T): Promise<A
   if (signal.aborted) return Promise.reject(signal.reason);
   let waiting: PromiseWithResolvers<Awaited<T>> | undefined = Promise.withResolvers<Awaited<T>>();
   const { promise } = waiting;
-  const detach = onAbort(AbortSignal.any([signal]), (reason) => {
+  const detach = onAbort(signal, (reason) => {
     waiting?.reject(reason);
     waiting = undefined;
   });

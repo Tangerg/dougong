@@ -126,3 +126,14 @@ it("drops a withdrawn command and its rejection reason while the queue is stalle
     await running;
   }
 });
+
+it("withdraws a queued command even if an earlier listener stops abort event propagation", async () => {
+  const queue = new SerialQueue();
+  const controller = new AbortController();
+  controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+  const calls: string[] = [];
+  const result = queue.run(() => calls.push("cancelled"), controller.signal);
+  controller.abort("withdrawn");
+  await expect(result).rejects.toBe("withdrawn");
+  expect(calls).toEqual([]);
+});

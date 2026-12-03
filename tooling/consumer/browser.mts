@@ -11,6 +11,7 @@ function assert(condition: unknown, message: string): asserts condition {
 function verifyCancellation() {
   const reason = { operation: "browser cancellation" };
   const source = new AbortController();
+  source.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
   let detachedCalls = 0;
   const remove = onAbort(source.signal, () => detachedCalls++);
   const retained: unknown[] = [];
