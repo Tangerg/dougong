@@ -196,7 +196,7 @@ export async function planetScenario(): Promise<ExampleResult> {
     finishPlayback.resolve();
   }
   await superseded;
-  await platform.remove(remote);
+  await platform.activate([], { remove: [remote] });
   await host.use(PLAYER, (player) => player.play("outro"));
 
   return exampleResult({

@@ -139,7 +139,7 @@ it("rejects a quarantined destination before requesting admission or evaluating 
   });
   expect(authorize).not.toHaveBeenCalled();
   expect(load).not.toHaveBeenCalled();
-  await platform.remove(registration);
+  await platform.activate([], { remove: [registration] });
   expect(platform.registrations()).toEqual([]);
   await platform[Symbol.asyncDispose]();
 });

@@ -58,7 +58,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
     output: run(),
   }));
   const after = commands.get().length;
-  await platform.remove(registration);
+  await platform.activate([], { remove: [registration] });
   return exampleResult({
     id: "08",
     title: "Code that arrives from outside the build",

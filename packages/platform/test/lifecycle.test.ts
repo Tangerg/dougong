@@ -6,14 +6,14 @@ import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixture
 describe("Platform lifecycle", () => {
   it("exposes every operation as a standalone function", async () => {
     const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
-    const { registrations, preview, activate, remove, [Symbol.asyncDispose]: dispose } = platform;
+    const { registrations, preview, activate, [Symbol.asyncDispose]: dispose } = platform;
     const registration = await select(platform, "sample", "sample");
     await host.start();
     expect(registrations()).toEqual([registration]);
     expect(preview([registration]).blockers).toEqual([]);
     await activate([registration]);
     expect(registration.status).toBe("installed");
-    await remove(registration);
+    await activate([], { remove: [registration] });
     expect(registration.status).toBe("removed");
     await dispose();
     expect(platform.status).toBe("disposed");
@@ -98,7 +98,7 @@ describe("Platform lifecycle", () => {
     const registration = await select(platform, "sample", "one");
     await host.start();
     await platform.activate([registration]);
-    const removing = platform.remove(registration);
+    const removing = platform.activate([], { remove: [registration] });
     await entered.promise;
     expect(registration.status).toBe("removing");
     expect(platform.diagnostics.get().registrations.get("sample")?.status).toBe("removing");
@@ -171,11 +171,11 @@ describe("Platform lifecycle", () => {
     const dependency = await select(platform, "dependency", "dependency");
     const root = await select(platform, "root", "root", { dependencies: { dependency: "*" } });
     await platform.activate([root]);
-    await expect(platform.remove(dependency)).rejects.toMatchObject({
+    await expect(platform.activate([], { remove: [dependency] })).rejects.toMatchObject({
       code: "REGISTRATION_DEPENDENCY_INACTIVE",
     });
     expect(dependency.status).toBe("installed");
-    await platform.remove(dependency, root);
+    await platform.activate([], { remove: [dependency, root] });
     expect(dependency.status).toBe("removed");
     expect(root.status).toBe("removed");
     await platform[Symbol.asyncDispose]();
@@ -205,7 +205,7 @@ describe("Platform lifecycle", () => {
       code: "PLATFORM_UNAVAILABLE",
     });
     expect(load).toHaveBeenCalledTimes(calls);
-    await platform.remove(registration);
+    await platform.activate([], { remove: [registration] });
     await platform[Symbol.asyncDispose]();
   });
 
@@ -409,7 +409,9 @@ it.each(["remove", "dispose"] as const)(
     const preparing = platform.activate([registration]).catch((error: unknown) => error);
     await loading.promise;
     const closing =
-      action === "remove" ? platform.remove(registration) : platform[Symbol.asyncDispose]();
+      action === "remove"
+        ? platform.activate([], { remove: [registration] })
+        : platform[Symbol.asyncDispose]();
     try {
       await cleaning.promise;
       expect(registration.status).toBe("removing");

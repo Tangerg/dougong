@@ -106,7 +106,7 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
     const current = platform.diagnostics.get().registrations.get("sample");
     if (current?.status === "removing") removing = current;
   });
-  await platform.remove(registration);
+  await platform.activate([], { remove: [registration] });
   expect(removing).toMatchObject({
     activeOrigin: undefined,
     execution: undefined,

@@ -131,8 +131,8 @@ await platform.activate([nextProvider, nextConsumer], {
 
 The final artifact dependency graph is validated before loading. Core receives removals,
 updates and additions in one ChangeSet, so a provider can be replaced by a different
-installation without an intermediate duplicate or missing binding. `platform.remove(...items)`
-uses the same compilation path with no activation roots.
+installation without an intermediate duplicate or missing binding. A removal on its own passes no
+activation roots: `platform.activate([], { remove: [obsoleteProvider] })`.
 
 Concurrent activations share module loading but do not share a caller's cancellation.
 Cancelling one waiter cannot cancel a load another waiter still needs. Every operation

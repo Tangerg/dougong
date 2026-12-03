@@ -50,3 +50,11 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 ## 不要重新赋值冻结句柄的成员
 
 Host、ChangeSet、快照与贡献视图、事件与贡献操作、Platform、Catalog 和 Signal 的成员声明为只读函数属性。运行时这些对象一直是冻结的；重新赋值成员现在在类型检查时报错。需要替换行为时包装整个对象。
+
+## 通过激活选项移除 Registration
+
+`platform.remove(...registrations)` 已移除，它与带 `remove` 选项的激活是同一个命令。只移除时传入空的激活目标；需要取消时同样传入 `signal`：
+
+```ts
+await platform.activate([], { remove: [obsolete] });
+```

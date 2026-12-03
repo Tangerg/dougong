@@ -10,7 +10,7 @@ it("enumerates current command handles independently of historical snapshots", a
   const [first] = await platform.select([artifact]);
   const previous = platform.registrations();
   expect(Object.isFrozen(previous)).toBe(true);
-  await platform.remove(first);
+  await platform.activate([], { remove: [first] });
   const [second] = await platform.select([artifact]);
   expect(previous[0]).toBe(first);
   expect(platform.registrations()[0]).toBe(second);
@@ -86,7 +86,7 @@ it.each(["validation", "admission", "setup", "release"] as const)(
         phase === "release"
           ? platform[Symbol.asyncDispose]()
           : phase === "setup"
-            ? platform.remove(registration)
+            ? platform.activate([], { remove: [registration] })
             : phase === "admission"
               ? platform.activate([])
               : platform.select([registration.selectedArtifact]);
@@ -149,7 +149,7 @@ it("does not pin withdrawn artifact references or loaded plugins for a live Plat
     const artifact = add(platform, "retired", reference);
     const [registration] = await platform.select([artifact]);
     await platform.activate([registration]);
-    await platform.remove(registration);
+    await platform.activate([], { remove: [registration] });
     platform.catalog.remove(artifact);
     return {
       reference: new WeakRef(reference),

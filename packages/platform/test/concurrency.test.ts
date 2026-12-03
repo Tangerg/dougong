@@ -260,7 +260,7 @@ describe("selection and activation races", () => {
     const registration = await select(platform, "sample", "one");
     const activation = platform.activate([registration]).catch((error: unknown) => error);
     await entered.promise;
-    await platform.remove(registration);
+    await platform.activate([], { remove: [registration] });
     expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
     release.resolve();
     await nextTurn();
@@ -307,10 +307,10 @@ describe("selection and activation races", () => {
     });
     const artifact = add(platform, "sample", "one");
     const [first] = await platform.select([artifact]);
-    await platform.remove(first);
+    await platform.activate([], { remove: [first] });
     const [second] = await platform.select([artifact]);
     expect(second).not.toBe(first);
-    await expect(platform.remove(first)).rejects.toMatchObject({
+    await expect(platform.activate([], { remove: [first] })).rejects.toMatchObject({
       code: "REGISTRATION_UNAVAILABLE",
     });
     expect(second.status).toBe("selected");
@@ -504,7 +504,7 @@ it.each(["select", "remove", "dispose"] as const)(
     try {
       await entered.promise;
       if (command === "select") await platform.select([add(platform, "a", "updated", "2.0.0")]);
-      else if (command === "remove") await platform.remove(first, second);
+      else if (command === "remove") await platform.activate([], { remove: [first, second] });
       else await platform[Symbol.asyncDispose]();
       await attempt;
       const revisions =

@@ -514,7 +514,9 @@ describe("activation compilation", () => {
       await platform.select([add(platform, "consumer", "consumer2", "2.0.0")]);
       await platform.select([add(platform, "provider", "provider2", "2.0.0")]);
       const change = () =>
-        command === "update" ? platform.activate([provider]) : platform.remove(provider);
+        command === "update"
+          ? platform.activate([provider])
+          : platform.activate([], { remove: [provider] });
       try {
         admitted.length = 0;
         deny = true;

@@ -46,7 +46,7 @@ Applications can reconcile selections with `platform.registrations()` instead of
 
 Submit related targets as one `select([firstArtifact, secondArtifact])` request. Platform validates the complete batch before changing selections and returns Registrations in input order. A foreign or withdrawn Artifact, or duplicate name, rejects the whole batch. Subscription and cancellation callbacks see the complete new selection. An empty batch changes nothing, and omitted Registrations are not implicitly removed.
 
-Combined additions, updates and removals compile to one Core Plan. `remove` uses the same execution path. Deleting a Catalog entry forgets discovery data; it does not implicitly remove selected or running capabilities.
+Combined additions, updates and removals compile to one Core Plan. A removal on its own passes no activation roots: `platform.activate([], { remove: [obsolete] })`. Deleting a Catalog entry forgets discovery data; it does not implicitly remove selected or running capabilities.
 
 A separate Host is an assembly boundary. ImportLoader in the same realm is not a permission sandbox. Untrusted-code execution requires a separate process, Worker or WASM executor with explicit permissions, communication and termination protocols.
 

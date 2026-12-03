@@ -86,9 +86,6 @@ export interface Platform<Reference> extends AsyncDisposable {
     event: string,
     options?: ActivationOptions<Reference>,
   ) => Promise<ApplyResult | undefined>;
-  readonly remove: (
-    ...registrations: ReadonlyArray<Registration<Reference>>
-  ) => Promise<ApplyResult | undefined>;
   [Symbol.asyncDispose](): Promise<void>;
 }
 
@@ -228,9 +225,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       throw new TypeError("Activation event must be a non-empty trimmed string");
     return this.#activate(event, options);
   };
-
-  readonly remove: Platform<Reference>["remove"] = (...registrations) =>
-    this.activate([], { remove: registrations });
 
   async #activate(
     target: ReadonlyArray<RegistrationRecord<Reference>> | string,

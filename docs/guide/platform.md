@@ -46,7 +46,7 @@ await platform.activate([selected, another], { remove: [obsolete] });
 
 将一组关联目标作为一次 `select([firstArtifact, secondArtifact])` 请求提交。Platform 在改变选择前验证整个集合，并按输入顺序返回 Registration；外来、已撤回或同名的 Artifact 会使整组拒绝。订阅回调和取消回调只能看到完整的新选择。空数组不改变选择，未列出的 Registration 也不会被隐式移除。
 
-同次增、改、删编译成一笔 Core Plan。`remove` 也复用该执行路径。Catalog 删除只忘记发现记录，不隐式删除已经选择或运行的能力。
+同次增、改、删编译成一笔 Core Plan。只移除时不传激活目标：`platform.activate([], { remove: [obsolete] })`。Catalog 删除只忘记发现记录，不隐式删除已经选择或运行的能力。
 
 独立 Host 是装配边界；同一 realm 的 ImportLoader 不是权限沙箱。需要不可信代码执行时，另外设计进程、Worker 或 WASM 执行器及其权限、通信和终止协议。
 

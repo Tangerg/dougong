@@ -171,6 +171,8 @@ async function usePlatform() {
   ]);
   owned.preview([selected], { remove: [] });
   await owned.activate([selected], { signal: new AbortController().signal, remove: [] });
+  // @ts-expect-error Removal is an activation option, not a second command.
+  void owned.remove;
 }
 
 void usePlatform;

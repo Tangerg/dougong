@@ -93,7 +93,7 @@ describe("Registration installation authority", () => {
     await expect(platform.activate([registration])).rejects.toMatchObject({
       code: "INSTALLATION_CONFLICT",
     });
-    await platform.remove(registration);
+    await platform.activate([], { remove: [registration] });
     expect(host.installation(registration.id)).toBe(replacement);
     expect(await host.use(VALUE, (value) => value.value)).toBe(9);
     await platform[Symbol.asyncDispose]();
