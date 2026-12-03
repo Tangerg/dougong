@@ -29,21 +29,26 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 function runGuard(arrange) {
   const workspace = mkdtempSync(join(tmpdir(), "dougong-dependency-guard-test-"));
   try {
-    for (const name of ["dougong", "platform", "reactive"]) {
-      const directory = join(workspace, "packages", name);
+    for (const project of [
+      "packages/dougong",
+      "packages/platform",
+      "packages/reactive",
+      "examples",
+    ]) {
+      const directory = join(workspace, project);
       mkdirSync(directory, { recursive: true });
-      cpSync(join(repository, "packages", name, "src"), join(directory, "src"), {
+      cpSync(join(repository, project, "src"), join(directory, "src"), {
         recursive: true,
       });
-      copyFileSync(
-        join(repository, "packages", name, "package.json"),
-        join(directory, "package.json"),
-      );
-      const dependencies = join(repository, "packages", name, "node_modules");
+      copyFileSync(join(repository, project, "package.json"), join(directory, "package.json"));
+      const dependencies = join(repository, project, "node_modules");
       if (existsSync(dependencies)) {
         symlinkSync(dependencies, join(directory, "node_modules"), "dir");
       }
     }
+    mkdirSync(join(workspace, "engineering"));
+    const map = "engineering/module-dependencies.md";
+    copyFileSync(join(repository, map), join(workspace, map));
     copyFileSync(join(repository, "package.json"), join(workspace, "package.json"));
     const configuration = JSON.parse(readFileSync(join(repository, "tsconfig.base.json"), "utf8"));
     // Fixtures exercise workspace symbols and Node's global require. The workspace typecheck uses the full runtime libraries.
@@ -84,6 +89,17 @@ it("rejects a graph with an unresolved import", () => {
 it("accepts the complete valid source graph", () => {
   const result = runGuard(arrangeValidToolingVocabulary);
   expect(result).toMatchObject({ status: 0, output: expect.stringContaining("OK: 0 cycles") });
+});
+
+it("requires the dependency map to reflect a newly used permitted direction", () => {
+  const result = runGuard((workspace) => {
+    appendFileSync(
+      join(workspace, "packages/dougong/src/events/event-hub.ts"),
+      '\nimport "../primitives/failures.js";\n',
+    );
+  });
+  expect(result.status).toBe(1);
+  expect(result.output).toContain("pnpm check:architecture --write-map");
 });
 
 it("rejects a dependency cycle across TypeScript and JavaScript", () => {

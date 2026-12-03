@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { parse } from "node:path";
 import typescript from "typescript";
 import { workspaceSourceEntrypoints } from "../packages.mjs";
 import { analyzeDependencies, findDependencyCycle } from "./analyze-dependencies.mjs";
@@ -21,17 +23,6 @@ const packageDependencies = {
 
 const moduleDependencies = {
   dougong: {
-    public: [
-      "contracts",
-      "primitives",
-      "observation",
-      "lifetime",
-      "events",
-      "contributions",
-      "composition",
-      "inspection",
-      "execution",
-    ],
     primitives: [],
     contracts: ["primitives"],
     observation: ["contracts", "primitives"],
@@ -51,9 +42,8 @@ const moduleDependencies = {
       "observation",
     ],
   },
-  reactive: { public: [] },
+  reactive: {},
   platform: {
-    public: ["artifacts", "loaders", "admission", "catalog", "activation", "errors"],
     errors: [],
     artifacts: ["errors"],
     loaders: ["artifacts", "errors"],
@@ -76,6 +66,7 @@ if (cycle) {
 const publicEntries = workspaceSourceEntrypoints(process.cwd());
 const publicImports = [...publicEntries.keys()];
 const publicFiles = new Set(publicEntries.values());
+const usedDirections = new Map();
 const failures = [];
 const checker = program.getTypeChecker();
 const declarationOwnership = new DeclarationOwnership(program);
@@ -92,6 +83,11 @@ function location(path) {
       ? undefined
       : "undeclared";
   return { package: name, module };
+}
+
+function responsibility(owner, file) {
+  if (owner.package === "examples") return "examples";
+  return owner.package + "/" + (owner.module ?? parse(file).name);
 }
 
 function violation(file, rule, message, node, source) {
@@ -123,6 +119,9 @@ for (const [file, { source, imports, dependencies }] of modules) {
     violation(file, "types.suppressions", "expected type errors belong in public-api.types.ts");
 
   if (owner) {
+    const name = responsibility(owner, file);
+    const used = usedDirections.get(name) ?? new Set();
+    usedDirections.set(name, used);
     if (!Object.hasOwn(packageDependencies, owner.package))
       violation(file, "ownership.package", "source package has no declared responsibility");
     const boundaries = moduleDependencies[owner.package];
@@ -142,8 +141,7 @@ for (const [file, { source, imports, dependencies }] of modules) {
           );
         }
       }
-    }
-    if (boundaries && owner.module && !Object.hasOwn(boundaries, owner.module))
+    } else if (boundaries && owner.module && !Object.hasOwn(boundaries, owner.module))
       violation(
         file,
         "ownership.module",
@@ -152,6 +150,8 @@ for (const [file, { source, imports, dependencies }] of modules) {
     for (const dependency of dependencies) {
       const target = location(dependency);
       if (!target) continue;
+      const targetName = responsibility(target, dependency);
+      if (name !== targetName) used.add(targetName);
       if (owner.package !== target.package) {
         if (!packageDependencies[owner.package]?.has(target.package))
           violation(
@@ -159,7 +159,12 @@ for (const [file, { source, imports, dependencies }] of modules) {
             "direction.package",
             `forbidden package direction ${owner.package} -> ${target.package}: ${dependency}`,
           );
-      } else if (owner.module && target.module && owner.module !== target.module) {
+      } else if (
+        owner.module &&
+        owner.module !== "public" &&
+        target.module &&
+        owner.module !== target.module
+      ) {
         if (!boundaries?.[owner.module]?.includes(target.module))
           violation(
             file,
@@ -194,6 +199,26 @@ if (failures.length) {
   console.error(
     `[check-architecture] ${failures.length} architecture violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
   );
+  process.exit(1);
+}
+const mapFile = "engineering/module-dependencies.md";
+const rows = [...usedDirections.keys()].sort().map((name) => {
+  const used = [...usedDirections.get(name)].sort().map((target) => `\`${target}\``);
+  return `| \`${name}\` | ${used.join("、") || "—"} |`;
+});
+const map = [
+  "# 生产模块的直接依赖",
+  "",
+  "由 `pnpm check:architecture --write-map` 从 TypeScript 模块图生成。包含类型依赖，`public` 表示包清单声明的公开入口。",
+  "",
+  "| 模块 | 直接依赖 |",
+  "| --- | --- |",
+  ...rows,
+  "",
+].join("\n");
+if (process.argv.includes("--write-map")) writeFileSync(mapFile, map);
+else if (!existsSync(mapFile) || readFileSync(mapFile, "utf8") !== map) {
+  console.error(`[check-architecture] Refresh ${mapFile} with pnpm check:architecture --write-map`);
   process.exit(1);
 }
 console.log(

@@ -16,32 +16,9 @@ flowchart LR
 
 ## 模块依赖
 
-下表按生产源码归并工作区内的直接依赖，包含类型依赖。包内入口聚合对应包的公开导出。运行包、示例、仓库工具、根配置和 VitePress 源码都是依赖图的入口。站点主题引用的本地样式另行核对文件是否存在。循环、分层和源码规则共用 TypeScript 解析出的模块。[架构守卫](../tooling/architecture/check-architecture.mjs) · [文件依赖图](../tooling/architecture/analyze-dependencies.mjs)
+[生产模块直接依赖表](./module-dependencies.md)列出三个运行包、公开入口和示例实际使用的工作区依赖，包含类型导入。变更首次引入或最后一次使用某个方向时，运行 `pnpm check:architecture --write-map` 可更新表格。常规架构检查会发现过期的表格。
 
-| 包 | 职责 | 直接依赖 |
-| --- | --- | --- |
-| Core | `primitives` | — |
-| Core | `contracts` | `primitives` |
-| Core | `observation` | `contracts`、`primitives` |
-| Core | `lifetime` | `contracts`、`observation`、`primitives` |
-| Core | `events` | `contracts`、`lifetime` |
-| Core | `contributions` | `contracts`、`lifetime`、`observation`、`primitives` |
-| Core | `composition` | `contracts`、`contributions`、`events`、`lifetime`、`primitives` |
-| Core | `inspection` | `composition`、`contracts`、`lifetime` |
-| Core | `execution` | `composition`、`contracts`、`contributions`、`events`、`inspection`、`lifetime`、`observation`、`primitives` |
-| Platform | `errors` | Core |
-| Platform | `artifacts` | Core、`errors` |
-| Platform | `admission` | Core、`artifacts`、`errors` |
-| Platform | `loaders` | — |
-| Platform | `catalog` | Core、`artifacts`、`errors` |
-| Platform | `activation` | Core、`admission`、`artifacts`、`catalog`、`errors`、`loaders` |
-| Reactive | `async-result`、`disposal-runtime`、`failures` | — |
-| Reactive | `abort` | `async-result` |
-| Reactive | `protocol` | `async-result`、`disposal-runtime` |
-| Reactive | `signals` | `async-result`、`failures`、`protocol` |
-| Reactive | `bridge` | `failures`、`protocol`、`signals` |
-| Reactive | `observe` | `abort`、`async-result`、`failures`、`protocol` |
-| Examples | 学习路径、集成示例和基准 | Core、Platform、Reactive |
+[架构守卫](../tooling/architecture/check-architecture.mjs)定义允许的包和职责方向。[文件依赖图](../tooling/architecture/analyze-dependencies.mjs)同时覆盖运行包、示例、测试、仓库工具、根配置及 VitePress 源码，供循环、分层和源码检查共用。站点主题的本地样式在导入处核对文件是否存在。
 
 仓库工具也有明确的调用方向。下表列出三条独立命令在本仓库内使用的能力。
 
@@ -83,7 +60,7 @@ Core 的安装变更经由 `host.change()` → `host.plan()` → `host.apply()`�
 | 配置、构建和开发 | pnpm 工作区、TypeScript、Vite、Vitest、Oxlint、Prettier、Knip、Playwright。包清单的导出派生构建入口、源码路径和分层守卫的公开边界，运行版本统一声明 | [工作区命令](../package.json)、[入口解析](../tooling/packages.mjs)、[运行版本](../tooling/runtime-baseline.mjs)、[CI](../.github/workflows/ci.yml) |
 | 发行与外部验证 | 打包消费者提供模块与环境类型配置。声明守卫按它检查全部发行声明，临时消费者运行实际 tarball。发布测试在临时仓库运行 | [消费者配置](../tooling/consumer/tsconfig.json)、[声明守卫](../tooling/architecture/declaration-surface.mjs)、[消费者](../tooling/consumer/check-consumer.mjs) |
 
-修改业务概念时，从所有权表定位写入者，从模块依赖表确认允许的调用方向。改动公开契约时，同批更新对外文档、类型断言、已构建入口检查和实际消费者。日常进展见[治理记录](./architecture-governance.md)，取舍见[架构决策](./architecture-decisions.md)。
+修改业务概念时，从所有权表定位写入者，从依赖表查看已有调用，从架构守卫确认允许的方向。改动公开契约时，同批更新对外文档、类型断言、已构建入口检查和实际消费者。日常进展见[治理记录](./architecture-governance.md)，取舍见[架构决策](./architecture-decisions.md)。
 
 ## 并行修改的边界
 
