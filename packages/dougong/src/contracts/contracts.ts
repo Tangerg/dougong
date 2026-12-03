@@ -71,10 +71,6 @@ function expectedContract(kind: ContractKind) {
   return `Expected ${article} ${name}`;
 }
 
-function isContractKind(value: unknown): value is ContractKind {
-  return typeof value === "string" && Object.hasOwn(contractKinds, value);
-}
-
 export function requiredContract(
   requirement: Requirement,
 ): ServiceIdentity | ExtensionPointIdentity {
@@ -104,10 +100,21 @@ function contract<T, Kind extends ContractKind>(kind: Kind, id: string): Contrac
   >;
 }
 
-function readContractIdentity(value: object): ContractIdentity | undefined {
-  const { id, kind } = value as { readonly id?: unknown; readonly kind?: unknown };
-  if (!isTrimmedText(id) || !isContractKind(kind)) return undefined;
-  return { id, kind };
+interface ContractInput {
+  readonly kind?: unknown;
+  readonly id?: unknown;
+  readonly service?: unknown;
+}
+
+function captureIdentity<Kind extends ContractKind>(
+  id: unknown,
+  kind: Kind,
+  message?: string,
+): CapturedIdentity<Kind> {
+  if (!isTrimmedText(id)) throw new TypeError(message ?? expectedContract(kind));
+  return Object.freeze({ id, kind } satisfies ContractFields<
+    CapturedIdentity<Kind>
+  >) as CapturedIdentity<Kind>;
 }
 
 export function captureContract<Token extends ContractIdentity>(
@@ -125,9 +132,10 @@ export function captureContract(
   expected: ContractKind,
   message?: string,
 ): ContractIdentity {
-  const identity = value && typeof value === "object" ? readContractIdentity(value) : undefined;
-  if (identity?.kind !== expected) throw new TypeError(message ?? expectedContract(expected));
-  return Object.freeze(identity);
+  const input = value as ContractInput | null;
+  if (!input || typeof input !== "object" || input.kind !== expected)
+    throw new TypeError(message ?? expectedContract(expected));
+  return captureIdentity(input.id, expected, message);
 }
 
 export function service<T>(id: string): Service<T> {
@@ -155,16 +163,14 @@ export function captureRequirement(
   optionalMessage = expectedContract("service"),
 ): Requirement {
   if (!value || typeof value !== "object") throw new TypeError(message);
-  const { kind, service } = value as { readonly kind?: unknown; readonly service?: unknown };
+  const input = value as ContractInput;
+  const kind = input.kind;
   if (kind === "optional") {
     return Object.freeze({
       kind,
-      service: captureContract(service, "service", optionalMessage),
+      service: captureContract(input.service, "service", optionalMessage),
     } satisfies ContractFields<OptionalServiceIdentity>) as OptionalServiceIdentity;
   }
-  const identity = readContractIdentity(value);
-  if (!identity || identity.kind === "event") throw new TypeError(message);
-  return Object.freeze({ id: identity.id, kind: identity.kind } satisfies ContractFields<
-    ServiceIdentity | ExtensionPointIdentity
-  >) as ServiceIdentity | ExtensionPointIdentity;
+  if (kind !== "service" && kind !== "extensionPoint") throw new TypeError(message);
+  return captureIdentity(input.id, kind, message);
 }

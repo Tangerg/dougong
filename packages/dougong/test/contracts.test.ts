@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { definePlugin } from "../src/composition/plugin";
 import {
   captureContract,
   event,
@@ -66,6 +67,30 @@ describe("Contract validation", () => {
     expect(() => captureContract(null, "service")).toThrowError(
       new TypeError("Expected a Service"),
     );
+  });
+
+  it("reads only the selected requirement variant when capturing a plugin", () => {
+    const token = service<number>("contract/reader");
+    const reads: string[] = [];
+    const input = {
+      ...token,
+      get kind() {
+        reads.push("kind");
+        return token.kind;
+      },
+      get id() {
+        reads.push("id");
+        return token.id;
+      },
+      get service() {
+        reads.push("service");
+        return token;
+      },
+    };
+
+    const plugin = definePlugin({ name: "reader", requires: { input }, setup() {} });
+    expect(plugin.requires?.input).toEqual({ id: token.id, kind: token.kind });
+    expect(reads).toEqual(["kind", "id"]);
   });
 
   it("captures only the identity of a structural Contract", () => {
