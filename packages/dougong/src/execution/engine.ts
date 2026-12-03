@@ -61,6 +61,12 @@ type PreparationScope = ExecutionScope & {
   readonly instances: Map<InstallationRecord, Instance>;
 };
 
+interface ExecutionRequest {
+  readonly signal: AbortSignal | undefined;
+  readonly plan?: Plan;
+  readonly startup?: ExecutionTransition;
+}
+
 export class Engine {
   readonly name: string;
   readonly #report: (error: unknown) => void;
@@ -177,7 +183,7 @@ export class Engine {
     return this.#enqueue(async () => {
       const previous = this.#requireHealthy();
       const prepared = this.#plans.read(plan, previous.revision);
-      if (prepared) return this.#execute(previous, prepared, signal, plan);
+      if (prepared) return this.#execute(previous, prepared, { signal, plan });
       this.#plans.consume(plan);
       return this.#result([]);
     }, signal);
@@ -240,24 +246,25 @@ export class Engine {
       const reached = intent === "start" ? running : !running;
       if (reached) return this.#result([]);
       const affected = new Set(current.graph.order);
-      const startup =
-        intent === "start" ? new ExecutionTransition("starting", affected, signal) : undefined;
+      if (intent === "stop") {
+        const prepared = await prepareLifecycle(current, affected, { intent });
+        return this.#execute(this.#requireHealthy(), prepared, { signal });
+      }
+      // Validation is application code too: reserve the startup transition before entering it.
+      const startup = new ExecutionTransition("starting", affected, signal);
+      this.#transition = startup;
+      this.#notify();
       try {
-        // Validation is user code too: reserve the same transition before entering it.
-        if (startup) {
-          this.#transition = startup;
-          this.#notify();
-        }
-        const prepared = await prepareLifecycle(
-          current,
-          affected,
-          startup ? { intent: "start", validity: startup.signal } : { intent: "stop" },
-        );
-        startup?.checkpoint();
-        return await this.#execute(this.#requireHealthy(), prepared, signal);
+        const prepared = await prepareLifecycle(current, affected, {
+          intent,
+          validity: startup.signal,
+        });
+        startup.checkpoint();
+        return await this.#execute(this.#requireHealthy(), prepared, { signal, startup });
       } finally {
-        if (this.#transition) {
-          this.#transition.close();
+        // #execute releases a transition it entered; one that never got there is released here.
+        if (this.#transition === startup) {
+          startup.close();
           this.#transition = undefined;
           this.#notify();
         }
@@ -268,8 +275,7 @@ export class Engine {
   async #execute(
     previous: HealthyState,
     prepared: PreparedTransition,
-    signal?: AbortSignal,
-    plan?: Plan,
+    { signal, plan, startup }: ExecutionRequest,
   ): Promise<ApplyResult> {
     const affectedInstances = this.#idleAffectedInstances(previous, prepared);
     if (plan) this.#plans.consume(plan);
@@ -280,9 +286,8 @@ export class Engine {
       this.#detachUncommitted(prepared.affected);
       throw error;
     }
-    const reserved = this.#transition;
     const transition =
-      reserved ??
+      startup ??
       new ExecutionTransition(
         prepared.intent === "stop" ? "stopping" : "changing",
         prepared.affected,
@@ -295,7 +300,7 @@ export class Engine {
     // Diagnostics observers may register new contributions synchronously at transition ingress.
     const publishContributions = this.#contributions.deferPublication();
     try {
-      if (!reserved) this.#notify();
+      if (!startup) this.#notify();
       if (
         prepared.intent === "change" &&
         (previous.phase === "stopped" || !prepared.affected.size)
@@ -365,7 +370,7 @@ export class Engine {
       affectedInstances.some((instance) => instance.lifetime.phase !== "disposed")
     ) {
       writer.discard();
-      throw await this.#quarantine(previous, stopErrors, prepared, "stop");
+      throw await this.#quarantine(stopErrors, prepared, "stop");
     }
   }
 
@@ -394,7 +399,6 @@ export class Engine {
       // A concurrent durable claim can still reject this candidate without publishing anything.
       writer.commit();
       transition.close();
-      failures.seal();
     } catch (error) {
       writer.discard();
       throw await this.#recoverPreparation(
@@ -410,7 +414,7 @@ export class Engine {
     try {
       this.#commit(prepared, instances);
     } catch (error) {
-      throw await this.#quarantine(this.#state, [error], prepared, "publish");
+      throw await this.#quarantine([error], prepared, "publish");
     }
     return this.#result(prepared.affected);
   }
@@ -426,8 +430,7 @@ export class Engine {
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ): Promise<DougongError> {
-    if (this.#isQuarantined())
-      return this.#quarantine(previous, [failures.seal(cause)], prepared, "prepare");
+    if (this.#isQuarantined()) return this.#quarantine([failures.seal(cause)], prepared, "prepare");
     const candidates = new Set(
       [...scope.instances.values()].filter((instance) =>
         prepared.affected.has(instance.installation),
@@ -441,7 +444,7 @@ export class Engine {
       cleanupErrors.length ||
       [...candidates].some((instance) => instance.lifetime.phase !== "disposed")
     )
-      return this.#quarantine(previous, [failure, ...cleanupErrors], prepared, "prepare");
+      return this.#quarantine([failure, ...cleanupErrors], prepared, "prepare");
     const affected = installationIds(prepared.affected);
     if (previous.phase === "stopped") {
       // The committed graph is unchanged, so a failed start records diagnostics without a revision.
@@ -536,7 +539,6 @@ export class Engine {
         transition,
       );
       transition.checkpoint();
-      failures.seal();
       writer.commit();
       transition.close();
       const recorded = new RecordedFailure(error);
@@ -557,7 +559,6 @@ export class Engine {
             ),
           );
       throw await this.#quarantine(
-        previous,
         [error, failures.seal(restoreError), ...cleanupErrors],
         failed,
         "restore",
@@ -635,12 +636,11 @@ export class Engine {
   }
 
   #quarantine(
-    previous: CommittedState,
     errors: ReadonlyArray<unknown>,
     prepared: PreparedTransition | undefined,
     phase: FailurePhase,
   ): Promise<DougongError> {
-    if (this.#quarantineWork || this.#isQuarantined()) {
+    if (this.#isQuarantined()) {
       const work = this.#quarantineWork ?? Promise.resolve(quarantinedHost(this.#state.revision));
       if (!errors.length) return work;
       // A concurrent operation owns its failure receipt, not another Host health transition.
@@ -654,6 +654,7 @@ export class Engine {
         ),
       );
     }
+    const previous = this.#state;
     const execution = [
       ...(previous.phase === "running" ? [previous] : []),
       ...(this.#transition?.scopes ?? []),
@@ -667,11 +668,10 @@ export class Engine {
       const cleanupErrors = await this.#retirements.release(execution, new Set(remaining));
       const cause = new AggregateError([...errors, ...cleanupErrors], quarantineFailureMessage);
       // Cleanup completion refines diagnostics; it cannot grant another committed revision.
-      this.#unresolved = Object.freeze(
-        remaining.filter((instance) => instance.lifetime.phase !== "disposed"),
-      );
-      if (cleanupErrors.length) this.#appendFailures(cleanupErrors);
-      this.#notify();
+      if (cleanupErrors.length) {
+        this.#appendFailures(cleanupErrors);
+        this.#notify();
+      }
       return this.#transitionError(
         "Host is quarantined after execution could not establish a healthy state",
         cause,
@@ -708,10 +708,7 @@ export class Engine {
 
   #reportReleaseFailure(instance: Instance, error: unknown) {
     if (!this.#isQuarantined()) {
-      void this.#quarantine(this.#state, [error], undefined, "release").then(
-        this.#report,
-        this.#report,
-      );
+      void this.#quarantine([error], undefined, "release").then(this.#report, this.#report);
       return;
     }
     this.#appendFailures([error]);
