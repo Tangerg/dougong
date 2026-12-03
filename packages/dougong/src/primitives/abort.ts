@@ -1,4 +1,4 @@
-// Generated from tooling/internal/abort.ts. Run pnpm generate:internal.
+// Generated from tooling/internal/abort.ts.
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 
 // Runs the callback once on cancellation, at once if the signal has already aborted.

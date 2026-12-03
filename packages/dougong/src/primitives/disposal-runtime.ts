@@ -1,4 +1,4 @@
-// Generated from tooling/internal/disposal-runtime.ts. Run pnpm generate:internal.
+// Generated from tooling/internal/disposal-runtime.ts.
 if (typeof Promise.withResolvers !== "function") {
   throw new Error("Unsupported JavaScript runtime: Promise.withResolvers is required");
 }

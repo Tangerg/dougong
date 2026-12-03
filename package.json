@@ -32,10 +32,8 @@
     "check": "pnpm check:generated && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm knip && pnpm check:architecture && pnpm examples && pnpm check:api && pnpm check:consumer && pnpm docs:build",
     "release": "node tooling/release/release.mjs",
     "prepare": "husky",
-    "generate:internal": "node tooling/generate-internal.mjs",
-    "generate:runtime": "node tooling/generate-runtime.mjs",
-    "generate:workspace-paths": "node tooling/generate-workspace-paths.mjs",
-    "check:generated": "node tooling/generate-internal.mjs --check && node tooling/generate-runtime.mjs --check && node tooling/generate-workspace-paths.mjs --check",
+    "generate": "node tooling/generate.mjs",
+    "check:generated": "node tooling/generate.mjs --check",
     "check:consumer": "node tooling/consumer/check-consumer.mjs"
   },
   "devDependencies": {

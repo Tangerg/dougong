@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,55 +13,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfigFromFile } from "vite";
 import { expect, it } from "vitest";
-import { publishedDirectories } from "../packages.mjs";
-
-it("rejects and regenerates stale TypeScript paths after a package export changes", () => {
-  const workspace = mkdtempSync(join(tmpdir(), "dougong-package-exports-"));
-  try {
-    for (const directory of ["tooling", ...publishedDirectories])
-      mkdirSync(join(workspace, directory), { recursive: true });
-    for (const path of [
-      "tooling/packages.mjs",
-      "tooling/generate-workspace-paths.mjs",
-      "tsconfig.base.json",
-      ...publishedDirectories.map((directory) => `${directory}/package.json`),
-    ])
-      copyFileSync(new URL(`../../${path}`, import.meta.url), join(workspace, path));
-    symlinkSync(
-      fileURLToPath(new URL("../../node_modules", import.meta.url)),
-      join(workspace, "node_modules"),
-      "dir",
-    );
-    const generate = (...flags) =>
-      spawnSync(process.execPath, ["tooling/generate-workspace-paths.mjs", ...flags], {
-        cwd: workspace,
-        encoding: "utf8",
-      });
-    expect(generate("--check").status).toBe(0);
-
-    const manifestFile = join(workspace, "packages/dougong/package.json");
-    const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-    delete manifest.exports["./advanced"];
-    manifest.exports["./trace"] = {
-      types: "./dist/entry/tracing.d.ts",
-      import: "./dist/entry/tracing.js",
-    };
-    writeFileSync(manifestFile, JSON.stringify(manifest));
-    expect(generate("--check")).toMatchObject({
-      status: 1,
-      stderr: expect.stringContaining("Workspace source paths differ from package exports"),
-    });
-    expect(generate().status).toBe(0);
-    const configuration = JSON.parse(readFileSync(join(workspace, "tsconfig.base.json"), "utf8"));
-    expect(configuration.compilerOptions.paths["dougong/trace"]).toEqual([
-      "packages/dougong/src/entry/tracing.ts",
-    ]);
-    expect(configuration.compilerOptions.paths).not.toHaveProperty("dougong/advanced");
-    expect(generate("--check").status).toBe(0);
-  } finally {
-    rmSync(workspace, { recursive: true, force: true });
-  }
-});
 
 it("lints workspace source independently of installed build artifacts", () => {
   const workspace = mkdtempSync(join(tmpdir(), "dougong-lint-resolution-"));

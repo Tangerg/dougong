@@ -1,4 +1,4 @@
-// Generated from tooling/internal/async-result.ts. Run pnpm generate:internal.
+// Generated from tooling/internal/async-result.ts.
 type WithoutCallableThen<T> = T extends object
   ? "then" extends keyof T
     ? Extract<T["then"], (...arguments_: never[]) => unknown> extends never

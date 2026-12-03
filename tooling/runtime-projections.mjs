@@ -1,5 +1,5 @@
 import { globSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { publishedDirectories } from "./packages.mjs";
 import { runtimeBaseline } from "./runtime-baseline.mjs";
 
@@ -15,20 +15,19 @@ const runtimeDescription = [
 export function runtimeProjectionChanges(root) {
   const changes = [];
   const capture = (path, project) => {
-    const url = new URL(path, root);
-    const current = readFileSync(url, "utf8");
+    const current = readFileSync(join(root, path), "utf8");
     const generated = project(current);
-    if (current !== generated) changes.push({ path, url, generated });
+    if (current !== generated) changes.push({ path, generated });
   };
   for (const directory of [".", ...publishedDirectories, "examples"]) {
-    capture(`${directory}/package.json`, (source) => {
+    capture(directory === "." ? "package.json" : `${directory}/package.json`, (source) => {
       const manifest = JSON.parse(source);
       manifest.engines = runtimeBaseline.engines;
       if (directory !== "examples") manifest.browserslist = runtimeBaseline.browserslist;
       return `${JSON.stringify(manifest, null, 2)}\n`;
     });
   }
-  for (const path of globSync(documentPatterns, { cwd: fileURLToPath(root) }).sort()) {
+  for (const path of globSync(documentPatterns, { cwd: root }).sort()) {
     capture(path, (source) => {
       const opening = source.indexOf(openingMarker);
       const closing = source.indexOf(closingMarker);
@@ -39,9 +38,7 @@ export function runtimeProjectionChanges(root) {
         source.indexOf(openingMarker, opening + openingMarker.length) !== -1 ||
         source.indexOf(closingMarker, closing + closingMarker.length) !== -1
       )
-        throw new Error(
-          `${fileURLToPath(new URL(path, root))}: expected one ${projectionName} region`,
-        );
+        throw new Error(`${join(root, path)}: expected one ${projectionName} region`);
       return (
         source.slice(0, opening + openingMarker.length) + runtimeDescription + source.slice(closing)
       );

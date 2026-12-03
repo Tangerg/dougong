@@ -40,11 +40,13 @@
 
 架构守卫从 TypeScript 符号识别契约工厂；别名与命名空间导入仍指向同一个定义。通过常量或只读属性传入的固定 ID 也要参与相同的冲突检查。架构命令用同一张 TypeScript 和 JavaScript 模块图检查运行包、示例与仓库工具的循环依赖。分层与命名检查复用同一批语法树。类型抑制规则读取编译器解析出的注释指令。检查跨包入口时使用包的 `exports`，覆盖再导出、导入类型和包括无插值模板字面量在内的字面量动态导入。发布前还要验证 tarball 具有每个公开入口的 JavaScript 和类型文件，包括 `dougong/advanced`。
 
-发行构建和工作区源码路径按同一份包 `exports` 选择入口。修改导出后运行 `pnpm generate:workspace-paths`。TypeScript、Vitest 和源码依赖检查使用生成的路径，`pnpm check:generated` 会拒绝过期路径。
+运行 `pnpm generate` 一次更新工作区源码路径、运行版本约束和两个包内的共享原语。移除 `tooling/internal/` 的源码也会清理对应的生成副本。检查模式列出所有过期路径，写入前会校验输入和文件归属。
+
+发行构建和工作区源码路径按同一份包 `exports` 选择入口。TypeScript、Vitest 和源码依赖检查使用生成的路径，`pnpm check:generated` 会拒绝过期路径。
 
 Core 与 Platform 的内建错误协议值分别只在所属的 `contracts/errors.ts`、`errors/error-codes.ts` 中通过具名常量定义。`PlatformErrorCode` 从这些常量推导，各调用点引用同一份定义。守卫解析真实错误构造符号与错误码类型，核对错误参考页表格的目录投影；导入别名、条件表达式和派生错误仍指向同一协议定义。其他页面用指向该参考页的 Markdown 链接标明错误引用，例如 [`HOST_BUSY`](./errors.md)。守卫检查这些链接、代码示例中的框架错误构造，以及目录完整性。普通 `HTTP`、`HEAD` 等技术术语和应用自己的 code 字段不属于错误码域。
 
-运行版本范围由 `tooling/runtime-baseline.mjs` 定义。修改策略后运行 `pnpm generate:runtime`，统一生成包清单的运行约束和文档中标记的 Node、浏览器版本片段。带标记的 Markdown 自动纳入投影，`pnpm check:generated` 使用同一个派生实现检查漂移。文档其余解释保持手写，只有一侧标记或标记重复时会明确失败。CI 直接从该策略读取最低版本和当前分支矩阵。Node 与浏览器使用同一份公开取消组合实现，不再依赖 Node 内部监听选项。
+运行版本范围由 `tooling/runtime-baseline.mjs` 定义。该策略决定包清单的运行约束和文档中标记的 Node、浏览器版本片段。带标记的 Markdown 自动纳入投影，`pnpm check:generated` 使用同一个派生实现检查漂移。文档其余解释保持手写，只有一侧标记或标记重复时会明确失败。CI 直接从该策略读取最低版本和当前分支矩阵。Node 与浏览器使用同一份公开取消组合实现，不再依赖 Node 内部监听选项。
 
 文档守卫通过 VitePress 读取生效的导航配置与 Markdown。错误码、词汇、导出和表格检查共用每页的解析结果。
 
