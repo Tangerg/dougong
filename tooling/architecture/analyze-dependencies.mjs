@@ -1,6 +1,6 @@
 import { globSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import typescript from "typescript";
 import { compilerOptions } from "./compiler-options.mjs";
 import { sourceExtensions } from "./rules.mjs";
@@ -30,10 +30,18 @@ export function analyzeDependencies(workspace = process.cwd()) {
   const options = compilerOptions(resolve(workspace, "tsconfig.base.json"), { allowJs: true });
   const extensionPattern = sourceExtensions.join(",");
   const roots = globSync(
-    ["packages", "examples", "tooling"].map((root) => `${root}/**/*.{${extensionPattern}}`),
+    ["*", "packages/**/*", "examples/**/*", "tooling/**/*", "docs/.vitepress/**/*"].map(
+      (root) => `${root}.{${extensionPattern}}`,
+    ),
     {
       cwd: workspace,
-      exclude: ["**/node_modules/**", "packages/*/dist/**", "examples/dist/**"],
+      exclude: [
+        "**/node_modules/**",
+        "packages/*/dist/**",
+        "examples/dist/**",
+        "docs/.vitepress/dist/**",
+        "docs/.vitepress/cache/**",
+      ],
     },
   )
     .sort()
@@ -79,6 +87,14 @@ export function analyzeDependencies(workspace = process.cwd()) {
           if (resolved) {
             target = relativePath(resolved.resolvedFileName);
             if (workspaceFile(target)) dependencies.add(target);
+          } else if (
+            typescript.isImportDeclaration(node) &&
+            !node.importClause &&
+            specifier.startsWith(".") &&
+            typescript.sys.fileExists(resolve(dirname(source.fileName), specifier))
+          ) {
+            // Site styles are side-effect imports checked on disk, outside the source module graph.
+            target = relativePath(resolve(dirname(source.fileName), specifier));
           } else {
             unresolved.add(specifier);
           }

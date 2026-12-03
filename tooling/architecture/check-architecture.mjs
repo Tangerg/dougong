@@ -81,7 +81,7 @@ const checker = program.getTypeChecker();
 const declarationOwnership = new DeclarationOwnership(program);
 
 function location(path) {
-  if (path.startsWith("examples/")) return { package: "examples", module: undefined };
+  if (path.startsWith("examples/src/")) return { package: "examples", module: undefined };
   const match = /^packages\/([^/]+)\/src\/(.+)$/.exec(path);
   if (!match) return undefined;
   const [, name, relative] = match;
@@ -105,8 +105,8 @@ function violation(file, rule, message, node, source) {
 for (const [file, { source, imports, dependencies }] of modules) {
   const owner = location(file);
   const tooling = file.startsWith("tooling/");
-  const test = /\/test\//.test(file);
-  const typedAssertions = file.endsWith("/public-api.types.ts");
+  const test = /^(?:packages\/[^/]+|examples|tooling)\/test\//.test(file);
+  const typedAssertions = test && file.endsWith("/public-api.types.ts");
   const sourceContext = Object.freeze({ file, source, owner, test, typedAssertions });
   const report = (rule, message, node) => violation(file, rule, message, node, source);
   // These are the directives the compiler parsed, including in JavaScript tooling.
@@ -168,16 +168,20 @@ for (const [file, { source, imports, dependencies }] of modules) {
           );
       }
     }
-  }
-
-  if (owner && !test)
     for (const reference of imports)
-      inspectModuleImport(reference, sourceContext, publicEntries, report);
+      inspectModuleImport(
+        reference,
+        owner.package,
+        reference.target && location(reference.target)?.package,
+        publicEntries,
+        report,
+      );
+  }
 
   const visit = (node) => {
     inspectDeclarationContracts(node, checker, sourceContext, report);
-    if (!test && (owner || tooling)) inspectVocabulary(node, publicImports, owner, report);
-    if (owner && !test) {
+    if (owner || (tooling && !test)) inspectVocabulary(node, publicImports, owner, report);
+    if (owner) {
       inspectRuntimeEffects(node, owner, report);
       declarationOwnership.inspect(node, sourceContext, report);
     }

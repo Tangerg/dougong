@@ -69,3 +69,30 @@ it("finds cycles between standalone repository tools", () => {
   );
   expect(cycle.at(-1)).toBe(cycle[0]);
 });
+
+it.each([
+  ["vitest.config.ts", "lint-staged.config.mjs", "./lint-staged.config.mjs", "./vitest.config.js"],
+  [
+    "docs/.vitepress/config.mts",
+    "docs/.vitepress/theme/index.ts",
+    "./theme/index",
+    "../config.mjs",
+  ],
+])("finds independent configuration cycles rooted at %s", (first, second, toSecond, toFirst) => {
+  const modules = analyze({
+    [first]: `import "${toSecond}";`,
+    [second]: `import "${toFirst}";`,
+    "docs/.vitepress/dist/bundled.js": 'import "./generated-output";',
+  });
+  expect(new Set(findDependencyCycle(modules))).toEqual(new Set([first, second]));
+});
+
+it("checks local theme assets without treating them as source modules", () => {
+  const theme = "docs/.vitepress/theme/index.ts";
+  const stylesheet = "docs/.vitepress/theme/style.css";
+  const imports = { [theme]: 'import "./style.css";' };
+  const modules = analyze({ ...imports, [stylesheet]: "body {}" });
+  expect(modules.get(theme).imports[0].target).toBe(stylesheet);
+  expect(modules.get(theme).dependencies.size).toBe(0);
+  expect(() => analyze(imports)).toThrow("./style.css");
+});

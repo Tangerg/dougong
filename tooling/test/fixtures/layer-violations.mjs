@@ -72,6 +72,7 @@ const files = {
     'export { Engine } from "../../../dougong/src/execution/engine.js";',
     'export const load = () => import("fs");',
   ],
+  "packages/dougong/src/contracts/test/portable.ts": ['import "node:fs";'],
   "packages/dougong/test/helper.ts": ["export type Helper = string;"],
   "packages/dougong/test/type-placement-probe.ts": [
     'import { expectTypeOf } from "vitest";',

@@ -208,6 +208,7 @@ describe("layer violations", () => {
   });
 
   it("checks TypeScript and JavaScript modules reachable from portable source", () => {
+    expect(output).toContain("contracts/test/portable.ts:1: [runtime.portable]");
     expect(output).toContain("source.mts:1: [runtime.portable]");
     expect(output).toContain("common.cts:1: [runtime.portable]");
     expect(output).toContain("common.cts:2: [runtime.portable]");
