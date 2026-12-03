@@ -24,8 +24,7 @@
     }
   },
   "scripts": {
-    "build": "vite build",
-    "prepublishOnly": "vite build"
+    "build": "vite build"
   },
   "dependencies": {
     "zod": "^4.6.7",

@@ -40,7 +40,7 @@
     "check:consumer": "node tooling/consumer/check-consumer.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.20.4",
+    "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "5.0.5",
     "husky": "^9.1.7",
     "knip": "^6.32.2",

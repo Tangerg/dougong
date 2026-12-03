@@ -28,8 +28,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../tooling/generate-internal.mjs && vite build",
-    "prepublishOnly": "node ../../tooling/generate-internal.mjs && vite build"
+    "build": "node ../../tooling/generate-internal.mjs && vite build"
   },
   "dependencies": {
     "@standard-schema/spec": "^1.1.0"

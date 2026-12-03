@@ -16,14 +16,6 @@ import { packageEntrypoints, packageName, publishedDirectories } from "../packag
 import { packageArchiveIn, readPackageFiles } from "../package-archive.mjs";
 
 export const candidateOutput = "DOUGONG_VERIFIED_CANDIDATES";
-const producerHooks = new Set([
-  "prepublishOnly",
-  "prepack",
-  "prepare",
-  "postpack",
-  "publish",
-  "postpublish",
-]);
 const dependencyFields = new Set([
   "dependencies",
   "optionalDependencies",
@@ -96,7 +88,6 @@ export function verifyManifest(declared, packed, versions) {
       for (const key of new Set([...Object.keys(expected ?? {}), ...Object.keys(actual ?? {})])) {
         const value = Object.hasOwn(actual ?? {}, key) ? actual[key] : undefined;
         let wanted = Object.hasOwn(expected ?? {}, key) ? expected[key] : undefined;
-        if (field === "scripts" && producerHooks.has(key) && value === undefined) continue;
         if (
           dependencyFields.has(field) &&
           typeof wanted === "string" &&
