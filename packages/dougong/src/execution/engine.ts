@@ -76,8 +76,8 @@ export class Engine {
   readonly #contributions: ContributionRegistry;
   readonly #commands = new SerialQueue();
   readonly #plans = new PlanAuthority();
-  readonly #drafts = new ChangeSets();
   readonly #identities = new HostIdentities();
+  readonly #drafts = new ChangeSets(this.#identities);
   readonly #retirements: Retirements;
   readonly #publisher: SnapshotPublisher<HostSnapshot>;
   #state: CommittedState;
@@ -149,7 +149,7 @@ export class Engine {
 
   change(): ChangeSet {
     this.#requireHealthy();
-    return this.#drafts.create(this.#identities);
+    return this.#drafts.create();
   }
 
   async plan(change: ChangeSet, signal?: AbortSignal): Promise<Plan> {

@@ -74,7 +74,6 @@ export interface ChangePort {
 type DraftState =
   | {
       readonly phase: "open";
-      readonly port: ChangePort;
       readonly operations: ChangeOperation[];
       readonly targets: Set<InstallationRecord | GroupNode>;
     }
@@ -89,12 +88,16 @@ type ChangeSetsState =
 export class ChangeSets {
   #state: ChangeSetsState = { phase: "open", drafts: new WeakMap() };
   readonly #pending = new PendingInstallations();
+  readonly #port: ChangePort;
 
-  create(port: ChangePort): ChangeSet {
-    const draft = new ChangeSetDraft(this);
+  constructor(port: ChangePort) {
+    this.#port = port;
+  }
+
+  create(): ChangeSet {
+    const draft = new ChangeSetDraft(this, this.#port);
     this.#drafts().set(draft.handle, {
       phase: "open",
-      port,
       operations: [],
       targets: new Set(),
     });
@@ -138,6 +141,7 @@ function changeSetPlanned() {
 
 class ChangeSetDraft {
   readonly #authority: ChangeSets;
+  readonly #port: ChangePort;
   readonly handle: ChangeSet = Object.freeze({
     install: this.install.bind(this),
     update: this.update.bind(this),
@@ -146,29 +150,31 @@ class ChangeSetDraft {
     removeGroup: this.removeGroup.bind(this),
   });
 
-  constructor(authority: ChangeSets) {
+  constructor(authority: ChangeSets, port: ChangePort) {
     this.#authority = authority;
+    this.#port = port;
     Object.freeze(this);
   }
 
   install<Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
     ...[plugin, options]: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
   ): Installation<Arguments[0]> {
-    const { port } = this.#requireOpen();
+    this.#requireOpen();
     const input = capturePlainRecord(options, "Installation options", {
       fields: installationOptionFields,
     });
     assertTrimmedText(input.id, "Installation id");
-    const group = input.group === undefined ? undefined : port.resolveGroup(input.group as object);
+    const group =
+      input.group === undefined ? undefined : this.#port.resolveGroup(input.group as object);
     const declaration = captureInstallationDeclaration(plugin, input.configuration, input.origin);
     this.#requireOpen();
-    const installation = port.createInstallation(input.id, group);
+    const installation = this.#port.createInstallation(input.id, group);
     this.#stage({ kind: "install", installation, declaration });
     return installation.facade as unknown as Installation<Arguments[0]>;
   }
 
   update(installation: object, update: unknown) {
-    const { port } = this.#requireOpen();
+    this.#requireOpen();
     const input = capturePlainRecord(update, "Installation update", {
       fields: installationUpdateFields,
     });
@@ -188,28 +194,30 @@ class ChangeSetDraft {
             : undefined,
         }
       : { kind: "configure", configuration: captureConfiguration(input.configuration) };
-    const record = port.resolveInstallation(installation);
+    const record = this.#port.resolveInstallation(installation);
     this.#stage({ kind: "update", installation: record, update: Object.freeze(replacement) });
   }
 
   remove<Declaration extends AnyPlugin>(installation: Installation<Declaration>) {
-    const record = this.#requireOpen().port.resolveInstallation(installation);
+    this.#requireOpen();
+    const record = this.#port.resolveInstallation(installation);
     this.#stage({ kind: "remove", installation: record });
   }
 
   group(id: string, parent?: Group) {
-    const { port } = this.#requireOpen();
+    this.#requireOpen();
     assertTrimmedText(id, "Group id");
-    const group = port.createGroup(
+    const group = this.#port.createGroup(
       id,
-      parent === undefined ? undefined : port.resolveGroup(parent),
+      parent === undefined ? undefined : this.#port.resolveGroup(parent),
     );
     this.#stage({ kind: "group", group });
     return group.facade;
   }
 
   removeGroup(group: Group) {
-    const record = this.#requireOpen().port.resolveGroup(group);
+    this.#requireOpen();
+    const record = this.#port.resolveGroup(group);
     this.#stage({ kind: "removeGroup", group: record });
   }
 
