@@ -57,103 +57,79 @@ function recordReleaseFailure(
   observer.changed();
 }
 
-// A failed release keeps its record: retrying an arbitrary callback could repeat external effects.
-type CleanupState =
-  | { readonly phase: "owned"; readonly binding: CleanupBinding }
-  | { readonly phase: "releasing"; readonly completion: Promise<void> }
-  | { readonly phase: "released"; readonly completion: Promise<void> }
-  | {
-      readonly phase: "failed";
-      readonly completion: Promise<void>;
-      readonly failure: ReleaseFailureRecord;
-    }
-  | { readonly phase: "forgotten" };
+interface CleanupReceipt {
+  readonly completion: Promise<void>;
+  failure?: ReleaseFailureRecord;
+}
 
 export class CleanupRecord {
   readonly id: number;
   readonly kind: CleanupKind;
-  #state: CleanupState;
+  #state: CleanupBinding | CleanupReceipt | undefined;
 
   constructor(id: number, kind: CleanupKind, binding: CleanupBinding) {
     this.id = id;
     this.kind = kind;
-    this.#state = { phase: "owned", binding };
+    this.#state = binding;
   }
 
   get failure() {
     const state = this.#state;
-    return state.phase === "failed" ? state.failure.recorded : undefined;
+    return state && "completion" in state ? state.failure : undefined;
   }
 
   dispose(): Promise<void> {
-    const state = this.#state;
-    if (state.phase === "forgotten") return Promise.resolve();
-    if (state.phase !== "owned") return state.completion;
-    if (state.binding.protocol === "synchronous") return this.#releaseSynchronously();
-    const { cleanup, releaseClaim, detach } = state.binding;
-    const completion = this.#beginRelease();
-    void Promise.resolve()
-      .then(() => cleanup())
-      .then(() => {
+    const binding = this.#state;
+    if (!binding) return Promise.resolve();
+    if ("completion" in binding) return binding.completion;
+
+    // Reentrant disposal joins this receipt before user code can run.
+    const completion = Promise.withResolvers<void>();
+    const receipt: CleanupReceipt = { completion: Object.freeze(completion.promise) };
+    this.#state = receipt;
+    const { cleanup, protocol, releaseClaim, detach } = binding;
+    const finish = () => {
+      detach();
+      completion.resolve();
+    };
+    const fail = (error: unknown) => {
+      recordReleaseFailure(error, binding, (failure) => {
+        receipt.failure = failure;
+      });
+      completion.reject(error);
+    };
+    if (protocol === "synchronous") {
+      void receipt.completion.catch(() => undefined);
+      try {
+        assertSynchronous(cleanup(), "Synchronous cleanup must not return a Promise");
         releaseClaim?.();
-      })
-      .then(
-        () => {
-          this.#completeRelease(detach, completion);
-        },
-        (error: unknown) => this.#fail(state.binding, completion, error),
-      );
-    return completion.promise;
+      } catch (error) {
+        fail(error);
+        return receipt.completion;
+      }
+      finish();
+    } else {
+      void Promise.resolve()
+        .then(() => cleanup())
+        .then(() => {
+          releaseClaim?.();
+        })
+        .then(finish, fail);
+    }
+    return receipt.completion;
   }
 
   disposeSynchronously() {
-    this.#releaseSynchronously();
-    const state = this.#state;
-    if (state.phase === "failed") throw state.failure.reason;
-  }
-
-  #releaseSynchronously(): Promise<void> {
-    const state = this.#state;
-    if (state.phase === "forgotten") return Promise.resolve();
-    if (state.phase !== "owned") return state.completion;
-    const completion = this.#beginRelease();
-    void completion.promise.catch(() => undefined);
-    try {
-      assertSynchronous(state.binding.cleanup(), "Synchronous cleanup must not return a Promise");
-      state.binding.releaseClaim?.();
-    } catch (error) {
-      this.#fail(state.binding, completion, error);
-      return completion.promise;
-    }
-    this.#completeRelease(state.binding.detach, completion);
-    return completion.promise;
-  }
-
-  #completeRelease(detach: () => void, completion: PromiseWithResolvers<void>) {
-    this.#state = { phase: "released", completion: completion.promise };
-    detach();
-    completion.resolve();
+    void this.dispose();
+    const failure = this.failure;
+    if (failure) throw failure.reason;
   }
 
   forget() {
-    const state = this.#state;
-    if (state.phase !== "owned") return;
-    this.#state = { phase: "forgotten" };
-    state.binding.detach();
-  }
-
-  #beginRelease() {
-    const completion = Promise.withResolvers<void>();
-    Object.freeze(completion.promise);
-    this.#state = { phase: "releasing", completion: completion.promise };
-    return completion;
-  }
-
-  #fail(binding: CleanupBinding, completion: PromiseWithResolvers<void>, error: unknown) {
-    recordReleaseFailure(error, binding, (failure) => {
-      this.#state = { phase: "failed", completion: completion.promise, failure };
-    });
-    completion.reject(error);
+    const binding = this.#state;
+    if (!binding || "completion" in binding) return;
+    this.#state = undefined;
+    binding.detach();
   }
 }
 
@@ -168,7 +144,7 @@ type PublicationState =
       readonly publication: Publication;
       readonly binding: PublicationBinding;
     }
-  | { readonly phase: "withdrawing" | "withdrawn" }
+  | { readonly phase: "withdrawn" }
   | {
       readonly phase: "failed";
       readonly publication: Publication;
@@ -205,7 +181,7 @@ export class PublicationRecord<Handle extends object = object> {
     const state = this.#state;
     if (state.phase === "creating") throw new TypeError("Publication is still being created");
     if (state.phase !== "owned") return;
-    this.#state = { phase: "withdrawing" };
+    this.#state = { phase: "withdrawn" };
     batchSnapshotNotifications(() => {
       try {
         assertSynchronous(
@@ -218,7 +194,6 @@ export class PublicationRecord<Handle extends object = object> {
         });
         return;
       }
-      this.#state = { phase: "withdrawn" };
       state.binding.detach();
       state.binding.changed();
     });

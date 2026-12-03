@@ -236,8 +236,8 @@ export class Lifetime {
     ) => {
       if (error) unresolved.push(Object.freeze({ id, kind, error: error.snapshot }));
     };
-    for (const record of this.#cleanups) add(record.id, record.kind, record.failure);
-    for (const record of this.#interrupts) add(record.id, record.kind, record.failure);
+    for (const record of this.#cleanups) add(record.id, record.kind, record.failure?.recorded);
+    for (const record of this.#interrupts) add(record.id, record.kind, record.failure?.recorded);
     for (const record of this.#publications)
       add(record.id, "publication", record.failure?.recorded);
     if (this.#timeoutFailure) {
