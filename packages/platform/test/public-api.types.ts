@@ -20,6 +20,7 @@ import {
   type ManifestInput,
   type Platform,
   type PlatformOptions,
+  type PlatformSnapshot,
   type Registration,
   type RegistrationSnapshot,
 } from "@dougongjs/platform";
@@ -29,6 +30,10 @@ const invalidPolicy: Authorizer = {
   authorize: () => false,
 };
 void invalidPolicy;
+
+expectTypeOf<PlatformSnapshot["registrations"][string]>().toEqualTypeOf<
+  RegistrationSnapshot | undefined
+>();
 
 expectTypeOf<ActivationBlocker["code"]>().toEqualTypeOf<
   | "REGISTRATION_DEPENDENCY_MISSING"

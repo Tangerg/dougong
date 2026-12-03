@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, type AnyPlugin } from "dougong";
 import { createPlatform } from "../src";
 import {
@@ -488,9 +488,10 @@ it.each(["select", "remove", "dispose"] as const)(
               live: platform
                 .registrations()
                 .map((registration) => registration.selectedArtifact.revision),
-              projected: Object.values(snapshot.registrations).map(
-                (registration) => registration.selectedArtifact.revision,
-              ),
+              projected: Object.values(snapshot.registrations).map((registration) => {
+                assert.isDefined(registration);
+                return registration.selectedArtifact.revision;
+              }),
             });
           });
           entered.resolve();

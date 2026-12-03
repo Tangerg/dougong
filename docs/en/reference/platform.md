@@ -44,11 +44,11 @@ Platform composes the caller and operation signals when it registers an activati
 
 A failed Registration and its snapshot share one frozen `ErrorSnapshot`. JSON preserves its message, code and causes. The activation Promise rejects with the operation’s error.
 
-The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`.
+The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`. An absent name yields `undefined`.
 
 `RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Independent live-handle getters do not support narrowing across reads; use one captured snapshot for correlated decisions.
 
-When `status === "installed"`, the same snapshot has an `ArtifactOrigin` in `activeOrigin` and `stopped`, `running` or `changing` execution. Type narrowing makes the origin directly readable. Installed means the committed origin matches the selection; it does not imply running execution. Origin and execution come from one Core installation snapshot. Other Registration states may still retain the previous committed origin.
+When `status === "installed"`, the same snapshot has an `ArtifactOrigin` in `activeOrigin` and `stopped`, `running` or `changing` execution. Type narrowing makes the origin directly readable. Installed means the committed origin matches the selection; it does not imply running execution. Origin and execution come from the same Core Installation handle. Other Registration states may still retain the previous committed origin.
 
 `status === "quarantined"` and `execution === "quarantined"` imply each other within the same snapshot; `activeOrigin` may still be `undefined`. When `execution === undefined`, `activeOrigin` is also `undefined`. An existing execution does not guarantee an Artifact origin.
 

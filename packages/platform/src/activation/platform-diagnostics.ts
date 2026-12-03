@@ -8,7 +8,7 @@ export interface PlatformSnapshot {
   readonly id: string;
   readonly apiVersion: string;
   readonly status: PlatformStatus;
-  readonly registrations: Readonly<Record<string, RegistrationSnapshot>>;
+  readonly registrations: Readonly<Partial<Record<string, RegistrationSnapshot>>>;
 }
 
 export interface PlatformFacts<Reference> {

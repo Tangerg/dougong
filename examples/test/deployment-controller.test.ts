@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
   asyncDisposeSymbol,
   createHost,
@@ -238,9 +238,10 @@ describe("deployment requests", () => {
       const snapshot = deployment.diagnostics.get();
       if (snapshot.registrations.left?.selectedArtifact.revision !== nextLeft.revision) return;
       observed.push(
-        Object.values(snapshot.registrations).map(
-          (registration) => `${registration.name}@${registration.selectedArtifact.revision}`,
-        ),
+        Object.values(snapshot.registrations).map((registration) => {
+          assert.isDefined(registration);
+          return `${registration.name}@${registration.selectedArtifact.revision}`;
+        }),
       );
       if (deployment.catalog.get(nextRight.manifest.name, nextRight.revision))
         deployment.catalog.remove(nextRight);

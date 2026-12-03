@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 import { createHost, definePlugin, disposeSymbol } from "dougong";
 import { createPlatform, type Artifact } from "../src";
 import { RegistrationRecord } from "../src/catalog/registration";
@@ -16,9 +16,10 @@ it("accepts a whole selection before notifying observers or cancelling supersede
       async load(name: string, signal: AbortSignal) {
         signal.addEventListener("abort", () => {
           cancelled.push(
-            Object.values(platform.diagnostics.get().registrations).map(
-              (registration) => registration.name + "@" + registration.selectedArtifact.revision,
-            ),
+            Object.values(platform.diagnostics.get().registrations).map((registration) => {
+              assert.isDefined(registration);
+              return registration.name + "@" + registration.selectedArtifact.revision;
+            }),
           );
         });
         entered.resolve();
@@ -37,9 +38,10 @@ it("accepts a whole selection before notifying observers or cancelling supersede
   const observed: string[][] = [];
   const subscription = platform.diagnostics.subscribe(() => {
     observed.push(
-      Object.values(platform.diagnostics.get().registrations).map(
-        (registration) => registration.name + "@" + registration.selectedArtifact.revision,
-      ),
+      Object.values(platform.diagnostics.get().registrations).map((registration) => {
+        assert.isDefined(registration);
+        return registration.name + "@" + registration.selectedArtifact.revision;
+      }),
     );
     if (platform.catalog.get("right", right.revision)) platform.catalog.remove(right);
   });

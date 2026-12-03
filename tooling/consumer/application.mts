@@ -193,6 +193,12 @@ assert(
     selected.name && platform.catalog.list().includes(selected.selectedArtifact),
   "Packed Platform collections lost the selected artifact or its diagnostic entry",
 );
+const registrationSnapshots = platform.diagnostics.get().registrations;
+const missing: (typeof registrationSnapshots)[string] = undefined;
+assert(
+  registrationSnapshots["not-selected"] === missing,
+  "A missing diagnostic name must yield undefined",
+);
 assert(platform.registrations()[0] === selected, "Registration enumeration lost selected identity");
 // Selection belongs to Platform. An outstanding Core borrow must keep its committed origin and value together.
 const next = platform.catalog.add({
