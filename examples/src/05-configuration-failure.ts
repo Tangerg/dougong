@@ -7,7 +7,7 @@ import {
   optional,
   service,
 } from "dougong";
-import { exampleResult, expectFailure, type ExampleResult } from "./example.js";
+import { exampleResult, expectFailure, type ExampleResult } from "./example.ts";
 
 interface Cache {
   readonly capacity: number;

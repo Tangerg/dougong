@@ -5,12 +5,10 @@ export function inspectModuleImport(
   publicEntries,
   report,
 ) {
-  if (specifier.startsWith(".") && !/\.(?:js|mjs|cjs|json)$/.test(specifier))
-    report(
-      "modules.esm",
-      "relative source imports require explicit runtime extensions for NodeNext consumers",
-      node,
-    );
+  const runtimeExtension =
+    sourcePackage === "examples" ? /\.(?:ts|js|mjs|cjs|json)$/ : /\.(?:js|mjs|cjs|json)$/;
+  if (specifier.startsWith(".") && !runtimeExtension.test(specifier))
+    report("modules.esm", "relative source imports require an explicit runtime extension", node);
   if (sourcePackage !== "examples" && builtin)
     report("runtime.portable", "runtime libraries cannot import Node built-ins", node);
   if (sourcePackage === "reactive" && !specifier.startsWith("."))

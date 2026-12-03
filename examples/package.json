@@ -6,17 +6,9 @@
   "engines": {
     "node": "^24.22.0 || >=26.10.0"
   },
-  "sideEffects": true,
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
   "scripts": {
-    "build": "vite build",
-    "example": "pnpm -w build && node dist/run.js",
-    "benchmark": "pnpm -w build && node dist/benchmark.js"
+    "example": "pnpm -w build && node src/run.ts",
+    "benchmark": "pnpm -w build && node src/benchmark.ts"
   },
   "dependencies": {
     "dougong": "workspace:*",

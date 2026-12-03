@@ -10,7 +10,6 @@
     "vitest.config.ts",
     "tooling/library-build.mts",
     "packages/*/vite.config.ts",
-    "examples/vite.config.ts",
     "docs/.vitepress/config.mts",
     "docs/.vitepress/theme/index.ts"
   ]

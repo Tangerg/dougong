@@ -3,15 +3,12 @@ import generateDeclarations from "unplugin-dts/vite";
 import { libraryEntrypoints } from "./packages.mjs";
 import { runtimeBaseline } from "./runtime-baseline.mjs";
 
-export function libraryBuild(
-  manifest: {
-    readonly name: string;
-    readonly type: string;
-    readonly exports: Readonly<Record<string, { readonly types: string; readonly import: string }>>;
-    readonly dependencies?: Readonly<Record<string, string>>;
-  },
-  programs: Record<string, string> = {},
-) {
+export function libraryBuild(manifest: {
+  readonly name: string;
+  readonly type: string;
+  readonly exports: Readonly<Record<string, { readonly types: string; readonly import: string }>>;
+  readonly dependencies?: Readonly<Record<string, string>>;
+}) {
   const entries = Object.fromEntries(
     libraryEntrypoints(manifest).map(({ name, source }) => [name, source]),
   );
@@ -28,7 +25,7 @@ export function libraryBuild(
     build: {
       target: [...runtimeBaseline.buildTargets],
       lib: {
-        entry: { ...entries, ...programs },
+        entry: entries,
         formats: ["es"],
         fileName: (_format, entry) => `${entry}.js`,
       },

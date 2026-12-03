@@ -1,8 +1,9 @@
 import { setTimeout as scheduleTimeout } from "node:timers";
 import { DougongError } from "dougong";
 import { describe, expect, it, vi } from "vitest";
-import { expectFailure } from "../src/example";
-import { benchmarkStartup, concepts, runAllExamples } from "../src/index";
+import { concepts, expectFailure } from "../src/example";
+import { benchmarkStartup } from "../src/startup-benchmark";
+import { runAllExamples } from "../src/suite";
 
 describe("the learning path", () => {
   it("propagates unexpected failures and rejects accidental success in failure demonstrations", async () => {

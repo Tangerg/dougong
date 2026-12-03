@@ -8,7 +8,7 @@ import {
 } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
 import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 interface Track {
   readonly query: string;

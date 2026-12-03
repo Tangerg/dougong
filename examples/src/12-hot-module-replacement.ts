@@ -1,6 +1,6 @@
 import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
 import { createPlatform, MemoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 interface View {
   readonly id: string;

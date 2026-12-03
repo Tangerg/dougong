@@ -7,7 +7,7 @@ import {
   type LifetimeSnapshot,
   type Task,
 } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 interface Panel {
   readonly id: string;

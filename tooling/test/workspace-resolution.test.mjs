@@ -161,7 +161,7 @@ it("derives runtime test resolution from the TypeScript workspace paths", async 
 it("keeps the installed dependency in control of both root and subpath runtime imports", async () => {
   const configuration = await loadConfigFromFile(
     { command: "build", mode: "production" },
-    fileURLToPath(new URL("../../examples/vite.config.ts", import.meta.url)),
+    fileURLToPath(new URL("../../packages/platform/vite.config.ts", import.meta.url)),
   );
   const external = configuration.config.build.rollupOptions.external;
   const matches = (id) => (typeof external === "function" ? external(id) : external.includes(id));

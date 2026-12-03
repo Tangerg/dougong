@@ -1,5 +1,5 @@
 import { asyncDisposeSymbol, createHost, definePlugin, type ChildLifetime } from "dougong";
-import { exampleResult, whenAborted, type ExampleResult } from "./example.js";
+import { exampleResult, whenAborted, type ExampleResult } from "./example.ts";
 
 export async function lifetimeOwnership(): Promise<ExampleResult> {
   const trace: string[] = [];

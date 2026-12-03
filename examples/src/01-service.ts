@@ -1,5 +1,5 @@
 import { createHost, definePlugin, service } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 interface Clock {
   now(): string;

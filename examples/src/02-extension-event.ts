@@ -7,7 +7,7 @@ import {
   type Contribution,
   type ContributionView,
 } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 interface Command {
   readonly id: string;

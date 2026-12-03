@@ -1,6 +1,6 @@
 import { createHost, definePlugin } from "dougong";
 import { batch, computed, observe, signal } from "@dougongjs/reactive";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 export async function reactiveLifetime(): Promise<ExampleResult> {
   const origin = signal("https://api.example");

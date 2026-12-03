@@ -1,16 +1,16 @@
-import { serviceBasics } from "./01-service.js";
-import { extensionAndEvent } from "./02-extension-event.js";
-import { lifetimeOwnership } from "./03-lifetime.js";
-import { reactiveLifetime } from "./04-reactive.js";
-import { configurationAndFailure } from "./05-configuration-failure.js";
-import { contractsAndGroups } from "./06-contracts-groups.js";
-import { diagnostics } from "./07-diagnostics.js";
-import { lazyPlatform } from "./08-platform.js";
-import { planetScenario } from "./09-planet.js";
-import { lynxScenario } from "./10-lynx.js";
-import { declarativePlan } from "./11-declarative-plan.js";
-import { hotModuleReplacement } from "./12-hot-module-replacement.js";
-import type { Example, ExampleResult } from "./example.js";
+import { serviceBasics } from "./01-service.ts";
+import { extensionAndEvent } from "./02-extension-event.ts";
+import { lifetimeOwnership } from "./03-lifetime.ts";
+import { reactiveLifetime } from "./04-reactive.ts";
+import { configurationAndFailure } from "./05-configuration-failure.ts";
+import { contractsAndGroups } from "./06-contracts-groups.ts";
+import { diagnostics } from "./07-diagnostics.ts";
+import { lazyPlatform } from "./08-platform.ts";
+import { planetScenario } from "./09-planet.ts";
+import { lynxScenario } from "./10-lynx.ts";
+import { declarativePlan } from "./11-declarative-plan.ts";
+import { hotModuleReplacement } from "./12-hot-module-replacement.ts";
+import type { Example, ExampleResult } from "./example.ts";
 
 const examples: ReadonlyArray<Example> = [
   serviceBasics,

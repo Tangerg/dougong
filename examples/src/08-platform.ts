@@ -1,7 +1,7 @@
 import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
-import { actionActivation, type ActionDeclaration } from "./action-declaration.js";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 type Command = ActionDeclaration & { readonly run: () => string };
 const remoteAction = Object.freeze({ id: "remote.run", title: "Run remote command" });

@@ -38,7 +38,6 @@ export function analyzeDependencies(workspace = process.cwd()) {
       exclude: [
         "**/node_modules/**",
         "packages/*/dist/**",
-        "examples/dist/**",
         "docs/.vitepress/dist/**",
         "docs/.vitepress/cache/**",
       ],
@@ -65,7 +64,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
 
   for (const source of program.getSourceFiles()) {
     const file = relativePath(source.fileName);
-    if (!workspaceFile(file) || /^(?:packages\/[^/]+|examples)\/dist\//.test(file)) continue;
+    if (!workspaceFile(file) || /^packages\/[^/]+\/dist\//.test(file)) continue;
     const imports = [];
     const dependencies = new Set();
     const visit = (node) => {

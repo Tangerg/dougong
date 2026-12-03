@@ -1,7 +1,7 @@
 import { createHost, definePlugin, service } from "dougong";
 import { MemoryLoader } from "@dougongjs/platform";
-import { DeploymentController } from "./deployment-controller.js";
-import { exampleResult, expectFailure, type ExampleResult } from "./example.js";
+import { DeploymentController } from "./deployment-controller.ts";
+import { exampleResult, expectFailure, type ExampleResult } from "./example.ts";
 
 interface Greeter {
   greet(): string;

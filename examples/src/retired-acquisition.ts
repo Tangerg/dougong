@@ -1,5 +1,5 @@
 import { asyncDisposeSymbol, type LifetimeContext } from "dougong";
-import { abandonOnAbort } from "./abandon-on-abort.js";
+import { abandonOnAbort } from "./abandon-on-abort.ts";
 
 export type AcquisitionResult<T> =
   | { readonly status: "acquired"; readonly value: T }

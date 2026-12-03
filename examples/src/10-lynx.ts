@@ -7,8 +7,8 @@ import {
   type ContributionView,
 } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
-import { actionActivation, type ActionDeclaration } from "./action-declaration.js";
-import { exampleResult, expectFailure, type ExampleResult } from "./example.js";
+import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
+import { exampleResult, expectFailure, type ExampleResult } from "./example.ts";
 
 interface Filesystem {
   read(path: string): Promise<string>;

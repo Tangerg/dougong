@@ -1,5 +1,5 @@
 import { createHost, definePlugin, optional, service, type Service } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.js";
+import { exampleResult, type ExampleResult } from "./example.ts";
 
 interface WorkspaceStore {
   readonly workspace: string;

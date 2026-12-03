@@ -1,4 +1,4 @@
-import { benchmarkStartup } from "./startup-benchmark.js";
+import { benchmarkStartup } from "./startup-benchmark.ts";
 
 const result = await benchmarkStartup();
 console.log(`${result.plugins} plugins × ${result.delayMilliseconds} ms setup`);
