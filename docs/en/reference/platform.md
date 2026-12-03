@@ -46,7 +46,7 @@ When `status === "installed"`, the same snapshot has an `ArtifactOrigin` in `act
 
 `status === "quarantined"` and `execution === "quarantined"` imply each other within the same snapshot; `activeOrigin` may still be `undefined`. When `execution === undefined`, `activeOrigin` is also `undefined`. An existing execution does not guarantee an Artifact origin.
 
-Diagnostics materialize snapshots when read or observed by a subscriber. Consecutive unobserved selections do not repeatedly traverse every Registration. Unchanged snapshots preserve identity, and unrelated Core activity does not notify Platform observers. A subscription establishes its comparison baseline from the current state. Disposal retains a final snapshot and detaches runtime resources. Registration lookups share one installation index for each immutable Core snapshot.
+Diagnostics materialize snapshots when read or observed by a subscriber. Consecutive unobserved selections do not repeatedly traverse every Registration. Unchanged snapshots preserve identity, and unrelated Core activity does not notify Platform observers. A subscription establishes its comparison baseline from the current state. Disposal retains a final snapshot and detaches runtime resources. Each Registration reads execution state and origin from its bound Installation handle. A new installation with the same ID has its own identity.
 
 Host diagnostic reads belong to observation. A failed read propagates to its reader or notification reporter; it cannot reject an already committed selection or activation, or prevent disposal from cancelling admitted preparation.
 

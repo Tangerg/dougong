@@ -62,7 +62,7 @@ flowchart TD
 | 进行中的激活与完成 | Platform 登记与移除活跃操作。每个操作持有本次取消信号、向 Core 交接的标记和完成回执 | 改选按所涉 Registration 取消准备中的操作。关闭等待已登记操作的回执 |
 | 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | 同一个捕获的策略方法分别执行加载准入和最终 Plan 的激活准入 |
 | 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度。每次写入先传播依赖失效，再按订阅顺序通知。每个订阅负责从节点和所属队列同时撤回 | bridge 读外部 Readable。observe 启动当前子代次的释放时，用该次释放的 Promise 替换回调。后续关闭共享结果 |
-| 日志和诊断 | Instance 的 Lifetime 撤回作用域内的日志方法。`SnapshotPublisher` 发布状态，订阅自己持有监听回调 | 退订和关闭发布者都从待投递队列中移除同一订阅。Platform 持有对 Host 的诊断订阅，按不可变 Host 快照复用安装索引 |
+| 日志和诊断 | Instance 的 Lifetime 撤回作用域内的日志方法。`SnapshotPublisher` 发布状态，订阅自己持有监听回调 | 退订和关闭发布者都从待投递队列中移除同一订阅。Platform 持有对 Host 的诊断订阅，用 Host 快照身份感知变化，Registration 直接读取持有的 Installation |
 | 版本、归档与发行记录 | 包清单声明发布内容。发布会话拥有私有 staging、核验结果及恢复义务。注册表与 Git 持有各自的提交事实 | 只有经过打包消费者核验、注册表回读和来源校验的产物才进入 Git 发行记录 |
 
 Host 从空图和修订零开始。首次安装与后续变更都经由 `host.change()` → `host.plan()` → `host.apply()`。启动和停止直接从已提交的安装图准备转换，与安装变更进入同一个执行器。Platform 先对选中修订准入和加载，再将一组选择及移除编译为一个 Core Plan。应用从 Host 取得结构化借用和诊断，从 Reactive 取得信号和观察工具。外部副作用归应用或适配器管理。

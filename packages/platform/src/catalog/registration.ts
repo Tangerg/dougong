@@ -12,6 +12,11 @@ import { registrationUnavailableCode } from "../errors/error-codes.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
 
+function committedStatus(installation: Installation | undefined) {
+  const status = installation?.status;
+  return status === "pending" || status === "removed" ? undefined : status;
+}
+
 // Outside installed and quarantined, the Core execution and its committed origin vary together.
 type ExecutionProjection =
   | { readonly activeOrigin: undefined; readonly execution: undefined }
@@ -161,9 +166,9 @@ export class RegistrationRecord<Reference> {
   // The bound identity drives this Registration only while Core still commits it.
   get installation() {
     const state = this.#state;
-    if (state.phase !== "selected" || !state.installation) return undefined;
-    const { status } = state.installation;
-    return status === "pending" || status === "removed" ? undefined : state.installation;
+    if (state.phase === "selected" && committedStatus(state.installation) !== undefined)
+      return state.installation;
+    return undefined;
   }
 
   bindInstallation(installation: Installation) {
@@ -186,9 +191,7 @@ export class RegistrationRecord<Reference> {
 
   get status(): RegistrationStatus {
     const state = this.#state;
-    return state.phase === "removed"
-      ? "removed"
-      : this.#projectState(state, this.installation).status;
+    return state.phase === "removed" ? "removed" : this.#projectState(state).status;
   }
 
   select(artifact: Artifact<Reference>) {
@@ -230,13 +233,10 @@ export class RegistrationRecord<Reference> {
     };
   }
 
-  snapshot(
-    installation: InstallationSnapshot | undefined,
-    previous?: RegistrationSnapshot,
-  ): RegistrationSnapshot {
+  snapshot(previous?: RegistrationSnapshot): RegistrationSnapshot {
     const state = this.#requireSelected();
     const selectedArtifact = describeArtifact(state.artifact);
-    const projection = this.#projectState(state, installation);
+    const projection = this.#projectState(state);
     if (
       previous &&
       previous.selectedArtifact === selectedArtifact &&
@@ -258,12 +258,9 @@ export class RegistrationRecord<Reference> {
 
   #projectState(
     state: Extract<RegistrationState<Reference>, { readonly phase: "selected" }>,
-    installation: Pick<Installation, "origin" | "status"> | undefined,
   ): RegistrationStateSnapshot {
-    const execution = installation?.status;
-    if (execution === "pending" || execution === "removed")
-      throw new TypeError("Registration execution must come from a committed Installation");
-    const activeOrigin = readArtifactOrigin(installation?.origin, this.#platformId, this.name);
+    const execution = committedStatus(state.installation);
+    const activeOrigin = this.activeOrigin;
     if (execution === "quarantined")
       return { activeOrigin, execution, status: "quarantined", error: state.error };
     const projection =

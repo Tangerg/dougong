@@ -648,7 +648,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         apiVersion: this.apiVersion,
         status: this.status,
         registrations: this.#registrations,
-        hostSnapshot: this.#hostSnapshot,
       },
       previous,
     );

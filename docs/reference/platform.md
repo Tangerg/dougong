@@ -46,7 +46,7 @@ Platform 在登记激活操作时组合调用方信号与操作自己的信号�
 
 `status === "quarantined"` 与 `execution === "quarantined"` 在同一快照中双向成立；此时 `activeOrigin` 仍可能为 `undefined`。`execution === undefined` 时，`activeOrigin` 也必为 `undefined`；执行存在则不保证存在 Artifact 来源。
 
-诊断快照在读取或被订阅观察时物化；没有观察者的连续选择不会反复遍历全部 Registration。未变化的快照保持同一对象身份，无关 Core 活动不会通知 Platform 观察者。订阅从当前状态建立比较基线，释放后保留最终快照并断开运行资源。同一份不可变 Core 快照上的 Registration 查询共用安装索引。
+诊断快照在读取或被订阅观察时物化；没有观察者的连续选择不会反复遍历全部 Registration。未变化的快照保持同一对象身份，无关 Core 活动不会通知 Platform 观察者。订阅从当前状态建立比较基线，释放后保留最终快照并断开运行资源。每个 Registration 的执行状态和来源都读取它绑定的 Installation 句柄；同名的新安装拥有独立身份。
 
 Host 诊断读取属于观察行为。读取失败传给读取方或通知错误报告器；它不能让已经提交的选择、激活返回命令失败，也不能阻止关闭流程取消已接纳的准备工作。
 

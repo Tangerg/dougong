@@ -1,4 +1,4 @@
-import type { HostSnapshot, InstallationSnapshot, SnapshotView } from "dougong";
+import type { SnapshotView } from "dougong";
 import { ReadonlyMapSnapshot } from "dougong/advanced";
 import type { RegistrationRecord, RegistrationSnapshot } from "../catalog/registration.js";
 import type { HostObservation } from "./host-observation.js";
@@ -17,22 +17,6 @@ export interface PlatformFacts<Reference> {
   readonly apiVersion: string;
   readonly status: PlatformStatus;
   readonly registrations: ReadonlyMap<string, RegistrationRecord<Reference>>;
-  readonly hostSnapshot: HostSnapshot | undefined;
-}
-
-// Platforms sharing an immutable Core snapshot can use the same installation index.
-const installationsBySnapshot = new WeakMap<
-  HostSnapshot,
-  ReadonlyMap<string, InstallationSnapshot>
->();
-
-function installationById(snapshot: HostSnapshot, id: string) {
-  let index = installationsBySnapshot.get(snapshot);
-  if (!index) {
-    index = new Map(snapshot.installations.map((installation) => [installation.id, installation]));
-    installationsBySnapshot.set(snapshot, index);
-  }
-  return index.get(id);
 }
 
 // Unchanged registrations keep their snapshot identity so subscribers can compare by reference.
@@ -44,11 +28,7 @@ export function projectPlatformSnapshot<Reference>(
     previous?.status !== facts.status || previous.registrations.size !== facts.registrations.size;
   const entries = [...facts.registrations].map(([name, registration]) => {
     const before = previous?.registrations.get(name);
-    const installation =
-      facts.hostSnapshot && registration.installation
-        ? installationById(facts.hostSnapshot, registration.id)
-        : undefined;
-    const next = registration.snapshot(installation, before);
+    const next = registration.snapshot(before);
     if (before !== next) changed = true;
     return [name, next] as const;
   });
