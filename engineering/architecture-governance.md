@@ -415,3 +415,30 @@ Node 24.22.0 首次默认运行有 1,314 项通过，3 项触及发布夹具的 
 Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项测试，行覆盖率 99.01%，依赖图零环。最后一批另以发行声明验证稀疏索引，Node、Chromium、Firefox、WebKit 的 tarball 消费者均通过。Chromium 在实际构建的中英文站点从侧栏进入迁移页和两份 API 参考，核对了新读取方式、取消等待及关闭准入。
 
 在本工作树运行 `pnpm install --frozen-lockfile` 后，使用仓库支持的 Node 24.22.0 或 26.10.0 运行 `pnpm check`。入口可分别用 `pnpm examples`、`pnpm examples:benchmark`、`pnpm check:consumer` 和 `pnpm docs:build` 复跑。
+
+## 第十五轮
+
+上一轮 7 个提交已快进合并并推送，远端 `main` 回读为 `fb9215db66d0cfb0f700fba32fd827af171fcc30`。本轮从该提交建立 `dougong-architecture-round15` 工作树和 `codex/architecture-round15` 分支，由当前 agent 独立实施、验证并复审。
+
+| 提交 | 删除的路径与调用迁移 | 真实入口与验证 |
+| --- | --- | --- |
+| `f74b285` | 校验异常和诊断共用一次路径捕获。异常的 `issue.path` 现在直接提供字符串和数值，第三方验证器仍可返回 `{ key }`。 | 756 项 Core 和 Platform 测试。用构建后的 SDK 调用 `host.plan()`，异常和记录共享冻结数组，路径的 JSON 都为 `["port",2,"Symbol(field)","Infinity"]`。 |
+| `7f8aed5` | Engine 在登记扩展点之前检查 Host 状态。删除贡献注册表内的封存标志、空视图工厂和可选 owner 转发方法。 | 实际触发恢复失败，隔离后的新请求抛出 `HOST_QUARANTINED`，先前取得的视图仍可读取最终 ID。540 项 Core 测试覆盖了迟到退出、重新启动和视图回收。 |
+| `3d1d80c` | 三个维护命令合为 `pnpm generate`。写入和检查消费同一份差异清单，删除权威原语会清理两个包中的生成副本。 | 338 项工具测试通过。在临时工作区用真实 CLI 同时修复包导出和原语，验证缺失副本、源文件撤销、手写文件冲突、文档标记错误和重复运行。 |
+| `154856b` | 工厂签发可安装声明。删除 install 和 update 对作者合同的第二套类型推演。编写对象用 `PluginAuthoring`，组合后重新 `definePlugin`，未知声明通过本地 `capturePluginDeclaration`。 | 821 项 Core、Platform 与示例测试。分别构建的两个 SDK 之间，重新捕获后可以 plan、apply、start 并读到服务值 42。构建声明拒绝未捕获对象，运行时也拒绝 `Object.assign` 产生的副本。Node 和三种浏览器的 tarball 消费者通过。 |
+| `71073bf` | 安装图给 Plan 和 Host 快照提供同一份绑定报告。删除单独的绑定查询，以及每次创建快照时按分组重复存储的成员 ID。 | 同一组 821 项测试通过。真实 SDK 从 `snapshot.bindings` 读取提供者，按 `installation.groupId` 读取成员。级联移除后旧快照仍可读，提交快照中的分组会得到 `GROUP_FOREIGN`。 |
+
+### 边界复查
+
+- Core 的声明工厂收取第三方 schema 和插件，Platform 的 Loader 在模块进入本地 Core 时调用捕获工厂。授权先于模块求值，最终 Plan 仍检查间接受影响的安装。Catalog 的交付修订和 Engine 的执行修订有不同的提交时刻。
+- 已有贡献视图和 Reactive 的 `bridge`、`observe` 仍负责断开各自的订阅和子生命周期。隔离期间的迟到通知由 Engine 收尾。Group 诊断继续投影为普通数据，执行权限属于 ChangeSet 签发的句柄。
+- 核对了资源退出与错误报告、配置捕获与缓存、契约标识和依赖图、四个包入口、示例 CLI、发布工具及双语站点。Core 和 Reactive 的生成副本保证两个包可以独立发行。站点使用 VitePress，本轮迁移无需转换数据库或个人文件。
+- Flame 的主工作树和已有工作树固定 0.15.0，其插件适配器通过捕获工厂返回声明。Planet 的前端固定 0.5.0，沿用第十三轮记录的安装迁移。仓外三处源码没有读取本轮移除的诊断字段或查询方法。升级时若插件跨 Core 副本传递，需由接收方的本地工厂捕获。
+
+下次修改校验路径的表示，只需改 `packages/dougong/src/contracts/validation-issues.ts`。此前异常构造器和错误记录器分别复制路径，包装键、符号和非有限数值在两处产生不同结果。各项 breaking 的替换用法见[迁移指南](../docs/guide/migrating-to-0.16.md)。
+
+### 集成验证与复跑
+
+从该工作树执行 `pnpm install --frozen-lockfile` 和 `pnpm check`。需要单独复跑时，生成工具用 `pnpm test --coverage.enabled=false tooling/test/generate.test.mjs`，SDK 用 `pnpm examples`、`pnpm check:api` 和 `pnpm check:consumer`。构建文档用 `pnpm docs:build`。
+
+在功能提交 `71073bf` 上，Node 26.10.0 通过本轮 5 个受影响测试文件的 50 项用例。示例启动基准已运行。Chromium 从实际构建的中英文站点侧栏分别进入迁移指南、Core API 参考和机械守卫页面，核对了新的调用方式与生成命令。

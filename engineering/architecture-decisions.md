@@ -224,4 +224,4 @@ Platform 只报告诊断订阅者的失败。它与 Host 的 `onError` 使用同
 
 ## 清单从实际目录或标记派生
 
-运行版本投影读取带 `runtime-baseline` 标记的 Markdown，内部协议生成器读取 `tooling/internal` 目录，站点侧边栏读取迁移指南和发布说明文件。新增页面或文件不需要再登记第二份清单；标记残缺仍会明确失败。生成文件只有 `pnpm generate:*` 一个写入方，构建不改写源码，`check:generated` 负责拒绝漂移。
+运行版本投影读取带 `runtime-baseline` 标记的 Markdown，内部协议生成器读取 `tooling/internal` 目录，站点侧边栏读取迁移指南和发布说明文件。新增页面或文件不需要再登记第二份清单；标记残缺仍会明确失败。`pnpm generate` 更新生成文件并清理已删除原语的副本。`pnpm check:generated` 读取同一份差异清单，列出过期路径。
