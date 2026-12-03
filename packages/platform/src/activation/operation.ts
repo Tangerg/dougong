@@ -1,18 +1,24 @@
-import type { RegistrationRecord } from "./registration.js";
-import { PlatformError } from "../errors/platform-error.js";
-import { selectionSupersededCode } from "../errors/error-codes.js";
+import type { Selection } from "./registration.js";
 import type { ActivationPlan } from "./plan.js";
 
 export class ActivationOperation<Reference> {
   readonly signal: AbortSignal;
-  readonly #controller = new AbortController();
+  readonly #caller: AbortSignal | undefined;
   #handedOff = false;
   readonly #completion = Promise.withResolvers<void>();
   readonly plan: ActivationPlan<Reference>;
 
-  constructor(plan: ActivationPlan<Reference>, caller: AbortSignal | undefined) {
-    const owned = this.#controller.signal;
-    this.signal = caller === undefined ? owned : AbortSignal.any([owned, caller]);
+  constructor(
+    plan: ActivationPlan<Reference>,
+    session: AbortSignal,
+    caller: AbortSignal | undefined,
+  ) {
+    const signals = [session];
+    if (caller) signals.push(caller);
+    for (const selection of plan.selections) signals.push(selection.signal);
+    for (const removal of plan.removals) signals.push(removal.signal);
+    this.signal = AbortSignal.any(signals);
+    this.#caller = caller;
     this.plan = plan;
   }
 
@@ -26,30 +32,14 @@ export class ActivationOperation<Reference> {
   handoff() {
     this.signal.throwIfAborted();
     this.#handedOff = true;
+    // The Core command now excludes reselection and disposal. Only its caller can cancel it.
+    return this.#caller;
   }
 
-  statusFor(registration: RegistrationRecord<Reference>, revision: number) {
-    if (this.plan.removals.get(registration) === revision) return "removing";
-    if (this.plan.selections.get(registration)?.revision === revision) return "activating";
+  statusFor(selection: Selection<Reference>) {
+    if (this.plan.removals.has(selection)) return "removing";
+    if (this.plan.selections.has(selection)) return "activating";
     return undefined;
-  }
-
-  supersede(registration: RegistrationRecord<Reference>) {
-    if (
-      !this.#handedOff &&
-      (this.plan.selections.has(registration) || this.plan.removals.has(registration))
-    ) {
-      this.#controller.abort(
-        new PlatformError(
-          selectionSupersededCode,
-          `Selection for '${registration.name}' changed during activation`,
-        ),
-      );
-    }
-  }
-
-  cancel() {
-    this.#controller.abort();
   }
 
   finish() {

@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "dougong";
 import { createPlatform, MemoryLoader } from "../src";
-import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
+import {
+  add,
+  deferred,
+  emptyPlugin,
+  fixture,
+  nextTurn,
+  select,
+  VALUE,
+  valuePlugin,
+} from "./fixtures";
 
 describe("Platform lifecycle", () => {
   it("exposes every operation as a standalone function", async () => {
@@ -137,6 +146,30 @@ describe("Platform lifecycle", () => {
     await nextTurn();
     expect(setup).not.toHaveBeenCalled();
     expect(host.installation(registration.id)).toBeUndefined();
+  });
+
+  it("admits a new activation after a Service borrow prevents disposal", async () => {
+    const { host, platform } = fixture(
+      new Map([
+        ["one", valuePlugin("sample", 1)],
+        ["two", valuePlugin("sample", 2)],
+      ]),
+    );
+    const registration = await select(platform, "sample", "one");
+    try {
+      await platform.activate([registration]);
+      await host.start();
+      await host.use(VALUE, async () => {
+        await expect(platform[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "HOST_BUSY" });
+      });
+      await platform.select([add(platform, "sample", "two", "2.0.0")]);
+      await platform.activate([registration]);
+      expect(registration.activeOrigin?.revision).toBe("2.0.0");
+      expect(await host.use(VALUE, ({ value }) => value)).toBe(2);
+    } finally {
+      await platform[Symbol.asyncDispose]();
+      await host.stop();
+    }
   });
 
   it("retains ownership when Core rejects removal", async () => {

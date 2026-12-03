@@ -46,8 +46,8 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
 }
 
 export class ActivationPlan<Reference> {
-  readonly selections: ReadonlyMap<RegistrationRecord<Reference>, Selection<Reference>>;
-  readonly removals: ReadonlyMap<RegistrationRecord<Reference>, number>;
+  readonly selections: ReadonlySet<Selection<Reference>>;
+  readonly removals: ReadonlySet<Selection<Reference>>;
   readonly #registrations: ReadonlyMap<string, RegistrationRecord<Reference>>;
   readonly #parents: ReadonlyMap<string, string | undefined>;
   readonly #rootBlockers: ReadonlyArray<ActivationBlocker>;
@@ -57,12 +57,12 @@ export class ActivationPlan<Reference> {
     roots: ReadonlyArray<RegistrationRecord<Reference>>,
     removing: ReadonlyArray<RegistrationRecord<Reference>> = [],
   ) {
-    const selections = new Map<RegistrationRecord<Reference>, Selection<Reference>>();
+    const selections = new Set<Selection<Reference>>();
     const blockers: ActivationBlocker[] = [];
-    const removals = new Map(removing.map((record) => [record, record.selectionRevision]));
+    const removals = new Set(removing.map((record) => record.selection));
     const parents = new Map<string, string | undefined>();
     const admitted = roots.filter((root) => {
-      if (!removals.has(root)) return true;
+      if (!removals.has(root.selection)) return true;
       blockers.push(
         blocker(
           registrationDependencyMissingCode,
@@ -77,12 +77,12 @@ export class ActivationPlan<Reference> {
       function* (registration) {
         for (const name of Object.keys(registration.selectedArtifact.manifest.dependencies)) {
           const dependency = registrations.get(name);
-          if (dependency && !removals.has(dependency)) yield dependency;
+          if (dependency && !removals.has(dependency.selection)) yield dependency;
         }
       },
       {
         enter: (registration, parent) => parents.set(registration.name, parent?.name),
-        leave: (registration) => selections.set(registration, registration.capture()),
+        leave: (registration) => selections.add(registration.selection),
       },
     );
     this.selections = selections;
@@ -96,7 +96,7 @@ export class ActivationPlan<Reference> {
   preview(): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(
-        Array.from(this.removals, ([registration, revision]) =>
+        Array.from(this.removals, ({ registration, revision }) =>
           Object.freeze({
             registrationId: registration.id,
             selectionRevision: revision,
@@ -104,12 +104,12 @@ export class ActivationPlan<Reference> {
         ),
       ),
       selections: Object.freeze(
-        Array.from(this.selections.values(), (selection) =>
+        Array.from(this.selections, (selection) =>
           Object.freeze({
             registrationId: selection.registration.id,
             selectionRevision: selection.revision,
             artifact: describeArtifact(selection.artifact),
-            action: selection.registration.actionFor(selection.artifact),
+            action: selection.action,
           }),
         ),
       ),
@@ -125,11 +125,11 @@ export class ActivationPlan<Reference> {
   #blockers() {
     const candidate = new Map<string, ArtifactDescriptor>();
     for (const registration of this.#registrations.values()) {
-      if (this.removals.has(registration)) continue;
+      if (this.removals.has(registration.selection)) continue;
       const origin = registration.activeOrigin;
       if (origin) candidate.set(registration.name, origin);
     }
-    for (const selection of this.selections.values())
+    for (const selection of this.selections)
       candidate.set(selection.registration.name, selection.artifact);
     const blockers = [...this.#rootBlockers];
     validateArtifacts(candidate, this.#parents, blockers);

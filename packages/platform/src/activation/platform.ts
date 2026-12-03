@@ -8,7 +8,6 @@ import {
   type Group,
   type Host,
   type HostSnapshot,
-  type Installation,
   type Plan,
   type SnapshotView,
 } from "dougong";
@@ -96,7 +95,11 @@ interface PlatformPorts<Reference> {
 }
 
 type PlatformState<Reference> =
-  | { readonly phase: "active"; readonly ports: PlatformPorts<Reference> }
+  | {
+      readonly phase: "active";
+      readonly ports: PlatformPorts<Reference>;
+      readonly cancellation: AbortController;
+    }
   | {
       readonly phase: "disposing";
       readonly ports: PlatformPorts<Reference>;
@@ -104,17 +107,22 @@ type PlatformState<Reference> =
     }
   | { readonly phase: "disposed"; readonly completion: Promise<void> };
 
+function activeSession<Reference>(ports: PlatformPorts<Reference>) {
+  return { phase: "active" as const, ports, cancellation: new AbortController() };
+}
+
 // Catalog commands share the admission state without retaining the Platform and its observers.
 class PlatformSession<Reference> {
   state: PlatformState<Reference>;
 
   constructor(ports: PlatformPorts<Reference>) {
-    this.state = { phase: "active", ports };
+    this.state = activeSession(ports);
   }
 
   readonly requireActive = () => {
     if (this.state.phase !== "active")
       throw new PlatformError(platformUnavailableCode, `Platform is ${this.state.phase}`);
+    return this.state;
   };
 
   get ports() {
@@ -147,14 +155,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
-    operation: (registration, revision) => {
+    operation: (selection) => {
       const command = this.#executing;
       if (command?.kind === "disposal") return "removing";
       // The command actually driving Core takes precedence over requests still preparing.
-      const executing = command?.operation.statusFor(registration, revision);
+      const executing = command?.operation.statusFor(selection);
       if (executing) return executing;
       for (const operation of this.#operations) {
-        const status = operation.statusFor(registration, revision);
+        const status = operation.statusFor(selection);
         if (status) return status;
       }
       return undefined;
@@ -201,20 +209,22 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     return this.#admit(() => {
       this.#session.requireActive();
       for (const artifact of captured) this.#catalog.assertAvailable(artifact);
-      const changed: RegistrationRecord<Reference>[] = [];
+      const previousSize = this.#registrations.size;
+      const retired: Selection<Reference>[] = [];
       const selected = captured.map((artifact) => {
         let registration = this.#registrations.get(artifact.manifest.name);
         if (registration) {
-          if (registration.select(artifact)) changed.push(registration);
+          const previous = registration.select(artifact);
+          if (previous) retired.push(previous);
         } else {
           registration = new RegistrationRecord(this.id, artifact, this.#registrationPort);
           this.#registrations.set(registration.name, registration);
           this.#handles.set(registration.facade, registration);
-          changed.push(registration);
         }
         return registration.facade;
       });
-      if (changed.length) this.#supersede(changed);
+      if (retired.length || this.#registrations.size !== previousSize)
+        this.#publishBeforeCancellation(() => retireSelections(retired));
       return Object.freeze(selected) as {
         readonly [Index in keyof typeof artifacts]: Registration<Reference>;
       };
@@ -269,9 +279,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return admittedOperation;
       }, signal);
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
-      for (const selection of operation.plan.selections.values()) {
+      for (const selection of operation.plan.selections) {
         operation.signal.throwIfAborted();
-        if (selection.registration.actionFor(selection.artifact) !== "reuse") {
+        if (selection.action !== "reuse") {
           loaded.set(
             selection.artifact,
             await this.#whileDestinationValid(operation.signal, (signal) =>
@@ -300,14 +310,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (command?.kind === "disposal" || command?.operation.handedOff)
       return Promise.reject(this.#busy());
     if (state.phase === "disposing") return state.completion;
-    const operations = [...this.#operations];
     const completion: Promise<void> = Promise.all(
-      operations.map((operation) => operation.settled),
+      Array.from(this.#operations, (operation) => operation.settled),
     ).then(() => this.#execute(disposalCommand, () => this.#release(completion)));
     this.#session.state = { phase: "disposing", ports: state.ports, completion };
-    this.#publishBeforeCancellation(() => {
-      for (const operation of operations) operation.cancel();
-    });
+    this.#publishBeforeCancellation(() => state.cancellation.abort());
     return completion;
   };
 
@@ -316,7 +323,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     removing: ReadonlyArray<RegistrationRecord<Reference>>,
     signal: AbortSignal | undefined,
   ) {
-    this.#session.requireActive();
+    const session = this.#session.requireActive();
     for (const root of [...roots, ...removing]) this.#assertRegistration(root);
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
@@ -327,7 +334,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#publish();
       throw failure;
     }
-    const operation = new ActivationOperation(plan, signal);
+    const operation = new ActivationOperation(plan, session.cancellation.signal, signal);
     this.#operations.add(operation);
     try {
       // Disposal must own the operation before a notification can reenter it.
@@ -355,15 +362,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     operation.signal.throwIfAborted();
     activation.assertValid();
     const { host, group, authorize } = this.#session.ports;
-    const pending = [...activation.selections.values()].filter(
-      (selection) => selection.registration.actionFor(selection.artifact) !== "reuse",
-    );
-    const removedInstallations = ownedInstallations([...activation.removals.keys()]);
-    if (!pending.length && !removedInstallations.length) {
+    const pending = [...activation.selections].filter((selection) => selection.action !== "reuse");
+    const removal = stageRemovals(host, activation.removals);
+    if (!pending.length && !removal) {
       this.#commitSelections(activation);
       return undefined;
     }
-    const change = this.#compileChange(pending, removedInstallations, loaded, group);
+    const change = removal ?? host.change();
+    this.#stageSelections(change, pending, loaded, group);
     const corePlan = await host.plan(change, operation.signal);
     const admission = this.#admission(pending, corePlan);
     await this.#whileDestinationValid(
@@ -374,20 +380,17 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       },
       corePlan,
     );
-    operation.handoff();
-    const result = await host.apply(corePlan, operation.signal);
+    const result = await host.apply(corePlan, operation.handoff());
     this.#commitSelections(activation);
     return result;
   }
 
-  #compileChange(
+  #stageSelections(
+    change: ChangeSet,
     pending: ReadonlyArray<Selection<Reference>>,
-    removedInstallations: ReadonlyArray<Installation>,
     loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
     group: Group | undefined,
-  ): ChangeSet {
-    const change = this.#session.ports.host.change();
-    for (const installation of removedInstallations) change.remove(installation);
+  ) {
     for (const selection of pending) {
       const plugin = loaded.get(selection.artifact);
       if (!plugin)
@@ -410,7 +413,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
           }),
         );
     }
-    return change;
   }
 
   // Every Artifact the plan prepares needs admission. A binding change can also restart a
@@ -483,28 +485,18 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     }
   }
 
-  async #removeInstallations(
-    registrations: ReadonlyArray<RegistrationRecord<Reference>>,
-  ): Promise<ApplyResult | undefined> {
-    const installations = ownedInstallations(registrations);
-    if (!installations.length) return undefined;
-    const host = this.#session.ports.host;
-    const change = host.change();
-    for (const installation of installations) change.remove(installation);
-    return host.apply(await host.plan(change));
-  }
-
   async #release(completion: Promise<void>) {
     const ports = this.#session.ports;
-    const registrations = [...this.#registrations.values()];
+    const selections = Array.from(this.#registrations.values(), (record) => record.selection);
     try {
-      await this.#removeInstallations(registrations);
+      const change = stageRemovals(ports.host, selections);
+      if (change) await ports.host.apply(await ports.host.plan(change));
     } catch (error) {
-      this.#session.state = { phase: "active", ports };
+      this.#session.state = activeSession(ports);
       this.#publish();
       throw error;
     }
-    this.#commitRemovals(registrations);
+    this.#commitRemovals(selections);
     this.#catalog.clear();
     this.#session.state = { phase: "disposed", completion };
     this.#hostSnapshot = undefined;
@@ -512,6 +504,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       batchSnapshotNotifications(() => {
         // Foreign withdrawal can synchronously read both the boundary and its snapshot.
         this.#publisher.invalidate();
+        retireSelections(selections);
         this.#hostObservation.close();
       });
     } finally {
@@ -520,25 +513,18 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #commitSelections(plan: ActivationPlan<Reference>) {
-    for (const selection of plan.selections.values())
-      selection.registration.clearFailure(selection.revision);
-    const removed = [...plan.removals.keys()];
-    this.#commitRemovals(removed);
-    if (removed.length) this.#supersede(removed);
-  }
-
-  #commitRemovals(registrations: ReadonlyArray<RegistrationRecord<Reference>>) {
-    for (const registration of registrations) {
-      this.#registrations.delete(registration.name);
-      registration.remove();
+    for (const selection of plan.selections) selection.error = undefined;
+    if (plan.removals.size) {
+      this.#commitRemovals(plan.removals);
+      this.#publishBeforeCancellation(() => retireSelections(plan.removals));
     }
   }
 
-  #supersede(registrations: ReadonlyArray<RegistrationRecord<Reference>>) {
-    this.#publishBeforeCancellation(() => {
-      for (const registration of registrations)
-        for (const operation of this.#operations) operation.supersede(registration);
-    });
+  #commitRemovals(selections: Iterable<Selection<Reference>>) {
+    for (const { registration } of selections) {
+      this.#registrations.delete(registration.name);
+      registration.remove();
+    }
   }
 
   #publishBeforeCancellation(cancel: () => void) {
@@ -665,10 +651,19 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 }
 
-function ownedInstallations<Reference>(
-  registrations: ReadonlyArray<RegistrationRecord<Reference>>,
-) {
-  return registrations.flatMap(({ installation }) => (installation ? [installation] : []));
+function stageRemovals<Reference>(host: Host, selections: Iterable<Selection<Reference>>) {
+  let change: ChangeSet | undefined;
+  for (const { registration } of selections) {
+    const installation = registration.installation;
+    if (!installation) continue;
+    change ??= host.change();
+    change.remove(installation);
+  }
+  return change;
+}
+
+function retireSelections<Reference>(selections: Iterable<Selection<Reference>>) {
+  for (const selection of selections) selection.supersede();
 }
 
 export function createPlatform<Reference>(

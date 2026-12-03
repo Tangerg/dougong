@@ -8,7 +8,7 @@ import {
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
-import { registrationUnavailableCode } from "../errors/error-codes.js";
+import { registrationUnavailableCode, selectionSupersededCode } from "../errors/error-codes.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
 
@@ -67,26 +67,54 @@ export type RegistrationSnapshot = {
 } & RegistrationStateSnapshot;
 
 export interface RegistrationPort<Reference> {
-  readonly operation: (
-    registration: RegistrationRecord<Reference>,
-    revision: number,
-  ) => "activating" | "removing" | undefined;
+  readonly operation: (selection: Selection<Reference>) => "activating" | "removing" | undefined;
 }
 
-export interface Selection<Reference> {
+// Attempts capture this exact revision, including its failure and its cancellation boundary.
+export class Selection<Reference> {
+  readonly #validity = new AbortController();
   readonly registration: RegistrationRecord<Reference>;
-  readonly revision: number;
   readonly artifact: Artifact<Reference>;
+  readonly revision: number;
+  error: ErrorSnapshot | undefined;
+
+  constructor(
+    registration: RegistrationRecord<Reference>,
+    artifact: Artifact<Reference>,
+    revision: number,
+  ) {
+    this.registration = registration;
+    this.artifact = artifact;
+    this.revision = revision;
+  }
+
+  get action(): "install" | "update" | "reuse" {
+    if (matchesArtifact(this.registration.activeOrigin, this.artifact)) return "reuse";
+    return this.registration.installation ? "update" : "install";
+  }
+
+  get signal() {
+    return this.#validity.signal;
+  }
+
+  supersede() {
+    this.#validity.abort(
+      Object.freeze(
+        new PlatformError(
+          selectionSupersededCode,
+          `Selection for '${this.registration.name}' changed during activation`,
+        ),
+      ),
+    );
+  }
 }
 
 type RegistrationState<Reference> =
   | {
       readonly phase: "selected";
       readonly port: RegistrationPort<Reference>;
-      readonly artifact: Artifact<Reference>;
+      readonly selection: Selection<Reference>;
       readonly installation: Installation | undefined;
-      readonly revision: number;
-      readonly error: ErrorSnapshot | undefined;
     }
   | {
       readonly phase: "removed";
@@ -145,22 +173,25 @@ export class RegistrationRecord<Reference> {
     this.id = `platform:${encodeURIComponent(platformId)}/${encodeURIComponent(this.name)}`;
     this.#state = {
       phase: "selected",
-      artifact,
+      selection: new Selection(this, artifact, 1),
       port,
       installation: undefined,
-      revision: 1,
-      error: undefined,
     };
     this.facade = new RegistrationFacade(this);
     Object.freeze(this);
   }
 
+  get selection() {
+    return this.#requireSelected().selection;
+  }
+
   get selectedArtifact() {
-    return this.#requireSelected().artifact;
+    return this.selection.artifact;
   }
 
   get selectionRevision() {
-    return this.#state.revision;
+    const state = this.#state;
+    return state.phase === "selected" ? state.selection.revision : state.revision;
   }
 
   // The bound identity drives this Registration only while Core still commits it.
@@ -179,14 +210,9 @@ export class RegistrationRecord<Reference> {
     return readArtifactOrigin(this.installation?.origin, this.#platformId, this.name);
   }
 
-  actionFor(artifact: Artifact<Reference>): "install" | "update" | "reuse" {
-    if (matchesArtifact(this.activeOrigin, artifact)) return "reuse";
-    return this.installation ? "update" : "install";
-  }
-
   get error() {
     const state = this.#state;
-    return state.phase === "selected" ? state.error : undefined;
+    return state.phase === "selected" ? state.selection.error : undefined;
   }
 
   get status(): RegistrationStatus {
@@ -196,32 +222,12 @@ export class RegistrationRecord<Reference> {
 
   select(artifact: Artifact<Reference>) {
     const state = this.#requireSelected();
-    if (state.artifact === artifact) return false;
-    this.#state = { ...state, artifact, revision: state.revision + 1, error: undefined };
-    return true;
-  }
-
-  capture(): Selection<Reference> {
-    const state = this.#requireSelected();
-    return Object.freeze({
-      registration: this,
-      revision: state.revision,
-      artifact: state.artifact,
-    });
-  }
-
-  clearFailure(revision: number) {
-    const state = this.#state;
-    if (state.phase === "selected" && state.revision === revision && state.error) {
-      this.#state = { ...state, error: undefined };
-    }
-  }
-
-  fail(revision: number, error: ErrorSnapshot) {
-    const state = this.#state;
-    if (state.phase === "selected" && state.revision === revision) {
-      this.#state = { ...state, error };
-    }
+    if (state.selection.artifact === artifact) return;
+    this.#state = {
+      ...state,
+      selection: new Selection(this, artifact, state.selection.revision + 1),
+    };
+    return state.selection;
   }
 
   remove() {
@@ -229,18 +235,18 @@ export class RegistrationRecord<Reference> {
     if (state.phase === "removed") return;
     this.#state = {
       phase: "removed",
-      revision: state.revision,
+      revision: state.selection.revision,
     };
   }
 
   snapshot(previous?: RegistrationSnapshot): RegistrationSnapshot {
     const state = this.#requireSelected();
-    const selectedArtifact = describeArtifact(state.artifact);
+    const selectedArtifact = describeArtifact(state.selection.artifact);
     const projection = this.#projectState(state);
     if (
       previous &&
       previous.selectedArtifact === selectedArtifact &&
-      previous.selectionRevision === state.revision &&
+      previous.selectionRevision === state.selection.revision &&
       previous.activeOrigin === projection.activeOrigin &&
       previous.status === projection.status &&
       previous.execution === projection.execution &&
@@ -251,7 +257,7 @@ export class RegistrationRecord<Reference> {
       id: this.id,
       name: this.name,
       selectedArtifact,
-      selectionRevision: state.revision,
+      selectionRevision: state.selection.revision,
       ...projection,
     });
   }
@@ -259,18 +265,24 @@ export class RegistrationRecord<Reference> {
   #projectState(
     state: Extract<RegistrationState<Reference>, { readonly phase: "selected" }>,
   ): RegistrationStateSnapshot {
+    const { selection } = state;
+    const { error } = selection;
     const execution = committedStatus(state.installation);
     const activeOrigin = this.activeOrigin;
     if (execution === "quarantined")
-      return { activeOrigin, execution, status: "quarantined", error: state.error };
+      return { activeOrigin, execution, status: "quarantined", error };
     const projection =
       execution === undefined
         ? { activeOrigin: undefined, execution }
         : { activeOrigin, execution };
-    const operation = state.port.operation(this, state.revision);
-    if (operation) return { ...projection, status: operation, error: state.error };
-    if (state.error) return { ...projection, status: "failed", error: state.error };
-    if (activeOrigin && execution !== undefined && matchesArtifact(activeOrigin, state.artifact))
+    const operation = state.port.operation(selection);
+    if (operation) return { ...projection, status: operation, error };
+    if (error) return { ...projection, status: "failed", error };
+    if (
+      activeOrigin &&
+      execution !== undefined &&
+      matchesArtifact(activeOrigin, selection.artifact)
+    )
       return { activeOrigin, execution, status: "installed", error: undefined };
     return { ...projection, status: "selected", error: undefined };
   }

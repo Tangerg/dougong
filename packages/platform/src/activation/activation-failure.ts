@@ -14,13 +14,10 @@ export function recordActivationFailure<Reference>(
         cause: error,
       });
   let recorded: ErrorSnapshot | undefined;
-  for (const selection of plan.selections.values()) {
-    if (selection.registration.actionFor(selection.artifact) !== "reuse") {
-      selection.registration.fail(
-        selection.revision,
-        (recorded ??= RecordedFailure.capture(failure)),
-      );
-    }
+  for (const selection of plan.selections) {
+    if (selection.action === "reuse") continue;
+    recorded ??= RecordedFailure.capture(failure);
+    selection.error = recorded;
   }
   return failure;
 }
