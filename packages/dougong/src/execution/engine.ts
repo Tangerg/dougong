@@ -46,7 +46,7 @@ import type {
 } from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
 import { installationExecution, projectHostSnapshot } from "./host-snapshot.js";
-import { Instance, type ExecutionScope, type InstanceEnvironment } from "./instance.js";
+import { Instance, type InstanceEnvironment, type PreparationScope } from "./instance.js";
 import { Retirements } from "./retirements.js";
 import { PreparationFailures } from "./preparation-failures.js";
 import { ExecutionTransition } from "./transition.js";
@@ -54,11 +54,6 @@ import { ExecutionTransition } from "./transition.js";
 type FailurePhase = "stop" | "prepare" | "restore" | "publish" | "release";
 
 const quarantineFailureMessage = "Execution could not establish a healthy state";
-
-// A preparation attempt fills the generation it publishes; release still reads it as a scope.
-type PreparationScope = ExecutionScope & {
-  readonly instances: Map<InstallationRecord, Instance>;
-};
 
 const transitionPhase = { start: "starting", stop: "stopping", change: "changing" } as const;
 
@@ -78,8 +73,8 @@ export class Engine {
   #transition: ExecutionTransition | undefined;
   // Diagnostics of the last failed transition: a commit clears it, but never advances because of it.
   #failure: RecordedFailure | undefined;
-  // Instances that quarantine could not release; late completion only removes entries.
-  #unresolved: ReadonlyArray<Instance> = Object.freeze([]);
+  // Includes unpublished and restoring generations until their actual Lifetime disposal succeeds.
+  readonly #owned = new Set<Instance>();
   #quarantineWork: Promise<DougongError> | undefined;
   #observationPhase: "active" | "closing" | "closed" = "active";
   #generation = 0;
@@ -262,7 +257,6 @@ export class Engine {
     );
     for (const instance of affectedInstances) instance.lifetime.block();
     this.#transition = transition;
-    if (previous.phase === "running") transition.scopes.push(previous);
     // Diagnostics observers may register new contributions synchronously at transition ingress.
     const publishContributions = this.#contributions.deferPublication();
     try {
@@ -330,7 +324,7 @@ export class Engine {
     writer: ContractRegistryWriter,
   ) {
     if (previous.phase !== "running") return;
-    const stopErrors = await this.#retirements.release([previous], new Set(affectedInstances));
+    const stopErrors = await this.#retirements.release(affectedInstances);
     if (
       this.#isQuarantined() ||
       stopErrors.length ||
@@ -351,7 +345,6 @@ export class Engine {
     for (const record of prepared.affected) retained.delete(record);
     const instances = new Map(retained);
     const scope = { graph: prepared.graph, instances };
-    transition.scopes.push(scope);
     const failures = new PreparationFailures(this.#report);
     try {
       await this.#prepare(scope, prepared.candidateLayers, writer, failures, transition);
@@ -385,24 +378,22 @@ export class Engine {
     previous: HealthyState,
     retained: Map<InstallationRecord, Instance>,
     prepared: PreparedTransition,
-    scope: ExecutionScope,
+    scope: PreparationScope,
     cause: unknown,
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ): Promise<DougongError> {
     if (this.#isQuarantined()) return this.#quarantine([failures.seal(cause)], prepared, "prepare");
-    const candidates = new Set(
-      [...scope.instances.values()].filter((instance) =>
-        prepared.affected.has(instance.installation),
-      ),
+    const candidates = [...scope.instances.values()].filter((instance) =>
+      prepared.affected.has(instance.installation),
     );
-    const cleanupErrors = await this.#retirements.release([scope], candidates);
+    const cleanupErrors = await this.#retirements.release(candidates);
     // Cancellation can enter recovery before setup rejects independently; join its receipt first.
     const failure = failures.seal(cause);
     if (
       this.#isQuarantined() ||
       cleanupErrors.length ||
-      [...candidates].some((instance) => instance.lifetime.phase !== "disposed")
+      candidates.some((instance) => instance.lifetime.phase !== "disposed")
     )
       return this.#quarantine([failure, ...cleanupErrors], prepared, "prepare");
     const affected = installationIds(prepared.affected);
@@ -445,6 +436,7 @@ export class Engine {
             this.#environment,
             { generation, contracts: writer, signal: layerCancellation.signal },
           );
+          this.#owned.add(instance);
           scope.instances.set(record, instance);
           return instance;
         });
@@ -481,7 +473,6 @@ export class Engine {
     this.#requireHealthy();
     const instances = new Map(retained);
     const scope = { graph: previous.graph, instances };
-    transition.scopes.push(scope);
     const failures = new PreparationFailures(this.#report);
     const writer = this.#contracts.writer(previous.graph.contractKinds);
     try {
@@ -500,11 +491,8 @@ export class Engine {
       const cleanupErrors = this.#isQuarantined()
         ? []
         : await this.#retirements.release(
-            [scope],
-            new Set(
-              [...instances.values()].filter((instance) =>
-                failed.affected.has(instance.installation),
-              ),
+            [...instances.values()].filter((instance) =>
+              failed.affected.has(instance.installation),
             ),
           );
       throw await this.#quarantine(
@@ -574,12 +562,7 @@ export class Engine {
     // A descendant deadline rejects its own receipt, not the actual shutdown work joined by the root.
     const descendantDeadline = failure.kind === "shutdown" && failure.owner !== root;
     if (!descendantDeadline && root.phase !== "active" && root.phase !== "sealed") return;
-    const record = instance.installation;
-    if (
-      (this.#state.phase !== "running" || this.#state.instances.get(record) !== instance) &&
-      !this.#transition?.scopes.some((scope) => scope.instances.get(record) === instance)
-    )
-      return;
+    if (!this.#owned.has(instance)) return;
     this.#reportReleaseFailure(instance, failure.error);
   }
 
@@ -603,17 +586,12 @@ export class Engine {
       );
     }
     const previous = this.#state;
-    const execution = [
-      ...(previous.phase === "running" ? [previous] : []),
-      ...(this.#transition?.scopes ?? []),
-    ];
-    const owned = new Set(execution.flatMap((scope) => [...scope.instances.values()]));
-    const remaining = [...owned].filter((instance) => instance.lifetime.phase !== "disposed");
+    const remaining = [...this.#owned];
     const affectedInstallations = prepared
       ? installationIds(prepared.affected)
       : [...new Set(remaining.map((instance) => instance.installation.id))];
     const work = Promise.resolve().then(async () => {
-      const cleanupErrors = await this.#retirements.release(execution, new Set(remaining));
+      const cleanupErrors = await this.#retirements.release(remaining);
       const cause = new AggregateError([...errors, ...cleanupErrors], quarantineFailureMessage);
       // Cleanup completion refines diagnostics; it cannot grant another committed revision.
       if (cleanupErrors.length) {
@@ -641,7 +619,6 @@ export class Engine {
       groups: previous.groups,
       graph: previous.graph,
     });
-    this.#unresolved = Object.freeze(remaining);
     this.#failure = new RecordedFailure(new AggregateError(errors, quarantineFailureMessage));
     this.#notify();
     return work;
@@ -739,20 +716,18 @@ export class Engine {
       status: this.status,
       state: this.#state,
       changing: this.#transition?.affected,
-      unresolved: this.#unresolved,
+      unresolved: this.#isQuarantined() ? [...this.#owned] : [],
       failure: this.#failure,
     });
   }
 
   #instanceChanged(instance: Instance) {
-    if (this.#unresolved.includes(instance)) {
-      if (instance.lifetime.phase === "disposed")
-        this.#unresolved = Object.freeze(this.#unresolved.filter((entry) => entry !== instance));
-      this.#notify();
-      return;
-    }
+    if (instance.lifetime.phase === "disposed") this.#owned.delete(instance);
     const state = this.#state;
-    if (state.phase === "running" && state.instances.get(instance.installation) === instance)
+    if (
+      state.phase === "quarantined" ||
+      (state.phase === "running" && state.instances.get(instance.installation) === instance)
+    )
       this.#notify();
   }
 
@@ -768,7 +743,7 @@ export class Engine {
       !this.#isQuarantined() ||
       this.#transition ||
       this.#quarantineWork ||
-      this.#unresolved.length
+      this.#owned.size
     )
       return;
     this.#observationPhase = "closing";

@@ -43,7 +43,7 @@ export class InstallationGraph {
   readonly order: ReadonlyArray<InstallationRecord>;
   readonly layers: InstallationLayers;
   readonly providers: ReadonlyMap<string, InstallationRecord>;
-  readonly dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
+  readonly #dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
   readonly contractKinds: ReadonlyMap<string, ContractKind>;
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
@@ -62,7 +62,7 @@ export class InstallationGraph {
     this.order = Object.freeze(order);
     this.layers = Object.freeze(layers.map((layer) => Object.freeze(layer)));
     this.providers = providers;
-    this.dependents = dependents;
+    this.#dependents = dependents;
     this.contractKinds = contractKinds;
     this.#dependencies = bindings;
   }
@@ -154,7 +154,7 @@ export class InstallationGraph {
       if (visited.has(installation)) continue;
       visited.add(installation);
       affected.add(installation);
-      for (const dependent of this.dependents.get(installation) ?? []) queue.push(dependent);
+      for (const dependent of this.#dependents.get(installation) ?? []) queue.push(dependent);
     }
   }
 }

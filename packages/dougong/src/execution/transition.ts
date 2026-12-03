@@ -1,6 +1,5 @@
 import type { InstallationRecord } from "../composition/installation.js";
 import { onAbort } from "../primitives/abort.js";
-import type { ExecutionScope } from "./instance.js";
 
 type CancellationSource =
   | { readonly phase: "request"; readonly controller: AbortController; readonly detach: () => void }
@@ -14,7 +13,6 @@ type CancellationSource =
 export class ExecutionTransition {
   readonly phase: "starting" | "changing" | "stopping";
   readonly affected: ReadonlySet<InstallationRecord>;
-  readonly scopes: ExecutionScope[] = [];
   #cancellation: CancellationSource;
 
   constructor(

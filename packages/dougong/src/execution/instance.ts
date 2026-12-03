@@ -14,11 +14,9 @@ import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
 
-// One generation's actual bindings: release must follow these, not a candidate graph or another
-// generation that happens to share an Installation id.
-export interface ExecutionScope {
+export interface PreparationScope {
   readonly graph: InstallationGraph;
-  readonly instances: ReadonlyMap<InstallationRecord, Instance>;
+  readonly instances: Map<InstallationRecord, Instance>;
 }
 
 export interface InstanceEnvironment {
@@ -48,6 +46,11 @@ export class Instance {
   readonly #environment: InstanceEnvironment;
   readonly #contracts: ContractRegistryWriter;
   readonly #services = new Map<string, unknown>();
+  readonly #consumers = new Set<Instance>();
+
+  get consumers(): ReadonlySet<Instance> {
+    return this.#consumers;
+  }
 
   constructor(
     installation: InstallationRecord,
@@ -73,7 +76,7 @@ export class Instance {
   }
 
   // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
-  prepare(scope: ExecutionScope): Promise<void> {
+  prepare(scope: PreparationScope): Promise<void> {
     this.lifetime.signal.throwIfAborted();
     return this.#setup(this.#resolveDependencies(scope));
   }
@@ -104,7 +107,7 @@ export class Instance {
   }
 
   // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.
-  #resolveDependencies({ graph, instances }: ExecutionScope) {
+  #resolveDependencies({ graph, instances }: PreparationScope) {
     const dependencies: Record<string, unknown> = Object.create(null);
     for (const binding of graph.dependenciesFor(this.installation)) {
       const { alias } = binding;
@@ -114,7 +117,9 @@ export class Instance {
           .view(this.lifetime);
       } else {
         const { contract, provider } = binding;
-        dependencies[alias] = provider ? instances.get(provider)!.read(contract) : undefined;
+        dependencies[alias] = provider
+          ? instances.get(provider)!.#bindService(contract, this)
+          : undefined;
       }
     }
     return Object.freeze(dependencies);
@@ -148,11 +153,19 @@ export class Instance {
     for (const [alias, token] of entries) this.#services.set(token.id, values[alias]);
   }
 
-  read(serviceId: string): unknown {
+  #bindService(serviceId: string, consumer: Instance) {
+    if (!this.#consumers.has(consumer)) {
+      this.#consumers.add(consumer);
+      // Only successful disposal discharges this generation's dependency on the provider.
+      void consumer.settled.then(
+        () => this.#consumers.delete(consumer),
+        () => undefined,
+      );
+    }
     return this.#services.get(serviceId);
   }
 
   use<T, Result>(serviceId: string, callback: (value: T) => Awaitable<Result>) {
-    return this.lifetime.borrow(() => callback(this.read(serviceId) as T));
+    return this.lifetime.borrow(() => callback(this.#services.get(serviceId) as T));
   }
 }

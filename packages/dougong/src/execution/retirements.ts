@@ -1,4 +1,4 @@
-import type { ExecutionScope, Instance } from "./instance.js";
+import type { Instance } from "./instance.js";
 
 interface Retirement {
   readonly receipt: Promise<void>;
@@ -15,10 +15,9 @@ export class Retirements {
     this.#reportReleaseFailure = reportReleaseFailure;
   }
 
-  async release(scopes: ReadonlyArray<ExecutionScope>, targets: ReadonlySet<Instance>) {
-    const dependents = boundConsumers(scopes);
+  async release(targets: ReadonlyArray<Instance>) {
     const pending: Promise<void>[] = [];
-    for (const instance of [...targets].reverse()) {
+    for (const instance of targets.toReversed()) {
       const current = this.#retirements.get(instance);
       if (current) {
         // The first release call owns its failure receipt; quarantine joins without duplicating it.
@@ -26,7 +25,7 @@ export class Retirements {
         continue;
       }
       if (instance.lifetime.phase === "disposed") continue;
-      const retirement = this.#retire(instance, [...(dependents.get(instance) ?? [])]);
+      const retirement = this.#retire(instance, [...instance.consumers]);
       this.#retirements.set(instance, retirement);
       pending.push(retirement.receipt);
     }
@@ -86,21 +85,4 @@ export class Retirements {
       settled: Object.freeze(settled),
     });
   }
-}
-
-function boundConsumers(scopes: ReadonlyArray<ExecutionScope>) {
-  const dependents = new Map<Instance, Set<Instance>>();
-  for (const { graph, instances } of scopes) {
-    for (const [provider, consumers] of graph.dependents) {
-      const instance = instances.get(provider);
-      if (!instance) continue;
-      const bound = dependents.get(instance) ?? new Set<Instance>();
-      for (const consumer of consumers) {
-        const dependent = instances.get(consumer);
-        if (dependent) bound.add(dependent);
-      }
-      dependents.set(instance, bound);
-    }
-  }
-  return dependents;
 }

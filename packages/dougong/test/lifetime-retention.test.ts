@@ -132,6 +132,45 @@ describe("lifetime retention", () => {
     expect(() => fixture.writer.remember(event("retention/discarded"))).toThrow("discarded");
   });
 
+  it("releases a retired consumer while both of its Services remain published by the same provider", async () => {
+    const first = service<number>("retention/first");
+    const second = service<number>("retention/second");
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "provider",
+        provides: { first, second },
+        setup: () => ({ first: 1, second: 2 }),
+      }),
+      { id: "provider" },
+    );
+    await host.apply(await host.plan(initial));
+    await host.start();
+    async function runConsumer() {
+      const consumer = definePlugin({
+        name: "consumer",
+        requires: { first, second },
+        setup({ dependencies }) {
+          expect(dependencies.first + dependencies.second).toBe(3);
+        },
+      });
+      const add = host.change();
+      const installation = add.install(consumer, { id: "consumer" });
+      await host.apply(await host.plan(add));
+      const remove = host.change();
+      remove.remove(installation);
+      await host.apply(await host.plan(remove));
+      return new WeakRef(consumer);
+    }
+    try {
+      await expectCollected({ consumer: await runConsumer() });
+      expect(await host.use(first, (value) => value)).toBe(1);
+    } finally {
+      await host.stop();
+    }
+  });
+
   it("does not retain a Host through a removed Installation", async () => {
     const fixture = await removedInstallation();
     await expectCollected({ reference: fixture.reference });
