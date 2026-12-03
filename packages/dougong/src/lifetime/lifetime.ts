@@ -5,7 +5,6 @@ import {
 } from "../errors/dougong-error.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
-import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
@@ -56,13 +55,6 @@ export interface LifetimeContext {
 export interface ChildLifetime extends LifetimeContext, AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void>;
 }
-
-export interface LifetimeOwnership {
-  readonly lifetime?: LifetimeContext;
-}
-
-const ownershipFields = recordFields<LifetimeOwnership>()("lifetime");
-const lifetimeAuthorities = new WeakMap<object, Lifetime>();
 
 export interface LifetimeOptions {
   readonly label: string;
@@ -160,22 +152,19 @@ export class Lifetime {
       acquire: <T>(factory: (signal: AbortSignal) => AcquisitionResult<T>) => this.acquire(factory),
       interrupt: (callback: Cleanup) => this.interrupt(callback),
     });
-    lifetimeAuthorities.set(handle, this);
     return markControlHandle(handle);
   }
 
-  resolveOwner(options?: LifetimeOwnership): Lifetime {
-    const context =
-      options === undefined
-        ? undefined
-        : capturePlainRecord(options, "Lifetime ownership", { fields: ownershipFields }).lifetime;
+  resolveOwner(context?: LifetimeContext): Lifetime {
     this.#requireActive();
     if (context === undefined) return this;
-    const owner = lifetimeAuthorities.get(context);
-    if (!owner || !this.#treeContains(owner))
-      throw new TypeError("Lifetime owner must belong to the current scope tree");
-    owner.#requireActive();
-    return owner;
+    for (const owner of this.#tree()) {
+      if (owner.#handle === context) {
+        owner.#requireActive();
+        return owner;
+      }
+    }
+    throw new TypeError("Lifetime owner must belong to the current scope tree");
   }
 
   *#tree(): IterableIterator<Lifetime> {
@@ -185,11 +174,6 @@ export class Lifetime {
       yield scope;
       for (const child of [...scope.#children].reverse()) stack.push(child);
     }
-  }
-
-  #treeContains(owner: Lifetime): boolean {
-    for (const scope of this.#tree()) if (scope === owner) return true;
-    return false;
   }
 
   get signal() {

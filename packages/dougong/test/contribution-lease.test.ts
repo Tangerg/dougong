@@ -27,7 +27,7 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
         grandchild.defer(() => {
           released = true;
         });
-        contributions.add(labels, "title", { title: "Ready" }, { lifetime: grandchild });
+        contributions.add(labels, "title", { title: "Ready" }, grandchild);
       },
     }),
     { id: "producer" },

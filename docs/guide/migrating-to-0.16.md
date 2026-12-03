@@ -2,6 +2,10 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 直接传入监听与贡献的所有者
+
+把 `events.on` 和 `contributions.add` 的最后一个参数从 `{ lifetime: child }` 改为 `child`。为这个参数标注类型时使用 `LifetimeContext`。省略该参数时，监听或贡献归当前 Instance 的 Lifetime。
+
 ## 让 Loader 直接返回插件声明
 
 将已捕获的插件直接放入内存表，例如 `new MemoryLoader([[reference, plugin]])`。自定义 `Loader.load` 直接返回声明或解析为声明的 Promise，删掉原来的 `{ default: plugin }` 包装。使用 `ImportLoader` 的 ES 模块继续默认导出插件。

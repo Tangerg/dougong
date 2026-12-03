@@ -714,6 +714,12 @@ expectTypeOf<NonNullable<core.HostOptions["onError"]>>().toEqualTypeOf<
 >();
 
 expectTypeOf<ReturnType<core.LifetimeContext["child"]>>().toEqualTypeOf<core.ChildLifetime>();
+expectTypeOf<Parameters<core.EventOperations["on"]>[2]>().toEqualTypeOf<
+  core.LifetimeContext | undefined
+>();
+expectTypeOf<Parameters<core.ContributionOperations["add"]>[3]>().toEqualTypeOf<
+  core.LifetimeContext | undefined
+>();
 expectTypeOf<core.Task<number>["result"]>().toEqualTypeOf<Promise<number>>();
 const verifyResultTypes = (lifetime: core.LifetimeContext, values: core.ContributionView<User>) => {
   expectTypeOf(lifetime.spawn(() => 1).result).toEqualTypeOf<Promise<number>>();

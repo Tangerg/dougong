@@ -74,9 +74,7 @@ it("publishes child contribution IDs in committed order even when all values are
       name: "items",
       setup({ contributions, lifetime }) {
         contributions.add(point, first, undefined);
-        contributions.add(point, second, undefined, {
-          lifetime: lifetime.child("outer").child("leaf"),
-        });
+        contributions.add(point, second, undefined, lifetime.child("outer").child("leaf"));
       },
     });
   await using host = createHost();
@@ -112,7 +110,7 @@ it("keeps an entered event callback borrowed until it settles before closing its
       name: "boundary.queued-event",
       setup(context) {
         child = context.lifetime.child("child");
-        context.events.on(notice, listener, { lifetime: child });
+        context.events.on(notice, listener, child);
         emit = () => context.events.emit(notice);
       },
     }),
@@ -193,8 +191,8 @@ it("closes all descendant event entrances before cancellation and while tasks se
       setup(context) {
         parent = context.lifetime.child("parent");
         child = parent.child("child").child("grandchild");
-        context.events.on(ping, heard, { lifetime: child });
-        context.contributions.add(items, "item", 1, { lifetime: child });
+        context.events.on(ping, heard, child);
+        context.contributions.add(items, "item", 1, child);
         parent.spawn((signal) => {
           signal.addEventListener(
             "abort",

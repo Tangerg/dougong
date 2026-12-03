@@ -46,6 +46,7 @@ const GREETING = service<{ greet(name: string): string }>("consumer/greeting");
 const ACTIONS = extensionPoint<() => string>("consumer/actions");
 const REMOTE = service<{ value: string }>("consumer/remote");
 let owner!: LifetimeContext;
+let child!: ChildLifetime;
 let released = 0;
 let setups = 0;
 function defineLabeledPlugin<Requires extends Requirements = {}, Provides extends Provisions = {}>(
@@ -71,7 +72,8 @@ const greeting = defineLabeledPlugin({
       metadata.installationId === "greeting" && typeof logger.debug === "function",
       "Packed Plugin context omitted its execution metadata or logger",
     );
-    contributions.add(ACTIONS, "hello", () => "hello");
+    child = lifetime.child("consumer-work");
+    contributions.add(ACTIONS, "hello", () => "hello", child);
     setups++;
     owner = lifetime;
     lifetime.use({
@@ -111,7 +113,6 @@ assert(
   (await actions.use(ids[0], (run) => run())) === "hello",
   "Cannot borrow a listed contribution",
 );
-const child: ChildLifetime = owner.child("consumer-work");
 let childReleases = 0;
 const connection = {
   name: "connection",
@@ -125,6 +126,7 @@ assert(
   "Acquisition delivered a different resource than the owner adopted",
 );
 await child[Symbol.asyncDispose]();
+assert(actions.get().length === 0, "Closing the child must withdraw its contribution");
 assert(childReleases === 1, "Acquired resource did not follow its child Lifetime");
 assert(
   (await host.use(GREETING, (value) => value.greet("consumer"))) === "Hello, consumer",

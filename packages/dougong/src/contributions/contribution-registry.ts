@@ -5,7 +5,7 @@ import {
   type ExtensionPointIdentity,
 } from "../contracts/contracts.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
-import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
+import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import {
   ContributionStore,
@@ -18,7 +18,7 @@ export interface ContributionOperations {
     token: ExtensionPoint<T>,
     key: string,
     value: T,
-    options?: LifetimeOwnership,
+    lifetime?: LifetimeContext,
   ) => Contribution<T>;
 }
 
@@ -114,7 +114,7 @@ class ContributionScope implements ContributionOperations {
     token: ExtensionPoint<T>,
     key: string,
     value: T,
-    options?: LifetimeOwnership,
+    lifetime?: LifetimeContext,
   ): Contribution<T> => {
     const binding = this.#binding;
     if (!binding || !binding.owner.acceptsWork) {
@@ -122,7 +122,7 @@ class ContributionScope implements ContributionOperations {
     }
     const identity = captureContract(token, "extensionPoint");
     assertTrimmedText(key, "Contribution key");
-    const owner = binding.owner.resolveOwner(options);
+    const owner = binding.owner.resolveOwner(lifetime);
     return binding.registry
       .store<T>(identity)
       .stage(contributionId(binding.installationId, key), value, owner, () =>

@@ -4,7 +4,7 @@ import {
   eventBeforeCommitCode,
   lifetimeDisposedCode,
 } from "../errors/dougong-error.js";
-import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
+import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Publication } from "../lifetime/resource.js";
 
 export type EventListener<T> = (payload: T) => unknown;
@@ -14,7 +14,7 @@ export interface EventOperations {
   readonly on: <T>(
     token: Event<T>,
     listener: EventListener<T>,
-    options?: LifetimeOwnership,
+    lifetime?: LifetimeContext,
   ) => Disposable;
   readonly emit: <T>(token: Event<T>, ...payload: EventArguments<T>) => Promise<void>;
 }
@@ -81,10 +81,10 @@ class EventScope implements EventOperations {
     Object.freeze(this);
   }
 
-  readonly on = <T>(token: Event<T>, listener: EventListener<T>, options?: LifetimeOwnership) => {
+  readonly on = <T>(token: Event<T>, listener: EventListener<T>, lifetime?: LifetimeContext) => {
     if (typeof listener !== "function") throw new TypeError("Event listener must be a function");
     const { identity, binding } = this.#enter(token);
-    const owner = binding.owner.resolveOwner(options);
+    const owner = binding.owner.resolveOwner(lifetime);
     binding.remember(identity);
     return binding.hub.stage(identity.id, listener, owner);
   };

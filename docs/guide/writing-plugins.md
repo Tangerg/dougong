@@ -33,7 +33,7 @@ const editor = definePlugin({
 
 所有运行资源在获取时交给 Lifetime。标准资源交给 `lifetime.use(resource)`，释放函数交给 `lifetime.defer(cleanup)`；异步创建标准资源用 `lifetime.acquire(factory)`。声明一个依赖后通过 `context.dependencies.alias` 使用它，避免运行时动态查找隐藏依赖。
 
-监听与贡献默认属于当前 Instance 的 Lifetime。传入 `{ lifetime: child }` 可将其归属子树。归属选项必须是普通数据对象，出现未知字段会在登记前报错。候选 Instance 可以登记监听和贡献，但直到整笔执行提交后才可被外部观察到。候选 setup 内调用 `events.emit` 会失败，应在提交后的业务操作中发出事件。在两次 Host 变更之间添加或移除贡献时，贡献列表与所属 Lifetime 的发布计数都会先更新，再通知两个视图的订阅者。
+监听与贡献默认属于当前 Instance 的 Lifetime。直接传入当前子树的句柄，例如 `events.on(notice, listener, child)`。关闭这个子 Lifetime 会同时撤回它的监听与贡献。候选 Instance 可以登记监听和贡献，但直到整笔执行提交后才可被外部观察到。候选 setup 内调用 `events.emit` 会失败，应在提交后的业务操作中发出事件。在两次 Host 变更之间添加或移除贡献时，贡献列表与所属 Lifetime 的发布计数都会先更新，再通知两个视图的订阅者。
 
 Event 监听器可以同步返回，也可以返回 Promise。`events.emit` 跳过 Lifetime 已封闭入口的监听器，等待所有已调用的监听器结束，并汇总它们的错误。每个调用在完成前借用监听器的 Lifetime，因此异步处理不会脱离所有权。需要独立于本次广播持续运行的后台工作时，显式使用 `lifetime.spawn`，由 Task 拥有错误报告。需要先中断才能结束的资源使用 `lifetime.interrupt`。
 

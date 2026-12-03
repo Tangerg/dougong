@@ -10,7 +10,7 @@ function fixture() {
   const releaseFailed = vi.fn<(failure: ReleaseFailure) => void>();
   const root = new Lifetime({ label: "publication-owner", report() {}, releaseFailed });
   const handle = root.child("child");
-  const child = root.resolveOwner({ lifetime: handle });
+  const child = root.resolveOwner(handle);
   const hub = new EventHub();
   const invalidate = vi.fn<(current: SnapshotBatchMember) => void>((current) =>
     current.publishSnapshot(),

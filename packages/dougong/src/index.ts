@@ -62,7 +62,7 @@ export type {
   GroupSnapshot,
 } from "./inspection/diagnostics.js";
 export type { SnapshotView } from "./observation/snapshot-view.js";
-export type { LifetimeContext, ChildLifetime, LifetimeOwnership } from "./lifetime/lifetime.js";
+export type { LifetimeContext, ChildLifetime } from "./lifetime/lifetime.js";
 export type { Task, Cleanup, BackgroundTask } from "./lifetime/obligations.js";
 export type {
   LifetimePhase,

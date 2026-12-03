@@ -378,7 +378,7 @@ describe("structured lifetime", () => {
     const rootListener = vi.fn<() => void>();
     const childListener = vi.fn<() => void>();
     events.on(notice, rootListener);
-    events.on(notice, childListener, { lifetime: child });
+    events.on(notice, childListener, child);
     owner.publish();
     await events.emit(notice, "before");
     await child[Symbol.asyncDispose]();
@@ -514,9 +514,7 @@ describe("structured lifetime", () => {
     const closing = grandchild[Symbol.asyncDispose]();
     const registry = new ContributionRegistry(() => undefined);
     const token = extensionPoint<string>("disposing-child");
-    registry
-      .scope(owner, "owner", () => undefined)
-      .add(token, "kept", "value", { lifetime: child });
+    registry.scope(owner, "owner", () => undefined).add(token, "kept", "value", child);
     owner.publish();
     expect(
       await registry
@@ -537,7 +535,7 @@ describe("structured lifetime", () => {
     const view = registry.store<string>(point).hostView();
     owner.publish();
     const child = owner.child("outer").child("inner");
-    contributions.add(point, "key", "value", { lifetime: child });
+    contributions.add(point, "key", "value", child);
     expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
       "value",
     ]);

@@ -68,7 +68,7 @@ describe("structured work boundaries", () => {
   it("blocks a whole ownership tree without aborting or releasing borrowed resources", async () => {
     const changed = vi.fn<() => void>();
     const owner = new Lifetime({ label: "blocked", report: () => undefined, changed });
-    const child = owner.resolveOwner({ lifetime: owner.child("child") });
+    const child = owner.resolveOwner(owner.child("child"));
     const pending = Promise.withResolvers<void>();
     const release = vi.fn<() => void>();
     const abort = vi.fn<() => void>();
@@ -180,7 +180,7 @@ describe("structured work boundaries", () => {
     child.defer(() => {
       released = true;
     });
-    events.on(notice, () => pending.promise, { lifetime: child });
+    events.on(notice, () => pending.promise, child);
     owner.publish();
     const delivery = events.emit(notice);
     const closed = child[Symbol.asyncDispose]();
@@ -224,12 +224,8 @@ describe("structured work boundaries", () => {
     const hub = new EventHub();
     const events = hub.scope(owner, () => undefined);
     const notice = event<void>("foreign");
-    expect(() => events.on(notice, () => undefined, { lifetime: other.handle })).toThrow(
-      "current scope tree",
-    );
-    expect(() => events.on(notice, () => undefined, { lifetime: {} as never })).toThrow(
-      "current scope tree",
-    );
+    expect(() => events.on(notice, () => undefined, other.handle)).toThrow("current scope tree");
+    expect(() => events.on(notice, () => undefined, {} as never)).toThrow("current scope tree");
     await owner.stop();
     await other.stop();
   });
@@ -391,7 +387,7 @@ describe("structured work boundaries", () => {
     let deepest = owner.handle;
     const depth = 6000;
     for (let level = 0; level < depth; level++) deepest = deepest.child("nested");
-    const leaf = owner.resolveOwner({ lifetime: deepest });
+    const leaf = owner.resolveOwner(deepest);
     const trace: string[] = [];
     owner.defer(() => trace.push("root"));
     deepest.defer(() => trace.push("leaf"));

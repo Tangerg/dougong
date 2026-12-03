@@ -99,7 +99,7 @@ it("broadcasts to available owners while a sealed listener waits for its depende
   }
 });
 
-it("rejects invalid ownership declarations before either publication can escape to the root", async () => {
+it("rejects unissued owners before either publication can escape to the root", async () => {
   const notice = event<void>("notice");
   const point = extensionPoint<number>("items");
   const host = createHost();
@@ -109,10 +109,9 @@ it("rejects invalid ownership declarations before either publication can escape 
       name: "owner",
       setup({ lifetime, events, contributions }) {
         const child = lifetime.child("session");
-        const invalid = [child, { owner: child }, null];
-        for (const options of invalid) {
-          expect(() => events.on(notice, () => undefined, options as never)).toThrow(TypeError);
-          expect(() => contributions.add(point, "item", 1, options as never)).toThrow(TypeError);
+        for (const owner of [{ lifetime: child }, { ...child }, null]) {
+          expect(() => events.on(notice, () => undefined, owner as never)).toThrow(TypeError);
+          expect(() => contributions.add(point, "item", 1, owner as never)).toThrow(TypeError);
         }
       },
     }),

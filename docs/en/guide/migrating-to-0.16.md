@@ -2,6 +2,10 @@
 
 Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
 
+## Pass the publication owner directly
+
+Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Use `LifetimeContext` when typing this parameter. Omitting it registers the publication on the current Instance.
+
 ## Return declarations from Loaders
 
 Pass captured declarations to `MemoryLoader`, for example `new MemoryLoader([[reference, plugin]])`. A custom `Loader.load` returns the declaration or a promise for it. Remove the old `{ default: plugin }` wrapper. With `ImportLoader`, keep publishing the plugin as the ES module’s default export.

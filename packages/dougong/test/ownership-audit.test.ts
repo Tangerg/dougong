@@ -97,9 +97,7 @@ it("projects sealed descendants before resource withdrawal can notify observers"
       name: "audit.sealed-lifetime",
       setup(context) {
         context.events.on(notice, () => undefined);
-        context.events.on(notice, () => undefined, {
-          lifetime: context.lifetime.child("child"),
-        });
+        context.events.on(notice, () => undefined, context.lifetime.child("child"));
       },
     }),
     { id: "owner" },
