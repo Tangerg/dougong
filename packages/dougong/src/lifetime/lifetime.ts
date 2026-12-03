@@ -18,7 +18,6 @@ import {
   CleanupRecord,
   PublicationRecord,
   TaskRecord,
-  captureDisposer,
   claimResource,
   createDisposalReason,
   markControlHandle,
@@ -243,8 +242,7 @@ export class Lifetime {
   }
 
   #adopt(resource: Resource) {
-    const release = captureDisposer(resource);
-    return this.#own(release, "cleanup", "asynchronous", claimResource(resource));
+    return this.#own(claimResource(resource), "cleanup");
   }
 
   defer(cleanup: Cleanup): AsyncDisposable {
@@ -563,17 +561,11 @@ export class Lifetime {
     for (const record of [...this.#publications].reverse()) record.withdraw();
   }
 
-  #own(
-    cleanup: Cleanup,
-    kind: CleanupKind,
-    protocol: CleanupProtocol = "asynchronous",
-    releaseClaim?: () => void,
-  ) {
+  #own(cleanup: Cleanup, kind: CleanupKind, protocol: CleanupProtocol = "asynchronous") {
     const records = kind === "cleanup" ? this.#cleanups : this.#interrupts;
     const record: CleanupRecord = new CleanupRecord(++this.#sequence, kind, {
       cleanup,
       protocol,
-      ...(releaseClaim && { releaseClaim }),
       detach: () => {
         records.delete(record);
         this.#changed();

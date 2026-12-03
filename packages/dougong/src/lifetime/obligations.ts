@@ -21,19 +21,27 @@ export function markControlHandle<Handle extends object>(handle: Handle): Handle
   return handle;
 }
 
-export function claimResource(resource: Resource): () => void {
+export function claimResource(resource: Resource): () => Promise<void> {
+  if ((typeof resource !== "object" && typeof resource !== "function") || resource === null)
+    throw new TypeError(invalidResourceMessage);
   if (controlHandles.has(resource))
     throw new TypeError("Owned control handles cannot be adopted as resources");
   if (claimedResources.has(resource)) throw new TypeError("Resource already has a Lifetime owner");
+  // Reading a disposal method can reenter use() on a different Lifetime.
   claimedResources.add(resource);
-  return () => {
+  try {
+    const dispose = captureDisposer(resource);
+    return async () => {
+      await dispose();
+      claimedResources.delete(resource);
+    };
+  } catch (error) {
     claimedResources.delete(resource);
-  };
+    throw error;
+  }
 }
 
-export function captureDisposer(resource: Resource): () => Awaitable<void> {
-  if ((typeof resource !== "object" && typeof resource !== "function") || resource === null)
-    throw new TypeError(invalidResourceMessage);
+function captureDisposer(resource: Resource): () => Awaitable<void> {
   const asynchronous = (resource as Partial<AsyncDisposable>)[asyncDisposeSymbol];
   if (asynchronous !== undefined && asynchronous !== null) {
     if (typeof asynchronous !== "function")
@@ -71,7 +79,6 @@ interface ReleaseObserver {
 interface CleanupBinding extends ReleaseObserver {
   readonly cleanup: Cleanup;
   readonly protocol: CleanupProtocol;
-  readonly releaseClaim?: () => void;
   readonly detach: () => void;
 }
 
@@ -121,7 +128,7 @@ export class CleanupRecord {
     const completion = Promise.withResolvers<void>();
     const receipt: CleanupReceipt = { completion: Object.freeze(completion.promise) };
     this.#state = receipt;
-    const { cleanup, protocol, releaseClaim, detach } = binding;
+    const { cleanup, protocol, detach } = binding;
     const finish = () => {
       detach();
       completion.resolve();
@@ -136,7 +143,6 @@ export class CleanupRecord {
       void receipt.completion.catch(() => undefined);
       try {
         assertSynchronous(cleanup(), "Synchronous cleanup must not return a Promise");
-        releaseClaim?.();
       } catch (error) {
         fail(error);
         return receipt.completion;
@@ -145,9 +151,6 @@ export class CleanupRecord {
     } else {
       void Promise.resolve()
         .then(() => cleanup())
-        .then(() => {
-          releaseClaim?.();
-        })
         .then(finish, fail);
     }
     return receipt.completion;

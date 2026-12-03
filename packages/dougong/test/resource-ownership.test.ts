@@ -67,6 +67,47 @@ it("gives a resource identity one release obligation across Lifetimes and acquis
   expect(release).toHaveBeenCalledOnce();
 });
 
+it("reserves the resource before a release getter can offer it to another Lifetime", async () => {
+  const host = createHost();
+  const release = vi.fn<() => void>();
+  let competingFailure: unknown;
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "resource",
+      setup({ lifetime }) {
+        const competitor = lifetime.child("competitor");
+        let reads = 0;
+        const resource = {
+          get [Symbol.dispose]() {
+            if (++reads === 1) {
+              try {
+                competitor.use(resource);
+              } catch (error) {
+                competingFailure = error;
+              }
+            }
+            return release;
+          },
+        };
+        lifetime.use(resource);
+        expect(reads).toBe(1);
+        return competitor[Symbol.asyncDispose]();
+      },
+    }),
+    { id: "resource" },
+  );
+  await host.apply(await host.plan(initial));
+  try {
+    await host.start();
+    expect(competingFailure).toEqual(new TypeError("Resource already has a Lifetime owner"));
+    expect(release).not.toHaveBeenCalled();
+  } finally {
+    await host.stop();
+  }
+  expect(release).toHaveBeenCalledOnce();
+});
+
 it("retains the resource claim while cleanup is pending and after its failure", async () => {
   const first = lifetime();
   const second = lifetime();
