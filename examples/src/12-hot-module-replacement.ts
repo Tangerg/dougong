@@ -1,6 +1,6 @@
 import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
 import { createPlatform, MemoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 interface View {
   readonly id: string;
@@ -189,8 +189,7 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
   const after = await labels(views, ", ");
   const publishedSnapshots = await Promise.all(snapshots);
 
-  return exampleResult({
-    id: "12",
+  return {
     title:
       "Module-graph invalidation compiled into atomic multi-Registration hot module replacement",
     facts: [
@@ -201,5 +200,5 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
       `The observer saw ${publishedSnapshots.length} committed snapshot for two Registration updates: ${publishedSnapshots.join(", ")} — never a half-updated workbench.`,
       "The graph came from a watcher/bundler adapter; this example owns neither file watching nor the module cache.",
     ],
-  });
+  };
 }

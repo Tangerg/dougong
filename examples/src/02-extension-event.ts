@@ -7,7 +7,7 @@ import {
   type Contribution,
   type ContributionView,
 } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 interface Command {
   readonly id: string;
@@ -61,13 +61,12 @@ export async function extensionAndEvent(): Promise<ExampleResult> {
   contribution[disposeSymbol]();
   const remaining = commands.get().length;
 
-  return exampleResult({
-    id: "02",
+  return {
     title: "An open contribution set and a transient fact",
     facts: [
       `The shell read an immutable ID snapshot listing ${published} contribution.`,
       `The Event delivered ${executed.join(", ")} and then kept nothing — it is not a query API.`,
       `Disposing the Contribution left ${remaining} entries, without touching the contributor.`,
     ],
-  });
+  };
 }

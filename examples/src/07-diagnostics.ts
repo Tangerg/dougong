@@ -7,7 +7,7 @@ import {
   type LifetimeSnapshot,
   type Task,
 } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 interface Panel {
   readonly id: string;
@@ -66,8 +66,7 @@ export async function diagnostics(): Promise<ExampleResult> {
   await host.stop();
   const stopped = host.diagnostics.get();
   const liveLifetimes = stopped.installations.filter((item) => item.lifetime).length;
-  return exampleResult({
-    id: "07",
+  return {
     title: "Reading the running system without being able to steer it",
     facts: [
       `The snapshot reported ${snapshot.installations.length} Installations at '${snapshot.status}', state revision ${snapshot.stateRevision}.`,
@@ -76,5 +75,5 @@ export async function diagnostics(): Promise<ExampleResult> {
       `${revisions.length} notifications included resource changes without inventing extra state revisions.`,
       `After stop the snapshot reports '${stopped.status}', retaining ${stopped.installations.length} declarations and ${liveLifetimes} live Lifetime references.`,
     ],
-  });
+  };
 }

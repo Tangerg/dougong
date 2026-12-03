@@ -1,7 +1,7 @@
 import { createHost, definePlugin, service } from "dougong";
 import { MemoryLoader } from "@dougongjs/platform";
 import { DeploymentController } from "./deployment-controller.ts";
-import { exampleResult, expectFailure, type ExampleResult } from "./example.ts";
+import { expectFailure, type ExampleResult } from "./example.ts";
 
 interface Greeter {
   greet(): string;
@@ -69,8 +69,7 @@ export async function declarativePlan(): Promise<ExampleResult> {
   const afterCommit = await host.use(GREETER, (greeter) => greeter.greet());
   const legacyAfterCommit = legacyDisposals;
   const deployed = [...deployment.diagnostics.get().registrations.keys()].sort().join(", ");
-  return exampleResult({
-    id: "11",
+  return {
     title: "A desired-state controller compiled into one activation Plan",
     facts: [
       `The initial plan published '${before}'.`,
@@ -80,5 +79,5 @@ export async function declarativePlan(): Promise<ExampleResult> {
       `The resulting deployment contains ${deployed}; the tool started ${toolStarts} time.`,
       "Selected Artifact revisions express desired state; activeOrigin alone identifies the committed implementation.",
     ],
-  });
+  };
 }

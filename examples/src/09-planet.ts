@@ -8,7 +8,7 @@ import {
 } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
 import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 interface Track {
   readonly query: string;
@@ -197,8 +197,7 @@ export async function planetScenario(): Promise<ExampleResult> {
   await platform.activate([], { remove: [remote] });
   await host.use(PLAYER, (player) => player.play("outro"));
 
-  return exampleResult({
-    id: "09",
+  return {
     title: "Planet: media providers, playback ownership and call-time selection",
     facts: [
       `The player picked the best available source each time: ${history.map((track) => track.source).join(" → ")}.`,
@@ -208,5 +207,5 @@ export async function planetScenario(): Promise<ExampleResult> {
       `The shell observed ${shellTracks.join(", ")}; the player kept one playback Lifetime, replaced per track.`,
       "Platform owns its installation identities; disposal removes its downloaded providers through one Core Plan.",
     ],
-  });
+  };
 }

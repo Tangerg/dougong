@@ -1,7 +1,7 @@
 import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 type Command = ActionDeclaration & { readonly run: () => string };
 const remoteAction = Object.freeze({ id: "remote.run", title: "Run remote command" });
@@ -59,8 +59,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
   }));
   const after = commands.get().length;
   await platform.activate([], { remove: [registration] });
-  return exampleResult({
-    id: "08",
+  return {
     title: "Code that arrives from outside the build",
     facts: [
       `The data-only preview described ${preview.selections.length} selection and ${preview.blockers.length} blockers.`,
@@ -69,5 +68,5 @@ export async function lazyPlatform(): Promise<ExampleResult> {
       `Action '${remoteAction.id}' supplied the title '${command.title}' and the contribution '${commandId}'; its event '${actionActivation(remoteAction)}' loaded the Artifact.`,
       "Manifest, permission and loading policy stayed in Platform; capability semantics stayed in Core.",
     ],
-  });
+  };
 }

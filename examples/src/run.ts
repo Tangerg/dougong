@@ -1,5 +1,4 @@
-import type { ExampleStage } from "./example.ts";
-import { runAllExamples } from "./suite.ts";
+import { runAllExamples, type ExampleStage } from "./suite.ts";
 
 const stages: Record<ExampleStage, string> = {
   atoms: "Stage 1 · Atoms — one primitive at a time",

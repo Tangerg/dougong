@@ -9,7 +9,7 @@ pnpm examples:benchmark
 
 命令先构建三个发行包，再由 Node 直接执行示例 TypeScript 源码。
 
-从[十二章导航](../docs/examples.md)选择示例。每章使用正式包入口，运行真实的 Host，返回本次观察到的事实。课程阶段与新增概念由[课程表](./src/example.ts)定义；运行顺序见[示例套件](./src/suite.ts)。各章的实现、测试和文档可以分别回答“怎么做”“保证什么”“从哪里开始”。
+从[十二章导航](../docs/examples.md)选择示例。每章使用正式包入口，运行真实的 Host，返回本次观察到的事实。[课程表](./src/suite.ts) 按教学顺序列出每章所属阶段、新增概念和执行函数。各章的实现、测试和文档可以分别回答“怎么做”“保证什么”“从哪里开始”。
 
 应用章节演示所有权如何跨越包边界：
 
@@ -24,7 +24,7 @@ pnpm examples:benchmark
 
 ## English
 
-Choose a chapter from the [examples guide](../docs/en/examples.md). Each chapter uses public package entrypoints, runs a real Host and returns observed facts. The [curriculum](./src/example.ts) defines stages and concepts; the [suite](./src/suite.ts) runs the chapters in order. Tests check observable behavior, including the difference between retiring a waiter and releasing the underlying resource.
+Choose a chapter from the [examples guide](../docs/en/examples.md). Each chapter uses public package entrypoints, runs a real Host and returns observed facts. The [curriculum](./src/suite.ts) lists each chapter’s stage, concepts and executable function in teaching order. Tests check observable behavior, including the difference between retiring a waiter and releasing the underlying resource.
 
 The application chapters show who owns each decision. [Planet](./src/09-planet.ts) exposes a read-only track and refuses to publish a superseded playback result. [Lynx](./src/10-lynx.ts) keeps workspace ownership separate from command selection. [Deployment](./src/11-declarative-plan.ts) uses a [DeploymentController](./src/deployment-controller.ts) that privately holds a dedicated Platform and serializes complete desired-set requests in submission order, with one activation per request. [Hot module replacement](./src/12-hot-module-replacement.ts) computes module invalidation without keeping a second registry of selected plugins.
 

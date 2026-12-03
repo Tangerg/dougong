@@ -7,7 +7,7 @@ import {
   optional,
   service,
 } from "dougong";
-import { exampleResult, expectFailure, type ExampleResult } from "./example.ts";
+import { expectFailure, type ExampleResult } from "./example.ts";
 
 interface Cache {
   readonly capacity: number;
@@ -119,8 +119,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   const status = host.status;
   const auditPublished = await host.use(optional(AUDIT), (audit) => audit !== undefined);
 
-  return exampleResult({
-    id: "05",
+  return {
     title: "A rejected declaration and a failed setup",
     facts: [
       `The declaration produced ${serializedDescription.length} bytes of JSON for docs and agents, configuration schema '${descriptor.configuration.status}', with ${startsAfterDescription} setup calls.`,
@@ -130,5 +129,5 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
       `Core reported ${failure.code} with outcome '${failure.details.outcome}'. The audit Instance started ${auditStarts} time and was released ${auditReleases} time.`,
       `Rollback is undone work, not skipped work — AUDIT published = ${auditPublished}, Host status '${status}'.`,
     ],
-  });
+  };
 }

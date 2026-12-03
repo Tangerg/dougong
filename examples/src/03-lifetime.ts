@@ -1,5 +1,5 @@
 import { asyncDisposeSymbol, createHost, definePlugin, type ChildLifetime } from "dougong";
-import { exampleResult, whenAborted, type ExampleResult } from "./example.ts";
+import { whenAborted, type ExampleResult } from "./example.ts";
 
 export async function lifetimeOwnership(): Promise<ExampleResult> {
   const trace: string[] = [];
@@ -42,8 +42,7 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
   await host.stop();
   const afterStop = trace.slice(acquired.length + afterSession.length);
 
-  return exampleResult({
-    id: "03",
+  return {
     title: "Structured ownership: cleanups, child Lifetimes and tasks",
     facts: [
       `Setup acquired ${acquired.join(" → ")}.`,
@@ -52,5 +51,5 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
       "The window was opened after the index and closed before it — teardown mirrors construction.",
       "No task polled a flag: spawn() hands it an AbortSignal that the owning Lifetime aborts.",
     ],
-  });
+  };
 }

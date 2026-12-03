@@ -1,5 +1,5 @@
 import { createHost, definePlugin, optional, service, type Service } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 interface WorkspaceStore {
   readonly workspace: string;
@@ -72,8 +72,7 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
   const alphaAvailable = await host.use(optional(ALPHA_STORE), (store) => store !== undefined);
   const betaSurvived = await host.use(BETA_STORE, (store) => store.version);
 
-  return exampleResult({
-    id: "06",
+  return {
     title: "One shape, many identities, and who owns which subtree",
     facts: [
       `Two identities resolve to different Service values = ${alphaWorkspace !== betaWorkspace}.`,
@@ -82,5 +81,5 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
       `Removing /alpha removed its installation subtree; ALPHA_STORE available = ${alphaAvailable}.`,
       `Ownership is structural, not transitive: /beta kept serving version ${betaSurvived}.`,
     ],
-  });
+  };
 }

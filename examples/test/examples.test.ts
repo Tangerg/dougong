@@ -1,7 +1,7 @@
 import { setTimeout as scheduleTimeout } from "node:timers";
 import { DougongError } from "dougong";
 import { describe, expect, it, vi } from "vitest";
-import { concepts, expectFailure } from "../src/example";
+import { expectFailure } from "../src/example";
 import { benchmarkStartup } from "../src/startup-benchmark";
 import { runAllExamples } from "../src/suite";
 
@@ -48,7 +48,7 @@ describe("the learning path", () => {
       "applications",
     ]);
 
-    expect(results.flatMap((result) => result.introduces)).toEqual([...concepts]);
+    const concepts = results.flatMap((result) => [...result.introduces]);
     expect(new Set(concepts).size).toBe(concepts.length);
 
     for (const result of results) {

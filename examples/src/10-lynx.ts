@@ -8,7 +8,7 @@ import {
 } from "dougong";
 import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
-import { exampleResult, expectFailure, type ExampleResult } from "./example.ts";
+import { expectFailure, type ExampleResult } from "./example.ts";
 
 interface Filesystem {
   read(path: string): Promise<string>;
@@ -170,8 +170,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
     async (commands) => (await commands.list()).length,
   );
   const closedView = await expectFailure("LIFETIME_DISPOSED", workspacePanels.get);
-  return exampleResult({
-    id: "10",
+  return {
     title: "Lynx: a domain catalog, workspace ownership and updates in place",
     facts: [
       "Command uniqueness belongs to CommandCatalog; invocation borrows the contributing Instance.",
@@ -180,5 +179,5 @@ export async function lynxScenario(): Promise<ExampleResult> {
       "A root-level catalog saw the Group's consumers and external contributions without implicit scope lookup.",
       `Removing the workspace left ${remainingCommands} commands and its panel view reports ${closedView.code}.`,
     ],
-  });
+  };
 }

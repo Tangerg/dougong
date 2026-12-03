@@ -1,5 +1,5 @@
 import { createHost, definePlugin, service } from "dougong";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 interface Clock {
   now(): string;
@@ -33,13 +33,12 @@ export async function serviceBasics(): Promise<ExampleResult> {
 
   trace.push(`host:${await host.use(CLOCK, (clock) => clock.now())}`);
 
-  return exampleResult({
-    id: "01",
+  return {
     title: "A stable Service and the declaration that reaches it",
     facts: [
       "The provider started before its consumer even though it was installed second.",
       `Observed ${trace.join(" → ")}.`,
       "Plugins read declared aliases; host.use() borrows one running generation.",
     ],
-  });
+  };
 }

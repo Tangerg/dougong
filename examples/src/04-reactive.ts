@@ -1,6 +1,6 @@
 import { createHost, definePlugin } from "dougong";
 import { batch, computed, observe, signal } from "@dougongjs/reactive";
-import { exampleResult, type ExampleResult } from "./example.ts";
+import type { ExampleResult } from "./example.ts";
 
 export async function reactiveLifetime(): Promise<ExampleResult> {
   const origin = signal("https://api.example");
@@ -36,8 +36,7 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
   await host.stop();
   const disconnects = trace.filter((entry) => entry.startsWith("disconnect:")).length;
 
-  return exampleResult({
-    id: "04",
+  return {
     title: "Values change, resources are rebuilt",
     facts: [
       `Two writes inside one batch() produced ${connects - 1} rebuild, not two.`,
@@ -45,5 +44,5 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
       `Every connection was closed: ${connects} opened, ${disconnects} closed.`,
       `Lifecycle trace: ${trace.join(" → ")}.`,
     ],
-  });
+  };
 }
