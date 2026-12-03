@@ -4,7 +4,7 @@ import {
   planForeignCode,
   planStaleCode,
 } from "../errors/dougong-error.js";
-import type { BindingReport, InstallationGraph } from "./installation-graph.js";
+import type { BindingReport, InstallationGraph, InstallationLayers } from "./installation-graph.js";
 import {
   PendingInstallations,
   type InstallationDeclaration,
@@ -80,6 +80,8 @@ export interface PreparedTransition {
   readonly groups: ReadonlyMap<string, Group>;
   readonly graph: InstallationGraph;
   readonly affected: ReadonlySet<InstallationRecord>;
+  readonly previousLayers: InstallationLayers;
+  readonly candidateLayers: InstallationLayers;
 }
 
 export interface CompiledChange {

@@ -54,7 +54,7 @@ Use `isRestoredCancellation(signal, error)` to classify a restored transaction c
 
 依赖视图建立与 setup 属于同一次准备，使用相同的失败收集和同层取消边界。每个 Instance 在建立依赖前检查取消；同步失败后，尚未开始的同层实例不会继续申请视图。已经运行的准备仍由原 Lifetime 负责结算，其独立失败会一并返回或上报。
 
-`stopOrder` 描述依赖顺序，不规定清理完成的先后时间。独立消费者可以并行退出；每个提供方都要等实际绑定到该代次的消费者成功退出后才能释放。
+Plan 从候选图保存本次需要准备的依赖层。`prepareOrder` 按层列出这些安装，Engine 按同一组层调用 setup。Plan 也保存原图受影响的层，用于恢复原有声明。`stopOrder` 按相反的依赖顺序列出原有安装。独立消费者可以并行退出，每个提供方都要等实际绑定到该代次的消费者成功退出后才能释放。
 
 | 结果 | 调用者观察 |
 | --- | --- |

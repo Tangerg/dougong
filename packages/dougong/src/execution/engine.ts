@@ -27,7 +27,7 @@ import { SerialQueue } from "../primitives/serial-queue.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
 import { installationIds, type InstallationRecord } from "../composition/installation.js";
-import { InstallationGraph } from "../composition/installation-graph.js";
+import { InstallationGraph, type InstallationLayers } from "../composition/installation-graph.js";
 import { compileChange } from "../composition/planner.js";
 import {
   PlanAuthority,
@@ -233,6 +233,8 @@ export class Engine {
         graph: current.graph,
         groups: current.groups,
         affected: new Set(current.graph.order),
+        previousLayers: running ? current.graph.layers : [],
+        candidateLayers: running ? [] : current.graph.layers,
       };
       return this.#execute(current, prepared, signal);
     }, signal);
@@ -244,7 +246,7 @@ export class Engine {
     signal?: AbortSignal,
     plan?: Plan,
   ): Promise<ApplyResult> {
-    const affectedInstances = this.#idleAffectedInstances(previous, prepared);
+    const affectedInstances = this.#idleAffectedInstances(previous, prepared.previousLayers);
     if (plan) this.#plans.consume(plan);
     let writer: ContractRegistryWriter;
     try {
@@ -293,11 +295,11 @@ export class Engine {
   }
 
   // Busy rejects before the Plan is consumed, so the caller may retry the same Plan.
-  #idleAffectedInstances(previous: HealthyState, prepared: PreparedTransition) {
-    if (previous.phase !== "running" || !prepared.affected.size) return [];
-    const instances = previous.graph.order
-      .filter((record) => prepared.affected.has(record))
-      .map((record) => previous.instances.get(record)!);
+  #idleAffectedInstances(previous: HealthyState, layers: InstallationLayers) {
+    if (previous.phase !== "running") return [];
+    const instances = layers.flatMap((layer) =>
+      layer.map((record) => previous.instances.get(record)!),
+    );
     const busy = instances.find((instance) => instance.lifetime.busy);
     if (busy) {
       throw new DougongError(hostBusyCode, "Affected work is still in flight", {
@@ -352,7 +354,7 @@ export class Engine {
     transition.scopes.push(scope);
     const failures = new PreparationFailures(this.#report);
     try {
-      await this.#prepare(scope, prepared.affected, writer, failures, transition);
+      await this.#prepare(scope, prepared.candidateLayers, writer, failures, transition);
       transition.checkpoint();
       // A concurrent durable claim can still reject this candidate without publishing anything.
       writer.commit();
@@ -421,13 +423,13 @@ export class Engine {
 
   async #prepare(
     scope: PreparationScope,
-    affected: ReadonlySet<InstallationRecord>,
+    layers: InstallationLayers,
     writer: ContractRegistryWriter,
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ) {
     const generation = ++this.#generation;
-    for (const layer of scope.graph.layers) {
+    for (const layer of layers) {
       this.#requireHealthy();
       transition.checkpoint();
       // Prepared providers must stay available until their consumers finish cleanup.
@@ -436,18 +438,16 @@ export class Engine {
         layerCancellation.abort(reason),
       );
       try {
-        const instances = layer
-          .filter((record) => affected.has(record))
-          .map((record) => {
-            const instance = new Instance(
-              record,
-              scope.graph.declarationFor(record),
-              this.#environment,
-              { generation, contracts: writer, signal: layerCancellation.signal },
-            );
-            scope.instances.set(record, instance);
-            return instance;
-          });
+        const instances = layer.map((record) => {
+          const instance = new Instance(
+            record,
+            scope.graph.declarationFor(record),
+            this.#environment,
+            { generation, contracts: writer, signal: layerCancellation.signal },
+          );
+          scope.instances.set(record, instance);
+          return instance;
+        });
         const prepare = async (instance: Instance) => {
           const signal = instance.lifetime.signal;
           try {
@@ -486,7 +486,7 @@ export class Engine {
     const writer = this.#contracts.writer(previous.graph.contractKinds);
     try {
       transition.beginRestoration(this.#restorationTimeoutMilliseconds);
-      await this.#prepare(scope, failed.affected, writer, failures, transition);
+      await this.#prepare(scope, failed.previousLayers, writer, failures, transition);
       transition.checkpoint();
       writer.commit();
       transition.close();

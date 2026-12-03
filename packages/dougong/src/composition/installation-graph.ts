@@ -28,12 +28,14 @@ type DependencyBinding = { readonly alias: string } & (
 
 export type BindingReport = { readonly installation: string } & ServiceBinding<string>;
 
+export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>>;
+
 // Immutable candidate graphs preserve the previous declaration versions for rollback.
 export class InstallationGraph {
   readonly #declarations = new Map<InstallationRecord, ResolvedInstallationDeclaration>();
   readonly byId: ReadonlyMap<string, InstallationRecord>;
   readonly order: ReadonlyArray<InstallationRecord>;
-  readonly layers: ReadonlyArray<ReadonlyArray<InstallationRecord>>;
+  readonly layers: InstallationLayers;
   readonly providers: ReadonlyMap<string, InstallationRecord>;
   readonly dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
   readonly contractKinds: ReadonlyMap<string, ContractKind>;
@@ -100,6 +102,13 @@ export class InstallationGraph {
 
   dependenciesFor(installation: InstallationRecord): ReadonlyArray<DependencyBinding> {
     return this.#dependencies.get(installation)!;
+  }
+
+  layersFor(affected: ReadonlySet<InstallationRecord>): InstallationLayers {
+    if (!affected.size) return [];
+    return this.layers
+      .map((layer) => layer.filter((record) => affected.has(record)))
+      .filter((layer) => layer.length > 0);
   }
 
   get bindings(): ReadonlyArray<BindingReport> {

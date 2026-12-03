@@ -21,6 +21,7 @@ import {
   type CompiledChange,
   type DirectImpactKind,
   type PlanReport,
+  type PreparedTransition,
 } from "./plan.js";
 
 export interface CompositionState {
@@ -42,7 +43,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const { current, operations, contracts, validity } = request;
   if (!operations.length) {
     return {
-      report: describeChange(request, current.graph, new Set(), new Map()),
+      report: describeChange(request, null, new Map()),
       transition: null,
     };
   }
@@ -53,14 +54,17 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
     ? await current.graph.rebuild(draft.declarations, contracts, validity)
     : current.graph;
   const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
+  const transition: PreparedTransition = Object.freeze({
+    intent: "change",
+    groups: draft.groups,
+    graph,
+    affected,
+    previousLayers: request.running ? current.graph.layersFor(affected) : [],
+    candidateLayers: request.running ? graph.layersFor(affected) : [],
+  });
   return {
-    report: describeChange(request, graph, affected, draft.direct),
-    transition: Object.freeze({
-      intent: "change",
-      groups: draft.groups,
-      graph,
-      affected,
-    }),
+    report: describeChange(request, transition, draft.direct),
+    transition,
   };
 }
 
@@ -193,15 +197,12 @@ class CompositionDraft {
 }
 
 function describeChange(
-  { current, running, operations }: ChangeRequest,
-  graph: InstallationGraph,
-  affected: ReadonlySet<InstallationRecord>,
+  { current, operations }: ChangeRequest,
+  transition: PreparedTransition | null,
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): PlanReport {
-  const ordered = (order: ReadonlyArray<InstallationRecord>) =>
-    running && affected.size
-      ? order.filter((record) => affected.has(record)).map((record) => record.id)
-      : [];
+  const graph = transition?.graph ?? current.graph;
+  const affected = transition?.affected ?? new Set<InstallationRecord>();
   return Object.freeze({
     baseStateRevision: current.revision,
     operations: describeOperations(operations, current.graph, graph),
@@ -211,7 +212,7 @@ function describeChange(
     }),
     affectedInstallations: installationIds(affected),
     reasons: describeImpact(current.graph, graph, affected, direct),
-    stopOrder: Object.freeze(ordered(current.graph.order).reverse()),
-    prepareOrder: Object.freeze(ordered(graph.order)),
+    stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
+    prepareOrder: installationIds(transition?.candidateLayers.flat() ?? []),
   });
 }
