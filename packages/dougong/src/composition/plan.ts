@@ -11,7 +11,6 @@ import {
   type InstallationRecord,
 } from "./installation.js";
 import type { GroupNode } from "./group.js";
-import type { ConfigurationValue } from "./configuration.js";
 import type { InstallationOrigin } from "./declarations.js";
 import type { ChangeOperation } from "./change-set.js";
 
@@ -77,16 +76,11 @@ export interface Plan {
   readonly [planBrand]: true;
   readonly report: PlanReport;
 }
-export type ResolvedConfigurations = ReadonlyMap<
-  InstallationRecord,
-  ConfigurationValue | undefined
->;
 export interface PreparedTransition {
   readonly intent: "change" | "start" | "stop";
   readonly groups: ReadonlyMap<string, GroupNode>;
   readonly graph: InstallationGraph;
   readonly affected: ReadonlySet<InstallationRecord>;
-  readonly configurations: ResolvedConfigurations;
 }
 
 export interface CompiledChange {

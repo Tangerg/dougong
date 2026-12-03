@@ -14,8 +14,12 @@ import type { GroupNode } from "./group.js";
 
 export interface InstallationDeclaration {
   readonly plugin: CapturedPlugin;
-  readonly configuration: ConfigurationValue | undefined;
+  readonly configurationInput: ConfigurationValue | undefined;
   readonly origin: InstallationOrigin | undefined;
+}
+
+export interface ResolvedInstallationDeclaration extends InstallationDeclaration {
+  readonly configuration: ConfigurationValue | undefined;
 }
 
 export function installationIds(records: Iterable<InstallationRecord>): ReadonlyArray<string> {
@@ -29,7 +33,7 @@ export function captureInstallationDeclaration(
 ): InstallationDeclaration {
   return Object.freeze({
     plugin: capturePlugin(plugin),
-    configuration: captureConfiguration(configuration),
+    configurationInput: captureConfiguration(configuration),
     origin: captureOrigin(origin),
   });
 }

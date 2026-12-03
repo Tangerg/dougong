@@ -5,7 +5,10 @@ import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime, type ReleaseFailure } from "../lifetime/lifetime.js";
 import type { InstallationGraph } from "../composition/installation-graph.js";
-import type { InstallationRecord, InstallationDeclaration } from "../composition/installation.js";
+import type {
+  InstallationRecord,
+  ResolvedInstallationDeclaration,
+} from "../composition/installation.js";
 import type { InstanceContext } from "../composition/plugin.js";
 import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable } from "../contracts/resource.js";
@@ -38,7 +41,7 @@ export interface InstanceStartup {
 
 export class Instance {
   readonly installation: InstallationRecord;
-  readonly #declaration: InstallationDeclaration;
+  readonly #declaration: ResolvedInstallationDeclaration;
   readonly generation: number;
   readonly lifetime: Lifetime;
   readonly settled: Promise<void>;
@@ -48,7 +51,7 @@ export class Instance {
 
   constructor(
     installation: InstallationRecord,
-    declaration: InstallationDeclaration,
+    declaration: ResolvedInstallationDeclaration,
     environment: InstanceEnvironment,
     startup: InstanceStartup,
   ) {
@@ -70,12 +73,12 @@ export class Instance {
   }
 
   // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
-  prepare(scope: ExecutionScope, configuration: unknown): Promise<void> {
+  prepare(scope: ExecutionScope): Promise<void> {
     this.lifetime.signal.throwIfAborted();
-    return this.#setup(this.#resolveDependencies(scope), configuration);
+    return this.#setup(this.#resolveDependencies(scope));
   }
 
-  async #setup(dependencies: Readonly<Record<string, unknown>>, configuration: unknown) {
+  async #setup(dependencies: Readonly<Record<string, unknown>>) {
     const signal = this.lifetime.signal;
     const environment = this.#environment;
     const metadata = Object.freeze({
@@ -95,7 +98,7 @@ export class Instance {
       logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });
     const { setup } = this.#declaration.plugin;
-    const output = await this.lifetime.run(() => setup(context, configuration));
+    const output = await this.lifetime.run(() => setup(context, this.#declaration.configuration));
     signal.throwIfAborted();
     this.#provide(output, signal);
   }

@@ -52,7 +52,7 @@ flowchart TD
 | --- | --- | --- |
 | 契约 ID 与种类 | 各契约工厂声明身份，Core 的 `ContractRegistry` 登记 Host 内已接纳种类 | 插件声明和 Host 借用按种类读取身份字段。可选 Service 从包装中捕获，准备阶段的声明随提交生效 |
 | 安装意图、分组归属和候选依赖图 | `ChangeSet` 暂存意图。插件声明入口检查自身的提供与依赖。`InstallationGraph` 编译跨安装的绑定和依赖层，由依赖层派生完整顺序 | Installation、Group 和 PlanReport 暴露只读信息，纯 Group 提交复用已提交图与配置 |
-| 配置值 | `captureConfiguration` 读取普通记录和数组，冻结捕获结果。Standard Schema 的输出经过相同捕获 | 安装声明保有输入，Engine 保存已验证的配置供准备与回滚使用 |
+| 配置值 | `captureConfiguration` 读取普通记录和数组，冻结捕获结果。Standard Schema 的输出经过相同捕获 | 安装图中的每份声明保有输入及其已验证的输出，Instance 在准备和回滚时直接读取所属声明 |
 | Installation 的状态和来源 | Plan 从草案的安装操作接管新身份，提交后句柄读取 Engine，移除或隔离时切换为终态数据 | 同一个公开句柄从当前投影分别读取 `status` 和 `origin` |
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |

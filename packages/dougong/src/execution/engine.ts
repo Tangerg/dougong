@@ -33,7 +33,6 @@ import {
   stalePlan,
   type Plan,
   type PreparedTransition,
-  type ResolvedConfigurations,
 } from "../composition/plan.js";
 import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
@@ -107,8 +106,7 @@ export class Engine {
     this.#state = Object.freeze({
       revision: 0,
       groups: new Map(),
-      graph: new InstallationGraph(new Map()),
-      configurations: new Map(),
+      graph: InstallationGraph.empty(),
       phase: "stopped",
     });
     this.#publisher = new SnapshotPublisher(() => this.#snapshot(), this.#report);
@@ -238,7 +236,6 @@ export class Engine {
         intent,
         graph: current.graph,
         groups: current.groups,
-        configurations: current.configurations,
         affected: new Set(current.graph.order),
       };
       return this.#execute(current, prepared, signal);
@@ -359,14 +356,7 @@ export class Engine {
     transition.scopes.push(scope);
     const failures = new PreparationFailures(this.#report);
     try {
-      await this.#prepare(
-        scope,
-        prepared.affected,
-        prepared.configurations,
-        writer,
-        failures,
-        transition,
-      );
+      await this.#prepare(scope, prepared.affected, writer, failures, transition);
       transition.checkpoint();
       // A concurrent durable claim can still reject this candidate without publishing anything.
       writer.commit();
@@ -436,7 +426,6 @@ export class Engine {
   async #prepare(
     scope: PreparationScope,
     affected: ReadonlySet<InstallationRecord>,
-    configurations: ResolvedConfigurations,
     writer: ContractRegistryWriter,
     failures: PreparationFailures,
     transition: ExecutionTransition,
@@ -467,7 +456,7 @@ export class Engine {
           instances.map(async (instance) => {
             const signal = instance.lifetime.signal;
             try {
-              await instance.prepare(scope, configurations.get(instance.installation));
+              await instance.prepare(scope);
             } catch (error) {
               if (!isCancellationReason(signal, error)) failures.add(error);
               layerCancellation.abort(error);
@@ -502,14 +491,7 @@ export class Engine {
     const writer = this.#contracts.writer(previous.graph.contractKinds);
     try {
       transition.beginRestoration(this.#restorationTimeoutMilliseconds);
-      await this.#prepare(
-        scope,
-        failed.affected,
-        previous.configurations,
-        writer,
-        failures,
-        transition,
-      );
+      await this.#prepare(scope, failed.affected, writer, failures, transition);
       transition.checkpoint();
       writer.commit();
       transition.close();
@@ -542,7 +524,6 @@ export class Engine {
     this.#advance({
       groups: prepared.groups,
       graph: prepared.graph,
-      configurations: prepared.configurations,
       ...(instances === undefined
         ? { phase: "stopped" as const }
         : { phase: "running" as const, instances }),
@@ -664,7 +645,6 @@ export class Engine {
       phase: "quarantined",
       groups: previous.groups,
       graph: previous.graph,
-      configurations: previous.configurations,
     });
     this.#unresolved = Object.freeze(remaining);
     this.#failure = new RecordedFailure(new AggregateError(errors, quarantineFailureMessage));

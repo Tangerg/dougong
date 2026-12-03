@@ -7,8 +7,7 @@ import {
   installationConflictCode,
 } from "../contracts/errors.js";
 import type { ContractRegistry } from "../contracts/contract-registry.js";
-import { InstallationGraph } from "./installation-graph.js";
-import { resolvePluginConfiguration, type ConfigurationValue } from "./configuration.js";
+import type { InstallationGraph } from "./installation-graph.js";
 import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.js";
 import type { GroupNode } from "./group.js";
 import {
@@ -22,14 +21,12 @@ import {
   type CompiledChange,
   type DirectImpactKind,
   type PlanReport,
-  type ResolvedConfigurations,
 } from "./plan.js";
 
 export interface CompositionState {
   readonly revision: number;
   readonly groups: ReadonlyMap<string, GroupNode>;
   readonly graph: InstallationGraph;
-  readonly configurations: ResolvedConfigurations;
 }
 
 // Planning sees whether the committed graph runs, never how execution reached that state.
@@ -53,13 +50,9 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
   draft.assertGroupsCommitted();
-  let graph = current.graph;
-  let configurations = current.configurations;
-  if (draft.direct.size) {
-    graph = new InstallationGraph(draft.declarations);
-    contracts.assertKinds(graph.contractKinds);
-    configurations = await resolveConfigurations(current, graph, validity);
-  }
+  const graph = draft.direct.size
+    ? await current.graph.rebuild(draft.declarations, contracts, validity)
+    : current.graph;
   const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
   return {
     report: describeChange(request, graph, affected, draft.direct),
@@ -68,7 +61,6 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
       groups: draft.groups,
       graph,
       affected,
-      configurations,
     }),
   };
 }
@@ -161,12 +153,16 @@ class CompositionDraft {
         update.kind === "replace"
           ? {
               plugin: update.plugin,
-              configuration: update.configuration
+              configurationInput: update.configuration
                 ? update.configuration.value
-                : previous.configuration,
+                : previous.configurationInput,
               origin: update.origin,
             }
-          : { ...previous, configuration: update.configuration },
+          : {
+              plugin: previous.plugin,
+              configurationInput: update.configuration,
+              origin: previous.origin,
+            },
       ),
     );
     this.direct.set(record, "updated");
@@ -203,31 +199,6 @@ class CompositionDraft {
         );
     }
   }
-}
-
-// Unchanged declarations reuse their validated output instead of consulting a validator again.
-async function resolveConfigurations(
-  current: CompositionState,
-  graph: InstallationGraph,
-  validity: AbortSignal,
-): Promise<ResolvedConfigurations> {
-  const configurations = new Map<InstallationRecord, ConfigurationValue | undefined>();
-  for (const [record, declaration] of graph.declarations) {
-    if (current.graph.declarations.get(record) === declaration)
-      configurations.set(record, current.configurations.get(record));
-    else {
-      configurations.set(
-        record,
-        await resolvePluginConfiguration(
-          declaration.plugin.configuration,
-          declaration.configuration,
-          record.id,
-          validity,
-        ),
-      );
-    }
-  }
-  return configurations;
 }
 
 function describeChange(

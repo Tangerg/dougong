@@ -3,14 +3,19 @@ import {
   type ContractKind,
   type ExtensionPointIdentity,
 } from "../contracts/contracts.js";
-import { rememberContractKind } from "../contracts/contract-registry.js";
+import { rememberContractKind, type ContractRegistry } from "../contracts/contract-registry.js";
 import {
   DougongError,
   serviceConflictCode,
   serviceCycleCode,
   serviceMissingCode,
 } from "../contracts/errors.js";
-import type { InstallationDeclaration, InstallationRecord } from "./installation.js";
+import type {
+  InstallationDeclaration,
+  InstallationRecord,
+  ResolvedInstallationDeclaration,
+} from "./installation.js";
+import { resolvePluginConfiguration } from "./configuration.js";
 
 type ServiceBinding<Provider> = { readonly contract: string } & (
   | { readonly optional: false; readonly provider: Provider }
@@ -25,7 +30,7 @@ export type BindingReport = { readonly installation: string } & ServiceBinding<s
 
 // Immutable candidate graphs preserve the previous declaration versions for rollback.
 export class InstallationGraph {
-  readonly declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>;
+  readonly #declarations = new Map<InstallationRecord, ResolvedInstallationDeclaration>();
   readonly byId: ReadonlyMap<string, InstallationRecord>;
   readonly order: ReadonlyArray<InstallationRecord>;
   readonly layers: ReadonlyArray<ReadonlyArray<InstallationRecord>>;
@@ -35,7 +40,7 @@ export class InstallationGraph {
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
 
-  constructor(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
+  private constructor(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
     const installations = [...declarations.keys()];
     const contractKinds = new Map<string, ContractKind>();
     const providers = collectProviders(declarations, contractKinds);
@@ -45,7 +50,6 @@ export class InstallationGraph {
       contractKinds,
     );
     const { order, layers } = sortDependencies(installations, dependents, indegree);
-    this.declarations = declarations;
     this.byId = new Map(installations.map((installation) => [installation.id, installation]));
     this.order = Object.freeze(order);
     this.layers = Object.freeze(layers.map((layer) => Object.freeze(layer)));
@@ -55,8 +59,41 @@ export class InstallationGraph {
     this.#dependencies = bindings;
   }
 
+  static empty() {
+    return new InstallationGraph(new Map());
+  }
+
+  get declarations(): ReadonlyMap<InstallationRecord, ResolvedInstallationDeclaration> {
+    return this.#declarations;
+  }
+
+  async rebuild(
+    declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>,
+    contracts: ContractRegistry,
+    validity: AbortSignal,
+  ) {
+    const candidate = new InstallationGraph(declarations);
+    // Reject invalid bindings before calling any application validator.
+    contracts.assertKinds(candidate.contractKinds);
+    for (const [record, declaration] of declarations) {
+      const committed = this.#declarations.get(record);
+      if (committed === declaration) {
+        candidate.#declarations.set(record, committed);
+        continue;
+      }
+      const configuration = await resolvePluginConfiguration(
+        declaration.plugin.configuration,
+        declaration.configurationInput,
+        record.id,
+        validity,
+      );
+      candidate.#declarations.set(record, Object.freeze({ ...declaration, configuration }));
+    }
+    return candidate;
+  }
+
   declarationFor(installation: InstallationRecord) {
-    const declaration = this.declarations.get(installation);
+    const declaration = this.#declarations.get(installation);
     if (!declaration) throw new Error(`Installation '${installation.id}' is not in this graph`);
     return declaration;
   }
