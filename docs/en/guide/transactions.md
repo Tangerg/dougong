@@ -71,6 +71,8 @@ After a busy rejection, wait for the current work. The same unconsumed Plan can 
 
 ## Application handling after quarantine {#quarantine}
 
+Once reconstruction of the previous declarations fails, the Host enters quarantine before cleaning up the restoring Instances. New Service borrows immediately reject with `HOST_QUARANTINED`. Independent branches can release their resources while a restoring Instance is still cleaning up.
+
 **`quarantined` is terminal for the entire Host. There is no unquarantine, in-place recovery or automatic cleanup retry entrypoint.** It is the health boundary for one complete execution graph. The [design rationale](../reference/architecture.md#quarantine) explains why dependency-aware cleanup does not imply partial service recovery.
 
 An existing Installation handle retains only its final status and origin. Open ChangeSets are revoked, release their staged declarations, and cannot accept new work; their uncommitted Installations become `removed`. Only the diagnostics view needs to track late cleanup.

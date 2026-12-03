@@ -341,9 +341,8 @@ export class Engine {
     writer: ContractRegistryWriter,
     transition: ExecutionTransition,
   ): Promise<ApplyResult> {
-    const retained = new Map(previous.phase === "running" ? previous.instances : []);
-    for (const record of prepared.affected) retained.delete(record);
-    const instances = new Map(retained);
+    const instances = new Map(previous.instances);
+    for (const record of prepared.affected) instances.delete(record);
     const scope = { graph: prepared.graph, instances };
     const failures = new PreparationFailures(this.reportError);
     try {
@@ -356,9 +355,8 @@ export class Engine {
       writer.discard();
       throw await this.#recoverPreparation(
         previous,
-        retained,
         prepared,
-        scope,
+        instances,
         error,
         failures,
         transition,
@@ -376,15 +374,14 @@ export class Engine {
   // declarations run again, and otherwise the Host is quarantined.
   async #recoverPreparation(
     previous: HealthyState,
-    retained: Map<InstallationRecord, Instance>,
     prepared: PreparedTransition,
-    scope: PreparationScope,
+    instances: Map<InstallationRecord, Instance>,
     cause: unknown,
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ): Promise<DougongError> {
     if (this.#isQuarantined()) return this.#quarantine([failures.seal(cause)], prepared, "prepare");
-    const candidates = [...scope.instances.values()].filter((instance) =>
+    const candidates = [...instances.values()].filter((instance) =>
       prepared.affected.has(instance.installation),
     );
     const cleanupErrors = await this.#retirements.release(candidates);
@@ -402,7 +399,8 @@ export class Engine {
       this.#failure = new RecordedFailure(failure);
       return this.#transitionError("Startup failed", failure, "restored", affected, "prepare");
     }
-    await this.#restore(previous, retained, prepared, failure, transition);
+    for (const candidate of candidates) instances.delete(candidate.installation);
+    await this.#restore(previous, instances, prepared, failure, transition);
     return this.#transitionError(
       "Change failed; previous declarations were restored",
       failure,
@@ -465,13 +463,12 @@ export class Engine {
 
   async #restore(
     previous: RunningState,
-    retained: Map<InstallationRecord, Instance>,
+    instances: Map<InstallationRecord, Instance>,
     failed: PreparedTransition,
     error: unknown,
     transition: ExecutionTransition,
   ) {
     this.#requireHealthy();
-    const instances = new Map(retained);
     const scope = { graph: previous.graph, instances };
     const failures = new PreparationFailures(this.reportError);
     const writer = this.#contracts.writer(previous.graph.contractKinds);
@@ -488,18 +485,7 @@ export class Engine {
     } catch (restoreError) {
       transition.close();
       writer.discard();
-      const cleanupErrors = this.#isQuarantined()
-        ? []
-        : await this.#retirements.release(
-            [...instances.values()].filter((instance) =>
-              failed.affected.has(instance.installation),
-            ),
-          );
-      throw await this.#quarantine(
-        [error, failures.seal(restoreError), ...cleanupErrors],
-        failed,
-        "restore",
-      );
+      throw await this.#quarantine([error, failures.seal(restoreError)], failed, "restore");
     }
   }
 

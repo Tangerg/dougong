@@ -74,6 +74,9 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
 
 it("distinguishes terminal restoration failure from unresolved resource ownership", async () => {
   const released: string[] = [];
+  const value = service<number>("restoration/independent");
+  const restoringCleanup = Promise.withResolvers<void>();
+  const finishRestoring = Promise.withResolvers<void>();
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   let starts = 0;
@@ -81,7 +84,11 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
     name: "previous",
     setup({ lifetime }) {
       const generation = ++starts;
-      lifetime.defer(() => {
+      lifetime.defer(async () => {
+        if (generation > 1) {
+          restoringCleanup.resolve();
+          await finishRestoring.promise;
+        }
         released.push(`previous:${generation}`);
       });
       if (generation > 1) throw new Error("restoration failed");
@@ -93,12 +100,14 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
   initial.install("independent", {
     plugin: definePlugin({
       name: "independent",
+      provides: { value },
       setup({ lifetime }) {
         lifetime.defer(async () => {
           entered.resolve();
           await resume.promise;
           released.push("independent");
         });
+        return { value: 1 };
       },
     }),
   });
@@ -118,8 +127,14 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
   });
 
   const changing = host.apply(await host.plan(change)).catch((error: unknown) => error);
+  await restoringCleanup.promise;
+  const whileRestoring = host.diagnostics.get();
+  const borrow = await host.use(value, (current) => current).catch((error: unknown) => error);
+  finishRestoring.resolve();
   await entered.promise;
   try {
+    expect(borrow).toMatchObject({ code: "HOST_QUARANTINED" });
+    expect(whileRestoring.status).toBe("quarantined");
     expect(host.diagnostics.get().status).toBe("quarantined");
     expect(host.installation("target")?.status).toBe("quarantined");
     expect(host.diagnostics.get().installations.map((entry) => entry.status)).toEqual([

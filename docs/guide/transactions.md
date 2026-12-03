@@ -71,6 +71,8 @@ Plan 从候选图保存本次需要准备的依赖层。`prepareOrder` 按层列
 
 ## 隔离后的应用处理 {#quarantine}
 
+旧声明重建失败时，Host 在清理这次重建的 Instance 之前进入隔离。新的 Service 借用会立即收到 `HOST_QUARANTINED`。某个重建实例仍在清理时，独立分支可以释放自己的资源。
+
 **`quarantined` 是整个 Host 的终止状态。没有解除隔离、原地恢复或自动重试清理的入口。** 这是完整执行图的健康边界；[设计理由](../reference/architecture.md#quarantine) 解释了为什么依赖精确的清理不等于局部恢复服务。
 
 已有 Installation 句柄仅保留最终状态和来源。尚未规划的 ChangeSet 被撤销，释放暂存声明并拒绝新操作，其中未提交的 Installation 变为 `removed`。后续清理进度通过诊断视图观察。
