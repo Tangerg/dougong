@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
 import { assertTrimmedText } from "../primitives/text.js";
 
 export const changeConflictCode = "CHANGE_CONFLICT";
@@ -161,13 +162,13 @@ export function isRestoredCancellation(signal: AbortSignal, error: unknown): boo
 
 export class ConfigurationValidationError extends DougongError {
   override name = "ConfigurationValidationError";
-  readonly issues: ReadonlyArray<StandardSchemaV1.Issue>;
+  readonly issues: ReadonlyArray<ValidationIssue>;
 
   constructor(
     issues: ReadonlyArray<StandardSchemaV1.Issue>,
     options?: ErrorOptions & { readonly details?: ErrorDetails },
   ) {
-    const snapshot = snapshotValidationIssues(issues);
+    const snapshot = captureValidationIssues(issues);
     super(
       configurationInvalidCode,
       `Invalid Plugin configuration:\n${snapshot.map((issue) => `  - ${issue.message}`).join("\n")}`,
@@ -175,26 +176,4 @@ export class ConfigurationValidationError extends DougongError {
     );
     this.issues = snapshot;
   }
-}
-
-// Copy validator issues so retained errors cannot retain third-party object graphs.
-function snapshotValidationIssues(
-  issues: ReadonlyArray<StandardSchemaV1.Issue>,
-): ReadonlyArray<StandardSchemaV1.Issue> {
-  return Object.freeze(
-    issues.map(({ message, path }) =>
-      Object.freeze({
-        message,
-        ...(path === undefined
-          ? {}
-          : {
-              path: Object.freeze(
-                path.map((segment) =>
-                  typeof segment === "object" ? Object.freeze({ key: segment.key }) : segment,
-                ),
-              ),
-            }),
-      }),
-    ),
-  );
 }

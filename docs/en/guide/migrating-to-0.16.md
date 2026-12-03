@@ -39,6 +39,8 @@ Declarations, options and configuration must still be plain data records, but Co
 
 ## Adjust reporting shapes
 
+Read each string or number in `ConfigurationValidationError.issues[].path` directly. Replace `segment.key` with `segment`. Symbols and non-finite numbers use their text representation. Validators can still return Standard Schema `{ key }` segments.
+
 `batchSnapshotNotifications` takes only the operation callback and no notification error boundary. A subscriber failure goes to its publisher's error reporter; when that reporter fails too, the failure is reported as an uncaught error in a separate microtask instead of being thrown from the batch caller. The constant `PlanReport.execution` and `ActivationPreview.deferred` fields are removed: framework publication is always atomically visible and never rolls back external effects, and preview never runs admission, module and configuration validation, Core binding or setup. `PlatformErrorCode` keeps the same codes.
 
 Public Plans always describe explicit installation changes. `PlanReport.intent` is removed, and `ImpactReason.kind` drops `started` and `stopped`. Read `operations` and `reasons` to inspect changes. Read the `ApplyResult` returned by `host.start()` or `host.stop()` for lifecycle results.

@@ -1,6 +1,6 @@
 # Error codes
 
-Failures reject with structured errors. `DougongError` exposes `code`, immutable `details` and an optional original `cause`. `ConfigurationValidationError` additionally exposes captured Standard Schema issues. `PlatformError` uses `PlatformErrorCode`; `PermissionDeniedError` exposes manifestName and denied permissions.
+Failures reject with structured errors. `DougongError` exposes `code`, immutable `details` and an optional original `cause`. `ConfigurationValidationError` additionally exposes serializable validation issues. `PlatformError` uses `PlatformErrorCode`; `PermissionDeniedError` exposes manifestName and denied permissions.
 
 The `DougongError` constructor validates the declared detail fields. Revision numbers must be nonnegative safe integers, and installation and dependency paths must contain strings. Unknown fields and invalid values throw a TypeError. Recording an external error omits malformed detail fields.
 
@@ -8,7 +8,7 @@ Registration diagnostics expose error data directly as `registration.error` and 
 
 `details.outcome` distinguishes rejected, restored and quarantined execution. Promise resolution communicates success; `ApplyResult` returns only the state revision and affected installations, without a constant success field. `ErrorSnapshot` holds serializable data. Construct a `RecordedFailure` when a throwable record is needed. Argument and protocol misuse can throw TypeError. Cancellation follows the owning AbortSignal and is not a successful commit.
 
-Diagnostic projections encode direct property keys and `{ key }` path segments through the same rule: finite numbers remain numbers, while non-finite numbers and symbols become strings. `NaN`, `Infinity` and `-Infinity` retain those textual forms instead of becoming `null` during JSON serialization. The original `ConfigurationValidationError.issues` retain their captured Standard Schema property keys.
+A thrown `ConfigurationValidationError` and its diagnostic snapshot share the frozen `issues` array. Both direct keys and Standard Schema `{ key }` segments become flat paths. Finite numbers stay numeric. Non-finite numbers and symbols become text. For example, `[{ key: "port" }, 2]` becomes `["port", 2]`.
 
 A native Error from another realm retains its message and causes. When cleanup throws during unwinding, the recorder reads the own data fields `error` and `suppressed` even if the application has renamed the error. Both branches are retained. Cycles are recorded as `CircularReference`.
 

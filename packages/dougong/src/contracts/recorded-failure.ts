@@ -1,3 +1,4 @@
+import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
 import { isError, projectDetails, type ErrorDetails } from "./errors.js";
 
 export type ErrorSnapshot = {
@@ -9,10 +10,7 @@ export type ErrorSnapshot = {
   readonly errors?: ReadonlyArray<ErrorSnapshot>;
   readonly details?: ErrorDetails;
   readonly fields?: Readonly<Record<string, string | ReadonlyArray<string>>>;
-  readonly issues?: ReadonlyArray<{
-    readonly message: string;
-    readonly path?: ReadonlyArray<string | number>;
-  }>;
+  readonly issues?: ReadonlyArray<ValidationIssue>;
 } & (
   | { readonly error: ErrorSnapshot; readonly suppressed: ErrorSnapshot }
   | { readonly error?: never; readonly suppressed?: never }
@@ -96,7 +94,7 @@ class FailureRecorder {
         ? { errors: Object.freeze(errors.map((error) => this.record(error))) }
         : {}),
       ...(fields ? { fields } : {}),
-      ...(Array.isArray(issues) ? { issues: recordIssues(issues) } : {}),
+      ...(Array.isArray(issues) ? { issues: captureValidationIssues(issues) } : {}),
       ...(details !== null && typeof details === "object"
         ? { details: projectDetails(details) }
         : {}),
@@ -131,27 +129,4 @@ function nonErrorSnapshot(value: unknown): ErrorSnapshot {
     name: "NonError",
     message: primitive ? String(value) : "Non-Error object omitted",
   });
-}
-
-function recordIssues(issues: ReadonlyArray<unknown>) {
-  return Object.freeze(
-    issues.map((issue) => {
-      const { message, path } = (issue ?? {}) as {
-        readonly message?: unknown;
-        readonly path?: unknown;
-      };
-      return Object.freeze({
-        message: typeof message === "string" ? message : "",
-        ...(Array.isArray(path) ? { path: Object.freeze(path.map(recordPathSegment)) } : {}),
-      });
-    }),
-  );
-}
-
-function recordPathSegment(segment: unknown): string | number {
-  const key =
-    segment !== null && typeof segment === "object" ? (segment as { key?: unknown }).key : segment;
-  // JSON diagnostics keep finite indices as numbers; other keys keep their text.
-  if (typeof key === "number" && Number.isFinite(key)) return key;
-  return ["string", "number", "symbol"].includes(typeof key) ? String(key) : "[omitted]";
 }

@@ -198,8 +198,8 @@ describe("public API surface", () => {
 
       expect(JSON.parse(JSON.stringify(snapshot)).issues).toEqual(expectedIssues);
       expect(snapshot.issues).toEqual(expectedIssues);
-      expect(failure.issues[0]?.path).toEqual(keys);
-      expect(failure.issues[1]?.path).toEqual(keys.map((key) => ({ key })));
+      expect(failure.issues).toEqual(source === "configuration" ? expectedIssues : issues);
+      expect(Object.is(snapshot.issues, failure.issues)).toBe(source === "configuration");
       expect(Object.isFrozen(snapshot.issues)).toBe(true);
       for (const issue of snapshot.issues!) expect(Object.isFrozen(issue.path)).toBe(true);
     },

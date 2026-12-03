@@ -1,6 +1,6 @@
 # 错误码
 
-失败通过结构化错误拒绝。`DougongError` 提供 `code`、不可变 `details` 和可选原始 `cause`；`ConfigurationValidationError` 额外提供捕获后的 Standard Schema issues。`PlatformError` 使用 `PlatformErrorCode`，`PermissionDeniedError` 提供 manifestName 与 denied。
+失败通过结构化错误拒绝。`DougongError` 提供 `code`、不可变 `details` 和可选原始 `cause`；`ConfigurationValidationError` 额外提供可序列化的校验问题。`PlatformError` 使用 `PlatformErrorCode`，`PermissionDeniedError` 提供 manifestName 与 denied。
 
 `DougongError` 构造时校验声明的详情字段。修订号必须是非负安全整数，安装列表和依赖路径的成员必须是字符串。未知字段或无效值会抛出 TypeError。记录外部错误时忽略无效的详情字段。
 
@@ -8,7 +8,7 @@ Registration 的错误数据直接保存在 `registration.error` 及对应快照
 
 `details.outcome` 区分 rejected、restored、quarantined。Promise 正常完成即成功，`ApplyResult` 只返回状态修订与影响安装；无须用固定字段再次判断成功。`ErrorSnapshot` 保存可序列化数据。需要可抛出的记录时可以构造 `RecordedFailure`。参数与协议误用可能抛 TypeError；取消服从所属 AbortSignal，并不等于成功提交。
 
-诊断投影统一编码直接属性键和 `{ key }` 路径段：有限数字保留为数字，非有限数字和 symbol 转为字符串。`NaN`、`Infinity` 和 `-Infinity` 分别记录为同名文本，避免 JSON 序列化将它们变成 `null`。原始 `ConfigurationValidationError.issues` 仍保留捕获后的 Standard Schema 属性键。
+抛出的 `ConfigurationValidationError.issues` 与诊断共享同一份冻结数组。Standard Schema 的直接键和 `{ key }` 段都转换为扁平路径。有限数字保留为数字，非有限数字和 symbol 转成文本。例如 `[{ key: "port" }, 2]` 记录为 `["port", 2]`。
 
 来自其他 Realm 的原生 Error 可以保留消息和原因链。两个抑制分支均保留，循环引用记录为 `CircularReference`。
 
