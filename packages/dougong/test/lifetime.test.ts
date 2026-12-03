@@ -542,26 +542,4 @@ describe("structured lifetime", () => {
     ]);
     await owner.stop();
   });
-
-  it("publishes a whole staged scope tree as one committed snapshot", async () => {
-    const owner = lifetime();
-    const registry = new ContributionRegistry(() => undefined);
-    const token = extensionPoint<string>("staged-tree");
-    const contributions = registry.scope(owner, "owner", () => undefined);
-    const view = registry.view<string>(token);
-    const sizes: number[] = [];
-    view.subscribe(() => {
-      sizes.push(view.get().length);
-    });
-    contributions.add(token, "root", "1");
-    contributions.add(token, "child", "2", { lifetime: owner.child("child") });
-    contributions.add(token, "nested", "3", { lifetime: owner.child("outer").child("nested") });
-    registry.beginBatch();
-    owner.publish();
-    expect(view.get().length).toBe(0);
-    registry.endBatch();
-    expect(view.get().length).toBe(3);
-    expect(sizes).toEqual([3]);
-    await owner.stop();
-  });
 });

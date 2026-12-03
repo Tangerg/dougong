@@ -9,7 +9,6 @@ import {
   type ChildLifetime,
   type Contribution,
 } from "../src";
-import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { Lifetime } from "../src/lifetime/lifetime";
 
 it.each(["left", "right"])(
@@ -65,22 +64,35 @@ it.each(["left", "right"])(
   },
 );
 
-it("publishes a changed contribution key even when both values are undefined", async () => {
-  const registry = new ContributionRegistry(() => undefined);
-  const store = registry.store(extensionPoint<undefined>("boundary.items"));
-  const owner = new Lifetime({ label: "owner", report: () => undefined });
-  const old = store.stage("owner/old", undefined, owner, () => undefined);
-  owner.publish();
-  const changed = vi.fn<() => void>();
-  using _subscription = store.view(owner).subscribe(changed);
-  registry.beginBatch();
-  old[Symbol.dispose]();
-  store.stage("owner/new", undefined, owner, () => undefined);
-  registry.endBatch();
-  expect(store.snapshot.get()).toEqual(["owner/new"]);
-  expect(await store.use("owner/new", (value) => value)).toBeUndefined();
-  expect(changed).toHaveBeenCalledOnce();
-  await owner.stop();
+it("publishes child contribution IDs in committed order even when all values are undefined", async () => {
+  const point = extensionPoint<undefined>("boundary.items");
+  const declaration = (first: string, second: string) =>
+    definePlugin({
+      name: "items",
+      setup({ contributions, lifetime }) {
+        contributions.add(point, first, undefined);
+        contributions.add(point, second, undefined, {
+          lifetime: lifetime.child("outer").child("leaf"),
+        });
+      },
+    });
+  await using host = createHost({
+    installations: [{ id: "owner", plugin: declaration("first", "second") }],
+  });
+  const view = host.contributions(point);
+  const committed: ReadonlyArray<string>[] = [];
+  using _subscription = view.subscribe(() => {
+    committed.push(view.get());
+  });
+  await host.start();
+  const change = host.change();
+  change.update(host.installation("owner")!, { plugin: declaration("second", "first") });
+  await host.apply(await host.plan(change));
+  expect(committed).toEqual([
+    ["owner/first", "owner/second"],
+    ["owner/second", "owner/first"],
+  ]);
+  expect(await view.use("owner/second", (value) => value)).toBeUndefined();
 });
 
 it("keeps an entered event callback borrowed until it settles before closing its child owner", async () => {

@@ -293,9 +293,9 @@ export class Engine {
     this.#transition = transition;
     if (previous.phase === "running") transition.scopes.push(previous);
     // Diagnostics observers may register new contributions synchronously at transition ingress.
-    this.#contributions.beginBatch();
-    if (!reserved) this.#notify();
+    const publishContributions = this.#contributions.deferPublication();
     try {
+      if (!reserved) this.#notify();
       if (
         prepared.intent === "change" &&
         (previous.phase === "stopped" || !prepared.affected.size)
@@ -316,7 +316,7 @@ export class Engine {
       this.#transition = undefined;
       this.#detachUncommitted(prepared.affected);
       batchSnapshotNotifications(() => {
-        this.#contributions.endBatch();
+        publishContributions();
         this.#notify();
       });
     }

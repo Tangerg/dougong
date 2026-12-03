@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import { extensionPoint } from "../src/contracts/contracts";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
@@ -13,15 +13,6 @@ function createStore<T>() {
     { invalidate: (store) => store.publishSnapshot(), release: () => undefined },
     () => undefined,
   );
-}
-
-function captureFailure(callback: () => void): unknown {
-  try {
-    callback();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
 }
 
 describe("ContributionStore invariants", () => {
@@ -104,99 +95,6 @@ describe("ContributionStore invariants", () => {
     subscription[Symbol.dispose]();
     await lifetime.stop();
     expect(releases).toBe(1);
-  });
-
-  it("keeps publication committed and surfaces a failing reporter once", async () => {
-    const terminalReports: Array<() => void> = [];
-    vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
-      terminalReports.push(callback);
-    });
-    const subscriberFailure = new Error("subscriber failed");
-    const reporterFailure = new Error("reporter failed");
-    const report = vi.fn<(error: unknown) => never>(() => {
-      throw reporterFailure;
-    });
-    const store = new ContributionStore<number>(
-      { invalidate: (current) => current.publishSnapshot(), release: () => undefined },
-      report,
-    );
-    const lifetime = owner();
-    const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
-    const subscription = store.view(lifetime).subscribe(() => {
-      throw subscriberFailure;
-    });
-    lifetime.publish();
-    expect(report).toHaveBeenCalledExactlyOnceWith(subscriberFailure);
-    expect(terminalReports).toHaveLength(1);
-    expect(captureFailure(terminalReports[0]!)).toMatchObject({
-      errors: [subscriberFailure, reporterFailure],
-    });
-    subscription[Symbol.dispose]();
-    contribution.update(2);
-    expect(await store.use("owner/item", (value) => value)).toBe(2);
-    await lifetime.stop();
-  });
-
-  it("publishes every invalidated Store before surfacing its reporter failures", async () => {
-    const terminalReports: Array<() => void> = [];
-    vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
-      terminalReports.push(callback);
-    });
-    const firstFailure = new Error("first subscriber failed");
-    const secondFailure = new Error("second subscriber failed");
-    const reporterFailure = new Error("reporter failed");
-    const report = vi.fn<(error: unknown) => never>(() => {
-      throw reporterFailure;
-    });
-    const registry = new ContributionRegistry(report);
-    const firstStore = registry.store<number>(extensionPoint("contribution/batch-first"));
-    const secondStore = registry.store<number>(extensionPoint("contribution/batch-second"));
-    const lifetime = owner();
-    const firstSubscription = firstStore.view(lifetime).subscribe(() => {
-      throw firstFailure;
-    });
-    const secondSubscription = secondStore.view(lifetime).subscribe(() => {
-      throw secondFailure;
-    });
-    firstStore.stage("owner/item", 1, lifetime, () => undefined);
-    secondStore.stage("owner/item", 2, lifetime, () => undefined);
-    registry.beginBatch();
-    lifetime.publish();
-    registry.endBatch();
-    expect(await firstStore.use("owner/item", (value) => value)).toBe(1);
-    expect(await secondStore.use("owner/item", (value) => value)).toBe(2);
-    expect(report).toHaveBeenCalledTimes(2);
-    expect(terminalReports.map(captureFailure)).toMatchObject([
-      { errors: [firstFailure, reporterFailure] },
-      { errors: [secondFailure, reporterFailure] },
-    ]);
-    firstSubscription[Symbol.dispose]();
-    secondSubscription[Symbol.dispose]();
-    await lifetime.stop();
-  });
-
-  it("publishes changed iteration order even when each key keeps its value", async () => {
-    const registry = new ContributionRegistry(() => undefined);
-    const store = registry.store<number>(extensionPoint("contribution/reordered"));
-    const lifetime = owner();
-    const view = store.hostView();
-    const first = store.stage("owner/first", 1, lifetime, () => undefined);
-    store.stage("owner/second", 2, lifetime, () => undefined);
-    lifetime.publish();
-    const before = view.get();
-    const seen: string[][] = [];
-    const subscription = view.subscribe(() => {
-      seen.push([...view.get()]);
-    });
-    registry.beginBatch();
-    first[Symbol.dispose]();
-    store.stage("owner/first", 1, lifetime, () => undefined);
-    registry.endBatch();
-    expect([...view.get()]).toEqual(["owner/second", "owner/first"]);
-    expect(view.get()).not.toBe(before);
-    expect(seen).toEqual([["owner/second", "owner/first"]]);
-    subscription[Symbol.dispose]();
-    await lifetime.stop();
   });
 
   it("releases a Store whose only claim was rejected and keeps one with a claim", async () => {

@@ -7,7 +7,6 @@ import {
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import {
   ContributionStore,
   type Contribution,
@@ -26,9 +25,8 @@ export interface ContributionOperations {
 
 export class ContributionRegistry {
   readonly #stores = new Map<string, ContributionStore<unknown>>();
-  readonly #invalidated = new Set<SnapshotBatchMember>();
+  #pending: Set<SnapshotBatchMember> | undefined;
   readonly #report: (error: unknown) => void;
-  #batchDepth = 0;
   #hostViewsSealed = false;
 
   constructor(report: (error: unknown) => void) {
@@ -44,7 +42,7 @@ export class ContributionRegistry {
         invalidate: (item) => this.#invalidate(item),
         release: (item) => {
           if (this.#stores.get(id) !== item) return;
-          this.#invalidated.delete(item);
+          this.#pending?.delete(item);
           this.#stores.delete(id);
         },
       },
@@ -78,23 +76,18 @@ export class ContributionRegistry {
     return new ContributionScope(this, owner, installationId, remember);
   }
 
-  beginBatch() {
-    this.#batchDepth++;
-  }
-
-  endBatch() {
-    if (!this.#batchDepth) throw new Error("Contribution batch is not active");
-    this.#batchDepth--;
-    if (this.#batchDepth) return;
-    const stores = [...this.#invalidated];
-    this.#invalidated.clear();
-    batchSnapshotNotifications(() => {
-      for (const store of stores) store.publishSnapshot();
-    });
+  deferPublication() {
+    // Each Engine transition owns one set until it publishes the contribution and Host snapshots together.
+    const pending = new Set<SnapshotBatchMember>();
+    this.#pending = pending;
+    return () => {
+      this.#pending = undefined;
+      for (const store of pending) store.publishSnapshot();
+    };
   }
 
   #invalidate(store: SnapshotBatchMember) {
-    if (this.#batchDepth) this.#invalidated.add(store);
+    if (this.#pending) this.#pending.add(store);
     else store.publishSnapshot();
   }
 }
