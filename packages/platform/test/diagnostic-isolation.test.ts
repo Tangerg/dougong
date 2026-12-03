@@ -1,4 +1,4 @@
-import { createHost, definePlugin, type Host } from "dougong";
+import { createHost, definePlugin, type Host, type HostSnapshot } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform, MemoryLoader } from "../src";
 import { add, deferred, emptyPlugin, nextTurn, select } from "./fixtures";
@@ -11,6 +11,47 @@ function withDiagnosticReader(host: Host, read: Host["diagnostics"]["get"]): Hos
     },
   });
 }
+
+it("shares one installation lookup across selections against the same Core snapshot", async () => {
+  const host = createHost();
+  let observed: HostSnapshot | undefined;
+  const platform = createPlatform({
+    id: "selection-projection",
+    host: withDiagnosticReader(host, () => observed ?? host.diagnostics.get()),
+    apiVersion: "1.0.0",
+    loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+  });
+  try {
+    const registration = await select(platform, "sample", "sample");
+    await platform.activate([registration]);
+    const installed = registration.selectedArtifact;
+    const candidate = add(platform, "sample", "sample", "2.0.0");
+    const committed = host.diagnostics.get();
+    let scans = 0;
+    observed = {
+      ...committed,
+      get installations() {
+        scans++;
+        return committed.installations;
+      },
+    };
+    const snapshot = () => platform.diagnostics.get().registrations.get("sample");
+    expect(snapshot()?.status).toBe("installed");
+    await platform.select([candidate]);
+    expect(snapshot()?.status).toBe("selected");
+    await platform.select([installed]);
+    expect(snapshot()?.status).toBe("installed");
+    expect(scans).toBe(1);
+
+    observed = undefined;
+    await host.start();
+    expect(snapshot()?.execution).toBe("running");
+  } finally {
+    observed = undefined;
+    await platform[Symbol.asyncDispose]();
+    await host.stop();
+  }
+});
 
 it("keeps a committed selection independent of a failed diagnostic read", async () => {
   const host = createHost();

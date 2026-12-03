@@ -146,7 +146,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
   readonly #hostObservation: HostObservation;
   #hostSnapshot: HostSnapshot | undefined;
-  #projection: PlatformSnapshot;
   #executing: CoreCommand<Reference> | undefined;
   #state: PlatformState;
 
@@ -165,11 +164,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       assertPlacement: () => this.#assertPlacement(),
     });
     this.#hostSnapshot = host.diagnostics.get();
-    this.#projection = this.#snapshot();
-    this.#publisher = new SnapshotPublisher(
-      () => (this.#projection = this.#snapshot(this.#projection)),
-      report,
-    );
+    let previous: PlatformSnapshot | undefined;
+    this.#publisher = new SnapshotPublisher(() => (previous = this.#snapshot(previous)), report);
     this.#hostObservation = new HostObservation(host.diagnostics, this.#synchronize.bind(this));
     this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
     Object.freeze(this);
