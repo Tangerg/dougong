@@ -5,7 +5,10 @@ const root = new URL("../", import.meta.url);
 const check = process.argv.includes("--check");
 // Core and Reactive stay independent packages, so each ships its own copy of these primitives.
 const destinations = { dougong: "src/primitives", reactive: "src" };
-for (const filename of readdirSync(new URL("tooling/internal/", root))) {
+const sources = readdirSync(new URL("tooling/internal/", root)).filter((name) =>
+  name.endsWith(".ts"),
+);
+for (const filename of sources) {
   const source = readFileSync(new URL(`tooling/internal/${filename}`, root), "utf8");
   const generated =
     `// Generated from tooling/internal/${filename}. Run pnpm generate:internal.\n` + source;

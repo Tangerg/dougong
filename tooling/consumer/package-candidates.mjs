@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { packageEntrypoints, packageName, publishedDirectories } from "../packages.mjs";
@@ -117,8 +117,8 @@ export function verifyManifest(declared, packed, versions) {
 }
 
 export function packCandidates(root) {
-  // Bundlers emit resolved paths, so a leak names the real workspace even under a symlinked root.
-  const workspace = realpathSync(root);
+  // Bundlers emit resolved paths, so a leak names the real directory even under a symlinked root.
+  const localPaths = [realpathSync(root), realpathSync(homedir())];
   const sources = publishedDirectories.map((packageDirectory) => {
     const source = resolve(root, packageDirectory);
     const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
@@ -155,7 +155,7 @@ export function packCandidates(root) {
       for (const [file, data] of content) {
         if (!file.startsWith("dist/") || !/\.(?:js|d\.ts)$/.test(file)) continue;
         const contents = data.toString("utf8");
-        for (const forbidden of ["@dougong/", workspace, "workspace:", "src/index.ts"])
+        for (const forbidden of ["@dougong/", ...localPaths, "workspace:", "src/index.ts"])
           if (contents.includes(forbidden))
             throw new Error(`${manifest.name}: ${file} contains '${forbidden}'`);
       }

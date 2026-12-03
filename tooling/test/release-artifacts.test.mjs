@@ -14,7 +14,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
@@ -933,19 +933,23 @@ it.each(
   expect(result.recorded).toEqual([]);
 });
 
-it.each(["dist/index.js", "dist/index.d.ts"])("rejects the workspace path in %s", async (file) => {
-  let workspacePath;
+it.each(
+  ["dist/index.js", "dist/index.d.ts"].flatMap((file) =>
+    ["workspace", "home"].map((location) => ({ file, location })),
+  ),
+)("rejects the $location path in $file", async ({ file, location }) => {
+  let localPath;
   const result = await runRelease({
     mutate: (_published, workspace) => {
-      workspacePath = realpathSync(workspace);
+      localPath = realpathSync(location === "workspace" ? workspace : homedir());
       writeFileSync(
         join(workspace, "packages/dougong", file),
-        `export * from "${join(workspacePath, "node_modules/dougong/index.js")}";\n`,
+        `export * from "${join(localPath, "node_modules/dougong/index.js")}";\n`,
       );
     },
   });
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain(`${file} contains '${workspacePath}'`);
+  expect(result.stderr).toContain(`${file} contains '${localPath}'`);
   expect(result.recorded).toEqual([]);
 });
 
