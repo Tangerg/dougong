@@ -193,8 +193,6 @@ export class RegistrationRecord<Reference> {
 
   select(artifact: Artifact<Reference>) {
     const state = this.#requireSelected();
-    if (artifact.manifest.name !== this.name)
-      throw new TypeError("Registration identity cannot change");
     if (state.artifact === artifact) return false;
     this.#state = { ...state, artifact, revision: state.revision + 1, error: undefined };
     return true;

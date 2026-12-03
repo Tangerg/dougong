@@ -181,11 +181,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   readonly select: Platform<Reference>["select"] = async (artifacts) => {
     this.#assertActive();
-    const captured = captureDataArray(artifacts, "Selection artifacts");
-    this.#assertSelectable(captured);
+    const captured = this.#captureSelection(artifacts);
     return this.#admit(() => {
       this.#assertActive();
-      this.#assertSelectable(captured);
+      for (const artifact of captured) this.#catalog.assertAvailable(artifact);
       const changed: RegistrationRecord<Reference>[] = [];
       const selected = captured.map((artifact) => {
         let registration = this.#registrations.get(artifact.manifest.name);
@@ -551,14 +550,16 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     return this.#resolveAll(registrations, "Removed registrations");
   }
 
-  #assertSelectable(artifacts: ReadonlyArray<Artifact<Reference>>) {
+  #captureSelection(artifacts: ReadonlyArray<Artifact<Reference>>) {
+    const captured = captureDataArray(artifacts, "Selection artifacts");
     const names = new Set<string>();
-    for (const artifact of artifacts) {
+    for (const artifact of captured) {
       this.#catalog.assertAvailable(artifact);
       const name = artifact.manifest.name;
       if (names.has(name)) throw new TypeError(`Duplicate selected Registration '${name}'`);
       names.add(name);
     }
+    return captured;
   }
 
   #resolveAll(
@@ -567,10 +568,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   ) {
     // Calling a method supplied by the input could hand its owner the internal record returned by this callback.
     const resolved = captureDataArray(registrations, label).map((registration) => {
-      const record =
-        registration && typeof registration === "object"
-          ? this.#handles.get(registration)
-          : undefined;
+      const record = this.#handles.get(registration);
       if (!record)
         throw new PlatformError(
           registrationForeignCode,
