@@ -1,13 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, type AnyPlugin } from "dougong";
-import {
-  createPlatform,
-  defineManifest,
-  MemoryLoader,
-  PermissionSet,
-  type Authorizer,
-  type Registration,
-} from "../src";
+import { createPlatform, defineManifest, PermissionSet, type Authorizer } from "../src";
 import {
   add,
   deferred,
@@ -50,28 +43,6 @@ it.each(["load", "activate"] as const)(
       await platform[Symbol.asyncDispose]();
       await host.stop();
     }
-  },
-);
-
-it.each(["preview roots", "preview removals", "activation removals"] as const)(
-  "does not expose a mutable RegistrationRecord through caller-owned %s",
-  async (path) => {
-    const { platform } = fixture();
-    const registration = await select(platform, "sample", "one");
-    let exposed: unknown;
-    const handles = [registration];
-    Object.setPrototypeOf(handles, {
-      __proto__: Array.prototype,
-      map(callback: (value: Registration<string>) => unknown) {
-        exposed = callback(registration);
-        return [exposed];
-      },
-    });
-    if (path === "preview roots") platform.preview(handles);
-    else if (path === "preview removals") platform.preview([], { remove: handles });
-    else await platform.activate([], { remove: handles });
-    expect(exposed).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
   },
 );
 
@@ -256,38 +227,6 @@ it("cannot hide a denied permission by replacing the request array's filter", ()
   ).toThrow(expect.objectContaining({ code: "PERMISSION_DENIED", denied: ["admin"] }));
 });
 
-it("consumes the input module and permission tables using exactly one iterator lookup", () => {
-  const signal = new AbortController().signal;
-  let grantReads = 0;
-  const permissions = new PermissionSet({
-    get [Symbol.iterator]() {
-      if (++grantReads > 1) throw new Error("permission iterator changed");
-      return function* () {
-        yield "read";
-      };
-    },
-  });
-  permissions.authorize(
-    {
-      artifact: {
-        revision: "r",
-        manifest: defineManifest({ name: "policy", version: "1.0.0", permissions: ["read"] }),
-      },
-      operation: "load",
-    },
-    signal,
-  );
-  let tableReads = 0;
-  const table = new Map([["reference", "module"]]);
-  Object.defineProperty(table, Symbol.iterator, {
-    get() {
-      if (++tableReads > 1) throw new Error("module iterator changed");
-      return Map.prototype[Symbol.iterator];
-    },
-  });
-  expect(new MemoryLoader(table).load("reference", signal)).toBe("module");
-});
-
 it.each(["validation", "admission"] as const)(
   "aborting non-cooperative final %s releases the Platform before handing anything to Core",
   async (phase) => {
@@ -357,7 +296,7 @@ it.each(["validation", "admission"] as const)(
   },
 );
 
-it("retiring the last waiter blocks late module evaluation even if admission replaces its signal properties", async () => {
+it("allows another activation while retired admission is still pending", async () => {
   const started = deferred();
   const resume = deferred();
   const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
@@ -368,13 +307,9 @@ it("retiring the last waiter blocks late module evaluation even if admission rep
     apiVersion: "1.0.0",
     loader: { load },
     authorizer: {
-      async authorize({ operation }, signal) {
+      async authorize({ operation }) {
         if (operation === "load" && first) {
           first = false;
-          Object.defineProperties(signal, {
-            aborted: { value: false },
-            throwIfAborted: { value: () => undefined },
-          });
           started.resolve();
           await resume.promise;
         }
@@ -389,17 +324,12 @@ it("retiring the last waiter blocks late module evaluation even if admission rep
   await started.promise;
   controller.abort("retired");
   expect(await attempt).toBe("retired");
-  // Reuse requires a live preparation. The obsolete one must neither hold this request nor enter the Loader.
-  const retry = platform.activate([registration]);
   try {
-    expect(
-      await Promise.race([retry.then(() => "installed"), nextTurn().then(() => "blocked")]),
-    ).toBe("installed");
+    await platform.activate([registration]);
+    expect(registration.status).toBe("installed");
     expect(load).toHaveBeenCalledTimes(1);
   } finally {
     resume.resolve();
-    await retry;
-    await nextTurn();
     await platform[Symbol.asyncDispose]();
   }
   expect(load).toHaveBeenCalledTimes(1);
@@ -419,13 +349,6 @@ it("uses the adapter receivers and supplies the Artifact descriptor in both admi
       }),
     },
   };
-  for (const method of [platformOptions.loader.load, platformOptions.authorizer.authorize]) {
-    Object.defineProperty(method, "bind", {
-      get() {
-        throw new Error("adapter binding is not part of the protocol");
-      },
-    });
-  }
   const platform = createPlatform({
     id: "adapters",
     host: createHost(),

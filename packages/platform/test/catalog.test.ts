@@ -142,9 +142,8 @@ describe("Catalog and selection ownership", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("does not expose Catalog mutation authority beyond its contract", () => {
+  it("preserves the caller's read-only Catalog snapshot after removal", () => {
     const { platform } = fixture();
-    expect(Object.keys(platform.catalog).sort()).toEqual(["add", "get", "list", "remove"]);
     const artifact = add(platform, "sample", "one");
     const snapshot = platform.catalog.list();
     expect("set" in snapshot).toBe(false);

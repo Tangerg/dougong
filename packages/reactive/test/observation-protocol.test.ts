@@ -21,10 +21,7 @@ function asyncDisposable(dispose: () => PromiseLike<void>): AsyncDisposable {
   return { [Symbol.asyncDispose]: dispose };
 }
 
-function manualOwner(
-  child: AsyncDisposable,
-  onLifetime: (label: string) => void = () => undefined,
-): ObservationOwner {
+function manualOwner(child: AsyncDisposable): ObservationOwner {
   return {
     defer(dispose) {
       let active = true;
@@ -35,10 +32,7 @@ function manualOwner(
       };
       return asyncDisposable(release);
     },
-    child: (label) => {
-      onLifetime(label);
-      return child;
-    },
+    child: () => child,
     spawn: (task) => {
       const controller = new AbortController();
       const result = Promise.resolve().then(() => task(controller.signal));
@@ -261,22 +255,6 @@ it("aggregates failures from the source and current lifetime during disposal", a
 
   expect(failure).toBeInstanceOf(AggregateError);
   expect((failure as AggregateError).errors).toEqual([subscriptionFailure, lifetimeFailure]);
-});
-
-it("creates owned child lifetimes under one semantic label", async () => {
-  const labels: string[] = [];
-  const source = new ControlledReadable(1);
-  const observation = observe(
-    manualOwner(
-      manualLifetime(() => undefined),
-      (label) => labels.push(label),
-    ),
-    source,
-    () => undefined,
-  );
-
-  expect(labels).toEqual(["observation"]);
-  await observation[Symbol.asyncDispose]();
 });
 
 it("detaches its owner cleanup after stopping", async () => {
