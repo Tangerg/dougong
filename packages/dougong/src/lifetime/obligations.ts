@@ -1,12 +1,12 @@
-import { isCancellationReason } from "../contracts/errors.js";
-import { RecordedFailure, type ErrorSnapshot } from "../contracts/recorded-failure.js";
+import { isCancellationReason } from "../errors/dougong-error.js";
+import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import {
   asyncDisposeSymbol,
   disposeSymbol,
   type Awaitable,
   type Publication,
   type Resource,
-} from "../contracts/resource.js";
+} from "./resource.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type { ObligationKind } from "./lifetime-diagnostics.js";

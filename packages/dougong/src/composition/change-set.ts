@@ -5,7 +5,7 @@ import {
   changeForeignCode,
   groupForeignCode,
   installationForeignCode,
-} from "../contracts/errors.js";
+} from "../errors/dougong-error.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
 import { requireCapturedPlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";

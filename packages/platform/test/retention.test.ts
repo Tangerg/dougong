@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { expectCollected } from "../../../tooling/testing/garbage";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import { createHost, definePlugin } from "dougong";
 import { createPlatform } from "../src";
 import { select, withDiagnosticsSubscription } from "./fixtures";

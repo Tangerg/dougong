@@ -1,6 +1,6 @@
 import { satisfies } from "semver";
 import { describeArtifact, type ArtifactDescriptor } from "../artifacts/artifact.js";
-import type { Registration, RegistrationRecord, Selection } from "../catalog/registration.js";
+import type { Registration, RegistrationRecord, Selection } from "./registration.js";
 import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";
 import {
   registrationDependencyMissingCode,

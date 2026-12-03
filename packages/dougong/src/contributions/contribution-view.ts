@@ -1,6 +1,6 @@
-import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
+import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import { disposeSymbol, type Awaitable } from "../contracts/resource.js";
+import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
 
 // A synchronous borrow for readers that hold a value across renders instead of inside a callback.

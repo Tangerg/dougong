@@ -1,7 +1,7 @@
 import { assert, expect, it, vi } from "vitest";
 import { createHost, definePlugin, disposeSymbol } from "dougong";
 import { createPlatform, type Artifact } from "../src";
-import { RegistrationRecord } from "../src/catalog/registration";
+import { RegistrationRecord } from "../src/activation/registration";
 import { add, deferred, emptyPlugin, fixture } from "./fixtures";
 
 it("accepts a whole selection before notifying observers or cancelling superseded loading", async () => {

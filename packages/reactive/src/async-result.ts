@@ -1,4 +1,4 @@
-// Generated from tooling/internal/async-result.ts.
+// Generated from shared/runtime-primitives/async-result.ts.
 type WithoutCallableThen<T> = T extends object
   ? "then" extends keyof T
     ? Extract<T["then"], (...arguments_: never[]) => unknown> extends never

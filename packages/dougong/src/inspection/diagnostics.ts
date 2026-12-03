@@ -1,4 +1,4 @@
-import type { ErrorSnapshot } from "../contracts/recorded-failure.js";
+import type { ErrorSnapshot } from "../errors/recorded-failure.js";
 import type { InstallationOrigin } from "../composition/declarations.js";
 import type { LifetimeSnapshot } from "../lifetime/lifetime-diagnostics.js";
 import type { BindingReport } from "../composition/installation-graph.js";

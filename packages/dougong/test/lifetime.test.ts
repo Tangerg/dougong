@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { event, extensionPoint } from "../src/contracts/contracts";
-import { isCancellationReason } from "../src/contracts/errors";
+import { isCancellationReason } from "../src/errors/dougong-error";
 import { Lifetime } from "../src/lifetime/lifetime";
 import type { Task } from "../src/lifetime/obligations";
 import { EventHub } from "../src/events/event-hub";

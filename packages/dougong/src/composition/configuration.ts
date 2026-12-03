@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";
 import { captureDataArray } from "../primitives/data-array.js";
-import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
+import { ConfigurationValidationError, configurationPhase } from "../errors/dougong-error.js";
 
 export type ConfigurationValue =
   | null

@@ -1,7 +1,11 @@
 import { captureContract, type ContractIdentity, type Event } from "../contracts/contracts.js";
-import { DougongError, eventBeforeCommitCode, lifetimeDisposedCode } from "../contracts/errors.js";
+import {
+  DougongError,
+  eventBeforeCommitCode,
+  lifetimeDisposedCode,
+} from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
-import { disposeSymbol, type Publication } from "../contracts/resource.js";
+import { disposeSymbol, type Publication } from "../lifetime/resource.js";
 
 export type EventListener<T> = (payload: T) => unknown;
 export type EventArguments<T> = [T] extends [void] ? [payload?: T] : [payload: T];

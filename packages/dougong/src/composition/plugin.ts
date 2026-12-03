@@ -15,9 +15,9 @@ import {
 import type { ContributionView } from "../contributions/contribution-view.js";
 import type { ContributionOperations } from "../contributions/contribution-registry.js";
 import type { LifetimeContext } from "../lifetime/lifetime.js";
-import type { Logger } from "../contracts/logging.js";
+import type { Logger } from "../observation/logger.js";
 import type { EventOperations } from "../events/event-hub.js";
-import type { Awaitable } from "../contracts/resource.js";
+import type { Awaitable } from "../lifetime/resource.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import type { ReadonlyConfiguration } from "./configuration.js";

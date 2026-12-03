@@ -1,5 +1,9 @@
 import type { ContractIdentity, ContractKind } from "./contracts.js";
-import { DougongError, contractConflictCode, lifetimeDisposedCode } from "./errors.js";
+import {
+  DougongError,
+  contractConflictCode,
+  lifetimeDisposedCode,
+} from "../errors/dougong-error.js";
 
 // A Host must keep each Contract id bound to one kind even after its last Installation leaves.
 

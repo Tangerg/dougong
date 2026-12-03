@@ -24,15 +24,25 @@ const packageDependencies = {
 const moduleDependencies = {
   dougong: {
     primitives: [],
-    contracts: ["primitives"],
-    observation: ["contracts", "primitives"],
-    lifetime: ["contracts", "primitives", "observation"],
-    events: ["contracts", "primitives", "lifetime"],
-    contributions: ["contracts", "primitives", "lifetime", "observation"],
-    composition: ["contracts", "primitives", "lifetime", "events", "contributions", "observation"],
-    inspection: ["contracts", "primitives", "lifetime", "composition", "observation"],
+    errors: ["primitives"],
+    contracts: ["errors", "primitives"],
+    observation: ["errors", "primitives"],
+    lifetime: ["errors", "primitives", "observation"],
+    events: ["contracts", "errors", "primitives", "lifetime"],
+    contributions: ["contracts", "errors", "primitives", "lifetime", "observation"],
+    composition: [
+      "contracts",
+      "errors",
+      "primitives",
+      "lifetime",
+      "events",
+      "contributions",
+      "observation",
+    ],
+    inspection: ["errors", "primitives", "lifetime", "composition", "observation"],
     execution: [
       "contracts",
+      "errors",
       "primitives",
       "lifetime",
       "events",
@@ -100,7 +110,8 @@ function violation(file, rule, message, node, source) {
 
 for (const [file, { source, imports, dependencies }] of modules) {
   const owner = location(file);
-  const tooling = file.startsWith("tooling/");
+  // Repository-owned sources outside the packages still speak the current vocabulary.
+  const repositorySource = /^(?:tooling|shared)\//.test(file);
   const test = /^(?:packages\/[^/]+|examples|tooling)\/test\//.test(file);
   const typedAssertions = test && file.endsWith("/public-api.types.ts");
   const sourceContext = Object.freeze({ file, source, owner, test, typedAssertions });
@@ -185,7 +196,7 @@ for (const [file, { source, imports, dependencies }] of modules) {
 
   const visit = (node) => {
     inspectDeclarationContracts(node, checker, sourceContext, report);
-    if (owner || (tooling && !test)) inspectVocabulary(node, publicImports, owner, report);
+    if (owner || (repositorySource && !test)) inspectVocabulary(node, publicImports, owner, report);
     if (owner) {
       inspectRuntimeEffects(node, owner, report);
       declarationOwnership.inspect(node, sourceContext, report);

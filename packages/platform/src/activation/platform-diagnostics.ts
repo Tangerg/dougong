@@ -1,5 +1,5 @@
 import type { SnapshotView } from "dougong";
-import type { RegistrationRecord, RegistrationSnapshot } from "../catalog/registration.js";
+import type { RegistrationRecord, RegistrationSnapshot } from "./registration.js";
 import type { HostObservation } from "./host-observation.js";
 
 export type PlatformStatus = "active" | "disposing" | "disposed";

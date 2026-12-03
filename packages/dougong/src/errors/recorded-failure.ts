@@ -1,5 +1,5 @@
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
-import { isError, projectDetails, type ErrorDetails } from "./errors.js";
+import { isError, projectDetails, type ErrorDetails } from "./dougong-error.js";
 
 export type ErrorSnapshot = {
   readonly name: string;

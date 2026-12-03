@@ -1,5 +1,5 @@
 import { requiredContract } from "../contracts/contracts.js";
-import type { RecordedFailure } from "../contracts/recorded-failure.js";
+import type { RecordedFailure } from "../errors/recorded-failure.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import type { HostSnapshot, HostStatus, InstallationSnapshot } from "../inspection/diagnostics.js";
 import type { CommittedState } from "./committed-state.js";

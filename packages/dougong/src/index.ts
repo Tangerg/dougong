@@ -77,7 +77,7 @@ export {
 export type { ContributionLease, ContributionView } from "./contributions/contribution-view.js";
 export type { ContributionOperations } from "./contributions/contribution-registry.js";
 export type { EventListener, EventOperations, EventArguments } from "./events/event-hub.js";
-export type { Logger } from "./contracts/logging.js";
+export type { Logger } from "./observation/logger.js";
 export {
   DougongError,
   ConfigurationValidationError,
@@ -85,11 +85,11 @@ export {
   isCancellationReason,
   isRestoredCancellation,
   type ErrorDetails,
-} from "./contracts/errors.js";
-export { RecordedFailure, type ErrorSnapshot } from "./contracts/recorded-failure.js";
+} from "./errors/dougong-error.js";
+export { RecordedFailure, type ErrorSnapshot } from "./errors/recorded-failure.js";
 export {
   disposeSymbol,
   asyncDisposeSymbol,
   type Resource,
   type Awaitable,
-} from "./contracts/resource.js";
+} from "./lifetime/resource.js";

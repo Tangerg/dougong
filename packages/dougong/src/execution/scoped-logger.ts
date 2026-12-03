@@ -1,6 +1,6 @@
-import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
+import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { HostLogRecord } from "./host-api.js";
-import type { Logger } from "../contracts/logging.js";
+import type { Logger } from "../observation/logger.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
 import { assertSynchronous } from "../primitives/async-result.js";

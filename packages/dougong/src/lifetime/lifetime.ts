@@ -1,5 +1,9 @@
-import { DougongError, lifetimeDisposedCode, shutdownTimeoutCode } from "../contracts/errors.js";
-import { RecordedFailure, type ErrorSnapshot } from "../contracts/recorded-failure.js";
+import {
+  DougongError,
+  lifetimeDisposedCode,
+  shutdownTimeoutCode,
+} from "../errors/dougong-error.js";
+import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
@@ -31,7 +35,7 @@ import {
   type Awaitable,
   type Publication,
   type Resource,
-} from "../contracts/resource.js";
+} from "./resource.js";
 
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
 

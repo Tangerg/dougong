@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { extensionPoint } from "../src/contracts/contracts";
-import type { Resource } from "../src/contracts/resource";
+import type { Resource } from "../src/lifetime/resource";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { EventHub } from "../src/events/event-hub";
 import { Lifetime } from "../src/lifetime/lifetime";

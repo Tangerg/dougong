@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol } from "../contracts/resource.js";
+import { asyncDisposeSymbol } from "../lifetime/resource.js";
 import { Engine } from "./engine.js";
 import type { Host, HostOptions } from "./host-api.js";
 

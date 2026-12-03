@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectGarbage, expectCollected } from "../../../tooling/testing/garbage";
+import { collectGarbage, expectCollected } from "../../../shared/test-support/garbage";
 import { onAbort } from "../src/advanced";
 
 const SOURCE_KINDS = ["controller", "composite"] as const;

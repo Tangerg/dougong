@@ -4,7 +4,7 @@ import {
   type ExtensionPoint,
   type ExtensionPointIdentity,
 } from "../contracts/contracts.js";
-import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
+import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeOwnership } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { expectCollected } from "../../../tooling/testing/garbage";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import { RecordedFailure } from "../src/index";
 import { SnapshotPublisher } from "../src/advanced";
 import { batchSnapshotNotifications } from "../src/observation/snapshot-view";

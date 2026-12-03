@@ -7,8 +7,8 @@ import {
   hostQuarantinedCode,
   serviceUnavailableCode,
   transitionFailedCode,
-} from "../contracts/errors.js";
-import { RecordedFailure } from "../contracts/recorded-failure.js";
+} from "../errors/dougong-error.js";
+import { RecordedFailure } from "../errors/recorded-failure.js";
 import {
   captureContract,
   captureRequirement,
@@ -17,7 +17,7 @@ import {
   type OptionalService,
   type Service,
 } from "../contracts/contracts.js";
-import { disposeSymbol, type Awaitable } from "../contracts/resource.js";
+import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";

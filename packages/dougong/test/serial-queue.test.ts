@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectCollected } from "../../../tooling/testing/garbage";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import { SerialQueue } from "../src/advanced";
 
 describe("SerialQueue", () => {

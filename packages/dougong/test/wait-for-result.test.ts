@@ -1,7 +1,7 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import { expectCollected } from "../../../tooling/testing/garbage";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import { waitForResult } from "../src/advanced";
 
 describe("waiting for an external result", () => {

@@ -11,7 +11,7 @@ export type {
   Registration,
   RegistrationSnapshot,
   RegistrationStatus,
-} from "./catalog/registration.js";
+} from "./activation/registration.js";
 export { ImportLoader, MemoryLoader, type Loader } from "./loaders/loader.js";
 export {
   PermissionDeniedError,

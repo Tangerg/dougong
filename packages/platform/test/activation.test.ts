@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, optional, service, type AnyPlugin } from "dougong";
 import { createPlatform, MemoryLoader, type Platform } from "../src";
 import { ActivationPlan } from "../src/activation/plan";
-import { RegistrationRecord } from "../src/catalog/registration";
+import { RegistrationRecord } from "../src/activation/registration";
 import { add, deferred, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("activation compilation", () => {

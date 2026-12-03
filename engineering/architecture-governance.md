@@ -435,7 +435,7 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 - 核对了资源退出与错误报告、配置捕获与缓存、契约标识和依赖图、四个包入口、示例 CLI、发布工具及双语站点。Core 和 Reactive 的生成副本保证两个包可以独立发行。站点使用 VitePress，本轮迁移无需转换数据库或个人文件。
 - Flame 的主工作树和已有工作树固定 0.15.0，其插件适配器通过捕获工厂返回声明。Planet 的前端固定 0.5.0，沿用第十三轮记录的安装迁移。仓外三处源码没有读取本轮移除的诊断字段或查询方法。升级时若插件跨 Core 副本传递，需由接收方的本地工厂捕获。
 
-下次修改校验路径的表示，只需改 `packages/dougong/src/contracts/validation-issues.ts`。此前异常构造器和错误记录器分别复制路径，包装键、符号和非有限数值在两处产生不同结果。各项 breaking 的替换用法见[迁移指南](../docs/guide/migrating-to-0.16.md)。
+下次修改校验路径的表示，只需改 `packages/dougong/src/errors/validation-issues.ts`。此前异常构造器和错误记录器分别复制路径，包装键、符号和非有限数值在两处产生不同结果。各项 breaking 的替换用法见[迁移指南](../docs/guide/migrating-to-0.16.md)。
 
 ### 集成验证与复跑
 

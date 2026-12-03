@@ -2,8 +2,8 @@ import {
   contributionUnavailableCode,
   DougongError,
   lifetimeDisposedCode,
-} from "../contracts/errors.js";
-import { disposeSymbol } from "../contracts/resource.js";
+} from "../errors/dougong-error.js";
+import { disposeSymbol } from "../lifetime/resource.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";

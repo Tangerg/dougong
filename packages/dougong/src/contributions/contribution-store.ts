@@ -2,9 +2,9 @@ import {
   DougongError,
   contributionUnavailableCode,
   lifetimeDisposedCode,
-} from "../contracts/errors.js";
+} from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import { disposeSymbol, type Awaitable } from "../contracts/resource.js";
+import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import { SnapshotPublisher } from "../observation/snapshot-view.js";
 import {
   ContributionViewHandle,

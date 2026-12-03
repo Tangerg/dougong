@@ -42,7 +42,7 @@ beforeEach(() => {
     "tooling/runtime-projections.mjs",
     ...globSync(
       [
-        "tooling/internal/*.ts",
+        "shared/runtime-primitives/*.ts",
         "packages/dougong/src/primitives/*.ts",
         "packages/reactive/src/*.ts",
       ],
@@ -101,7 +101,7 @@ it("removes both copies of a retired primitive and restores a missing copy", () 
   const restored = "packages/dougong/src/primitives/failures.ts";
   const expected = read(restored);
   write(preserved, "export const local = true;\n");
-  rmSync(join(root, "tooling/internal/abort.ts"));
+  rmSync(join(root, "shared/runtime-primitives/abort.ts"));
   rmSync(join(root, restored));
   const stale = generate("--check");
   expect(stale.status).toBe(1);

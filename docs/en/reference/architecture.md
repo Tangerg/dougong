@@ -90,20 +90,21 @@ Admission permits an attempt; it does not sandbox same-realm JavaScript. A Loade
 
 | Directory | Responsibility |
 | --- | --- |
-| `packages/dougong/src/contracts` | Identity, protocols, error and logging contracts |
 | `packages/dougong/src/primitives` | Shared low-level record, queue and protocol primitives |
-| `packages/dougong/src/observation` | Stable snapshots and publication |
-| `packages/dougong/src/lifetime` | Resource ownership and shutdown |
+| `packages/dougong/src/errors` | Error codes, `DougongError`, validation issues and recorded failures |
+| `packages/dougong/src/contracts` | Contract identity, kinds and the Contract registry |
+| `packages/dougong/src/observation` | Stable snapshots, publication and the Logger port |
+| `packages/dougong/src/lifetime` | Resource ownership, the Resource and Publication protocols, and shutdown |
 | `packages/dougong/src/events` | Owned event listeners and awaited broadcast |
 | `packages/dougong/src/contributions` | Owned contribution collections |
 | `packages/dougong/src/composition` | Plugin declarations, configuration, graph and Plan |
 | `packages/dougong/src/inspection` | Derived diagnostic projections |
 | `packages/dougong/src/execution` | Instance execution and the single Engine |
 | `packages/platform/src/artifacts` | Immutable distribution declarations |
-| `packages/platform/src/catalog` | Known Artifacts and selection handles |
+| `packages/platform/src/catalog` | Known Artifact revisions |
 | `packages/platform/src/admission` | Admission policy |
 | `packages/platform/src/loaders` | Module delivery |
-| `packages/platform/src/activation` | Selection-aware compilation to Core Plans |
+| `packages/platform/src/activation` | Registrations, selection handles and selection-aware compilation to Core Plans |
 | `packages/reactive/src` | Signals, Readable bridge and owned observation |
 | `examples/src` | Application-level composition |
 | `tooling/architecture` | Responsibility and emitted API guards |

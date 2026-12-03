@@ -1,6 +1,6 @@
-import { disposeSymbol } from "../contracts/resource.js";
+import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
-import { RecordedFailure } from "../contracts/recorded-failure.js";
+import { RecordedFailure } from "../errors/recorded-failure.js";
 
 // Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
 export interface SnapshotView<T> {

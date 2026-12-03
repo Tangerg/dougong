@@ -5,7 +5,7 @@ import {
   groupUncommittedCode,
   installationUncommittedCode,
   installationConflictCode,
-} from "../contracts/errors.js";
+} from "../errors/dougong-error.js";
 import type { ContractRegistry } from "../contracts/contract-registry.js";
 import type { InstallationGraph } from "./installation-graph.js";
 import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.js";

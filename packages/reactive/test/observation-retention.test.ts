@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { expectCollected } from "../../../tooling/testing/garbage";
-import { ControlledReadable } from "../../../tooling/testing/controlled-readable";
+import { expectCollected } from "../../../shared/test-support/garbage";
+import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { observe, type ObservationOwner, type Readable } from "../src";
 
 it.each(["missing release", "release getter failure", "registration failure"] as const)(

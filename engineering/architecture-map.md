@@ -4,7 +4,7 @@
 
 ## 包依赖
 
-箭头从调用方指向依赖。应用可以独立使用三个包，Platform 使用 Core 的公开入口。Core 和 Reactive 的四项共享基础协议由 [tooling/internal](../tooling/internal) 生成到各自的包，发布后无需依赖对方。
+箭头从调用方指向依赖。应用可以独立使用三个包，Platform 使用 Core 的公开入口。Core 和 Reactive 的四项共享基础协议由 [shared/runtime-primitives](../shared/runtime-primitives) 生成到各自的包，发布后无需依赖对方。
 
 ```mermaid
 flowchart LR
@@ -75,7 +75,7 @@ Host 从空图和修订零开始。首次安装与后续变更都经由 `host.ch
 | API 与数据校验 | ESM 和 TypeScript 公开声明。API 清单记录各入口的导出和双语文档路径。Core 配置使用 Standard Schema，Platform Manifest 使用 Zod 与 semver | [API 清单](../tooling/architecture/public-api.json)、[配置捕获](../packages/dougong/src/composition/configuration.ts)、[Manifest](../packages/platform/src/artifacts/manifest.ts) |
 | 状态、存储与缓存 | 核心事实在内存中由明确对象持有，外部存储由应用提供。发行物缓存、加载等待与快照缓存职责各异 | 所有权表及 [Core 架构参考](../docs/reference/architecture.md) |
 | 权限、身份和环境 | 应用提供准入策略，加载隔离由部署环境提供。npm 会话使用工具自己的认证 | [准入](../packages/platform/src/admission/permissions.ts)、[发布请求](../tooling/release/release-request.mjs) |
-| 错误、重试与观测 | 错误码在包内具名声明，诊断记录可序列化投影。恢复与重试由实际义务的所有者决定 | [Core 错误](../packages/dougong/src/contracts/errors.ts)、[Platform 错误码](../packages/platform/src/errors/error-codes.ts)、[Lifetime 指南](../docs/guide/lifetime.md) |
+| 错误、重试与观测 | 错误码在包内具名声明，诊断记录可序列化投影。恢复与重试由实际义务的所有者决定 | [Core 错误](../packages/dougong/src/errors/dougong-error.ts)、[Platform 错误码](../packages/platform/src/errors/error-codes.ts)、[Lifetime 指南](../docs/guide/lifetime.md) |
 | 配置、构建和开发 | pnpm 工作区、TypeScript、Vite、Vitest、Oxlint、Prettier、Knip、Playwright。包清单的导出派生构建入口、源码路径和分层守卫的公开边界，运行版本统一声明 | [工作区命令](../package.json)、[入口解析](../tooling/packages.mjs)、[运行版本](../tooling/runtime-baseline.mjs)、[CI](../.github/workflows/ci.yml) |
 | 发行与外部验证 | 打包消费者提供模块与环境类型配置。声明守卫按它检查全部发行声明，临时消费者运行实际 tarball。发布测试在临时仓库运行 | [消费者配置](../tooling/consumer/tsconfig.json)、[声明守卫](../tooling/architecture/declaration-surface.mjs)、[消费者](../tooling/consumer/check-consumer.mjs) |
 
@@ -85,4 +85,4 @@ Host 从空图和修订零开始。首次安装与后续变更都经由 `host.ch
 
 Core 的依赖改动从 `composition` 开始，涉及安装顺序或退出时由 `execution` 和 `lifetime` 的行为用例覆盖。Platform 的交付改动从 Artifact、准入或激活的责任目录开始，通过公开 Host 路径验证实际提交。Reactive 的信号与结构适配器可以在包内独立演进，由示例验证真实 Core 生命周期组合。
 
-共享协议归 `tooling/internal`，发布清单和运行版本分别归包的 `package.json` 和 `tooling/runtime-baseline.mjs`。改动跨越这些边界时，生成检查、层级守卫、发行声明和打包消费可以发现漏迁移的下游。相同所有权或契约的修改在同一个变更中完成。
+共享协议归 `shared/runtime-primitives`，发布清单和运行版本分别归包的 `package.json` 和 `tooling/runtime-baseline.mjs`。改动跨越这些边界时，生成检查、层级守卫、发行声明和打包消费可以发现漏迁移的下游。相同所有权或契约的修改在同一个变更中完成。

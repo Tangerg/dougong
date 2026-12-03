@@ -34,7 +34,7 @@ import {
   type RegistrationPort,
   type Registration,
   type Selection,
-} from "../catalog/registration.js";
+} from "./registration.js";
 import { PlatformError, admissionPhase } from "../errors/platform-error.js";
 import {
   artifactIdentityCode,

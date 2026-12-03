@@ -1,5 +1,5 @@
 import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
-import { DougongError, providesInvalidCode } from "../contracts/errors.js";
+import { DougongError, providesInvalidCode } from "../errors/dougong-error.js";
 import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
@@ -11,7 +11,7 @@ import type {
 } from "../composition/installation.js";
 import type { InstanceContext } from "../composition/plugin.js";
 import { capturePlainRecord } from "../primitives/record.js";
-import type { Awaitable } from "../contracts/resource.js";
+import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
 
 // One generation's actual bindings: release must follow these, not a candidate graph or another

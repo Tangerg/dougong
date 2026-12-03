@@ -3,7 +3,7 @@ import {
   planConsumedCode,
   planForeignCode,
   planStaleCode,
-} from "../contracts/errors.js";
+} from "../errors/dougong-error.js";
 import type { BindingReport, InstallationGraph } from "./installation-graph.js";
 import {
   PendingInstallations,

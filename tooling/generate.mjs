@@ -36,9 +36,9 @@ if (flags[0] === "--check") {
 function primitiveChanges() {
   const changes = [];
   const sources = new Map(
-    readdirSync(join(root, "tooling/internal"))
+    readdirSync(join(root, "shared/runtime-primitives"))
       .filter((name) => name.endsWith(".ts"))
-      .map((name) => [name, readFileSync(join(root, "tooling/internal", name), "utf8")]),
+      .map((name) => [name, readFileSync(join(root, "shared/runtime-primitives", name), "utf8")]),
   );
   // Each independent package ships its own copy. The source marker identifies the files we own.
   for (const directory of ["packages/dougong/src/primitives", "packages/reactive/src"]) {
@@ -49,7 +49,7 @@ function primitiveChanges() {
       const path = `${directory}/${filename}`;
       const current = existing.has(filename) ? readFileSync(join(root, path), "utf8") : undefined;
       const source = sources.get(filename);
-      const marker = `// Generated from tooling/internal/${filename}.`;
+      const marker = `// Generated from shared/runtime-primitives/${filename}.`;
       if (current !== undefined && current.split(/\r?\n/, 1)[0] !== marker) {
         if (source !== undefined) throw new Error(`Cannot generate over an unmarked file: ${path}`);
         continue;

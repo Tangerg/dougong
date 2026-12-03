@@ -30,9 +30,14 @@ export function analyzeDependencies(workspace = process.cwd()) {
   const options = compilerOptions(resolve(workspace, "tsconfig.base.json"), { allowJs: true });
   const extensionPattern = sourceExtensions.join(",");
   const roots = globSync(
-    ["*", "packages/**/*", "examples/**/*", "tooling/**/*", "docs/.vitepress/**/*"].map(
-      (root) => `${root}.{${extensionPattern}}`,
-    ),
+    [
+      "*",
+      "packages/**/*",
+      "examples/**/*",
+      "shared/**/*",
+      "tooling/**/*",
+      "docs/.vitepress/**/*",
+    ].map((root) => `${root}.{${extensionPattern}}`),
     {
       cwd: workspace,
       exclude: [

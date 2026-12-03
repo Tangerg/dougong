@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { expectCollected } from "../../tooling/testing/garbage";
-import { ControlledReadable } from "../../tooling/testing/controlled-readable";
+import { expectCollected } from "../../shared/test-support/garbage";
+import { ControlledReadable } from "../../shared/test-support/controlled-readable";
 import { createHost, definePlugin, DougongError, type HostLogRecord } from "dougong";
 import { observe, bridge, signal, type Readable } from "@dougongjs/reactive";
 

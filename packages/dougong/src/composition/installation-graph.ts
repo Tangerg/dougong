@@ -9,7 +9,7 @@ import {
   serviceConflictCode,
   serviceCycleCode,
   serviceMissingCode,
-} from "../contracts/errors.js";
+} from "../errors/dougong-error.js";
 import type {
   InstallationDeclaration,
   InstallationRecord,
