@@ -138,7 +138,7 @@ await platform[asyncDisposeSymbol]();
 await deliveryHost[asyncDisposeSymbol]();
 ```
 
-This example reuses the core imports, plugin and service contract above. Select a new Artifact to express an update. Use `platform.activate(registrations, { remove })` for one atomic install/update/removal batch and `platform.remove(...registrations)` for a separate removal. Replace old Registration ready, activate, update and remove calls and the old Platform ChangeSet. Registration is now a read-only selection identity.
+This example reuses the core imports, plugin and service contract above. Select a new Artifact to express an update. Use `platform.activate(registrations, { remove })` for one atomic install/update/removal batch and `platform.activate([], { remove })` for a separate removal. Replace old Registration ready, activate, update and remove calls and the old Platform ChangeSet. Registration is now a read-only selection identity.
 
 Remove executable placeholders. Before lazy activation, use Manifest data for discovery; borrow real capabilities after activation. `selectedArtifact` describes intent and `activeOrigin` describes the revision actually committed by Core. They can differ temporarily.
 

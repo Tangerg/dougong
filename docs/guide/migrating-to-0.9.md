@@ -138,7 +138,7 @@ await platform[asyncDisposeSymbol]();
 await deliveryHost[asyncDisposeSymbol]();
 ```
 
-示例沿用上文的主包导入、插件和服务契约声明。用新 Artifact 加 select 表达更新，用 `platform.activate(registrations, { remove })` 表达同次增、改、删，用 `platform.remove(...registrations)` 表达独立移除。删除旧 Registration 的 ready、activate、update、remove 调用和旧 Platform ChangeSet；Registration 现在是只读的选择身份。
+示例沿用上文的主包导入、插件和服务契约声明。用新 Artifact 加 select 表达更新，用 `platform.activate(registrations, { remove })` 表达同次增、改、删，用 `platform.activate([], { remove })` 表达独立移除。删除旧 Registration 的 ready、activate、update、remove 调用和旧 Platform ChangeSet；Registration 现在是只读的选择身份。
 
 删除可执行 placeholder。懒激活前根据 Manifest 展示发现信息，激活后借用真实能力。`selectedArtifact` 表示选择意图，`activeOrigin` 表示 Core 实际提交的来源，两者可以暂时不同。
 
