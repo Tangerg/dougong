@@ -442,3 +442,30 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 从该工作树执行 `pnpm install --frozen-lockfile` 和 `pnpm check`。需要单独复跑时，生成工具用 `pnpm test --coverage.enabled=false tooling/test/generate.test.mjs`，SDK 用 `pnpm examples`、`pnpm check:api` 和 `pnpm check:consumer`。构建文档用 `pnpm docs:build`。
 
 在功能提交 `71073bf` 上，Node 26.10.0 通过本轮 5 个受影响测试文件的 50 项用例。示例启动基准已运行。Chromium 从实际构建的中英文站点侧栏分别进入迁移指南、Core API 参考和机械守卫页面，核对了新的调用方式与生成命令。
+
+## 第十六轮
+
+第十五轮的 6 个提交已快进合并并推送，远端 `main` 回读为 `80f993d1c38af123a6d13e439daf050ce0afb11a`。本轮从该提交建立工作树 `dougong-architecture-round16` 和分支 `codex/architecture-round16`。以下各批由同一 agent 实施和复审。
+
+| 提交 | 归属与迁移 | 从入口得到的结果 |
+| --- | --- | --- |
+| `80b0f2a` | Core 捕获完整的不可变配置子树。Catalog、校验器和插件复用已捕获的数据，外部冻结对象仍按次读取。 | 已构建的 SDK 从 Catalog 激活插件，setup 收到原配置子树；12,000 层数组捕获成功。263 项相关测试通过。 |
+| `4478200` | Platform 会话统一持有 Loader 和缓存。删除缓存自身的关闭状态和手工 close。 | 激活期间退出会中断挂起的加载，Host 无残留安装。215 项 Platform 测试覆盖退出、失败恢复、重试和对象回收。 |
+| `9291f28` | Loader 返回插件声明。只有 ImportLoader 解释 ESM 默认导出。内存表、部署示例、测试和打包消费者已迁移。 | 内存与原生 ESM 均能安装，缺少默认导出和旧模块包装均触发 `MODULE_INVALID`。281 项相关测试、Node 和三个浏览器的打包消费者通过。 |
+| `d0673d1` | Core 用显式栈记录错误图，使诊断读取失败局限在该节点。删除递归记录器。 | Loader 抛出含不可读属性的错误或 12,000 层 cause 时，activate 都保留原来的 `MODULE_LOAD_FAILED` 和原始 cause，Registration 进入 failed。84 项相关测试通过。 |
+| `c0265d5` | 刷新架构命令生成的依赖图，登记类型化内存 Loader 对 Core 公共入口的引用。 | 重新生成后再次执行 `pnpm check:architecture`，依赖图零环。 |
+| `e7131a9` | 异常创建方通过 `[RecordedFailure.fields]` 声明诊断数据。删除记录调用方传入字段名和 Platform 的全局字段表。 | 权限异常直接记录时含清单名称与拒绝项。普通 Loader 错误即使含同名属性也不会发布它们。242 项相关测试和发行声明检查通过。 |
+| `158177e` | Platform 拥有 Manifest 的校验与等价规则，Core 拥有不可变数据捕获。已提交的 origin 直接投影给 Registration。 | 从 defineManifest 到 Catalog、Installation 和 Registration 共享对象。向 Host 提交外来源时，调整事件顺序可复用，改变版本需要更新，无效版本不能恢复为 Artifact。253 项相关测试和打包消费者通过。 |
+
+### 契约和边界
+
+以前改变 Loader 的返回值，内存表、应用加载器、测试夹具和 Platform 激活层都要跟着模拟 ESM。现在应用写 `new MemoryLoader([[reference, plugin]])`，自定义加载器直接返回声明。以后再改 ESM 导出读取规则，只改 `ImportLoader.load`。Platform 在准入后捕获声明并核对名称。共享加载仍由最后一个等待者取消。
+
+权限错误统一读取 `denial.fields.denied` 和 `denial.fields.manifestName`。清单和已提交的来源是 null 原型的数据记录，依赖成员检查使用 `Object.hasOwn(manifest.dependencies, name)`。JSON 继续表示原来的键、值及顺序。本轮没有持久化迁移。完整用法见[从 0.15 迁移到 0.16](../docs/guide/migrating-to-0.16.md)。
+
+### 复查与复跑
+
+- 检查了三个库的四个发行入口、示例 CLI、打包消费者、双语文档、生成规则、发布脚本与依赖方向。Core Engine 提交执行状态，Lifetime 负责释放。Reactive 的订阅和子代次清理仍各自拥有自己的释放义务。仓库的数据边界是内存快照、Manifest 和发行包。
+- Registration 句柄隔离可变记录，其选择修订保证旧准备结果不能提交，即使两次选择最终指向同一 Artifact。可用性、选择与已提交来源有不同的变更时刻。外来 origin 仍按名称、修订、清单内容和版本范围参与匹配与准入。
+- 搜索了旧关闭状态、通用加载路径的 default 包装、递归错误记录器和字段选择器。旧包装仅保留于拒绝测试与迁移说明。Flame 两个工作树使用 Core/Reactive 0.15.0，Planet 的 frontend 使用 Core 0.5.0；三者均未引用 Platform 或本轮改变的异常记录入口。
+- 在支持的 Node 环境执行 `pnpm install --frozen-lockfile`、`pnpm check`。按入口复跑可用 `pnpm examples`、`pnpm examples:benchmark`、`pnpm check:consumer` 和 `pnpm docs:build`。清单及权限回归在 `packages/platform/test/manifest.test.ts`，外部加载错误在 `packages/platform/test/activation.test.ts`，配置与错误图回归在 Core 对应测试。
