@@ -132,10 +132,9 @@ export class Lifetime {
     // A deadline may end the caller's wait before the real shutdown rejects.
     void this.#settlement.promise.catch(() => undefined);
     if (options.startupSignal) {
-      this.#detachStartupAbort = onAbort(options.startupSignal, (reason) => {
-        this.block();
-        this.#cancelTree(reason);
-      });
+      this.#detachStartupAbort = onAbort(options.startupSignal, (reason) =>
+        this.#cancelTree(reason),
+      );
     }
   }
 
@@ -200,7 +199,6 @@ export class Lifetime {
   get settled() {
     return this.#settlement.promise;
   }
-  // Cancellation always leaves the active phase first, so the phase alone owns ingress.
   get acceptsWork() {
     return this.#phase === "active";
   }
@@ -442,6 +440,7 @@ export class Lifetime {
   }
 
   #cancelTree(reason: unknown) {
+    this.block();
     // The owner broadcasts over its records. A listener on a public signal may stop DOM event propagation.
     for (const scope of this.#tree()) {
       scope.#cancellation.abort?.(reason);

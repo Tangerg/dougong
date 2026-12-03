@@ -328,7 +328,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   ): Promise<ApplyResult | undefined> {
     const activation = operation.plan;
     if (activation.selections.size) this.#assertPlacement();
-    // Disposal and superseding selections both cancel this signal before the commit can proceed.
     operation.signal.throwIfAborted();
     activation.assertValid();
     const { host, group, authorize } = this.#ports();

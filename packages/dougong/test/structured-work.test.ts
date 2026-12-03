@@ -134,6 +134,33 @@ describe("structured work boundaries", () => {
     await expect(events.emit(notice)).rejects.toMatchObject({ code: "LIFETIME_DISPOSED" });
   });
 
+  it("checks the event scope after the token's getters run", async () => {
+    const sealing = (owner: Lifetime) =>
+      ({
+        kind: "event",
+        get id() {
+          owner.block();
+          return "sealing";
+        },
+      }) as Event<void>;
+    const hub = new EventHub();
+    const receiver = lifetime();
+    receiver.publish();
+    const listener = vi.fn<() => void>();
+    hub.scope(receiver, () => undefined).on(event<void>("sealing"), listener);
+    const emitter = lifetime();
+    emitter.publish();
+    await expect(hub.scope(emitter, () => undefined).emit(sealing(emitter))).rejects.toMatchObject({
+      code: "LIFETIME_DISPOSED",
+    });
+    expect(listener).not.toHaveBeenCalled();
+    const subscriber = lifetime();
+    expect(() =>
+      hub.scope(subscriber, () => undefined).on(sealing(subscriber), listener),
+    ).toThrowError(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+    await Promise.all([receiver.stop(), emitter.stop(), subscriber.stop()]);
+  });
+
   it("validates the emitted token before rejecting candidate emission", async () => {
     const owner = lifetime();
     const events = new EventHub().scope(owner, () => undefined);

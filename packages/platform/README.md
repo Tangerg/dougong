@@ -211,8 +211,9 @@ quarantined Host rejects; Platform retains those ownership obligations.
 
 `platform.diagnostics` follows the Core snapshot protocol. Its reads synchronize against the
 current Host snapshot, so an earlier Host observer also sees the current committed source.
-Observer failures go to `onError` without changing an already committed result. Terminal
-Registration handles and diagnostic views detach from live Host and Loader capabilities.
+Observer failures go to `onError` without changing an already committed result. A throw or
+rejection from `onError` itself is ignored, because Platform has no lower reporting boundary.
+Terminal Registration handles and diagnostic views detach from live Host and Loader capabilities.
 
 A failed Core cleanup keeps the Platform's installation ownership and exposes the quarantined
 execution state. Core quarantine is terminal for the whole Host. Retrying activation or

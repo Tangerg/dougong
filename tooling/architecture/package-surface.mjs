@@ -15,8 +15,6 @@ function difference(actual, expected) {
   };
 }
 
-// Built packages must match public-api.json in their runtime exports and declarations, and keep
-// any type and retired vocabulary out of their declarations.
 export async function inspectPackageSurfaces() {
   const failures = [];
   const entries = new Map();

@@ -15,9 +15,7 @@ import type { ObligationKind } from "./lifetime-diagnostics.js";
 
 const invalidResourceMessage = "Resource must implement Symbol.dispose or Symbol.asyncDispose";
 
-// A control handle ends its own operation; adopting it would make shutdown wait on itself.
 const controlHandles = new WeakSet<object>();
-// An external resource has one Lifetime owner until its release succeeds.
 const claimedResources = new WeakSet<object>();
 
 export function markControlHandle<Handle extends object>(handle: Handle): Handle {

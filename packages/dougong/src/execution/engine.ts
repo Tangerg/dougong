@@ -247,7 +247,6 @@ export class Engine {
         const prepared = await prepareLifecycle(current, affected, { intent });
         return this.#execute(this.#requireHealthy(), prepared, { signal });
       }
-      // Validation is application code too: reserve the startup transition before entering it.
       const startup = new ExecutionTransition("starting", affected, signal);
       this.#transition = startup;
       this.#notify();
@@ -259,7 +258,6 @@ export class Engine {
         startup.checkpoint();
         return await this.#execute(this.#requireHealthy(), prepared, { signal, startup });
       } finally {
-        // #execute releases a transition it entered; one that never got there is released here.
         if (this.#transition === startup) {
           startup.close();
           this.#transition = undefined;

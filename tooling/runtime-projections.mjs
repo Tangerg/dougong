@@ -28,15 +28,11 @@ export function runtimeProjectionChanges(root) {
       return `${JSON.stringify(manifest, null, 2)}\n`;
     });
   }
-  // A marker is the only declaration that a document projects the policy; a lone marker still fails below.
-  const documents = globSync(documentPatterns, { cwd: fileURLToPath(root) }).filter((path) => {
-    const source = readFileSync(new URL(path, root), "utf8");
-    return source.includes(openingMarker) || source.includes(closingMarker);
-  });
-  for (const path of documents.sort()) {
+  for (const path of globSync(documentPatterns, { cwd: fileURLToPath(root) }).sort()) {
     capture(path, (source) => {
       const opening = source.indexOf(openingMarker);
       const closing = source.indexOf(closingMarker);
+      if (opening < 0 && closing < 0) return source;
       if (
         opening < 0 ||
         closing < opening ||

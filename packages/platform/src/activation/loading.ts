@@ -49,7 +49,6 @@ export class LoadedModules<Reference> {
     return this.#state;
   }
 
-  // Every waiter observes its destination; when the last one leaves, this load's signal aborts.
   async #load(artifact: Artifact<Reference>, signal: AbortSignal) {
     await authorizeArtifact(this.#ports().authorize, artifact, "load", signal);
     signal.throwIfAborted();

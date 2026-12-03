@@ -75,8 +75,6 @@ export function capturePlatformOptions<Reference>(
   });
 }
 
-// The reporter is a terminal sink: its failure is contained because observing a failure must not
-// change the outcome of a committed operation, but its rejection must still be observed.
 function createReporter(onError: (error: unknown) => unknown): (error: unknown) => void {
   return (error) => {
     try {

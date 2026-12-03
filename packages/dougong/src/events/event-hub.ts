@@ -78,18 +78,15 @@ class EventScope implements EventOperations {
   }
 
   readonly on = <T>(token: Event<T>, listener: EventListener<T>, options?: LifetimeOwnership) => {
-    const binding = this.#requireBinding();
     if (typeof listener !== "function") throw new TypeError("Event listener must be a function");
-    const identity = captureContract(token, "event");
+    const { identity, binding } = this.#enter(token);
     const owner = binding.owner.resolveOwner(options);
     binding.remember(identity);
     return binding.hub.stage(identity.id, listener, owner);
   };
 
   readonly emit = async <T>(token: Event<T>, ...payload: EventArguments<T>) => {
-    const identity = captureContract(token, "event");
-    // Capturing the token can run its getters, so the scope is checked after them.
-    const binding = this.#requireBinding();
+    const { identity, binding } = this.#enter(token);
     if (!binding.owner.published) {
       throw new DougongError(
         eventBeforeCommitCode,
@@ -100,12 +97,13 @@ class EventScope implements EventOperations {
     await binding.hub.emit(identity.id, payload[0] as T);
   };
 
-  #requireBinding() {
+  #enter(token: unknown) {
+    const identity = captureContract(token, "event");
     const binding = this.#binding;
     if (!binding || !binding.owner.acceptsWork) {
       throw new DougongError(lifetimeDisposedCode, "Event scope is closed");
     }
-    return binding;
+    return { identity, binding };
   }
 }
 

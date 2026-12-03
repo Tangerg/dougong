@@ -82,7 +82,7 @@ Core 规划、最终准入、应用或释放期间，新的选择和激活命令
 
 同一次激活失败所影响的 Registration 共享一份已脱离运行资源的错误快照。最后一个加载等待者离开时，会断开外部 Promise 到 Platform 后续操作的引用；即使适配器永不结束，成功释放后的 Platform 也不会因此保留 Artifact 或加载能力。
 
-即使较早的请求仍在加载，Registration 状态也反映真正交给 Core 执行的命令；Platform 释放期间正在移除的安装显示为 `removing`。Manifest 依赖遍历使用显式栈，环诊断只包含实际闭环。Platform ID、Manifest 名称及依赖名称须为可编码的良构 Unicode。构造时一次捕获 `onError`，按普通函数调用。
+即使较早的请求仍在加载，Registration 状态也反映真正交给 Core 执行的命令；Platform 释放期间正在移除的安装显示为 `removing`。Manifest 依赖遍历使用显式栈，环诊断只包含实际闭环。Platform ID、Manifest 名称及依赖名称须为可编码的良构 Unicode。构造时一次捕获 `onError`，按普通函数调用。`onError` 自身的同步异常或拒绝会被忽略，因为 Platform 之下没有更低的报告边界。
 
 激活在排队等待准入或提交期间可以通过 `AbortSignal` 撤回，即使前面的命令仍在等待应用代码。
 
