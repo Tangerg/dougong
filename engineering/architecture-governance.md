@@ -383,3 +383,35 @@ Node 24.22.0 首次默认运行有 1,314 项通过，3 项触及发布夹具的 
 冻结锁文件安装后，功能提交 `ca223a1` 在 macOS arm64、Node 24.22.0 上通过 `pnpm check` 的全部门禁。101 个文件共 1,260 项测试通过，行覆盖率 98.96%，各包原有门槛全部通过。源码依赖图零环。发行声明有 4 个入口、137 个公开标识符、45 个错误码。实际 tarball 在 Node、Chromium、Firefox 和 WebKit 均通过，包括原生及注册释放符号。Chromium 从中英文站点侧栏进入迁移页，两种语言均能读到首次装图和标准释放类型的示例。
 
 复跑在工作树根目录执行 `pnpm install --frozen-lockfile`、`pnpm check` 和 `pnpm examples:benchmark`。两个最低支持版本分别为 Node 24.22.0 和 26.10.0。
+
+## 第十四轮
+
+上轮成果已快进到 `main` 并推送。本轮以远端回读的 `3f9dd67b3872d0c827c4acecbceafeed6d2a9108` 为基线，在独立工作树 `dougong-architecture-round14` 的 `codex/architecture-round14` 分支完成。同一位执行者实施、验证并复审了各批改动。
+
+| 提交 | 收回的维护职责 | 实际验证 |
+| --- | --- | --- |
+| `32aabaa` | 用冻结的名称记录发布 Registration 诊断，用冻结数组列出 Catalog 发行物。删除 `ReadonlyMapSnapshot` 类及其导出，迁移查询、枚举、示例与打包消费者。 | 288 项 Platform 与示例测试。真实快照序列化保留 `__proto__`、`constructor` 和数字名称，撤回后旧快照仍可读。 |
+| `26a2350` | `RecordedFailure.capture` 捕获脱离原对象的错误数据。Registration、诊断和 Lifetime 直接保存 `ErrorSnapshot`。 | 742 项 Core 与 Platform 测试。Loader 抛错后，激活以带原始 cause 的 PlatformError 拒绝，快照的 JSON 保有消息和原因链。 |
+| `bb3b887` | `ChangeSets` 签发的冻结 Group 同时用作规划身份。删除内部 Group 节点、句柄翻译和每次规划时对全部归属边的复查。 | 743 项 Core 与 Platform 测试，覆盖一万层级联与同 ID 重建。用构建后的 SDK 将旧父分组下的子分组送入规划，得到 `GROUP_UNCOMMITTED`。 |
+| `638b49c` | Core 校验、执行准备、Platform 的 Loader 和 Authorizer、示例共用 `waitForResult`。删除示例等待类和通用 Preparation 的单次等待分支。 | 820 项 Core、Platform 与示例测试。实际 tarball 验证取消原因和迟到拒绝，GC 用例验证永久挂起时释放调用方，并覆盖并发加载。 |
+| `336bbf4` | Catalog 与 Platform 命令读取同一生命周期状态。删除 Catalog 的可写标志，外部数据捕获后再次确认准入。 | 215 项 Platform 测试。已构建 SDK 验证 `disposing` 时拒绝新增和撤回，既有记录可读，成功退出后清空。另测退出失败后写入恢复，以及只持有 Catalog 时可回收终止的 Platform。 |
+| `1197aa9` | Registration 诊断字典的公开类型表达名称可能缺失。声明检查、打包消费者和枚举调用方一起迁移。 | 281 项 Platform 与示例测试。关闭 `noUncheckedIndexedAccess` 的独立 TypeScript 消费者允许缺失项为 `undefined`，直接解引用未知名称会报错。 |
+
+### 调用与归属
+
+用 `snapshot.registrations[name]?.status` 读取可能缺失的名称；`platform.registrations()` 给出选择顺序的命令句柄。`platform.catalog.list()` 枚举可用 Artifact，精确修订用 `catalog.get(name, revision)`。错误原因直接取 `registration.error?.cause`。Catalog 新增或撤回在关闭前提交。这些变更及旧调用的替换方式见[迁移指南](../docs/guide/migrating-to-0.16.md)。
+
+以前修改“调用方取消等待后，永久挂起的操作应释放什么”要分别核对配置校验、执行转换、适配器的单次 Preparation 和示例的 OperationWait。现在由 Core 的 `waitForResult` 一处决定如何拒绝等待、断开关联并观察迟到拒绝。底层 setup 仍由 Lifetime 等到结束，共享模块仍由最后一个等待者离开时取消。共享加载只给每次底层工作登记一次完成回调。
+
+### 全库复查
+
+- Core 的 Engine 继续负责计划提交、恢复和隔离，Lifetime 管理资源与退出，诊断只投影已捕获的数据。真正需要重新抛出或聚合错误的边界继续使用可抛出的 RecordedFailure。Reactive 的 bridge 与 observe 分别持有源订阅与子代次清理职责。
+- Platform 的 Catalog 继续保留撤回修订的占位及句柄归属检查。前者防止同一修订换内容，后者在读取外来对象属性前拒绝伪造句柄。Manifest 的匹配忽略权限、事件及依赖的声明顺序，发布、准入与遍历仍可使用声明顺序。等价比较缓存只接受冻结声明。加载前准入和最终 Plan 准入分别覆盖模块求值与间接受影响的安装。
+- 对照模块依赖表核对了访问控制、日志与错误、缓存、配置和快照、插件清单与装载、三个发行包的四个入口、示例 CLI、VitePress 双语导航、生成源和发布工具。运行版本与内部协议由生成检查核对。发布用例只写临时 Git 仓库、裸远端和测试注册表。本仓库没有业务数据库或需要转换的个人数据。
+- 仓外 Flame 及其已有工作树固定 Core/Reactive 0.15.0，Planet 固定 Core 0.5.0。三个源码目录均未引用 Platform 或本轮删除的高级入口。上一轮所列跨版本升级动作仍适用。
+
+### 集成验证与复跑
+
+Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项测试，行覆盖率 99.01%，依赖图零环。最后一批另以发行声明验证稀疏索引，Node、Chromium、Firefox、WebKit 的 tarball 消费者均通过。Chromium 在实际构建的中英文站点从侧栏进入迁移页和两份 API 参考，核对了新读取方式、取消等待及关闭准入。
+
+在本工作树运行 `pnpm install --frozen-lockfile` 后，使用仓库支持的 Node 24.22.0 或 26.10.0 运行 `pnpm check`。入口可分别用 `pnpm examples`、`pnpm examples:benchmark`、`pnpm check:consumer` 和 `pnpm docs:build` 复跑。

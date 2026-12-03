@@ -51,16 +51,16 @@ flowchart TD
 | 事实 | 写入或发布者 | 读取方式与边界 |
 | --- | --- | --- |
 | 契约 ID 与种类 | 各契约工厂声明身份，Core 的 `ContractRegistry` 登记 Host 内已接纳种类 | 插件声明和 Host 借用按种类读取身份字段。可选 Service 从包装中捕获，准备阶段的声明随提交生效 |
-| 安装意图、分组归属和候选依赖图 | `ChangeSet` 暂存意图。插件声明入口检查自身的提供与依赖。`InstallationGraph` 编译跨安装的绑定和依赖层，由依赖层派生完整顺序 | Installation、Group 和 PlanReport 暴露只读信息，纯 Group 提交复用已提交图与配置 |
+| 安装意图、分组归属和候选依赖图 | `ChangeSet` 暂存意图。插件声明入口检查自身的提供与依赖。`InstallationGraph` 编译跨安装的绑定和依赖层，由依赖层派生完整顺序 | 规划直接验证签发的 Group 身份及新增归属边，纯 Group 提交复用已提交图与配置 |
 | 配置值 | `captureConfiguration` 读取普通记录和数组，冻结捕获结果。Standard Schema 的输出经过相同捕获 | 安装图中的每份声明保有输入及其已验证的输出，Instance 在准备和回滚时直接读取所属声明 |
 | Installation 的状态和来源 | Plan 从草案的安装操作接管新身份，提交后句柄读取 Engine，移除或隔离时切换为终态数据 | 同一个公开句柄从当前投影分别读取 `status` 和 `origin` |
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 释放开始时由唯一的 Promise 接管义务，重入共享结果。超时只影响等待，未完成的义务仍归 Lifetime |
 | 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标。每次 Engine 转换通过 `ContributionRegistry` 收集待发布的 Store，Lifetime 撤回资源 | 写入句柄只修改自己登记的记录，贡献借用读取最近一次发布值。插件视图的订阅由其 Lifetime 撤回，`retainContributions` 管理自己的订阅、回调和选中租约 |
-| 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 推进选择修订。`ActivationPlan` 捕获各注册在本次激活中的选择或移除修订 | 提交选择时检查不可变名称，入队后在整批写入前复核可用性。激活期间预览、加载和提交读取同一份计划 |
+| 发行物及当前选择 | `Catalog` 拥有可选 Artifact，写入由 Platform 当前生命周期准入。`RegistrationRecord` 推进选择修订。`ActivationPlan` 捕获各注册在本次激活中的选择或移除修订 | 提交选择时检查不可变名称，入队后在整批写入前复核可用性。激活期间预览、加载和提交读取同一份计划 |
 | 进行中的激活与完成 | Platform 登记与移除活跃操作。每个操作持有本次取消信号、向 Core 交接的标记和完成回执 | 改选按所涉 Registration 取消准备中的操作。关闭等待已登记操作的回执 |
-| 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | 同一个捕获的策略方法分别执行加载准入和最终 Plan 的激活准入 |
+| 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | 两次准入共用捕获的策略。单次等待归 Core 的 `waitForResult`，共享模块在最后一个等待者离开后取消加载 |
 | 响应式值与依赖 | `SignalNode`、`ComputedNode` 与包内调度。每次写入先传播依赖失效，再按订阅顺序通知。每个订阅负责从节点和所属队列同时撤回 | bridge 读外部 Readable。observe 启动当前子代次的释放时，用该次释放的 Promise 替换回调。后续关闭共享结果 |
 | 日志和诊断 | Instance 的 Lifetime 撤回作用域内的日志方法。`SnapshotPublisher` 发布状态，订阅自己持有监听回调 | 退订和关闭发布者都从待投递队列中移除同一订阅。Platform 持有对 Host 的诊断订阅，用 Host 快照身份感知变化，Registration 直接读取持有的 Installation |
 | 版本、归档与发行记录 | 包清单声明发布内容。发布会话拥有私有 staging、核验结果及恢复义务。注册表与 Git 持有各自的提交事实 | 只有经过打包消费者核验、注册表回读和来源校验的产物才进入 Git 发行记录 |
