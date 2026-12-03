@@ -39,7 +39,7 @@ flowchart LR
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 在修订期间持有内部转换 | `PlanReport` 只投影数据，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。`Retirements` 协调消费者先于提供者退出 | 释放开始时由唯一的 Promise 接管义务，重入共享结果。超时只影响等待，未完成的义务仍归 Lifetime |
-| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标，`ContributionRegistry` 协调批次，Lifetime 撤回资源 | 写入句柄只修改自己登记的记录，贡献借用读取最近一次发布值。插件视图的订阅由其 Lifetime 撤回，`retainContributions` 管理自己的订阅、回调和选中租约 |
+| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标。每次 Engine 转换通过 `ContributionRegistry` 收集待发布的 Store，Lifetime 撤回资源 | 写入句柄只修改自己登记的记录，贡献借用读取最近一次发布值。插件视图的订阅由其 Lifetime 撤回，`retainContributions` 管理自己的订阅、回调和选中租约 |
 | 发行物及当前选择 | `Catalog` 拥有可选 Artifact，`RegistrationRecord` 推进选择修订。`ActivationPlan` 捕获各注册在本次激活中的选择或移除修订 | 提交选择时检查不可变名称，入队后在整批写入前复核可用性。激活期间预览、加载和提交读取同一份计划 |
 | 进行中的激活与完成 | Platform 登记与移除活跃操作。每个操作持有本次取消信号、向 Core 交接的标记和完成回执 | 改选按所涉 Registration 取消准备中的操作。关闭等待已登记操作的回执 |
 | 模块加载与准入 | `LoadedModules` 管理每个 Artifact 的加载等待与缓存，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | 同一个捕获的策略方法分别执行加载准入和最终 Plan 的激活准入 |
