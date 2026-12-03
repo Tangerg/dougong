@@ -46,7 +46,7 @@ import {
 } from "../errors/error-codes.js";
 import { recordActivationFailure } from "./activation-failure.js";
 import { authorizeArtifact } from "./authorization.js";
-import { LoadedModules } from "./loading.js";
+import { createModuleLoader } from "./loading.js";
 import { HostObservation } from "./host-observation.js";
 import { ActivationOperation } from "./operation.js";
 import {
@@ -88,26 +88,27 @@ export interface Platform<Reference> extends AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void>;
 }
 
-interface PlatformPorts {
+interface PlatformPorts<Reference> {
+  readonly loadModule: ReturnType<typeof createModuleLoader<Reference>>;
   readonly host: Host;
   readonly authorize: Authorizer["authorize"];
   readonly group: Group | undefined;
 }
 
-type PlatformState =
-  | { readonly phase: "active"; readonly ports: PlatformPorts }
+type PlatformState<Reference> =
+  | { readonly phase: "active"; readonly ports: PlatformPorts<Reference> }
   | {
       readonly phase: "disposing";
-      readonly ports: PlatformPorts;
+      readonly ports: PlatformPorts<Reference>;
       readonly completion: Promise<void>;
     }
   | { readonly phase: "disposed"; readonly completion: Promise<void> };
 
 // Catalog commands share the admission state without retaining the Platform and its observers.
-class PlatformSession {
-  state: PlatformState;
+class PlatformSession<Reference> {
+  state: PlatformState<Reference>;
 
-  constructor(ports: PlatformPorts) {
+  constructor(ports: PlatformPorts<Reference>) {
     this.state = { phase: "active", ports };
   }
 
@@ -143,7 +144,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #handles = new WeakMap<Registration<Reference>, RegistrationRecord<Reference>>();
   readonly #queue = new SerialQueue();
   readonly #operations = new Set<ActivationOperation<Reference>>();
-  readonly #modules: LoadedModules<Reference>;
   readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
@@ -163,18 +163,22 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #hostObservation: HostObservation;
   #hostSnapshot: HostSnapshot | undefined;
   #executing: CoreCommand<Reference> | undefined;
-  readonly #session: PlatformSession;
+  readonly #session: PlatformSession<Reference>;
 
   constructor(options: PlatformOptions<Reference>) {
     const { id, apiVersion, host, group, load, authorize, report } =
       capturePlatformOptions(options);
     this.id = id;
     this.apiVersion = apiVersion;
-    const ports = Object.freeze({ host, group, authorize });
+    const ports = Object.freeze({
+      host,
+      group,
+      authorize,
+      loadModule: createModuleLoader(load, authorize),
+    });
     this.#session = new PlatformSession(ports);
     this.#catalog = new ArtifactCatalog(apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
-    this.#modules = new LoadedModules({ load, authorize });
     this.#hostSnapshot = host.diagnostics.get();
     let previous: PlatformSnapshot | undefined;
     this.#publisher = new SnapshotPublisher(() => (previous = this.#snapshot(previous)), report);
@@ -271,7 +275,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
           loaded.set(
             selection.artifact,
             await this.#whileDestinationValid(operation.signal, (signal) =>
-              this.#modules.load(selection.artifact, signal),
+              this.#session.ports.loadModule(selection.artifact, signal),
             ),
           );
         }
@@ -501,7 +505,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       throw error;
     }
     this.#commitRemovals(registrations);
-    this.#modules.close();
     this.#catalog.clear();
     this.#session.state = { phase: "disposed", completion };
     this.#hostSnapshot = undefined;

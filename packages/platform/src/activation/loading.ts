@@ -7,58 +7,33 @@ import {
   artifactIdentityCode,
   moduleLoadFailedCode,
   moduleInvalidCode,
-  platformUnavailableCode,
 } from "../errors/error-codes.js";
 import type { Loader } from "../loaders/loader.js";
 import { authorizeArtifact } from "./authorization.js";
 import { callAdapter } from "./call-adapter.js";
 
-interface LoadingPorts<Reference> {
-  readonly load: Loader<Reference>["load"];
-  readonly authorize: Authorizer["authorize"];
-}
-
-export class LoadedModules<Reference> {
-  #state:
-    | (LoadingPorts<Reference> & {
-        readonly loads: WeakMap<Artifact<Reference>, SharedLoad>;
-      })
-    | undefined;
-
-  constructor(ports: LoadingPorts<Reference>) {
-    this.#state = { ...ports, loads: new WeakMap() };
-  }
-
-  load(artifact: Artifact<Reference>, signal: AbortSignal) {
+export function createModuleLoader<Reference>(
+  load: Loader<Reference>["load"],
+  authorize: Authorizer["authorize"],
+) {
+  const loads = new WeakMap<Artifact<Reference>, SharedLoad>();
+  return (artifact: Artifact<Reference>, signal: AbortSignal) => {
     signal.throwIfAborted();
-    const { loads } = this.#ports();
     let operation = loads.get(artifact);
     if (!operation || operation.cancelled) {
-      operation = new SharedLoad((loadSignal) => this.#load(artifact, loadSignal));
-      loads.set(artifact, operation);
-      const current = operation;
-      void operation.result.then(undefined, () => {
+      const current = new SharedLoad(async (loadSignal) => {
+        await authorizeArtifact(authorize, artifact, "load", loadSignal);
+        loadSignal.throwIfAborted();
+        return loadPlugin(load, artifact, loadSignal);
+      });
+      loads.set(artifact, current);
+      void current.result.catch(() => {
         if (loads.get(artifact) === current) loads.delete(artifact);
       });
+      operation = current;
     }
     return operation.wait(signal);
-  }
-
-  #ports() {
-    if (!this.#state) throw new PlatformError(platformUnavailableCode, "Module loading is closed");
-    return this.#state;
-  }
-
-  async #load(artifact: Artifact<Reference>, signal: AbortSignal) {
-    await authorizeArtifact(this.#ports().authorize, artifact, "load", signal);
-    signal.throwIfAborted();
-    return loadPlugin(this.#ports().load, artifact, signal);
-  }
-
-  close() {
-    // Activation waiters have settled; their last departure cancels any unfinished load.
-    this.#state = undefined;
-  }
+  };
 }
 
 async function loadPlugin<Reference>(
