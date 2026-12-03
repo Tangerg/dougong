@@ -6,6 +6,17 @@ Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages 
 
 Pass captured declarations to `MemoryLoader`, for example `new MemoryLoader([[reference, plugin]])`. A custom `Loader.load` returns the declaration or a promise for it. Remove the old `{ default: plugin }` wrapper. With `ImportLoader`, keep publishing the plugin as the ES module’s default export.
 
+## Declare diagnostic fields on the error
+
+Read `denial.fields.manifestName` and `denial.fields.denied` on a caught `PermissionDeniedError`. Remove the field-name argument from `RecordedFailure.capture(error)` and `new RecordedFailure(error)`. Producers that need custom fields can declare them when constructing the error.
+
+```ts
+const error = Object.assign(new Error("Delivery failed"), {
+  [RecordedFailure.fields]: { revision: "r1" },
+});
+const snapshot = RecordedFailure.capture(error);
+```
+
 ## Install captured Plugin declarations
 
 Annotate a raw declaration with `PluginAuthoring<...>` and pass it to `definePlugin` before installation or replacement. For a spread, pass the new object through `definePlugin` again. Replace an explicit `change.update<Declaration, Update>(...)` with `change.update(installation, update)` or `change.update<Declaration>(...)`. Use the local `capturePluginDeclaration` for unknown modules or declarations issued by another copy of Core. JavaScript callers also pass a captured object to install, replace or describe.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHost, definePlugin } from "dougong";
+import { createHost, definePlugin, RecordedFailure } from "dougong";
 import { z } from "zod";
 import {
   createPlatform,
@@ -229,12 +229,18 @@ describe("loaders and permission policy", () => {
         { artifact: { revision: "r1", manifest }, operation: "load" },
         new AbortController().signal,
       ),
-    ).toThrow(expect.objectContaining({ code: "PERMISSION_DENIED", denied: ["write"] }));
+    ).toThrow(
+      expect.objectContaining({
+        code: "PERMISSION_DENIED",
+        fields: { manifestName: "permission", denied: ["write"] },
+      }),
+    );
     const denied = ["read"];
     const error = new PermissionDeniedError("permission", denied);
     denied.push("write");
-    expect(error.denied).toEqual(["read"]);
-    expect(Object.isFrozen(error.denied)).toBe(true);
+    expect(RecordedFailure.capture(error).fields).toEqual(error.fields);
+    expect(error.fields.denied).toEqual(["read"]);
+    expect(Object.isFrozen(error.fields.denied)).toBe(true);
   });
 
   it.each([null, "read", [""], [" read"], [4]])(

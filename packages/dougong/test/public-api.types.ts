@@ -13,7 +13,7 @@ import {
 expectTypeOf(core.createHost()).toEqualTypeOf<core.Host>();
 
 expectTypeOf<ConstructorParameters<typeof core.RecordedFailure>>().toEqualTypeOf<
-  [error: unknown, fields?: ReadonlyArray<string>]
+  [error: unknown]
 >();
 expectTypeOf<typeof core.isError>().toEqualTypeOf<(value: unknown) => value is Error>();
 expectTypeOf(new SerialQueue().run<Promise<number>>(() => Promise.resolve(42))).toEqualTypeOf<

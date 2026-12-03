@@ -6,6 +6,17 @@
 
 将已捕获的插件直接放入内存表，例如 `new MemoryLoader([[reference, plugin]])`。自定义 `Loader.load` 直接返回声明或解析为声明的 Promise，删掉原来的 `{ default: plugin }` 包装。使用 `ImportLoader` 的 ES 模块继续默认导出插件。
 
+## 由错误声明诊断字段
+
+从捕获的 `PermissionDeniedError` 读取 `denial.fields.manifestName` 与 `denial.fields.denied`。`RecordedFailure.capture(error)` 和 `new RecordedFailure(error)` 均删除字段名参数。需要记录自定义字段时，由创建该异常的代码声明。
+
+```ts
+const error = Object.assign(new Error("Delivery failed"), {
+  [RecordedFailure.fields]: { revision: "r1" },
+});
+const snapshot = RecordedFailure.capture(error);
+```
+
 ## 安装已捕获的插件声明
 
 原始对象用 `PluginAuthoring<...>` 标注，交给 `definePlugin` 后再安装或替换。展开已有 Plugin 后也要重新调用 `definePlugin`。显式的 `change.update<Declaration, Update>(...)` 改为 `change.update(installation, update)` 或 `change.update<Declaration>(...)`。未知模块或另一份 Core 创建的声明，用本地 `capturePluginDeclaration` 接收。JavaScript 调用安装、替换或描述操作时也须传入已捕获对象。

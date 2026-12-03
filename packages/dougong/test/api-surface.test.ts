@@ -220,15 +220,14 @@ describe("public API surface", () => {
     },
   );
 
-  it("captures only selected domain fields and preserves them when nested", () => {
+  it("records fields declared by their producer and preserves them when nested", () => {
     const tags = ["x".repeat(300), "blue"];
-    const error = Object.assign(new Error("invalid delivery"), {
-      subject: "revision-1",
-      tags,
-      privateResource: { secret: "omitted" },
+    const unrelated = Object.assign(new Error("ordinary failure"), { subject: "private", tags });
+    const error = Object.assign(new Error("invalid delivery", { cause: unrelated }), {
+      [core.RecordedFailure.fields]: { subject: "revision-1", tags, resource: {} },
     });
-    expect(new core.RecordedFailure(error).snapshot).not.toHaveProperty("fields");
-    const recorded = new core.RecordedFailure(error, ["subject", "tags", "privateResource"]);
+    const recorded = new core.RecordedFailure(error);
+    expect(recorded.snapshot.cause).not.toHaveProperty("fields");
     tags.pop();
     expect(recorded.snapshot.fields).toEqual({
       subject: "revision-1",

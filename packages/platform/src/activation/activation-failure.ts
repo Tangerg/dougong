@@ -1,13 +1,7 @@
 import { isError, RecordedFailure, type ErrorSnapshot } from "dougong";
-import type { PermissionDeniedError } from "../admission/permissions.js";
 import { PlatformError } from "../errors/platform-error.js";
 import { activationFailedCode } from "../errors/error-codes.js";
 import type { ActivationPlan } from "./plan.js";
-
-const diagnosticFields = Object.freeze([
-  "manifestName",
-  "denied",
-] satisfies (keyof PermissionDeniedError)[]);
 
 // Only selections this attempt tried to change record the failure; reused Artifacts did not fail.
 export function recordActivationFailure<Reference>(
@@ -24,7 +18,7 @@ export function recordActivationFailure<Reference>(
     if (selection.registration.actionFor(selection.artifact) !== "reuse") {
       selection.registration.fail(
         selection.revision,
-        (recorded ??= RecordedFailure.capture(failure, diagnosticFields)),
+        (recorded ??= RecordedFailure.capture(failure)),
       );
     }
   }

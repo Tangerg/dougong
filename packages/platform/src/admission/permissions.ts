@@ -1,4 +1,4 @@
-import type { Awaitable } from "dougong";
+import { RecordedFailure, type Awaitable } from "dougong";
 import { captureDataArray, isTrimmedText } from "dougong/advanced";
 import type { ArtifactDescriptor } from "../artifacts/artifact.js";
 import { PlatformError, admissionPhase } from "../errors/platform-error.js";
@@ -16,8 +16,14 @@ export interface Authorizer {
 
 export class PermissionDeniedError extends PlatformError {
   override readonly name: string = "PermissionDeniedError";
-  readonly manifestName: string;
-  readonly denied: ReadonlyArray<string>;
+  readonly [RecordedFailure.fields]: {
+    readonly manifestName: string;
+    readonly denied: ReadonlyArray<string>;
+  };
+
+  get fields() {
+    return this[RecordedFailure.fields];
+  }
 
   constructor(manifestName: string, denied: ReadonlyArray<string>) {
     if (!isTrimmedText(manifestName)) {
@@ -36,8 +42,7 @@ export class PermissionDeniedError extends PlatformError {
       `Manifest '${manifestName}' was denied permissions: ${immutableDenied.join(", ")}`,
       { details: { outcome: "rejected", phase: admissionPhase } },
     );
-    this.manifestName = manifestName;
-    this.denied = immutableDenied;
+    this[RecordedFailure.fields] = Object.freeze({ manifestName, denied: immutableDenied });
   }
 }
 

@@ -226,7 +226,12 @@ it("cannot hide a denied permission by replacing the request array's filter", ()
       { artifact: { revision: "r", manifest }, operation: "activate" },
       new AbortController().signal,
     ),
-  ).toThrow(expect.objectContaining({ code: "PERMISSION_DENIED", denied: ["admin"] }));
+  ).toThrow(
+    expect.objectContaining({
+      code: "PERMISSION_DENIED",
+      fields: { manifestName: "policy", denied: ["admin"] },
+    }),
+  );
 });
 
 it.each(["validation", "admission"] as const)(

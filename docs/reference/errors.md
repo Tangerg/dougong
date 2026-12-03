@@ -1,10 +1,10 @@
 # 错误码
 
-失败通过结构化错误拒绝。`DougongError` 提供 `code`、不可变 `details` 和可选原始 `cause`；`ConfigurationValidationError` 额外提供可序列化的校验问题。`PlatformError` 使用 `PlatformErrorCode`，`PermissionDeniedError` 提供 manifestName 与 denied。
+失败通过结构化错误拒绝。`DougongError` 提供 `code`、不可变 `details` 和可选原始 `cause`；`ConfigurationValidationError` 额外提供可序列化的校验问题。`PlatformError` 使用 `PlatformErrorCode`，`PermissionDeniedError` 提供 `fields.manifestName` 和 `fields.denied`。
 
 `DougongError` 构造时校验声明的详情字段。修订号必须是非负安全整数，安装列表和依赖路径的成员必须是字符串。未知字段或无效值会抛出 TypeError。记录外部错误时忽略无效的详情字段。
 
-Registration 的错误数据直接保存在 `registration.error` 及对应快照中。被拒绝的权限和清单名称位于 `error.fields?.denied`、`error.fields?.manifestName`。直接捕获的 `PermissionDeniedError` 提供类型化字段。用 `RecordedFailure.capture(error, fieldNames)` 提取冻结的诊断数据。字段名由调用方指定，记录器保留对象自身的字符串字段及数组中的字符串。
+直接捕获的 `PermissionDeniedError` 与 Registration 诊断均从 `error.fields` 读取被拒绝的权限和清单名称。自定义 Error 将要公开的文本放在自身的 `[RecordedFailure.fields]` 数据属性中。`RecordedFailure.capture(error)` 捕获该记录的字符串字段和数组中的字符串，嵌套错误也遵循同一约定。
 
 如果读取某个外部错误的属性时抛出异常，其诊断节点记为 `UnreadableError`。命令仍交付原始失败，可读的父错误和同级错误仍可检查。
 

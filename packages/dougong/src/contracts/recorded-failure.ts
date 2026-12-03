@@ -30,6 +30,9 @@ type ErrorProjection = Generator<unknown, ErrorSnapshot, ErrorSnapshot>;
 
 // Terminal diagnostics must not retain application resources through Error causes or custom fields.
 export class RecordedFailure extends Error {
+  // Errors from independent copies can explicitly publish the same data-only field protocol.
+  static readonly fields: unique symbol = Symbol.for("dougong.RecordedFailure.fields");
+
   override readonly name = "RecordedFailure";
   readonly code: string | undefined;
   readonly #snapshot: ErrorSnapshot;
@@ -38,7 +41,7 @@ export class RecordedFailure extends Error {
     return this.#snapshot;
   }
 
-  static capture(error: unknown, fields: ReadonlyArray<string> = []): ErrorSnapshot {
+  static capture(error: unknown): ErrorSnapshot {
     const snapshots = new Map<Error, ErrorSnapshot | null>();
     const stack: Array<{ source: Error; projection: ErrorProjection }> = [];
     const open = (value: unknown): ErrorSnapshot | undefined => {
@@ -51,7 +54,7 @@ export class RecordedFailure extends Error {
         snapshots.set(value, null);
         stack.push({
           source: value,
-          projection: projectError(value as Error & Readonly<Record<string, unknown>>, fields),
+          projection: projectError(value as Error & Readonly<Record<string, unknown>>),
         });
         return undefined;
       } catch {
@@ -80,8 +83,8 @@ export class RecordedFailure extends Error {
     return result!;
   }
 
-  constructor(error: unknown, fields: ReadonlyArray<string> = []) {
-    const snapshot = RecordedFailure.capture(error, fields);
+  constructor(error: unknown) {
+    const snapshot = RecordedFailure.capture(error);
     super(snapshot.message);
     this.code = snapshot.code;
     this.#snapshot = snapshot;
@@ -92,12 +95,9 @@ export class RecordedFailure extends Error {
 }
 
 // Yield each nested value so that unbounded cause and suppression chains use the explicit stack.
-function* projectError(
-  source: Error & Readonly<Record<string, unknown>>,
-  fieldNames: ReadonlyArray<string>,
-): ErrorProjection {
+function* projectError(source: Error & Readonly<Record<string, unknown>>): ErrorProjection {
   const { name, message, stack, code, cause, errors, details, issues } = source;
-  const fields = selectFields(source, fieldNames);
+  const fields = projectFields(source);
   const recordedCause = cause === undefined ? undefined : yield cause;
   let recordedErrors: ErrorSnapshot[] | undefined;
   if (Array.isArray(errors)) {
@@ -125,17 +125,18 @@ function* projectError(
   );
 }
 
-function selectFields(
-  source: Readonly<Record<string, unknown>>,
-  fieldNames: ReadonlyArray<string>,
-) {
-  const entries = fieldNames.flatMap((key): Array<[string, string | ReadonlyArray<string>]> => {
-    const raw = Object.hasOwn(source, key) ? source[key] : undefined;
-    if (typeof raw === "string") return [[key, raw]];
-    if (Array.isArray(raw))
-      return [[key, Object.freeze(raw.filter((item) => typeof item === "string"))]];
-    return [];
-  });
+function projectFields(source: Error) {
+  const fields: unknown = Object.getOwnPropertyDescriptor(source, RecordedFailure.fields)?.value;
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return undefined;
+  const entries: Array<[string, string | ReadonlyArray<string>]> = [];
+  for (const [key, raw] of Object.entries(fields)) {
+    if (typeof raw === "string") entries.push([key, raw]);
+    else if (Array.isArray(raw))
+      entries.push([
+        key,
+        Object.freeze(Array.from(raw).filter((item) => typeof item === "string")),
+      ]);
+  }
   return entries.length ? Object.freeze(Object.fromEntries(entries)) : undefined;
 }
 

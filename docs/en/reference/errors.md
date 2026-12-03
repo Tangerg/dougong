@@ -1,10 +1,10 @@
 # Error codes
 
-Failures reject with structured errors. `DougongError` exposes `code`, immutable `details` and an optional original `cause`. `ConfigurationValidationError` additionally exposes serializable validation issues. `PlatformError` uses `PlatformErrorCode`; `PermissionDeniedError` exposes manifestName and denied permissions.
+Failures reject with structured errors. `DougongError` exposes `code`, immutable `details` and an optional original `cause`. `ConfigurationValidationError` additionally exposes serializable validation issues. `PlatformError` uses `PlatformErrorCode`; `PermissionDeniedError` exposes `fields.manifestName` and `fields.denied`.
 
 The `DougongError` constructor validates the declared detail fields. Revision numbers must be nonnegative safe integers, and installation and dependency paths must contain strings. Unknown fields and invalid values throw a TypeError. Recording an external error omits malformed detail fields.
 
-Registration diagnostics expose error data directly as `registration.error` and on its snapshot. Read denied permissions and the manifest name from `error.fields?.denied` and `error.fields?.manifestName`. A caught `PermissionDeniedError` exposes typed fields. `RecordedFailure.capture(error, fieldNames)` returns frozen diagnostic data and retains the named own string fields and string elements of arrays.
+Read a denial’s manifest and permissions from `error.fields`, both on the caught `PermissionDeniedError` and in Registration diagnostics. For a custom Error, put the text fields it publishes under its own `[RecordedFailure.fields]` data property. `RecordedFailure.capture(error)` snapshots strings and string array elements from that record, including when the error is nested.
 
 If reading a foreign error throws, its diagnostic node is recorded as `UnreadableError`. The command delivers its original failure and the readable parent and sibling errors remain available.
 
