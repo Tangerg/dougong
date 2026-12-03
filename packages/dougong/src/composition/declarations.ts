@@ -5,28 +5,20 @@ export type InstallationOrigin = Readonly<Record<string, ConfigurationValue>>;
 export type InstallationState =
   "pending" | "stopped" | "running" | "changing" | "removed" | "quarantined";
 
-declare const installationBrand: unique symbol;
-declare const groupBrand: unique symbol;
-
-export interface Installation<Declaration extends AnyPlugin = AnyPlugin> {
-  readonly [installationBrand]: (declaration: Declaration) => Declaration;
+// Protected members survive declaration emit, preserve input invariance and are lost on spread.
+export declare abstract class Installation<Declaration extends AnyPlugin = AnyPlugin> {
+  protected readonly declaration: (declaration: Declaration) => Declaration;
   readonly id: string;
   readonly groupId: string | undefined;
   readonly status: InstallationState;
   readonly origin: InstallationOrigin | undefined;
 }
 
-export interface Group {
-  readonly [groupBrand]: true;
+export declare abstract class Group {
+  protected readonly groupIdentity: void;
   readonly id: string;
   readonly parentId: string | undefined;
 }
-
-// Handle factories check every ordinary field and assert only the phantom brand.
-export type HandleFields<Handle extends Installation | Group> = Omit<
-  Handle,
-  typeof installationBrand | typeof groupBrand
->;
 
 type ConfigurationField<Declaration extends AnyPlugin> =
   undefined extends PluginConfigurationInput<Declaration>
@@ -59,7 +51,8 @@ export type InstallationReplacement<Declaration extends AnyPlugin = AnyPlugin> =
       } & ConfigurationField<Declaration>
     : never;
 
-export interface ChangeSet {
+export declare abstract class ChangeSet {
+  protected readonly draftIdentity: void;
   // Inferring the complete tuple preserves correlations that separate parameters would lose.
   readonly install: <Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
     ...declaration: Arguments & NoInfer<InstallationArguments<Arguments[0]>>

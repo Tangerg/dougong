@@ -70,9 +70,8 @@ export interface PlanReport {
   readonly stopOrder: ReadonlyArray<string>;
   readonly prepareOrder: ReadonlyArray<string>;
 }
-declare const planBrand: unique symbol;
-export interface Plan {
-  readonly [planBrand]: true;
+export declare abstract class Plan {
+  protected readonly planIdentity: void;
   readonly report: PlanReport;
 }
 export interface PreparedTransition {
@@ -111,7 +110,7 @@ export class PlanAuthority {
     { report, transition }: CompiledChange,
     newInstallations: ReadonlyArray<InstallationRecord>,
   ): Plan {
-    const plan = Object.freeze({ report } satisfies Omit<Plan, typeof planBrand>) as Plan;
+    const plan = Object.freeze({ report } satisfies Readonly<Plan>) as Plan;
     for (const record of newInstallations) this.#pending.attach(record);
     this.#issued.set(plan, "issued");
     this.#prepared.set(plan, transition);

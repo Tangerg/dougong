@@ -12,10 +12,8 @@ export interface ArtifactInput<Reference> {
   readonly configuration?: unknown;
 }
 
-declare const artifactBrand: unique symbol;
-
-export interface Artifact<Reference> {
-  readonly [artifactBrand]: true;
+export declare abstract class Artifact<Reference> {
+  protected readonly catalogIdentity: void;
   readonly origin: ArtifactOrigin;
   readonly reference: Reference;
   readonly configuration: ConfigurationValue | undefined;
@@ -66,7 +64,7 @@ export function captureArtifact<Reference>(
     origin: artifactOrigin(platformId, revision, manifest),
     reference: declaration.reference,
     configuration: captureConfiguration(declaration.configuration),
-  } satisfies Omit<Artifact<Reference>, typeof artifactBrand>) as Artifact<Reference>;
+  } satisfies Readonly<Artifact<Reference>>) as Artifact<Reference>;
 }
 
 export function assertCompatibleManifest(apiVersion: string, manifest: Manifest) {

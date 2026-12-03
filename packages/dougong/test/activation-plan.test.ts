@@ -374,6 +374,13 @@ it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
   expect(() => change.remove(installation)).toThrow("only once");
   const group = change.group("later");
   expect(() => change.removeGroup(group)).toThrow("only once");
+  await expect(host.plan({ ...change } as never)).rejects.toMatchObject({ code: "CHANGE_FOREIGN" });
+  expect(() => change.remove({ ...installation } as never)).toThrowError(
+    expect.objectContaining({ code: "INSTALLATION_FOREIGN" }),
+  );
+  expect(() => change.removeGroup({ ...group } as never)).toThrowError(
+    expect.objectContaining({ code: "GROUP_FOREIGN" }),
+  );
   await expect(other.plan(change)).rejects.toMatchObject({ code: "CHANGE_FOREIGN" });
   const plan = await host.plan(change);
   expect(plan.report.operations.map(({ kind }) => kind)).toEqual(["install", "group"]);

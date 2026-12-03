@@ -353,6 +353,9 @@ describe("Platform lifecycle", () => {
     const one = fixture().platform;
     const two = fixture().platform;
     const registration = await select(one, "sample", "one");
+    await expect(one.activate([{ ...registration } as never])).rejects.toMatchObject({
+      code: "REGISTRATION_FOREIGN",
+    });
     await expect(two.activate([registration])).rejects.toMatchObject({
       code: "REGISTRATION_FOREIGN",
     });

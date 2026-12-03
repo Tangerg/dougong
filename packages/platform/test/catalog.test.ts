@@ -76,7 +76,7 @@ describe("Catalog and selection ownership", () => {
     await expect(second.select([artifact])).rejects.toThrow(
       expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
     );
-    await expect(first.select([{ ...artifact }])).rejects.toThrow(
+    await expect(first.select([{ ...artifact } as never])).rejects.toThrow(
       expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
     );
     expect(() => second.catalog.remove(artifact)).toThrow(

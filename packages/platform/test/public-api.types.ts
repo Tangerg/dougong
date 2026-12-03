@@ -103,27 +103,26 @@ expectTypeOf(platform.select(artifacts)).toEqualTypeOf<
 // @ts-expect-error Selection accepts one complete batch, including singleton requests.
 platform.select(artifact);
 
-const fabricatedArtifact = {
-  revision: "fabricated",
-  manifest: defineManifest({ name: "fabricated", version: "1.0.0" }),
-  reference: "module",
-  configuration: undefined,
-};
-// @ts-expect-error Only Catalog-issued identities are Artifact handles.
-platform.select([fabricatedArtifact]);
+// @ts-expect-error Copying the complete public Artifact cannot transfer Catalog identity.
+platform.select([{ ...artifact }]);
 
-const fabricatedRegistration = {
-  id: "fabricated",
-  name: artifact.origin.manifest.name,
-  selectedArtifact: artifact,
-  selectionRevision: 1,
-  activeOrigin: undefined,
-  installation: undefined,
-  status: "selected",
-  error: undefined,
-} as const;
-// @ts-expect-error Only Platform-issued identities are Registration handles.
-platform.activate([fabricatedRegistration]);
+function verifyRegistrationIdentity(registration: Registration<string>) {
+  // @ts-expect-error A copied Registration has no Platform authority.
+  platform.activate([{ ...registration }]);
+  const fields = {
+    id: registration.id,
+    name: registration.name,
+    selectedArtifact: registration.selectedArtifact,
+    selectionRevision: registration.selectionRevision,
+    activeOrigin: registration.activeOrigin,
+    installation: registration.installation,
+    status: registration.status,
+    error: registration.error,
+  } satisfies Readonly<Registration<string>>;
+  // @ts-expect-error Even every public field together does not identify the issued Registration.
+  platform.activate([fields]);
+}
+void verifyRegistrationIdentity;
 
 const importReference = new URL("data:text/javascript,export default 42");
 importPlugin(importReference.href, new AbortController().signal);

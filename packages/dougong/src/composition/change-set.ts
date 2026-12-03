@@ -13,7 +13,6 @@ import { assertTrimmedText } from "../primitives/text.js";
 import type {
   ChangeSet,
   Group,
-  HandleFields,
   Installation,
   InstallationArguments,
   InstallationOptions,
@@ -107,7 +106,7 @@ export class ChangeSets {
     const group = Object.freeze({
       id,
       parentId: parent?.id,
-    } satisfies HandleFields<Group>) as Group;
+    } satisfies Readonly<Group>) as Group;
     this.#groups.add(group);
     return group;
   }
@@ -144,7 +143,7 @@ class ChangeSetDraft {
     remove: this.remove.bind(this),
     group: this.group.bind(this),
     removeGroup: this.removeGroup.bind(this),
-  });
+  } satisfies Readonly<ChangeSet>) as ChangeSet;
 
   constructor(authority: ChangeSets) {
     this.#authority = authority;

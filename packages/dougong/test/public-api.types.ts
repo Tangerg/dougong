@@ -187,6 +187,24 @@ expectTypeOf<
 expectTypeOf<
   core.Installation extends core.Installation<typeof parsed> ? true : false
 >().toEqualTypeOf<false>();
+function verifyIssuedIdentities(
+  host: core.Host,
+  change: core.ChangeSet,
+  plan: core.Plan,
+  installation: core.Installation,
+  group: core.Group,
+) {
+  // @ts-expect-error Copying commands does not issue another draft.
+  host.plan({ ...change });
+  // @ts-expect-error A copied report has no execution authority.
+  host.apply({ ...plan });
+  // @ts-expect-error Copying an identity cannot target its Installation.
+  change.remove({ ...installation });
+  // @ts-expect-error Group membership requires the issued Group.
+  change.removeGroup({ ...group });
+}
+void verifyIssuedIdentities;
+
 type ManagedInstallation = Pick<core.Installation, "id" | "status" | "origin">;
 expectTypeOf<core.Installation<typeof parsed>>().toMatchTypeOf<ManagedInstallation>();
 // @ts-expect-error Installation's only parameter is its Plugin declaration.

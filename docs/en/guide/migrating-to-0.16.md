@@ -2,6 +2,10 @@
 
 Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
 
+## Pass issued handles to commands
+
+Pass the original `ChangeSet`, `Plan`, `Installation`, `Group`, `Artifact` and `Registration` to their commands. TypeScript now rejects object-spread copies. Serialize `plan.report` for inspection and retain the original `plan` for execution. Bound functions such as `change.install` can still be passed independently.
+
 ## Configure an installation or replace its Plugin
 
 Migrate configuration-only calls to `change.update` to `change.configure(installation, input)`. This keeps the Plugin and origin. To replace a Plugin, call `change.replace(installation, { plugin, configuration, origin })`. The declaration type is `InstallationReplacement`. Pass the previous input or origin explicitly to reuse it. Omitting optional input supplies `undefined` and allows the new schema to apply its default. Plan reports use `configure` or `replace` for the operation and retain `updated` as the impact reason.

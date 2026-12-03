@@ -2,6 +2,10 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 传递签发的原始句柄
+
+把原始 `ChangeSet`、`Plan`、`Installation`、`Group`、`Artifact` 和 `Registration` 传给对应命令。TypeScript 现在会拒绝用对象展开构造的副本。需要序列化计划时保存 `plan.report`，要执行计划时保留原始 `plan`。可以继续单独传递已绑定的 `change.install` 等函数。
+
 ## 分别修改配置与替换插件
 
 原来只给 `change.update` 传配置的调用改成 `change.configure(installation, input)`，原插件和来源会继续生效。替换插件改用 `change.replace(installation, { plugin, configuration, origin })`，声明类型为 `InstallationReplacement`。需要沿用旧输入或旧来源时显式传入。省略可选输入会让新插件收到 `undefined` 或取得 schema 的默认值。计划报告中的 `update` 操作改为 `configure` 或 `replace`，影响原因仍为 `updated`。

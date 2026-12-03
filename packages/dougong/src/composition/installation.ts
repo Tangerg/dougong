@@ -1,10 +1,4 @@
-import type {
-  Group,
-  HandleFields,
-  Installation,
-  InstallationOrigin,
-  InstallationState,
-} from "./declarations.js";
+import type { Group, Installation, InstallationOrigin, InstallationState } from "./declarations.js";
 import { requireCapturedPlugin, type CapturedPlugin } from "./plugin.js";
 import {
   captureConfiguration,
@@ -85,7 +79,7 @@ export class InstallationRecord {
       get origin() {
         return record.#projection.origin;
       },
-    } satisfies HandleFields<Installation>) as Installation;
+    } satisfies Readonly<Installation>) as Installation;
   }
 
   get groupId() {

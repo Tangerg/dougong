@@ -43,19 +43,7 @@ type RegistrationStateSnapshot =
 
 export type RegistrationStatus = RegistrationStateSnapshot["status"] | "removed";
 
-declare const registrationBrand: unique symbol;
-
-export interface Registration<Reference> {
-  readonly [registrationBrand]: true;
-  readonly id: string;
-  readonly name: string;
-  readonly selectedArtifact: Artifact<Reference>;
-  readonly selectionRevision: number;
-  readonly activeOrigin: ArtifactOrigin | undefined;
-  readonly installation: Installation | undefined;
-  readonly status: RegistrationStatus;
-  readonly error: ErrorSnapshot | undefined;
-}
+export type { Registration };
 
 export type RegistrationSnapshot = {
   readonly id: string;
@@ -119,8 +107,7 @@ type RegistrationState<Reference> =
       readonly revision: number;
     };
 
-class RegistrationFacade<Reference> implements Registration<Reference> {
-  declare readonly [registrationBrand]: true;
+class Registration<Reference> {
   readonly #record: RegistrationRecord<Reference>;
 
   constructor(record: RegistrationRecord<Reference>) {
@@ -175,7 +162,7 @@ export class RegistrationRecord<Reference> {
       port,
       installation: undefined,
     };
-    this.facade = new RegistrationFacade(this);
+    this.facade = new Registration(this);
     Object.freeze(this);
   }
 
