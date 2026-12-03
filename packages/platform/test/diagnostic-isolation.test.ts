@@ -17,7 +17,7 @@ it("projects selection changes and keeps earlier snapshots of the bound installa
   try {
     const registration = await select(platform, "sample", "sample");
     await platform.activate([registration]);
-    const snapshot = () => platform.diagnostics.get().registrations.get("sample")!;
+    const snapshot = () => platform.diagnostics.get().registrations.sample!;
     const installed = registration.selectedArtifact;
     const original = snapshot();
     const origin = registration.activeOrigin;
@@ -70,7 +70,7 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
     expect(() => platform.diagnostics.get()).toThrow(failure);
 
     unreadable = false;
-    expect(platform.diagnostics.get().registrations.get("sample")).toMatchObject({
+    expect(platform.diagnostics.get().registrations.sample).toMatchObject({
       status: "selected",
       selectionRevision: 1,
     });
@@ -118,7 +118,7 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
     expect(() => platform.diagnostics.get()).toThrow(failure);
 
     unreadable = false;
-    expect(platform.diagnostics.get().registrations.get("sample")?.status).toBe("installed");
+    expect(platform.diagnostics.get().registrations.sample?.status).toBe("installed");
   } finally {
     unreadable = false;
     subscription[Symbol.dispose]();

@@ -25,10 +25,10 @@ it("pairs installed origins with stopped, changing and running execution", async
   const origin = registration.activeOrigin;
   const snapshots: RegistrationSnapshot[] = [];
   using _subscription = platform.diagnostics.subscribe(() => {
-    const snapshot = platform.diagnostics.get().registrations.get("sample");
+    const snapshot = platform.diagnostics.get().registrations.sample;
     if (snapshot?.status === "installed") snapshots.push(snapshot);
   });
-  const snapshot = () => platform.diagnostics.get().registrations.get("sample");
+  const snapshot = () => platform.diagnostics.get().registrations.sample;
   let transition: Promise<unknown> | undefined;
   try {
     expect(origin).toBeDefined();
@@ -83,7 +83,7 @@ it("pairs installed origins with stopped, changing and running execution", async
 it("retains a failed selection's diagnostic while removing its metadata", async () => {
   const { platform } = fixture();
   const registration = await select(platform, "sample", "missing");
-  expect(platform.diagnostics.get().registrations.get("sample")).toMatchObject({
+  expect(platform.diagnostics.get().registrations.sample).toMatchObject({
     status: "selected",
     activeOrigin: undefined,
     execution: undefined,
@@ -92,7 +92,7 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
   await expect(platform.activate([registration])).rejects.toMatchObject({
     code: "MODULE_LOAD_FAILED",
   });
-  const failed = platform.diagnostics.get().registrations.get("sample")!;
+  const failed = platform.diagnostics.get().registrations.sample!;
   expect(failed).toMatchObject({
     status: "failed",
     activeOrigin: undefined,
@@ -100,10 +100,10 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
     error: { code: "MODULE_LOAD_FAILED" },
   });
   expect(Object.isFrozen(failed)).toBe(true);
-  expect(platform.diagnostics.get().registrations.get("sample")).toBe(failed);
+  expect(platform.diagnostics.get().registrations.sample).toBe(failed);
   let removing: RegistrationSnapshot | undefined;
   using _subscription = platform.diagnostics.subscribe(() => {
-    const current = platform.diagnostics.get().registrations.get("sample");
+    const current = platform.diagnostics.get().registrations.sample;
     if (current?.status === "removing") removing = current;
   });
   await platform.activate([], { remove: [registration] });
@@ -112,7 +112,7 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
     execution: undefined,
   });
   expect(removing?.error).toBe(failed.error);
-  expect(platform.diagnostics.get().registrations.has("sample")).toBe(false);
+  expect(platform.diagnostics.get().registrations.sample).toBeUndefined();
   expect(failed.status).toBe("failed");
   await platform[Symbol.asyncDispose]();
 });
@@ -138,11 +138,11 @@ it("retains the previous failure during activation and clears it only after comm
   await expect(platform.activate([registration])).rejects.toMatchObject({
     code: "MODULE_LOAD_FAILED",
   });
-  const failed = platform.diagnostics.get().registrations.get("sample")!;
+  const failed = platform.diagnostics.get().registrations.sample!;
   const activation = platform.activate([registration]);
   try {
     await entered.promise;
-    const activating = platform.diagnostics.get().registrations.get("sample")!;
+    const activating = platform.diagnostics.get().registrations.sample!;
     expect(activating).toMatchObject({
       status: "activating",
       activeOrigin: undefined,
@@ -153,7 +153,7 @@ it("retains the previous failure during activation and clears it only after comm
     resume.resolve();
     await activation;
   }
-  expect(platform.diagnostics.get().registrations.get("sample")).toMatchObject({
+  expect(platform.diagnostics.get().registrations.sample).toMatchObject({
     status: "installed",
     execution: "stopped",
     error: undefined,
@@ -184,11 +184,11 @@ it("preserves a selected revision's failure when its previous execution is quara
   expect(previousOrigin).toBeDefined();
   const snapshots: RegistrationSnapshot[] = [];
   using _subscription = platform.diagnostics.subscribe(() => {
-    const snapshot = platform.diagnostics.get().registrations.get("sample");
+    const snapshot = platform.diagnostics.get().registrations.sample;
     if (snapshot) snapshots.push(snapshot);
   });
   await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
-  const snapshot = platform.diagnostics.get().registrations.get("sample")!;
+  const snapshot = platform.diagnostics.get().registrations.sample!;
   expect(snapshot.status).toBe("quarantined");
   expect(snapshot.execution).toBe("quarantined");
   expect(snapshot.error).toBe(previousError);

@@ -1,5 +1,4 @@
 import type { SnapshotView } from "dougong";
-import { ReadonlyMapSnapshot } from "dougong/advanced";
 import type { RegistrationRecord, RegistrationSnapshot } from "../catalog/registration.js";
 import type { HostObservation } from "./host-observation.js";
 
@@ -9,7 +8,7 @@ export interface PlatformSnapshot {
   readonly id: string;
   readonly apiVersion: string;
   readonly status: PlatformStatus;
-  readonly registrations: ReadonlyMap<string, RegistrationSnapshot>;
+  readonly registrations: Readonly<Record<string, RegistrationSnapshot>>;
 }
 
 export interface PlatformFacts<Reference> {
@@ -25,19 +24,21 @@ export function projectPlatformSnapshot<Reference>(
   previous?: PlatformSnapshot,
 ): PlatformSnapshot {
   let changed =
-    previous?.status !== facts.status || previous.registrations.size !== facts.registrations.size;
-  const entries = [...facts.registrations].map(([name, registration]) => {
-    const before = previous?.registrations.get(name);
+    previous?.status !== facts.status ||
+    Object.keys(previous.registrations).length !== facts.registrations.size;
+  const registrations: Record<string, RegistrationSnapshot> = Object.create(null);
+  for (const [name, registration] of facts.registrations) {
+    const before = previous?.registrations[name];
     const next = registration.snapshot(before);
     if (before !== next) changed = true;
-    return [name, next] as const;
-  });
+    registrations[name] = next;
+  }
   if (!changed && previous) return previous;
   return Object.freeze({
     id: facts.id,
     apiVersion: facts.apiVersion,
     status: facts.status,
-    registrations: new ReadonlyMapSnapshot(entries),
+    registrations: Object.freeze(registrations),
   });
 }
 

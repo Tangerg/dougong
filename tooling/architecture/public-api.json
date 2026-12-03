@@ -114,7 +114,6 @@
     "documentation": ["reference/core-api.md"],
     "values": [
       "SnapshotPublisher",
-      "ReadonlyMapSnapshot",
       "SerialQueue",
       "capturePlainRecord",
       "recordFields",

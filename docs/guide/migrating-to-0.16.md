@@ -90,3 +90,7 @@ await host.start();
 const subscription: Disposable = host.diagnostics.subscribe(render);
 subscription[disposeSymbol]();
 ```
+
+## 读取 Platform 集合
+
+用 `snapshot.registrations[name]` 读取注册快照，`Object.keys(snapshot.registrations)` 列出名称。键的枚举遵循 JavaScript 对象顺序。需要按选择顺序取得命令句柄时，使用 `platform.registrations()`。用 `platform.catalog.list()` 枚举可用 Artifact 的冻结数组，用 `platform.catalog.get(name, revision)` 查找指定修订。`dougong/advanced` 的 `ReadonlyMapSnapshot` 已移除。

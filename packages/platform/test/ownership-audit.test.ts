@@ -34,7 +34,7 @@ it("preserves Platform snapshot identity and notifications across unrelated Core
   expect(changed).not.toHaveBeenCalled();
   await platform.activate([registration]);
   expect(changed).toHaveBeenCalled();
-  expect(platform.diagnostics.get().registrations.get("sample")?.execution).toBe("running");
+  expect(platform.diagnostics.get().registrations.sample?.execution).toBe("running");
   await platform[Symbol.asyncDispose]();
   await host.stop();
 });

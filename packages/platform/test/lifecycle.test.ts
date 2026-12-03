@@ -27,7 +27,7 @@ describe("Platform lifecycle", () => {
     await platform.activate([registration]);
     await platform[Symbol.asyncDispose]();
     expect(view.get().status).toBe("disposed");
-    expect(view.get().registrations.size).toBe(0);
+    expect(view.get().registrations).toEqual({});
     expect(registration.name).toBe("sample");
     expect(registration.status).toBe("removed");
     expect(registration.activeOrigin).toBeUndefined();
@@ -101,7 +101,7 @@ describe("Platform lifecycle", () => {
     const removing = platform.activate([], { remove: [registration] });
     await entered.promise;
     expect(registration.status).toBe("removing");
-    expect(platform.diagnostics.get().registrations.get("sample")?.status).toBe("removing");
+    expect(platform.diagnostics.get().registrations.sample?.status).toBe("removing");
     release.resolve();
     await removing;
     expect(registration.status).toBe("removed");
@@ -408,7 +408,7 @@ it.each(["remove", "dispose"] as const)(
     try {
       await cleaning.promise;
       expect(registration.status).toBe("removing");
-      expect(platform.diagnostics.get().registrations.get("sample")?.status).toBe("removing");
+      expect(platform.diagnostics.get().registrations.sample?.status).toBe("removing");
     } finally {
       holdCleanup.resolve();
       holdLoad.resolve();

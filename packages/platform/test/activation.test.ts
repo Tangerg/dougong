@@ -223,7 +223,7 @@ describe("activation compilation", () => {
     let platform: Platform<string>;
     const observations: Array<{ committed: unknown; projected: unknown }> = [];
     host.diagnostics.subscribe(() => {
-      const registration = platform?.diagnostics.get().registrations.get("sample");
+      const registration = platform?.diagnostics.get().registrations.sample;
       if (registration) {
         observations.push({
           committed: host.installation(registration.id)?.origin?.revision,
@@ -363,7 +363,7 @@ describe("activation compilation", () => {
     });
     expect(root.status).toBe("failed");
     expect(root.error?.snapshot.details?.dependencyPath).toEqual(["root", "dependency"]);
-    expect(platform.diagnostics.get().registrations.get("root")?.error).toBe(root.error);
+    expect(platform.diagnostics.get().registrations.root?.error).toBe(root.error);
     await select(platform, "dependency", "dependency");
     await platform.activate([root]);
     expect(root.status).toBe("installed");

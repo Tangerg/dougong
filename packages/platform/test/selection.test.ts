@@ -16,7 +16,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
       async load(name: string, signal: AbortSignal) {
         signal.addEventListener("abort", () => {
           cancelled.push(
-            [...platform.diagnostics.get().registrations.values()].map(
+            Object.values(platform.diagnostics.get().registrations).map(
               (registration) => registration.name + "@" + registration.selectedArtifact.revision,
             ),
           );
@@ -37,7 +37,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
   const observed: string[][] = [];
   const subscription = platform.diagnostics.subscribe(() => {
     observed.push(
-      [...platform.diagnostics.get().registrations.values()].map(
+      Object.values(platform.diagnostics.get().registrations).map(
         (registration) => registration.name + "@" + registration.selectedArtifact.revision,
       ),
     );
@@ -212,7 +212,7 @@ it("materializes an unobserved selection history only when its snapshot is reque
     }
     expect(snapshot.mock.calls.length).toBe(0);
     const current = platform.diagnostics.get();
-    expect(current.registrations.size).toBe(count);
+    expect(Object.keys(current.registrations)).toHaveLength(count);
     expect(snapshot).toHaveBeenCalledTimes(count);
     expect(platform.diagnostics.get()).toBe(current);
     expect(snapshot).toHaveBeenCalledTimes(count);
@@ -238,7 +238,7 @@ it("starts subscription comparisons at the current snapshot and ignores unrelate
     await platform.select([add(platform, "sample", "two", "2.0.0")]);
     expect(changed).toHaveBeenCalledOnce();
     expect(platform.diagnostics.get()).not.toBe(before);
-    expect(before.registrations.get("sample")?.selectedArtifact).toMatchObject({
+    expect(before.registrations.sample?.selectedArtifact).toMatchObject({
       revision: "1.0.0",
     });
   } finally {

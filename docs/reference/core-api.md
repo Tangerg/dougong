@@ -119,7 +119,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 
 | 原语 | 职责 |
 | --- | --- |
-| `SnapshotPublisher`、`ReadonlyMapSnapshot` | 发布快照、提供只读集合。 |
+| `SnapshotPublisher` | 发布不可变快照。 |
 | `batchSnapshotNotifications` | 在一个同步回调中批量发布，回调结束后统一投递通知。返回 Promise 不能延长此次发布边界。 |
 | `SerialQueue` | 顺序执行提交的操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，`settled()` 只等待此前已提交的操作完成；信号可立即撤回仍在排队的操作。操作开始后，由它自己决定结算。 |
 | `capturePlainRecord` | 捕获普通记录的数据字段。插件配置请用 `captureConfiguration`。 |

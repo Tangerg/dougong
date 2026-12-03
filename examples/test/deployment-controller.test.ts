@@ -70,7 +70,7 @@ describe("deployment requests", () => {
     expect(results.map((result) => result?.stateRevision)).toEqual(
       commits.map((commit) => commit.stateRevision),
     );
-    expect(deployment.diagnostics.get().registrations.get("shared")?.activeOrigin?.revision).toBe(
+    expect(deployment.diagnostics.get().registrations.shared?.activeOrigin?.revision).toBe(
       second.revision,
     );
   });
@@ -95,7 +95,7 @@ describe("deployment requests", () => {
     expect(results.map((result) => result?.stateRevision)).toEqual(
       commits.map((commit) => commit.stateRevision),
     );
-    expect([...deployment.diagnostics.get().registrations.keys()].sort()).toEqual([
+    expect(Object.keys(deployment.diagnostics.get().registrations).sort()).toEqual([
       second.manifest.name,
       right.manifest.name,
     ]);
@@ -160,7 +160,7 @@ describe("deployment requests", () => {
       ["original@one"],
       ["replacement@one"],
     ]);
-    expect([...deployment.diagnostics.get().registrations.keys()]).toEqual([
+    expect(Object.keys(deployment.diagnostics.get().registrations)).toEqual([
       replacement.manifest.name,
     ]);
   });
@@ -174,7 +174,7 @@ describe("deployment requests", () => {
     await expect(deployment.deploy([first, second])).rejects.toThrow(
       "Duplicate selected Registration 'shared'",
     );
-    expect(deployment.diagnostics.get().registrations.size).toBe(0);
+    expect(deployment.diagnostics.get().registrations).toEqual({});
     await expect(deployment.deploy([first])).resolves.toMatchObject({
       stateRevision: fixture.host.stateRevision + 1,
     });
@@ -184,7 +184,7 @@ describe("deployment requests", () => {
     });
     await expect(deployment.deploy([])).resolves.toBeUndefined();
     expect(commits.map((commit) => commit.artifacts)).toEqual([["shared@A"], []]);
-    expect(deployment.diagnostics.get().registrations.size).toBe(0);
+    expect(deployment.diagnostics.get().registrations).toEqual({});
   });
 
   it("rejects a later foreign Artifact without changing any earlier selection or commit", async () => {
@@ -221,7 +221,7 @@ describe("deployment requests", () => {
     });
 
     expect(getter).not.toHaveBeenCalled();
-    expect(deployment.diagnostics.get().registrations.size).toBe(0);
+    expect(deployment.diagnostics.get().registrations).toEqual({});
     expect(commits).toEqual([]);
   });
 
@@ -236,10 +236,9 @@ describe("deployment requests", () => {
     const observed: string[][] = [];
     const subscription = deployment.diagnostics.subscribe(() => {
       const snapshot = deployment.diagnostics.get();
-      if (snapshot.registrations.get("left")?.selectedArtifact.revision !== nextLeft.revision)
-        return;
+      if (snapshot.registrations.left?.selectedArtifact.revision !== nextLeft.revision) return;
       observed.push(
-        [...snapshot.registrations.values()].map(
+        Object.values(snapshot.registrations).map(
           (registration) => `${registration.name}@${registration.selectedArtifact.revision}`,
         ),
       );

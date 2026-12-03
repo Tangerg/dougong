@@ -74,7 +74,7 @@ async function createDetachedViews() {
   const registration = await select(platform, "sample", "unused");
   await platform.activate([registration]).catch(() => undefined);
   const diagnostics = platform.diagnostics;
-  const snapshot = diagnostics.get().registrations.get("sample");
+  const snapshot = diagnostics.get().registrations.sample;
   const subscription = diagnostics.subscribe(() => {
     void host;
     void loader;

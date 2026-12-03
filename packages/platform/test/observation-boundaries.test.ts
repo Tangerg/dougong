@@ -29,7 +29,7 @@ it.each(["select", "activate", "dispose"] as const)(
     let observed = false;
     const subscription = platform.diagnostics.subscribe(() => {
       const snapshot = platform.diagnostics.get();
-      const status = snapshot.registrations.get("sample")?.status;
+      const status = snapshot.registrations.sample?.status;
       if (
         !observed &&
         ((operation === "select" && status === "selected") ||

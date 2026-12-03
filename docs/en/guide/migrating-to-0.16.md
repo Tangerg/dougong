@@ -90,3 +90,7 @@ Remove imports of `Disposable` and `AsyncDisposable` from `dougong` and `@dougon
 const subscription: Disposable = host.diagnostics.subscribe(render);
 subscription[disposeSymbol]();
 ```
+
+## Read the Platform collections
+
+Read registration diagnostics with `snapshot.registrations[name]` and enumerate names with `Object.keys(snapshot.registrations)`. Keys follow JavaScript object enumeration order. Use `platform.registrations()` for command handles in selection order. `platform.catalog.list()` returns a frozen array of available Artifacts. Use `platform.catalog.get(name, revision)` for an exact revision. The `ReadonlyMapSnapshot` export from `dougong/advanced` has been removed.

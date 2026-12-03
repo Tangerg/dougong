@@ -9,7 +9,7 @@ describe("Catalog and selection ownership", () => {
     const { host, platform } = fixture(new Map([["one", plugin]]));
     const artifact = add(platform, "sample", "one");
     expect(platform.catalog.get("sample", "1.0.0")).toBe(artifact);
-    expect(platform.diagnostics.get().registrations.size).toBe(0);
+    expect(platform.diagnostics.get().registrations).toEqual({});
     const [registration] = await platform.select([artifact]);
     expect(registration.selectedArtifact).toBe(artifact);
     expect(registration.selectionRevision).toBe(1);
@@ -35,7 +35,7 @@ describe("Catalog and selection ownership", () => {
     expect(() => add(platform, "sample", "different")).toThrow(
       expect.objectContaining({ code: "ARTIFACT_DUPLICATE" }),
     );
-    expect(platform.catalog.list().size).toBe(0);
+    expect(platform.catalog.list()).toEqual([]);
   });
 
   it("rejects foreign and forged Catalog handles", async () => {
@@ -142,13 +142,34 @@ describe("Catalog and selection ownership", () => {
     await platform[Symbol.asyncDispose]();
   });
 
+  it("serializes registration names as own fields and preserves previous snapshots", async () => {
+    const { platform } = fixture();
+    try {
+      const names = ["__proto__", "constructor", "10", "2"];
+      const artifacts = names.map((name) => add(platform, name, name));
+      const registrations = await platform.select(artifacts);
+      const before = platform.diagnostics.get();
+      expect(Object.getPrototypeOf(before.registrations)).toBeNull();
+      expect(Object.isFrozen(before.registrations)).toBe(true);
+      const restored = JSON.parse(JSON.stringify(before));
+      for (const name of names) expect(restored.registrations[name].name).toBe(name);
+      expect(platform.catalog.list()).toEqual(artifacts);
+      await platform.activate([], { remove: [registrations[0]!] });
+      expect(platform.diagnostics.get().registrations["__proto__"]).toBeUndefined();
+      expect(before.registrations["__proto__"]?.name).toBe("__proto__");
+    } finally {
+      await platform[Symbol.asyncDispose]();
+    }
+  });
+
   it("preserves the caller's read-only Catalog snapshot after removal", () => {
     const { platform } = fixture();
     const artifact = add(platform, "sample", "one");
     const snapshot = platform.catalog.list();
-    expect("set" in snapshot).toBe(false);
+    expect(Object.isFrozen(snapshot)).toBe(true);
     platform.catalog.remove(artifact);
-    expect(snapshot.get("sample")?.get("1.0.0")).toBe(artifact);
+    expect(snapshot).toEqual([artifact]);
+    expect(platform.catalog.list()).toEqual([]);
   });
 
   it("keeps manifests compatible with concrete application API and prerelease versions", () => {
@@ -206,7 +227,7 @@ describe("Catalog and selection ownership", () => {
       await host.apply(await host.plan(change));
       expect(registration.activeOrigin).toBeUndefined();
       expect(registration.status).toBe("selected");
-      expect(platform.diagnostics.get().registrations.get("sample")?.activeOrigin).toBeUndefined();
+      expect(platform.diagnostics.get().registrations.sample?.activeOrigin).toBeUndefined();
     }
     await platform[Symbol.asyncDispose]();
   });

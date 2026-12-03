@@ -488,7 +488,7 @@ it.each(["select", "remove", "dispose"] as const)(
               live: platform
                 .registrations()
                 .map((registration) => registration.selectedArtifact.revision),
-              projected: [...snapshot.registrations.values()].map(
+              projected: Object.values(snapshot.registrations).map(
                 (registration) => registration.selectedArtifact.revision,
               ),
             });

@@ -119,7 +119,7 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 
 | Primitive | Responsibility |
 | --- | --- |
-| `SnapshotPublisher`, `ReadonlyMapSnapshot` | Publish snapshots and expose read-only collections. |
+| `SnapshotPublisher` | Publish immutable snapshots. |
 | `batchSnapshotNotifications` | Group publications in one synchronous callback and deliver their notifications when it returns. A returned Promise cannot extend the boundary. |
 | `SerialQueue` | Runs operations in order. `run(operation, signal)` returns `Promise<Awaited<T>>`; `settled()` joins only the operations submitted before it. The optional signal withdraws a waiting operation immediately. Once invoked, the operation owns its settlement. |
 | `capturePlainRecord` | Capture the data fields of a plain record. Use `captureConfiguration` when the input is plugin configuration. |

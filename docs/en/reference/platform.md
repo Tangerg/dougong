@@ -11,7 +11,7 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 | Entry | Behavior |
 | --- | --- |
 | `catalog.add(input)` | Captures immutable delivery declarations and configuration |
-| `catalog.get(name, revision)` / `catalog.list()` | Reads known Artifacts |
+| `catalog.get(name, revision)` / `catalog.list()` | Look up one revision or enumerate all available Artifacts in a frozen array |
 | `catalog.remove(artifact)` | Removes a discovery record |
 | `registrations()` | Enumerates a frozen array of current Registration handles for commands |
 | `select(artifacts)` | Admits the complete selection batch and returns frozen Registration handles in input order |
@@ -39,6 +39,8 @@ Artifact and Registration are nominal handles issued by Catalog and Platform res
 Platform states are `active/disposing/disposed`. Registration states are `selected/activating/removing/installed/failed/quarantined/removed`, reflecting selection, active operations and Core execution facts. An aborted caller does not replace the last real failure; a successful activation of the current selection clears it. Platform freezes a copy of each selection, activation root and removal array before checking handle ownership.
 
 Platform composes the caller and operation signals when it registers an activation, then publishes the activation snapshot. An observer can withdraw the request or dispose of Platform during publication. The first cancellation supplies the rejection reason. The operation ends before loading and settles the receipt awaited by disposal.
+
+The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`.
 
 `RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Independent live-handle getters do not support narrowing across reads; use one captured snapshot for correlated decisions.
 

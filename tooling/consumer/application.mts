@@ -15,12 +15,7 @@ import {
   type LifetimeContext,
   type PlanReport,
 } from "dougong";
-import {
-  captureDataArray,
-  capturePluginDeclaration,
-  ReadonlyMapSnapshot,
-  SerialQueue,
-} from "dougong/advanced";
+import { captureDataArray, capturePluginDeclaration, SerialQueue } from "dougong/advanced";
 import { bridge, computed } from "@dougongjs/reactive";
 import type * as Reactive from "@dougongjs/reactive";
 import { createPlatform, MemoryLoader } from "@dougongjs/platform";
@@ -188,6 +183,11 @@ assert(
 );
 assert(selected.activeOrigin?.revision === "remote-content-1", "Execution origin did not commit");
 
+assert(
+  JSON.parse(JSON.stringify(platform.diagnostics.get())).registrations[selected.name]?.name ===
+    selected.name && platform.catalog.list().includes(selected.selectedArtifact),
+  "Packed Platform collections lost the selected artifact or its diagnostic entry",
+);
 assert(platform.registrations()[0] === selected, "Registration enumeration lost selected identity");
 // Selection belongs to Platform. An outstanding Core borrow must keep its committed origin and value together.
 const next = platform.catalog.add({
@@ -263,7 +263,6 @@ assert(
 );
 assert(!("outcome" in applied), "Constant success tag escaped the packed API");
 assert((await new SerialQueue().run(() => 7)) === 7, "Advanced entrypoint is not executable");
-assert(new ReadonlyMapSnapshot([["one", 1]]).get("one") === 1, "Advanced map export differs");
 await platform[Symbol.asyncDispose]();
 await host[Symbol.asyncDispose]();
 assert(released === 1, "Packed resource protocol failed to release exactly once");

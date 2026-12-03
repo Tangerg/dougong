@@ -1,5 +1,4 @@
 export { SnapshotPublisher, batchSnapshotNotifications } from "./observation/snapshot-view.js";
-export { ReadonlyMapSnapshot } from "./observation/readonly-map.js";
 export { SerialQueue } from "./primitives/serial-queue.js";
 export { capturePlainRecord, recordFields } from "./primitives/record.js";
 export { captureDataArray } from "./primitives/data-array.js";

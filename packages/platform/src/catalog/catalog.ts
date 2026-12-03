@@ -1,4 +1,3 @@
-import { ReadonlyMapSnapshot } from "dougong/advanced";
 import { captureArtifact, type Artifact, type ArtifactInput } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
 import {
@@ -10,7 +9,7 @@ import {
 export interface Catalog<Reference> {
   readonly add: (input: ArtifactInput<Reference>) => Artifact<Reference>;
   readonly get: (name: string, revision: string) => Artifact<Reference> | undefined;
-  readonly list: () => ReadonlyMap<string, ReadonlyMap<string, Artifact<Reference>>>;
+  readonly list: () => ReadonlyArray<Artifact<Reference>>;
   readonly remove: (artifact: Artifact<Reference>) => void;
 }
 
@@ -38,15 +37,12 @@ export class ArtifactCatalog<Reference> {
       return artifact;
     },
     get: (name, revision) => this.#artifacts.get(name)?.get(revision),
-    list: () =>
-      new ReadonlyMapSnapshot(
-        [...this.#artifacts].flatMap(([name, revisions]) => {
-          const available = [...revisions].flatMap(([revision, artifact]) =>
-            artifact ? [[revision, artifact] as const] : [],
-          );
-          return available.length ? [[name, new ReadonlyMapSnapshot(available)] as const] : [];
-        }),
-      ),
+    list: () => {
+      const available: Artifact<Reference>[] = [];
+      for (const revisions of this.#artifacts.values())
+        for (const artifact of revisions.values()) if (artifact) available.push(artifact);
+      return Object.freeze(available);
+    },
     remove: (artifact) => {
       this.assertAvailable(artifact);
       // A removed revision stays reserved without retaining its module reference or configuration.
