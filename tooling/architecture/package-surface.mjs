@@ -53,15 +53,13 @@ export async function inspectPackageSurfaces() {
     const surface = surfaces.get(name);
     if (!surface) continue;
 
-    if (expectedSurface.values && expectedSurface.types) {
-      for (const [kind, expected] of [
-        ["value", expectedSurface.values],
-        ["type", expectedSurface.types],
-      ]) {
-        const { added, missing } = difference(surface[`${kind}s`], expected);
-        for (const item of added) failures.push(`${name}: undeclared ${kind} export '${item}'`);
-        for (const item of missing) failures.push(`${name}: missing ${kind} export '${item}'`);
-      }
+    for (const [kind, expected] of [
+      ["value", expectedSurface.values],
+      ["type", expectedSurface.types],
+    ]) {
+      const { added, missing } = difference(surface[`${kind}s`], expected);
+      for (const item of added) failures.push(`${name}: undeclared ${kind} export '${item}'`);
+      for (const item of missing) failures.push(`${name}: missing ${kind} export '${item}'`);
     }
   }
   return { failures, surfaces };

@@ -24,7 +24,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../tooling/generate-internal.mjs && vite build"
+    "build": "vite build"
   },
   "description": "Zero-dependency signal, computed, batch and observe primitives.",
   "license": "MIT",

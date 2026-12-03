@@ -61,7 +61,7 @@ export async function inspectDocumentation(surfaces) {
     documentationConfiguration.publicDir,
   );
   const documents = new Map(
-    MARKDOWN_FILES.filter((path) => !path.includes(".vitepress")).map((path) => [
+    MARKDOWN_FILES.map((path) => [
       path,
       new MarkdownDocument(renderer, readFileSync(path, "utf8"), {
         path: resolve(path),

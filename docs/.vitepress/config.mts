@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { defineConfig, type DefaultTheme, type HeadConfig } from "vitepress";
 
 const repository = "https://github.com/Tangerg/dougong";
@@ -26,8 +27,14 @@ type Locale = "zh" | "en";
 type Title = Readonly<Record<Locale, string>>;
 type Page = readonly [route: string, title: Title];
 
-const migrations = ["0.16", "0.14", "0.12", "0.11", "0.10", "0.9"];
-const releases = ["0.15.0", "0.14.0", "0.13.0", "0.12.0", "0.11.0", "0.10.0", "0.9.0"];
+function versions(directory: string, page: RegExp): string[] {
+  return readdirSync(new URL(`../${directory}/`, import.meta.url))
+    .flatMap((file) => page.exec(file)?.[1] ?? [])
+    .sort((left, right) => right.localeCompare(left, "en", { numeric: true }));
+}
+
+const migrations = versions("guide", /^migrating-to-([\d.]+)\.md$/);
+const releases = versions("reference", /^release-([\d.]+)\.md$/);
 
 // Both locales share one route inventory and order; only their titles are translated.
 const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyArray<Page> }> = [
