@@ -9,19 +9,18 @@ it.each(["use", "acquire"] as const)(
   async (operation) => {
     let context!: LifetimeContext;
     const release = vi.fn<() => void>();
-    const host = createHost({
-      installations: [
-        {
-          id: "owner",
-          plugin: definePlugin({
-            name: "owner",
-            setup({ lifetime }) {
-              context = lifetime;
-            },
-          }),
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "owner",
+        setup({ lifetime }) {
+          context = lifetime;
         },
-      ],
-    });
+      }),
+      { id: "owner" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     try {
       const before = host.diagnostics.get().installations[0]!.lifetime;

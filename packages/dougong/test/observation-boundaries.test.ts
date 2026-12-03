@@ -53,7 +53,10 @@ it("preserves the failed-and-restored outcome while foreign observation failures
     throw observerFailure;
   });
   const original = definePlugin({ name: "original", setup() {} });
-  const host = createHost({ onError: report, installations: [{ id: "target", plugin: original }] });
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(original, { id: "target" });
+  await host.apply(await host.plan(initial));
   await host.start();
   const before = host.stateRevision;
   let observed = false;

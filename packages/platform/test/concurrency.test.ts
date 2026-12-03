@@ -537,7 +537,10 @@ it.each(["revision", "quarantine"] as const)(
           });
       },
     });
-    const host = createHost({ installations: [{ id: "native", plugin: native }] });
+    const host = createHost();
+    const initial = host.change();
+    initial.install(native, { id: "native" });
+    await host.apply(await host.plan(initial));
     await host.start();
     let hold = true;
     const platform = createPlatform({

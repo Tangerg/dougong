@@ -74,7 +74,6 @@
       "HostOptions",
       "HostSnapshot",
       "HostStatus",
-      "InitialInstallation",
       "Installation",
       "InstallationOptions",
       "InstallationArguments",

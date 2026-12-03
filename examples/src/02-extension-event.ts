@@ -46,13 +46,11 @@ export async function extensionAndEvent(): Promise<ExampleResult> {
     },
   });
 
-  await using host = createHost({
-    name: "extension-event",
-    installations: [
-      { id: "shell", plugin: shellPlugin },
-      { id: "hello", plugin: helloPlugin },
-    ],
-  });
+  await using host = createHost({ name: "extension-event" });
+  const initial = host.change();
+  initial.install(shellPlugin, { id: "shell" });
+  initial.install(helloPlugin, { id: "hello" });
+  await host.apply(await host.plan(initial));
   await host.start();
 
   const published = commands.get().length;

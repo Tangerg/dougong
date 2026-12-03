@@ -16,8 +16,8 @@ it("publishes one starting snapshot before an empty Host commits", async () => {
   await host.stop();
 });
 
-it("retains the startup snapshot from validation through unpublished preparation", async () => {
-  let host!: ReturnType<typeof createHost>;
+it("separates planning from the visible startup transition", async () => {
+  const host = createHost();
   let validating: HostSnapshot | undefined;
   let preparing: HostSnapshot | undefined;
   const plugin = definePlugin({
@@ -26,9 +26,8 @@ it("retains the startup snapshot from validation through unpublished preparation
       "~standard": {
         version: 1,
         vendor: "test",
-        async validate() {
+        validate() {
           validating = host.diagnostics.get();
-          await expect(host.stop()).rejects.toMatchObject({ code: "HOST_BUSY" });
           return { value: undefined };
         },
       },
@@ -37,7 +36,9 @@ it("retains the startup snapshot from validation through unpublished preparation
       preparing = host.diagnostics.get();
     },
   });
-  host = createHost({ installations: [{ id: "startup", plugin }] });
+  const initial = host.change();
+  initial.install(plugin, { id: "startup" });
+  await host.apply(await host.plan(initial));
   const snapshots: HostSnapshot[] = [];
   using subscription = host.diagnostics.subscribe(() => {
     snapshots.push(host.diagnostics.get());
@@ -45,9 +46,9 @@ it("retains the startup snapshot from validation through unpublished preparation
 
   await host.start();
 
-  expect(validating?.status).toBe("starting");
-  expect(preparing).toBe(validating);
-  expect(snapshots.filter(({ status }) => status === "starting")).toEqual([validating]);
+  expect(validating).toMatchObject({ status: "stopped", installations: [], stateRevision: 0 });
+  expect(preparing?.status).toBe("starting");
+  expect(snapshots.filter(({ status }) => status === "starting")).toEqual([preparing]);
   expect(host.diagnostics.get().status).toBe("running");
   subscription[Symbol.dispose]();
   await host.stop();
@@ -55,19 +56,18 @@ it("retains the startup snapshot from validation through unpublished preparation
 
 it("caches immutable projections while resource changes do not advance stateRevision", async () => {
   let scope!: LifetimeContext;
-  const host = createHost({
-    installations: [
-      {
-        id: "a",
-        plugin: definePlugin({
-          name: "a",
-          setup({ lifetime }) {
-            scope = lifetime;
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "a",
+      setup({ lifetime }) {
+        scope = lifetime;
       },
-    ],
-  });
+    }),
+    { id: "a" },
+  );
+  await host.apply(await host.plan(initial));
   expect(host.diagnostics.get()).toBe(host.diagnostics.get());
   await host.start();
   const before = host.diagnostics.get(),

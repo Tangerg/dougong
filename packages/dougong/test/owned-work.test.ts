@@ -3,20 +3,18 @@ import { createHost, definePlugin, type Host, type LifetimeContext } from "../sr
 
 async function startedLifetime(report: (error: unknown) => void = () => undefined) {
   let lifetime!: LifetimeContext;
-  const host: Host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "runner",
-        plugin: definePlugin({
-          name: "owned-work.runner",
-          setup(context) {
-            lifetime = context.lifetime;
-          },
-        }),
+  const host: Host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owned-work.runner",
+      setup(context) {
+        lifetime = context.lifetime;
       },
-    ],
-  });
+    }),
+    { id: "runner" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   return { host, lifetime };
 }

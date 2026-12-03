@@ -93,16 +93,3 @@ export interface ChangeSet {
   readonly group: (id: string, parent?: Group) => Group;
   readonly removeGroup: (group: Group) => void;
 }
-
-type InitialInstallationFromArguments<Arguments> = Arguments extends [
-  plugin: infer Declaration,
-  options: infer Options,
-]
-  ? Omit<Options, "group"> & {
-      readonly plugin: Declaration;
-      readonly groupId?: string;
-    }
-  : never;
-
-export type InitialInstallation<Declaration extends AnyPlugin = AnyPlugin> =
-  InitialInstallationFromArguments<InstallationArguments<Declaration>>;

@@ -476,18 +476,18 @@ it("keeps failed unsubscription owned after a source read stops the drain", asyn
       reported.resolve(error);
       if (isQuarantineFailure(error)) quarantined.resolve(error);
     },
-    installations: [
-      {
-        id: "observer",
-        plugin: definePlugin({
-          name: "observer",
-          setup({ lifetime }) {
-            observe(lifetime, source, () => undefined);
-          },
-        }),
-      },
-    ],
   });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "observer",
+      setup({ lifetime }) {
+        observe(lifetime, source, () => undefined);
+      },
+    }),
+    { id: "observer" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   broken = true;
   notify();
@@ -529,22 +529,21 @@ it.each(["bridge", "observe"] as const)(
         });
       },
     };
-    const host = createHost({
-      installations: [
-        {
-          id: "owner",
-          plugin: definePlugin({
-            name: "owner",
-            setup({ lifetime }) {
-              attach = () => {
-                if (adapter === "bridge") bridge(lifetime, source);
-                else observe(lifetime, source, () => undefined);
-              };
-            },
-          }),
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "owner",
+        setup({ lifetime }) {
+          attach = () => {
+            if (adapter === "bridge") bridge(lifetime, source);
+            else observe(lifetime, source, () => undefined);
+          };
         },
-      ],
-    });
+      }),
+      { id: "owner" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const before = host.diagnostics.get().installations[0]!.lifetime!;
     expect(attach).toThrow(failed);

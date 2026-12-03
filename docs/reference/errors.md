@@ -32,9 +32,7 @@
 | `CONTRIBUTION_UNAVAILABLE` | 贡献尚未发布、更新后等待批次发布，或已经撤销。等待发布通知后重新读取可用集合，再决定是否借用。 |
 | `EVENT_BEFORE_COMMIT` | 候选 setup 尚未提交，不能向外广播事件。 |
 | `GROUP_CONFLICT` | 分组 ID 或声明重复冲突。 |
-| `GROUP_CYCLE` | 分组父子声明形成环。 |
 | `GROUP_FOREIGN` | Group 句柄不属于该 Host。 |
-| `GROUP_MISSING` | 初始 Group 或 Installation 引用了未声明的 Group id。 |
 | `GROUP_UNCOMMITTED` | 变更要移除、扩展或安装到的 Group 句柄在结果状态中未提交。 |
 | `HOST_BUSY` | 正在转换或受影响代次仍有前台借用；等待工作完成，基线未变时可重用尚未消费的 Plan。 |
 | `HOST_QUARANTINED` | 整个 Host 已终止可用性；检查 status、error 与 unresolved，按[隔离处置流程](../guide/transactions.md#quarantine) 处理。 |

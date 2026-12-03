@@ -259,7 +259,10 @@ describe("public API surface", () => {
 
   it("keeps installation identity and status under the Host's control", async () => {
     const plugin = core.definePlugin({ name: "surface.plugin", setup() {} });
-    await using host = core.createHost({ installations: [{ id: "installed", plugin }] });
+    await using host = core.createHost();
+    const initial = host.change();
+    initial.install(plugin, { id: "installed" });
+    await host.apply(await host.plan(initial));
     const installation = host.installation("installed")!;
     expect(Reflect.set(installation, "id", "other")).toBe(false);
     expect(Reflect.defineProperty(installation, "status", { value: "running" })).toBe(false);

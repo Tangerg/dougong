@@ -1,7 +1,7 @@
 import { runInNewContext } from "node:vm";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, optional, type HostOptions, service } from "../src/index";
+import { createHost, definePlugin, optional, type AnyPlugin, service } from "../src/index";
 
 it("captures plugin declarations and configuration before external mutation", async () => {
   const token = service<number>("capture/value");
@@ -9,7 +9,10 @@ it("captures plugin declarations and configuration before external mutation", as
   const configuration = { port: 1 };
   const setup = vi.fn<(_context: unknown, _configuration: unknown) => void>();
   const plugin = definePlugin({ name: "capture", requires: requirements, setup });
-  const host = createHost({ installations: [{ id: "a", plugin, configuration }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "a", configuration });
+  await host.apply(await host.plan(initial));
   configuration.port = 2;
   requirements.input = optional(service<number>("capture/other"));
   await host.start();
@@ -43,7 +46,10 @@ it("captures update configuration when staged and validator output when planned"
       seen.push(configuration);
     },
   });
-  const host = createHost({ installations: [{ id: "a", plugin, configuration: { input: 1 } }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "a", configuration: { input: 1 } });
+  await host.apply(await host.plan(initial));
   await host.start();
   const configuration = { input: 2 };
   const change = host.change();
@@ -59,7 +65,10 @@ it("captures update configuration when staged and validator output when planned"
 
 it("replaces source atomically with implementation and preserves it for configuration-only updates", async () => {
   const plugin = definePlugin({ name: "a", setup() {} });
-  const host = createHost({ installations: [{ id: "a", plugin, origin: { version: "1" } }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "a", origin: { version: "1" } });
+  await host.apply(await host.plan(initial));
   const id = host.installation("a")!;
   const first = host.change();
   first.update(id, { configuration: { x: 1 } });
@@ -101,9 +110,10 @@ it.each(["omitted", "replacement-undefined", "configuration-undefined"] as const
       },
     });
     const origin = { revision: "original" };
-    const host = createHost({
-      installations: [{ id: "configured", plugin: original, configuration: "captured", origin }],
-    });
+    const host = createHost();
+    const initial = host.change();
+    initial.install(original, { id: "configured", configuration: "captured", origin });
+    await host.apply(await host.plan(initial));
     try {
       await host.start();
       const installation = host.installation("configured")!;
@@ -136,12 +146,11 @@ it("accepts the same cross-realm Contract identity for provisions, requirements 
     requires: { value: token },
     setup: ({ dependencies }) => received(dependencies.value),
   });
-  const host = createHost({
-    installations: [
-      { id: "provider", plugin: provider },
-      { id: "consumer", plugin: consumer },
-    ],
-  });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(provider, { id: "provider" });
+  initial.install(consumer, { id: "consumer" });
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     expect(received).toHaveBeenCalledExactlyOnceWith(7);
@@ -153,24 +162,22 @@ it("accepts the same cross-realm Contract identity for provisions, requirements 
 
 it("runs a foreign-realm Plugin with its own declarations, configuration and provided values", async () => {
   const token = service<number>("realm/configured");
-  const options = runInNewContext(
-    `({ installations: [{
-        id: "provider",
-        configuration: { input: 7 },
-        plugin: {
-          name: "provider",
-          provides: { value: token },
-          configuration: { "~standard": {
-            version: 1, vendor: "foreign",
-            validate: configuration => ({ value: { output: configuration.input + 1 } }),
-          } },
-          setup: (_context, configuration) => ({ value: configuration.output }),
-        },
-      }],
+  const plugin = runInNewContext(
+    `({
+      name: "provider",
+      provides: { value: token },
+      configuration: { "~standard": {
+        version: 1, vendor: "foreign",
+        validate: configuration => ({ value: { output: configuration.input + 1 } }),
+      } },
+      setup: (_context, configuration) => ({ value: configuration.output }),
     })`,
     { token },
-  ) as HostOptions;
-  const host = createHost(options);
+  ) as AnyPlugin;
+  const host = createHost();
+  const change = host.change();
+  change.install(plugin, { id: "provider", configuration: { input: 7 } });
+  await host.apply(await host.plan(change));
   try {
     await host.start();
     expect(await host.use(token, (value) => value)).toBe(8);
@@ -181,14 +188,12 @@ it("runs a foreign-realm Plugin with its own declarations, configuration and pro
 
 it("captures optional token identity only once during use", async () => {
   const token = service<number>("capture/optional");
-  const host = createHost({
-    installations: [
-      {
-        id: "a",
-        plugin: definePlugin({ name: "a", provides: { token }, setup: () => ({ token: 7 }) }),
-      },
-    ],
+  const host = createHost();
+  const initial = host.change();
+  initial.install(definePlugin({ name: "a", provides: { token }, setup: () => ({ token: 7 }) }), {
+    id: "a",
   });
+  await host.apply(await host.plan(initial));
   await host.start();
   const wrapper = optional(token);
   expect(await host.use(wrapper, (value) => value)).toBe(7);
@@ -213,24 +218,16 @@ it("preserves Standard Schema options and method identity through capture", () =
   expect(validate).toHaveBeenCalledExactlyOnceWith(null, options);
 });
 
-it("rejects duplicate installation IDs before reading the conflicting initial Plugin and retains the committed identity on a failed Plan", async () => {
+it("retains the committed identity when a Plan reuses its installation ID", async () => {
+  const host = createHost();
   const plugin = definePlugin({ name: "unique", setup() {} });
-  const conflicting = new Proxy(plugin, {
-    getPrototypeOf() {
-      throw new Error("conflicting Plugin should not be inspected");
-    },
-  });
-  const original = { id: "same", plugin };
-  const conflict = { code: "INSTALLATION_CONFLICT" };
-  expect(() =>
-    createHost({ installations: [original, { id: original.id, plugin: conflicting }] }),
-  ).toThrowError(expect.objectContaining(conflict));
-  const host = createHost({ installations: [original] });
-  const committed = host.installation(original.id)!;
+  const initial = host.change();
+  const committed = initial.install(plugin, { id: "same" });
+  await host.apply(await host.plan(initial));
   const change = host.change();
   change.remove(committed);
-  const replacement = change.install(plugin, { id: original.id });
-  await expect(host.plan(change)).rejects.toMatchObject(conflict);
-  expect(host.installation(original.id)).toBe(committed);
+  const replacement = change.install(plugin, { id: committed.id });
+  await expect(host.plan(change)).rejects.toMatchObject({ code: "INSTALLATION_CONFLICT" });
+  expect(host.installation(committed.id)).toBe(committed);
   expect(replacement.status).toBe("removed");
 });

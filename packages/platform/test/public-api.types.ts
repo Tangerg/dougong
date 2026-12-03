@@ -4,7 +4,7 @@ import {
   createHost,
   definePlugin,
   type HostOptions,
-  type InitialInstallation,
+  type InstallationOptions,
   type InstallationSnapshot,
   type RecordedFailure,
 } from "dougong";
@@ -199,41 +199,25 @@ const transformed = definePlugin({
   },
 });
 
-expectTypeOf<InitialInstallation<typeof defaulted>["configuration"]>().toEqualTypeOf<
+expectTypeOf<InstallationOptions<typeof defaulted>["configuration"]>().toEqualTypeOf<
   z.input<typeof defaultSchema>
 >();
-expectTypeOf<InitialInstallation<typeof transformed>["configuration"]>().toEqualTypeOf<
+expectTypeOf<InstallationOptions<typeof transformed>["configuration"]>().toEqualTypeOf<
   z.input<typeof transformSchema>
 >();
-createHost({
-  installations: [
-    { id: "defaulted", plugin: defaulted },
-    { id: "explicit-default", plugin: defaulted, configuration: undefined },
-    { id: "configured", plugin: defaulted, configuration: 7 },
-    { id: "optional", plugin: optional },
-    { id: "text", plugin: optional, configuration: "text" },
-    { id: "transformed", plugin: transformed, configuration: "42" },
-  ],
-});
-createHost({
-  // @ts-expect-error A default permits omission without accepting a different input type.
-  installations: [{ id: "wrong-default", plugin: defaulted, configuration: "42" }],
-});
-createHost({
-  // @ts-expect-error Transform output cannot substitute for the declared input.
-  installations: [{ id: "wrong-transform", plugin: transformed, configuration: 42 }],
-});
-createHost({
-  // @ts-expect-error Transform input is still required without a default or optional input.
-  installations: [{ id: "missing-transform", plugin: transformed }],
-});
-
 const change = createHost().change();
 change.install(defaulted, { id: "defaulted" });
+change.install(defaulted, { id: "explicit-default", configuration: undefined });
+change.install(defaulted, { id: "configured", configuration: 7 });
 change.install(optional, { id: "optional" });
+change.install(optional, { id: "text", configuration: "text" });
 change.install(transformed, { id: "transformed", configuration: "42" });
-// @ts-expect-error Both installation paths use the same input constraint.
+// @ts-expect-error A default permits omission without accepting a different input type.
 change.install(defaulted, { id: "wrong-default", configuration: "42" });
+// @ts-expect-error Transform output cannot substitute for the declared input.
+change.install(transformed, { id: "wrong-transform", configuration: 42 });
+// @ts-expect-error Transform input is required.
+change.install(transformed, { id: "missing-transform" });
 
 function inspectRegistrationSnapshot(
   snapshot: RegistrationSnapshot,

@@ -25,10 +25,9 @@ import { onAbort } from "../primitives/abort.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
-import { HostIdentities } from "../composition/identities.js";
 import { installationIds, type InstallationRecord } from "../composition/installation.js";
 import { InstallationGraph } from "../composition/installation-graph.js";
-import { compileChange, prepareLifecycle } from "../composition/planner.js";
+import { compileChange } from "../composition/planner.js";
 import {
   PlanAuthority,
   stalePlan,
@@ -61,11 +60,7 @@ type PreparationScope = ExecutionScope & {
   readonly instances: Map<InstallationRecord, Instance>;
 };
 
-interface ExecutionRequest {
-  readonly signal: AbortSignal | undefined;
-  readonly plan?: Plan;
-  readonly startup?: ExecutionTransition;
-}
+const transitionPhase = { start: "starting", stop: "stopping", change: "changing" } as const;
 
 export class Engine {
   readonly name: string;
@@ -76,8 +71,7 @@ export class Engine {
   readonly #contributions: ContributionRegistry;
   readonly #commands = new SerialQueue();
   readonly #plans = new PlanAuthority();
-  readonly #identities = new HostIdentities();
-  readonly #drafts = new ChangeSets(this.#identities);
+  readonly #drafts = new ChangeSets();
   readonly #retirements: Retirements;
   readonly #publisher: SnapshotPublisher<HostSnapshot>;
   #state: CommittedState;
@@ -91,7 +85,7 @@ export class Engine {
   #generation = 0;
 
   constructor(options: HostOptions) {
-    const captured = captureHostOptions(options, this.#identities);
+    const captured = captureHostOptions(options);
     this.name = captured.name;
     this.#report = captured.report;
     this.#restorationTimeoutMilliseconds = captured.restorationTimeoutMilliseconds;
@@ -112,14 +106,12 @@ export class Engine {
     );
     this.#state = Object.freeze({
       revision: 0,
-      groups: captured.groups,
-      graph: new InstallationGraph(captured.declarations),
+      groups: new Map(),
+      graph: new InstallationGraph(new Map()),
       configurations: new Map(),
       phase: "stopped",
     });
     this.#publisher = new SnapshotPublisher(() => this.#snapshot(), this.#report);
-    this.#contracts.commit(this.#state.graph.contractKinds);
-    for (const record of captured.declarations.keys()) this.#attachInstallation(record);
     Object.freeze(this);
   }
 
@@ -183,7 +175,7 @@ export class Engine {
     return this.#enqueue(async () => {
       const previous = this.#requireHealthy();
       const prepared = this.#plans.read(plan, previous.revision);
-      if (prepared) return this.#execute(previous, prepared, { signal, plan });
+      if (prepared) return this.#execute(previous, prepared, signal, plan);
       this.#plans.consume(plan);
       return this.#result([]);
     }, signal);
@@ -242,35 +234,22 @@ export class Engine {
       const running = current.phase === "running";
       const reached = intent === "start" ? running : !running;
       if (reached) return this.#result([]);
-      const affected = new Set(current.graph.order);
-      if (intent === "stop") {
-        const prepared = await prepareLifecycle(current, affected, { intent });
-        return this.#execute(this.#requireHealthy(), prepared, { signal });
-      }
-      const startup = new ExecutionTransition("starting", affected, signal);
-      this.#transition = startup;
-      this.#notify();
-      try {
-        const prepared = await prepareLifecycle(current, affected, {
-          intent,
-          validity: startup.signal,
-        });
-        startup.checkpoint();
-        return await this.#execute(this.#requireHealthy(), prepared, { signal, startup });
-      } finally {
-        if (this.#transition === startup) {
-          startup.close();
-          this.#transition = undefined;
-          this.#notify();
-        }
-      }
+      const prepared: PreparedTransition = {
+        intent,
+        graph: current.graph,
+        groups: current.groups,
+        configurations: current.configurations,
+        affected: new Set(current.graph.order),
+      };
+      return this.#execute(current, prepared, signal);
     }, signal);
   }
 
   async #execute(
     previous: HealthyState,
     prepared: PreparedTransition,
-    { signal, plan, startup }: ExecutionRequest,
+    signal?: AbortSignal,
+    plan?: Plan,
   ): Promise<ApplyResult> {
     const affectedInstances = this.#idleAffectedInstances(previous, prepared);
     if (plan) this.#plans.consume(plan);
@@ -281,21 +260,19 @@ export class Engine {
       this.#detachUncommitted(prepared.affected);
       throw error;
     }
-    const transition =
-      startup ??
-      new ExecutionTransition(
-        prepared.intent === "stop" ? "stopping" : "changing",
-        prepared.affected,
-        signal,
-      );
+    const transition = new ExecutionTransition(
+      transitionPhase[prepared.intent],
+      prepared.affected,
+      signal,
+    );
     for (const instance of affectedInstances) instance.lifetime.block();
-    // Startup validation and preparation share one visible transition; scopes are not snapshot state.
     this.#transition = transition;
     if (previous.phase === "running") transition.scopes.push(previous);
     // Diagnostics observers may register new contributions synchronously at transition ingress.
     const publishContributions = this.#contributions.deferPublication();
     try {
-      if (!startup) this.#notify();
+      this.#notify();
+      if (prepared.intent === "start") transition.checkpoint();
       if (
         prepared.intent === "change" &&
         (previous.phase === "stopped" || !prepared.affected.size)

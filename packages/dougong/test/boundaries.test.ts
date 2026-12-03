@@ -25,7 +25,10 @@ it.each(["left", "right"])(
           if (value < 0) throw new Error("activation failed");
         },
       });
-    const host = createHost({ installations: [{ id: "owner", plugin: declaration(1) }] });
+    const host = createHost();
+    const initial = host.change();
+    initial.install(declaration(1), { id: "owner" });
+    await host.apply(await host.plan(initial));
     const installation = host.installation("owner")!;
     const leftView = host.contributions(left);
     const rightView = host.contributions(right);
@@ -76,9 +79,10 @@ it("publishes child contribution IDs in committed order even when all values are
         });
       },
     });
-  await using host = createHost({
-    installations: [{ id: "owner", plugin: declaration("first", "second") }],
-  });
+  await using host = createHost();
+  const initial = host.change();
+  initial.install(declaration("first", "second"), { id: "owner" });
+  await host.apply(await host.plan(initial));
   const view = host.contributions(point);
   const committed: ReadonlyArray<string>[] = [];
   using _subscription = view.subscribe(() => {
@@ -101,21 +105,20 @@ it("keeps an entered event callback borrowed until it settles before closing its
   const listener = vi.fn<() => Promise<void>>(() => finish.promise);
   let child!: ChildLifetime;
   let emit!: () => Promise<void>;
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "boundary.queued-event",
-          setup(context) {
-            child = context.lifetime.child("child");
-            context.events.on(notice, listener, { lifetime: child });
-            emit = () => context.events.emit(notice);
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "boundary.queued-event",
+      setup(context) {
+        child = context.lifetime.child("child");
+        context.events.on(notice, listener, { lifetime: child });
+        emit = () => context.events.emit(notice);
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const emission = emit();
   const closed = child[Symbol.asyncDispose]();
@@ -134,30 +137,29 @@ it("closes incoming subscriptions before diagnostics can reenter shutdown", asyn
   const notice = event<void>("boundary.diagnostic-event");
   let item!: Contribution<number>;
   const listener = vi.fn<() => void>();
-  const host = createHost({
-    installations: [
-      {
-        id: "source",
-        plugin: definePlugin({
-          name: "boundary.source",
-          setup(context) {
-            item = context.contributions.add(items, "value", 0);
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "boundary.source",
+      setup(context) {
+        item = context.contributions.add(items, "value", 0);
       },
-      {
-        id: "reader",
-        plugin: definePlugin({
-          name: "boundary.reader",
-          requires: { items },
-          setup(context) {
-            context.events.on(notice, () => undefined);
-            context.dependencies.items.subscribe(listener);
-          },
-        }),
+    }),
+    { id: "source" },
+  );
+  initial.install(
+    definePlugin({
+      name: "boundary.reader",
+      requires: { items },
+      setup(context) {
+        context.events.on(notice, () => undefined);
+        context.dependencies.items.subscribe(listener);
       },
-    ],
-  });
+    }),
+    { id: "reader" },
+  );
+  await host.apply(await host.plan(initial));
   const owner = host.installation("reader")!;
   await host.start();
   listener.mockClear();
@@ -183,42 +185,41 @@ it("closes all descendant event entrances before cancellation and while tasks se
   let child!: ChildLifetime;
   let emit!: () => Promise<void>;
   const heard = vi.fn<() => void>();
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "boundary.owner",
-          setup(context) {
-            parent = context.lifetime.child("parent");
-            child = parent.child("child").child("grandchild");
-            context.events.on(ping, heard, { lifetime: child });
-            context.contributions.add(items, "item", 1, { lifetime: child });
-            parent.spawn((signal) => {
-              signal.addEventListener(
-                "abort",
-                () => {
-                  void emit();
-                  aborted.resolve();
-                },
-                { once: true },
-              );
-              return blocked.promise;
-            });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "boundary.owner",
+      setup(context) {
+        parent = context.lifetime.child("parent");
+        child = parent.child("child").child("grandchild");
+        context.events.on(ping, heard, { lifetime: child });
+        context.contributions.add(items, "item", 1, { lifetime: child });
+        parent.spawn((signal) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              void emit();
+              aborted.resolve();
+            },
+            { once: true },
+          );
+          return blocked.promise;
+        });
       },
-      {
-        id: "emitter",
-        plugin: definePlugin({
-          name: "boundary.emitter",
-          setup(context) {
-            emit = () => context.events.emit(ping);
-          },
-        }),
+    }),
+    { id: "owner" },
+  );
+  initial.install(
+    definePlugin({
+      name: "boundary.emitter",
+      setup(context) {
+        emit = () => context.events.emit(ping);
       },
-    ],
-  });
+    }),
+    { id: "emitter" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const stopping = parent[Symbol.asyncDispose]();
   try {
@@ -271,12 +272,11 @@ it("owns frozen Contract identities after normalizing structural declarations", 
   });
   mutable.id = "mutated";
   optionalToken.service.id = "also-mutated";
-  const host = createHost({
-    installations: [
-      { id: "provider", plugin: provider },
-      { id: "consumer", plugin: consumer },
-    ],
-  });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(provider, { id: "provider" });
+  initial.install(consumer, { id: "consumer" });
+  await host.apply(await host.plan(initial));
   await host.start();
   expect(await host.use(service<number>("boundary.value"), (value) => value)).toBe(7);
   expect(received).toEqual([7, undefined]);

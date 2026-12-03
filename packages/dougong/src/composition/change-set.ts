@@ -3,6 +3,8 @@ import {
   quarantinedHost,
   changeConsumedCode,
   changeForeignCode,
+  groupForeignCode,
+  installationForeignCode,
 } from "../contracts/errors.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
 import { capturePlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
@@ -22,9 +24,9 @@ import {
   captureInstallationDeclaration,
   captureOrigin,
   type InstallationDeclaration,
-  type InstallationRecord,
+  InstallationRecord,
 } from "./installation.js";
-import type { GroupNode } from "./group.js";
+import { GroupNode } from "./group.js";
 
 const installationOptionFields = recordFields<InstallationOptions>()(
   "id",
@@ -63,13 +65,6 @@ export type ChangeOperation =
   | { readonly kind: "group"; readonly group: GroupNode }
   | { readonly kind: "removeGroup"; readonly group: GroupNode };
 
-export interface ChangePort {
-  readonly createInstallation: (id: string, group: GroupNode | undefined) => InstallationRecord;
-  readonly resolveInstallation: (installation: object) => InstallationRecord;
-  readonly createGroup: (id: string, parent: GroupNode | undefined) => GroupNode;
-  readonly resolveGroup: (group: object) => GroupNode;
-}
-
 // A planned draft keeps only its marker so reuse is distinguishable from a foreign ChangeSet.
 type DraftState =
   | {
@@ -88,14 +83,11 @@ type ChangeSetsState =
 export class ChangeSets {
   #state: ChangeSetsState = { phase: "open", drafts: new WeakMap() };
   readonly #pending = new PendingInstallations();
-  readonly #port: ChangePort;
-
-  constructor(port: ChangePort) {
-    this.#port = port;
-  }
+  readonly #installations = new WeakMap<object, InstallationRecord>();
+  readonly #groups = new WeakMap<object, GroupNode>();
 
   create(): ChangeSet {
-    const draft = new ChangeSetDraft(this, this.#port);
+    const draft = new ChangeSetDraft(this);
     this.#drafts().set(draft.handle, {
       phase: "open",
       operations: [],
@@ -119,8 +111,30 @@ export class ChangeSets {
     return state;
   }
 
-  track(installation: InstallationRecord) {
-    this.#pending.attach(installation);
+  createInstallation(id: string, group: GroupNode | undefined) {
+    const record = new InstallationRecord(id, group);
+    this.#installations.set(record.facade, record);
+    this.#pending.attach(record);
+    return record;
+  }
+
+  resolveInstallation(handle: object) {
+    const record = this.#installations.get(handle);
+    if (!record)
+      throw new DougongError(installationForeignCode, "Installation belongs to another Host");
+    return record;
+  }
+
+  createGroup(id: string, parent: GroupNode | undefined) {
+    const group = new GroupNode(id, parent);
+    this.#groups.set(group.facade, group);
+    return group;
+  }
+
+  resolveGroup(handle: object) {
+    const group = this.#groups.get(handle);
+    if (!group) throw new DougongError(groupForeignCode, "Group belongs to another Host");
+    return group;
   }
 
   close(revision: number) {
@@ -141,7 +155,6 @@ function changeSetPlanned() {
 
 class ChangeSetDraft {
   readonly #authority: ChangeSets;
-  readonly #port: ChangePort;
   readonly handle: ChangeSet = Object.freeze({
     install: this.install.bind(this),
     update: this.update.bind(this),
@@ -150,9 +163,8 @@ class ChangeSetDraft {
     removeGroup: this.removeGroup.bind(this),
   });
 
-  constructor(authority: ChangeSets, port: ChangePort) {
+  constructor(authority: ChangeSets) {
     this.#authority = authority;
-    this.#port = port;
     Object.freeze(this);
   }
 
@@ -165,10 +177,10 @@ class ChangeSetDraft {
     });
     assertTrimmedText(input.id, "Installation id");
     const group =
-      input.group === undefined ? undefined : this.#port.resolveGroup(input.group as object);
+      input.group === undefined ? undefined : this.#authority.resolveGroup(input.group as object);
     const declaration = captureInstallationDeclaration(plugin, input.configuration, input.origin);
     this.#requireOpen();
-    const installation = this.#port.createInstallation(input.id, group);
+    const installation = this.#authority.createInstallation(input.id, group);
     this.#stage({ kind: "install", installation, declaration });
     return installation.facade as unknown as Installation<Arguments[0]>;
   }
@@ -194,22 +206,22 @@ class ChangeSetDraft {
             : undefined,
         }
       : { kind: "configure", configuration: captureConfiguration(input.configuration) };
-    const record = this.#port.resolveInstallation(installation);
+    const record = this.#authority.resolveInstallation(installation);
     this.#stage({ kind: "update", installation: record, update: Object.freeze(replacement) });
   }
 
   remove<Declaration extends AnyPlugin>(installation: Installation<Declaration>) {
     this.#requireOpen();
-    const record = this.#port.resolveInstallation(installation);
+    const record = this.#authority.resolveInstallation(installation);
     this.#stage({ kind: "remove", installation: record });
   }
 
   group(id: string, parent?: Group) {
     this.#requireOpen();
     assertTrimmedText(id, "Group id");
-    const group = this.#port.createGroup(
+    const group = this.#authority.createGroup(
       id,
-      parent === undefined ? undefined : this.#port.resolveGroup(parent),
+      parent === undefined ? undefined : this.#authority.resolveGroup(parent),
     );
     this.#stage({ kind: "group", group });
     return group.facade;
@@ -217,7 +229,7 @@ class ChangeSetDraft {
 
   removeGroup(group: Group) {
     this.#requireOpen();
-    const record = this.#port.resolveGroup(group);
+    const record = this.#authority.resolveGroup(group);
     this.#stage({ kind: "removeGroup", group: record });
   }
 
@@ -225,7 +237,6 @@ class ChangeSetDraft {
     const { targets, operations } = this.#requireOpen();
     const target = "group" in operation ? operation.group : operation.installation;
     if (targets.has(target)) throw new TypeError("A target can appear only once in a ChangeSet");
-    if (operation.kind === "install") this.#authority.track(operation.installation);
     targets.add(target);
     operations.push(Object.freeze(operation));
   }

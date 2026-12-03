@@ -43,22 +43,21 @@ it("groups installation ownership without creating another capability namespace"
 it("removes descendants in one plan and preserves unrelated Instances", async () => {
   const stopped = vi.fn<() => void>(),
     otherStarted = vi.fn<() => void>();
-  const host = createHost({
-    groups: [{ id: "root" }, { id: "child", parentId: "root" }],
-    installations: [
-      {
-        id: "child",
-        groupId: "child",
-        plugin: definePlugin({
-          name: "child",
-          setup({ lifetime }) {
-            lifetime.defer(stopped);
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  const groupRoot = initial.group("root");
+  const groupChild = initial.group("child", groupRoot);
+  initial.install(
+    definePlugin({
+      name: "child",
+      setup({ lifetime }) {
+        lifetime.defer(stopped);
       },
-      { id: "other", plugin: definePlugin({ name: "other", setup: otherStarted }) },
-    ],
-  });
+    }),
+    { id: "child", group: groupChild },
+  );
+  initial.install(definePlugin({ name: "other", setup: otherStarted }), { id: "other" });
+  await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
   change.removeGroup(host.group("root")!);
@@ -73,16 +72,13 @@ it("removes descendants in one plan and preserves unrelated Instances", async ()
 
 it("plans overlapping Group removals once for each affected Installation", async () => {
   const plugin = definePlugin({ name: "group.member", setup() {} });
-  const ids = ["outer", "inner", "sibling", "keep"];
-  const host = createHost({
-    groups: [
-      { id: "outer" },
-      { id: "inner", parentId: "outer" },
-      { id: "sibling" },
-      { id: "keep" },
-    ],
-    installations: ids.map((id) => ({ id, groupId: id, plugin })),
-  });
+  const host = createHost();
+  const initial = host.change();
+  const outer = initial.group("outer");
+  const inner = initial.group("inner", outer);
+  for (const group of [outer, inner, initial.group("sibling"), initial.group("keep")])
+    initial.install(plugin, { id: group.id, group });
+  await host.apply(await host.plan(initial));
   const change = host.change();
   for (const id of ["sibling", "inner", "outer"]) change.removeGroup(host.group(id)!);
   const plan = await host.plan(change);
@@ -94,26 +90,18 @@ it("plans overlapping Group removals once for each affected Installation", async
   ]);
 });
 
-it("rejects duplicate, missing and cyclic Group ownership", async () => {
-  expect(() => createHost({ groups: [{ id: "x" }, { id: "x" }] })).toThrowError(
-    expect.objectContaining({ code: "GROUP_CONFLICT" }),
-  );
-  expect(() => createHost({ groups: [{ id: "x", parentId: "y" }] })).toThrowError(
-    expect.objectContaining({ code: "GROUP_MISSING" }),
-  );
-  expect(() =>
-    createHost({
-      groups: [
-        { id: "x", parentId: "y" },
-        { id: "y", parentId: "x" },
-      ],
-    }),
-  ).toThrowError(expect.objectContaining({ code: "GROUP_CYCLE" }));
-  const host = createHost({ groups: [{ id: "x" }] });
+it("rejects duplicate and foreign Group identities", async () => {
+  const host = createHost();
+  const initial = host.change();
+  initial.group("x");
+  await host.apply(await host.plan(initial));
   const duplicate = host.change();
   duplicate.group("x");
   await expect(host.plan(duplicate)).rejects.toMatchObject({ code: "GROUP_CONFLICT" });
-  const other = createHost({ groups: [{ id: "foreign" }] });
+  const other = createHost();
+  const otherChange = other.change();
+  otherChange.group("foreign");
+  await other.apply(await other.plan(otherChange));
   expect(() => host.change().group("child", other.group("foreign"))).toThrowError(
     expect.objectContaining({ code: "GROUP_FOREIGN" }),
   );
@@ -141,12 +129,11 @@ it("shares committed bindings through an empty Plan and a Group-only commit", as
     setup: () => ({ value: 1 }),
   });
   const consumer = definePlugin({ name: "consumer", requires: { value }, setup() {} });
-  const host = createHost({
-    installations: [
-      { id: "provider", plugin: provider },
-      { id: "consumer", plugin: consumer },
-    ],
-  });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(provider, { id: "provider" });
+  initial.install(consumer, { id: "consumer" });
+  await host.apply(await host.plan(initial));
   await host.start();
   try {
     const before = host.diagnostics.get();
@@ -201,7 +188,10 @@ it("preserves other Plans when a Group-only change is cancelled before commit", 
 });
 
 it("rejects late plans targeting removed Group identity", async () => {
-  const host = createHost({ groups: [{ id: "x" }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.group("x");
+  await host.apply(await host.plan(initial));
   const group = host.group("x")!;
   const pending = host.change();
   pending.install(definePlugin({ name: "a", setup() {} }), { id: "a", group });
@@ -215,10 +205,11 @@ it("rejects late plans targeting removed Group identity", async () => {
 });
 
 it("rejects conflicting edits inside a removed subtree", async () => {
-  const host = createHost({
-    groups: [{ id: "x" }],
-    installations: [{ id: "a", groupId: "x", plugin: definePlugin({ name: "a", setup() {} }) }],
-  });
+  const host = createHost();
+  const initial = host.change();
+  const groupX = initial.group("x");
+  initial.install(definePlugin({ name: "a", setup() {} }), { id: "a", group: groupX });
+  await host.apply(await host.plan(initial));
   const change = host.change();
   change.removeGroup(host.group("x")!);
   change.update(host.installation("a")!, { configuration: undefined });
@@ -226,13 +217,13 @@ it("rejects conflicting edits inside a removed subtree", async () => {
   expect(host.installation("a")).toBeDefined();
 });
 
-it("constructs a deep child-first group declaration without depending on the JavaScript call stack", async () => {
+it("removes a deeply nested Group without depending on the JavaScript call stack", async () => {
   const depth = 10_000;
-  const groups = Array.from({ length: depth }, (_, index) => ({
-    id: String(depth - 1 - index),
-    ...(index === depth - 1 ? {} : { parentId: String(depth - 2 - index) }),
-  }));
-  const host = createHost({ groups });
+  const host = createHost();
+  const initial = host.change();
+  let group = initial.group("0");
+  for (let index = 1; index < depth; index++) group = initial.group(String(index), group);
+  await host.apply(await host.plan(initial));
   expect(host.group(String(depth - 1))?.parentId).toBe(String(depth - 2));
   const change = host.change();
   change.removeGroup(host.group("0")!);

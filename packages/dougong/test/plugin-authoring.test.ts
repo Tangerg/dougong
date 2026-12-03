@@ -17,9 +17,10 @@ it("publishes the actual schema output through the declared Service", async () =
     provides: { count },
     setup: (_context, configuration) => ({ count: configuration + 1 }),
   });
-  const host = createHost({
-    installations: [{ id: "parsed", plugin, configuration: "42" }],
-  });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "parsed", configuration: "42" });
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     expect(await host.use(count, (value) => value)).toBe(43);
@@ -58,9 +59,10 @@ it.each(["defined", "annotated", "captured"] as const)(
         : ingress === "annotated"
           ? annotated
           : capturePluginDeclaration(declaration);
-    const host = createHost({
-      installations: [{ id: "checked", plugin, configuration: 42 }],
-    });
+    const host = createHost();
+    const initial = host.change();
+    initial.install(plugin, { id: "checked", configuration: 42 });
+    await host.apply(await host.plan(initial));
     try {
       await host.start();
       expect(await host.use(count, (value) => value)).toBe(43);

@@ -12,7 +12,10 @@ it.each(["install", "update"])(
   "refuses %s staging when input normalization has already consumed the draft",
   async (operation) => {
     const original = definePlugin({ name: "staging.declaration", setup() {} });
-    const host = createHost({ installations: [{ id: "owner", plugin: original }] });
+    const host = createHost();
+    const initial = host.change();
+    initial.install(original, { id: "owner" });
+    await host.apply(await host.plan(initial));
     const installation = host.installation("owner")!;
     await host.start();
     const change = host.change();
@@ -43,23 +46,22 @@ it("keeps Instance lifetime termination in the Engine while a plugin can retire 
   const value = service<number>("staging/owned-service");
   const release = vi.fn<() => void>();
   let child!: ChildLifetime;
-  const host = createHost({
-    installations: [
-      {
-        id: "provider",
-        plugin: definePlugin({
-          name: "provider",
-          provides: { value },
-          setup({ lifetime }) {
-            expect(Symbol.asyncDispose in lifetime).toBe(false);
-            lifetime.defer(release);
-            child = lifetime.child("request");
-            return { value: 1 };
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "provider",
+      provides: { value },
+      setup({ lifetime }) {
+        expect(Symbol.asyncDispose in lifetime).toBe(false);
+        lifetime.defer(release);
+        child = lifetime.child("request");
+        return { value: 1 };
       },
-    ],
-  });
+    }),
+    { id: "provider" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   await child[Symbol.asyncDispose]();
   expect(release).not.toHaveBeenCalled();

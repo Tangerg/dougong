@@ -73,22 +73,20 @@ it.each([false, true])(
       await release.promise;
       if (cleanupFails) throw cleanupFailure;
     });
-    const host = createHost({
-      onError() {},
-      installations: [
-        {
-          id: "sample",
-          plugin: definePlugin({
-            name: "sample",
-            async setup({ lifetime }) {
-              lifetime.defer(cleanup);
-              entered.resolve();
-              await setup.promise;
-            },
-          }),
+    const host = createHost({ onError() {} });
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "sample",
+        async setup({ lifetime }) {
+          lifetime.defer(cleanup);
+          entered.resolve();
+          await setup.promise;
         },
-      ],
-    });
+      }),
+      { id: "sample" },
+    );
+    await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const reason = new Error("caller cancelled");
     const settled = vi.fn<() => void>();
@@ -122,21 +120,20 @@ it("preserves an independent setup rejection when cancellation overtakes it", as
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const independent = new Error("setup failed independently");
-  const host = createHost({
-    installations: [
-      {
-        id: "sample",
-        plugin: definePlugin({
-          name: "sample",
-          async setup() {
-            entered.resolve();
-            await finish.promise;
-            throw independent;
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "sample",
+      async setup() {
+        entered.resolve();
+        await finish.promise;
+        throw independent;
       },
-    ],
-  });
+    }),
+    { id: "sample" },
+  );
+  await host.apply(await host.plan(initial));
   const controller = new AbortController();
   const outcome = host.start(controller.signal).catch((error: unknown) => error);
   try {

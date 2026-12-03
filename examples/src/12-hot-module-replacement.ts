@@ -135,10 +135,10 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
     ["theme-v1", { default: viewPlugin(THEME, "theme", "Theme v1") }],
     ["theme-v2", { default: viewPlugin(THEME, "theme", "Theme v2") }],
   ]);
-  await using host = createHost({
-    name: "hot-module-replacement-example",
-    installations: [{ id: "observer", plugin: observer }],
-  });
+  await using host = createHost({ name: "hot-module-replacement-example" });
+  const initial = host.change();
+  initial.install(observer, { id: "observer" });
+  await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({
     id: "workbench-extensions",

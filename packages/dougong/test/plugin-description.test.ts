@@ -71,9 +71,10 @@ it("describes schema absence without claiming a required typed configuration is 
   });
   expect(describePlugin(plugin).configuration).toEqual({ status: "schemaAbsent" });
   expect(received).not.toHaveBeenCalled();
-  const host = createHost({
-    installations: [{ id: "configured", plugin, configuration: { port: 8080 } }],
-  });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "configured", configuration: { port: 8080 } });
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     expect(received).toHaveBeenCalledExactlyOnceWith({ port: 8080 });
@@ -288,15 +289,10 @@ it("identifies the failing Installation when a Plan validates several configurat
     },
     setup() {},
   });
-  const host = createHost({
-    installations: [
-      { id: "valid", plugin, configuration: 1 },
-      { id: "invalid", plugin, configuration: -1 },
-    ],
-  });
+  const host = createHost();
   const change = host.change();
-  change.update(host.installation("valid")!, { configuration: 2 });
-  change.update(host.installation("invalid")!, { configuration: -2 });
+  change.install(plugin, { id: "valid", configuration: 1 });
+  change.install(plugin, { id: "invalid", configuration: -1 });
   const failure = await host.plan(change).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ConfigurationValidationError);
   expect(failure).toMatchObject({

@@ -1,9 +1,4 @@
-import type {
-  ChangeSet,
-  Group,
-  Installation,
-  InitialInstallation,
-} from "../composition/declarations.js";
+import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Logger } from "../contracts/logging.js";
 import type { Service, OptionalService, ExtensionPoint } from "../contracts/contracts.js";
@@ -13,7 +8,6 @@ import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
 import type { Awaitable } from "../contracts/resource.js";
 import type { Plan } from "../composition/plan.js";
 import type { BindingReport } from "../composition/installation-graph.js";
-import type { AnyPlugin } from "../composition/plugin.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
 
 export interface HostLogRecord {
@@ -23,17 +17,8 @@ export interface HostLogRecord {
   readonly details: readonly unknown[];
 }
 
-export interface HostOptions<
-  Declarations extends ReadonlyArray<AnyPlugin> = ReadonlyArray<AnyPlugin>,
-> {
+export interface HostOptions {
   readonly name?: string;
-  // Infer Plugins before checking their configuration so union-typed arrays retain each pairing.
-  readonly installations?: {
-    readonly [Index in keyof Declarations]: {
-      readonly plugin: Declarations[Index];
-    } & NoInfer<InitialInstallation<Declarations[Index]>>;
-  };
-  readonly groups?: ReadonlyArray<{ readonly id: string; readonly parentId?: string }>;
   readonly log?: (record: HostLogRecord) => SynchronousResult<void>;
   readonly onError?: (error: unknown) => Awaitable<void>;
   readonly shutdownTimeoutMilliseconds?: number;

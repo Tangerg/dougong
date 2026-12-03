@@ -24,10 +24,10 @@ export async function lazyPlatform(): Promise<ExampleResult> {
         contributions.add(COMMANDS, action.id, { ...action, run: () => "loaded" });
     },
   });
-  await using host = createHost({
-    name: "lazy-platform",
-    installations: [{ id: "shell", plugin: shell }],
-  });
+  await using host = createHost({ name: "lazy-platform" });
+  const initial = host.change();
+  initial.install(shell, { id: "shell" });
+  await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({
     id: "commands",

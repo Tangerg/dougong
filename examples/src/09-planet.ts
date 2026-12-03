@@ -147,16 +147,14 @@ export async function planetScenario(): Promise<ExampleResult> {
     },
   });
 
-  await using host = createHost({
-    name: "planet-example",
-    installations: [
-      { id: "audio", plugin: audioAdapter },
-      { id: "local", plugin: localSource },
-      { id: "player", plugin: playerPlugin },
-      { id: "history", plugin: historyPlugin },
-      { id: "shell", plugin: shellPlugin },
-    ],
-  });
+  await using host = createHost({ name: "planet-example" });
+  const initial = host.change();
+  initial.install(audioAdapter, { id: "audio" });
+  initial.install(localSource, { id: "local" });
+  initial.install(playerPlugin, { id: "player" });
+  initial.install(historyPlugin, { id: "history" });
+  initial.install(shellPlugin, { id: "shell" });
+  await host.apply(await host.plan(initial));
   await host.start();
 
   const remoteReference = "remote";

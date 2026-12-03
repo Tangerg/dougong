@@ -182,7 +182,10 @@ describe("Platform lifecycle", () => {
   });
 
   it("places installations in an explicit Group and checks ownership before loading", async () => {
-    const host = createHost({ groups: [{ id: "extensions" }] });
+    const host = createHost();
+    const initial = host.change();
+    initial.group("extensions");
+    await host.apply(await host.plan(initial));
     const group = host.group("extensions")!;
     const load = vi.fn<() => { default: ReturnType<typeof emptyPlugin> }>(() => ({
       default: emptyPlugin("sample"),

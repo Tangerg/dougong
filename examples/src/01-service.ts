@@ -24,13 +24,11 @@ export async function serviceBasics(): Promise<ExampleResult> {
     },
   });
 
-  await using host = createHost({
-    name: "service-basics",
-    installations: [
-      { id: "greeter", plugin: greeterPlugin },
-      { id: "clock", plugin: clockPlugin },
-    ],
-  });
+  await using host = createHost({ name: "service-basics" });
+  const initial = host.change();
+  initial.install(greeterPlugin, { id: "greeter" });
+  initial.install(clockPlugin, { id: "clock" });
+  await host.apply(await host.plan(initial));
   await host.start();
 
   trace.push(`host:${await host.use(CLOCK, (clock) => clock.now())}`);

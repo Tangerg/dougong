@@ -32,9 +32,7 @@ Contribution IDs describe the committed collection snapshot, not guaranteed avai
 | `CONTRIBUTION_UNAVAILABLE` | The contribution has not been published, an update awaits batch publication, or it was withdrawn. Reread the available collection after a publication notification before borrowing again. |
 | `EVENT_BEFORE_COMMIT` | Candidate setup cannot emit externally before commit. |
 | `GROUP_CONFLICT` | Group identity or declarations conflict. |
-| `GROUP_CYCLE` | Group parent declarations contain a cycle. |
 | `GROUP_FOREIGN` | The Group handle belongs to another Host. |
-| `GROUP_MISSING` | An initial Group or Installation references an undeclared Group id. |
 | `GROUP_UNCOMMITTED` | A change removes, extends or installs into a Group handle that is not committed in the resulting state. |
 | `HOST_BUSY` | A transition or affected foreground borrow is active; wait, then reuse an unconsumed Plan only if its baseline still matches. |
 | `HOST_QUARANTINED` | The entire Host is permanently unavailable; inspect status, error and unresolved, then follow the [quarantine procedure](../guide/transactions.md#quarantine). |

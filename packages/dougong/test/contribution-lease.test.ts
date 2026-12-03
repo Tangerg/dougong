@@ -16,24 +16,23 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   let child!: ChildLifetime;
   let grandchild!: ChildLifetime;
   let released = false;
-  const host = createHost({
-    installations: [
-      {
-        id: "producer",
-        plugin: definePlugin({
-          name: "lease.nested",
-          setup({ contributions, lifetime }) {
-            child = lifetime.child("child");
-            grandchild = child.child("grandchild");
-            grandchild.defer(() => {
-              released = true;
-            });
-            contributions.add(labels, "title", { title: "Ready" }, { lifetime: grandchild });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "lease.nested",
+      setup({ contributions, lifetime }) {
+        child = lifetime.child("child");
+        grandchild = child.child("grandchild");
+        grandchild.defer(() => {
+          released = true;
+        });
+        contributions.add(labels, "title", { title: "Ready" }, { lifetime: grandchild });
       },
-    ],
-  });
+    }),
+    { id: "producer" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const view = host.contributions(labels);
   const lease = view.retain(view.get()[0]!);
@@ -54,25 +53,25 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   await host.stop();
 });
 
-function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
-  return createHost({
-    installations: [
-      {
-        id: "producer",
-        plugin: definePlugin({
-          name: "lease.producer",
-          setup({ contributions, lifetime }) {
-            contributions.add(labels, "title", { title: "Ready" });
-            onAdopt?.(lifetime);
-          },
-        }),
+async function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "lease.producer",
+      setup({ contributions, lifetime }) {
+        contributions.add(labels, "title", { title: "Ready" });
+        onAdopt?.(lifetime);
       },
-    ],
-  });
+    }),
+    { id: "producer" },
+  );
+  await host.apply(await host.plan(initial));
+  return host;
 }
 
 it("lends a contribution value synchronously until the lease is released", async () => {
-  const host = contributingHost();
+  const host = await contributingHost();
   await host.start();
   const view = host.contributions(labels);
   const [id] = view.get();
@@ -92,7 +91,7 @@ it("lends a contribution value synchronously until the lease is released", async
 });
 
 it("rejects a lease for an unpublished contribution without holding its owner", async () => {
-  const host = contributingHost();
+  const host = await contributingHost();
   await host.start();
   const view = host.contributions(labels);
   expect(() => view.retain("producer/missing")).toThrowError(
@@ -103,7 +102,7 @@ it("rejects a lease for an unpublished contribution without holding its owner", 
 
 it("refuses to adopt a lease as a resource of any Lifetime", async () => {
   let owner!: LifetimeContext;
-  const host = contributingHost((lifetime) => {
+  const host = await contributingHost((lifetime) => {
     owner = lifetime;
   });
   await host.start();
@@ -117,10 +116,11 @@ it("refuses to adopt a lease as a resource of any Lifetime", async () => {
 it("keeps only selected registration leases and refreshes the same ID after republishing", async () => {
   let replace!: () => void;
   const shared = { title: "same value" };
-  const host = createHost({
-    installations: ["first", "second"].map((id) => ({
-      id,
-      plugin: definePlugin({
+  const host = createHost();
+  const initial = host.change();
+  for (const id of ["first", "second"])
+    initial.install(
+      definePlugin({
         name: "lease." + id,
         setup({ contributions }) {
           const current = contributions.add(labels, "title", shared);
@@ -131,8 +131,9 @@ it("keeps only selected registration leases and refreshes the same ID after repu
             };
         },
       }),
-    })),
-  });
+      { id },
+    );
+  await host.apply(await host.plan(initial));
   await host.start();
   const source = host.contributions(labels);
   const retained = retainContributions(
@@ -155,7 +156,7 @@ it("keeps only selected registration leases and refreshes the same ID after repu
 });
 
 it("releases in-flight leases when a selector closes the retained view", async () => {
-  const host = contributingHost();
+  const host = await contributingHost();
   await host.start();
   const retained: RetainedContributions<{ readonly title: string }> = retainContributions(
     host.contributions(labels),
@@ -178,20 +179,19 @@ it("releases in-flight leases when a selector closes the retained view", async (
 
 it("keeps a newer selection when publication reenters the reader", async () => {
   let publish!: () => void;
-  const host = createHost({
-    installations: [
-      {
-        id: "producer",
-        plugin: definePlugin({
-          name: "lease.publication",
-          setup({ contributions }) {
-            const contribution = contributions.add(labels, "title", { title: "Before" });
-            publish = () => contribution.update({ title: "After" });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "lease.publication",
+      setup({ contributions }) {
+        const contribution = contributions.add(labels, "title", { title: "Before" });
+        publish = () => contribution.update({ title: "After" });
       },
-    ],
-  });
+    }),
+    { id: "producer" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   let published = false;
   let next: ReadonlyArray<{ readonly title: string }> | undefined;
@@ -221,7 +221,7 @@ it("keeps a newer selection when publication reenters the reader", async () => {
 });
 
 it("rejects recursive selection and lets the next read select again", async () => {
-  const host = contributingHost();
+  const host = await contributingHost();
   await host.start();
   let nested = false;
   const retained: RetainedContributions<{ readonly title: string }> = retainContributions(
@@ -253,20 +253,20 @@ it.each(["dispose", "publish", "select"] as const)(
       onError: (error) => {
         reports.push(error);
       },
-      installations: [
-        {
-          id: "producer",
-          plugin: definePlugin({
-            name: "lease.release",
-            setup({ contributions }) {
-              const first = contributions.add(labels, "first", { title: "First" });
-              contributions.add(labels, "second", { title: "Second" });
-              publish = () => first.update({ title: "Changed" });
-            },
-          }),
-        },
-      ],
     });
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "lease.release",
+        setup({ contributions }) {
+          const first = contributions.add(labels, "first", { title: "First" });
+          contributions.add(labels, "second", { title: "Second" });
+          publish = () => first.update({ title: "Changed" });
+        },
+      }),
+      { id: "producer" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const source = host.contributions(labels);
     const releaseError = new Error("first release failed");
@@ -323,20 +323,18 @@ it.each(["dispose", "publish", "select"] as const)(
 it("reports a change callback that escapes the notification instead of dropping its result", async () => {
   const onError = vi.fn<(error: unknown) => void>();
   const failure = new Error("asynchronous change callback");
-  const host = createHost({
-    onError,
-    installations: [
-      {
-        id: "producer",
-        plugin: definePlugin({
-          name: "lease.reported-producer",
-          setup({ contributions }) {
-            contributions.add(labels, "title", { title: "Ready" });
-          },
-        }),
+  const host = createHost({ onError });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "lease.reported-producer",
+      setup({ contributions }) {
+        contributions.add(labels, "title", { title: "Ready" });
       },
-    ],
-  });
+    }),
+    { id: "producer" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const asynchronous = (async () => {
     throw failure;
@@ -407,7 +405,7 @@ it("releases the source subscription and application callbacks while the closed 
 });
 
 it("invokes selection callbacks without exposing the binding as their receiver", async () => {
-  const host = contributingHost();
+  const host = await contributingHost();
   await host.start();
   try {
     const receivers: unknown[] = [];

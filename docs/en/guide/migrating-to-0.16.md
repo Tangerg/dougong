@@ -66,3 +66,18 @@ await platform.activate([], { remove: [obsolete] });
 ```ts
 const platform = createPlatform({ id, host, apiVersion, loader, onError: (error) => log.error(error) });
 ```
+
+## Install the first declarations through a Plan
+
+Move the former `HostOptions.groups` and `HostOptions.installations` into a ChangeSet. Create each parent Group first and pass its handle to its children and installations. Replace `InitialInstallation<P>` with `InstallationArguments<P>` when storing an installation command.
+
+```ts
+const host = createHost();
+const change = host.change();
+const parent = change.group("workspace");
+change.install(plugin, { id: "search", group: parent, configuration });
+await host.apply(await host.plan(change));
+await host.start();
+```
+
+The first nonempty apply advances the revision from zero to one. Handle schema and graph failures at `plan()`. Start and restart reuse the validated output. Parent handles express an acyclic tree directly, retiring the constructor errors `GROUP_CYCLE` and `GROUP_MISSING`.

@@ -38,33 +38,28 @@ it("preserves a preparation failure and joins quarantine that begins during cand
   });
   const previousSetup = vi.fn<() => void>();
   let early!: AsyncDisposable;
-  const host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "releasing",
-        plugin: definePlugin({
-          name: "releasing",
-          setup({ lifetime }) {
-            early = lifetime.defer(releaseFailed);
-          },
-        }),
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "releasing",
+      setup({ lifetime }) {
+        early = lifetime.defer(releaseFailed);
       },
-      {
-        id: "changing",
-        plugin: definePlugin({ name: "changing", setup: previousSetup }),
+    }),
+    { id: "releasing" },
+  );
+  initial.install(definePlugin({ name: "changing", setup: previousSetup }), { id: "changing" });
+  initial.install(
+    definePlugin({
+      name: "independent",
+      setup({ lifetime }) {
+        lifetime.defer(releaseIndependent);
       },
-      {
-        id: "independent",
-        plugin: definePlugin({
-          name: "independent",
-          setup({ lifetime }) {
-            lifetime.defer(releaseIndependent);
-          },
-        }),
-      },
-    ],
-  });
+    }),
+    { id: "independent" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
   const change = host.change();
@@ -127,31 +122,29 @@ it("reuses the quarantine receipt when an interrupted change has no independent 
   });
   const nextSetup = vi.fn<() => void>();
   let early!: AsyncDisposable;
-  const host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "releasing",
-        plugin: definePlugin({
-          name: "releasing",
-          setup({ lifetime }) {
-            early = lifetime.defer(() => {
-              throw releaseFailure;
-            });
-          },
-        }),
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "releasing",
+      setup({ lifetime }) {
+        early = lifetime.defer(() => {
+          throw releaseFailure;
+        });
       },
-      {
-        id: "changing",
-        plugin: definePlugin({
-          name: "changing",
-          setup({ lifetime }) {
-            lifetime.defer(releaseChanging);
-          },
-        }),
+    }),
+    { id: "releasing" },
+  );
+  initial.install(
+    definePlugin({
+      name: "changing",
+      setup({ lifetime }) {
+        lifetime.defer(releaseChanging);
       },
-    ],
-  });
+    }),
+    { id: "changing" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
   const change = host.change();
@@ -189,25 +182,19 @@ it.each(["pending", "completed"] as const)(
     });
     const previousSetup = vi.fn<() => void>();
     let early!: AsyncDisposable;
-    const host = createHost({
-      shutdownTimeoutMilliseconds,
-      onError: report,
-      installations: [
-        {
-          id: "releasing",
-          plugin: definePlugin({
-            name: "releasing",
-            setup({ lifetime }) {
-              early = lifetime.defer(releaseFailed);
-            },
-          }),
+    const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "releasing",
+        setup({ lifetime }) {
+          early = lifetime.defer(releaseFailed);
         },
-        {
-          id: "changing",
-          plugin: definePlugin({ name: "changing", setup: previousSetup }),
-        },
-      ],
-    });
+      }),
+      { id: "releasing" },
+    );
+    initial.install(definePlugin({ name: "changing", setup: previousSetup }), { id: "changing" });
+    await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();

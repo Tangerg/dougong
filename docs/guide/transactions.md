@@ -31,13 +31,13 @@ Core 只签发可执行的 Plan：声明不成立时，`host.plan()` 直接拒�
 
 执行前先检查受影响代次的前台借用。有借用时返回 [`HOST_BUSY`](../reference/errors.md)，不产生执行副作用，也不消费 Plan。获准执行后，先封闭受影响旧代次的入口，等待其后台工作退出并释放资源，再按依赖顺序准备候选 Instance；所有候选准备成功后，监听、贡献、服务与来源共同发布。
 
-`start(signal?)` 与 `apply(plan, signal?)` 接受执行请求的取消信号。排队或启动配置验证时取消，会结束该请求，迟到的验证结果不能启动 setup；尚未开始执行的 Plan 不被消费。执行开始后，Engine 将取消送达当前准备层的 Lifetime，并沿同一次恢复流程清理候选、等待真实 setup 结算，再重建旧声明或进入隔离。已准备的提供者必须等消费者完成清理，不能因为取消同时提前释放。
+`start(signal?)` 与 `apply(plan, signal?)` 接受执行请求的取消信号。排队时取消，Plan 仍可再次提交。启动直接使用规划时已验证的配置。执行开始后，Engine 将取消送达当前准备层的 Lifetime，并沿同一次恢复流程清理候选、等待真实 setup 结算，再重建旧声明或进入隔离。已准备的提供者必须等消费者完成清理，不能因为取消同时提前释放。
 
 执行阶段的取消以 `TRANSITION_FAILED`、`details.outcome: "restored"` 报告成功清理或恢复；不能完成清理或恢复时报告 `HOST_QUARANTINED`。原取消原因保留在失败原因中。提交前最后一次检查接受取消；开始发布后已经确定的提交结果不会被迟到取消改写。取消不能撤回外部 I/O。
 
 Use `isRestoredCancellation(signal, error)` to classify a restored transaction caused by that caller's cancellation. Use `isCancellationReason(signal, error)` for pre-execution cancellation. Do not unwrap arbitrary causes or replace a quarantine result with `signal.reason`. Classification does not retire the Host; keep waiting for the original lifecycle operations before taking over external resources.
 
-启动或变更尚未结算时，`stop()` 与 `host[Symbol.asyncDispose]()` 仍以 `HOST_BUSY` 拒绝，避免验证器、setup 或清理回调等待自己。应用应先取消自己持有的执行请求，再等待其结果。
+启动或变更尚未结算时，`stop()` 与 `host[Symbol.asyncDispose]()` 仍以 `HOST_BUSY` 拒绝，避免 setup 或清理回调等待自己。应用应先取消自己持有的执行请求，再等待其结果。
 
 两种等待预算分别由实际义务的所有者负责，不互相回退，也不限制正常启动：
 

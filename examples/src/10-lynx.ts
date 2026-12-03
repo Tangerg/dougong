@@ -115,16 +115,14 @@ export async function lynxScenario(): Promise<ExampleResult> {
       workspaceRoot = dependencies.workspace.root;
     },
   });
-  await using host = createHost({
-    name: "lynx-example",
-    groups: [{ id: workspaceGroupId }],
-    installations: [
-      { id: "filesystem", plugin: filesystem },
-      { id: "catalog", plugin: catalog },
-      { id: "workspace-state", plugin: state, groupId: workspaceGroupId },
-      { id: "workspace-shell", plugin: shell, groupId: workspaceGroupId },
-    ],
-  });
+  await using host = createHost({ name: "lynx-example" });
+  const initial = host.change();
+  const workspace = initial.group(workspaceGroupId);
+  initial.install(filesystem, { id: "filesystem" });
+  initial.install(catalog, { id: "catalog" });
+  initial.install(state, { id: "workspace-state", group: workspace });
+  initial.install(shell, { id: "workspace-shell", group: workspace });
+  await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({
     id: "workspace-extensions",
@@ -164,8 +162,6 @@ export async function lynxScenario(): Promise<ExampleResult> {
   const panelTitle = await workspacePanels.use(panel, (value) => value.title);
 
   await platform[asyncDisposeSymbol]();
-  const workspace = host.group(workspaceGroupId);
-  if (!workspace) throw new Error("Workspace ownership group is missing");
   const remove = host.change();
   remove.removeGroup(workspace);
   await host.apply(await host.plan(remove));

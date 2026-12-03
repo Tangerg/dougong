@@ -78,20 +78,18 @@ describe("Lifetime diagnostic projections", () => {
   it("publishes Host diagnostics from the authoritative Engine without invalidating saved values", async () => {
     const failure = new Error("observer failed");
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({
-      onError: report,
-      installations: [
-        {
-          id: "owned",
-          plugin: definePlugin({
-            name: "diagnostic",
-            setup({ lifetime }) {
-              lifetime.defer(() => undefined);
-            },
-          }),
+    const host = createHost({ onError: report });
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "diagnostic",
+        setup({ lifetime }) {
+          lifetime.defer(() => undefined);
         },
-      ],
-    });
+      }),
+      { id: "owned" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const active = host.diagnostics.get();
     const subscription = host.diagnostics.subscribe(() => {
@@ -144,19 +142,18 @@ it("preserves the original child publication failure at its owner without a seco
 
 it("removes a finished child before publishing its terminal diagnostics", async () => {
   let close!: () => Promise<void>;
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          setup({ lifetime }) {
-            close = lifetime.child("session")[Symbol.asyncDispose];
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      setup({ lifetime }) {
+        close = lifetime.child("session")[Symbol.asyncDispose];
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   try {
     const phases: Array<string | undefined> = [];

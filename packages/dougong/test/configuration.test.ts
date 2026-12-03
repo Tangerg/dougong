@@ -18,14 +18,16 @@ function schemaReturning(result: unknown): StandardSchemaV1<unknown, unknown> {
   };
 }
 
-async function startWith(schema: StandardSchemaV1<unknown, unknown>, configuration: unknown) {
+async function validateWith(schema: StandardSchemaV1<unknown, unknown>, configuration: unknown) {
   const plugin = definePlugin({
     name: "test.configuration-protocol",
     configuration: schema,
     setup: () => undefined,
   });
-  const host = createHost({ installations: [{ id: "configuration", plugin, configuration }] });
-  return host.start().then(
+  const host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "configuration", configuration });
+  return host.plan(initial).then(
     () => undefined,
     (error: unknown) => error,
   );
@@ -232,15 +234,15 @@ describe("Plugin configuration validation", () => {
     const setup = vi.fn<() => undefined>(() => undefined);
     const plugin = definePlugin<unknown>({ name: "configuration", setup });
     expect(() =>
-      createHost({
-        installations: [{ id: "configuration", plugin, configuration: Promise.resolve(1) }],
-      }),
+      createHost()
+        .change()
+        .install(plugin, { id: "configuration", configuration: Promise.resolve(1) }),
     ).toThrow("configuration must be a plain record");
     expect(setup).not.toHaveBeenCalled();
   });
 
   it("awaits validation while rejecting a Promise as the validated value", async () => {
-    const failure = await startWith(
+    const failure = await validateWith(
       schemaReturning(Promise.resolve({ value: Promise.resolve(1) })),
       "input",
     );
@@ -249,7 +251,7 @@ describe("Plugin configuration validation", () => {
   });
 
   it("treats an explicitly empty issue list as a rejection, not a success", async () => {
-    const failure = await startWith(schemaReturning({ issues: [] }), 1);
+    const failure = await validateWith(schemaReturning({ issues: [] }), 1);
 
     expect(failure).toBeInstanceOf(ConfigurationValidationError);
     expect(failure).toMatchObject({ code: "CONFIGURATION_INVALID", issues: [] });
@@ -276,16 +278,13 @@ describe("Plugin configuration validation", () => {
         },
       };
       const setup = vi.fn<() => void>();
-      const host = createHost({
-        installations: [
-          {
-            id: "configuration",
-            plugin: definePlugin({ name: "configuration", configuration: schema, setup }),
-          },
-        ],
+      const host = createHost();
+      const initial = host.change();
+      initial.install(definePlugin({ name: "configuration", configuration: schema, setup }), {
+        id: "configuration",
       });
       try {
-        await expect(host.start()).rejects.toMatchObject({
+        await expect(host.plan(initial)).rejects.toMatchObject({
           code: "CONFIGURATION_INVALID",
           issues: [{ message: "Configuration must be rejected" }],
         });
@@ -316,20 +315,19 @@ describe("Plugin configuration validation", () => {
       },
     };
     const received: unknown[] = [];
-    const host = createHost({
-      installations: [
-        {
-          id: "configuration",
-          plugin: definePlugin({
-            name: "configuration",
-            configuration: schema,
-            setup(_context, configuration) {
-              received.push(configuration);
-            },
-          }),
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "configuration",
+        configuration: schema,
+        setup(_context, configuration) {
+          received.push(configuration);
         },
-      ],
-    });
+      }),
+      { id: "configuration" },
+    );
+    await host.apply(await host.plan(initial));
     try {
       await host.start();
       expect(received).toEqual([value]);
@@ -346,7 +344,7 @@ describe("Plugin configuration validation", () => {
       throw failure;
     });
     const result: unknown = Object.create(Object.defineProperty({}, field, { get: read }));
-    expect(await startWith(schemaReturning(result), undefined)).toBe(failure);
+    expect(await validateWith(schemaReturning(result), undefined)).toBe(failure);
     expect(read).toHaveBeenCalledOnce();
   });
 
@@ -361,20 +359,19 @@ describe("Plugin configuration validation", () => {
       },
     };
     const received: unknown[] = [];
-    const host = createHost({
-      installations: [
-        {
-          id: "configuration",
-          plugin: definePlugin({
-            name: "configuration",
-            configuration: schema,
-            setup(_context, configuration) {
-              received.push(configuration);
-            },
-          }),
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "configuration",
+        configuration: schema,
+        setup(_context, configuration) {
+          received.push(configuration);
         },
-      ],
-    });
+      }),
+      { id: "configuration" },
+    );
+    await host.apply(await host.plan(initial));
     try {
       await host.start();
       expect(received).toEqual([7]);
@@ -393,9 +390,10 @@ describe("Plugin configuration validation", () => {
         received = configuration;
       },
     });
-    const host = createHost({
-      installations: [{ id: "configuration", plugin, configuration: { port: "8080" } }],
-    });
+    const host = createHost();
+    const initial = host.change();
+    initial.install(plugin, { id: "configuration", configuration: { port: "8080" } });
+    await host.apply(await host.plan(initial));
     await host.start();
 
     expect(received).toEqual({ port: 8080 });

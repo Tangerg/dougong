@@ -31,13 +31,13 @@ Invalidation ends the waiting `plan()` immediately, even if its validator never 
 
 Execution first checks foreground borrows on affected generations. A live borrow rejects with [`HOST_BUSY`](../reference/errors.md) before execution effects and without consuming the Plan. Once execution is admitted, it seals affected old generations, joins their background work and releases resources, then prepares candidates in dependency order. After every candidate is ready, listeners, contributions, services and origin publish together.
 
-`start(signal?)` and `apply(plan, signal?)` accept cancellation of the execution request. Cancellation while queued or validating startup ends the request; a late validator result cannot run setup, and a Plan that has not begun execution remains unconsumed. Once execution begins, Engine delivers cancellation to the current preparation layer's Lifetimes and uses the same recovery path to clean candidates, join actual setup settlement, and reconstruct the previous declarations or quarantine. Prepared providers remain owned until their consumers finish cleanup.
+`start(signal?)` and `apply(plan, signal?)` accept cancellation of the execution request. Cancellation while queued leaves the Plan available for a later apply. Startup uses the configuration validated during planning. Once execution begins, Engine delivers cancellation to the current preparation layer's Lifetimes and uses the same recovery path to clean candidates, join actual setup settlement, and reconstruct the previous declarations or quarantine. Prepared providers remain owned until their consumers finish cleanup.
 
 Cancellation during execution reports `TRANSITION_FAILED` with `details.outcome: "restored"` after successful cleanup or reconstruction, or `HOST_QUARANTINED` when cleanup or recovery cannot complete. The original cancellation reason remains in the failure cause. A final check accepts cancellation before commit; once publication begins, late cancellation cannot rewrite the committed outcome. Cancellation cannot undo external I/O.
 
 Use `isRestoredCancellation(signal, error)` to classify a restored transaction caused by that caller's cancellation. Use `isCancellationReason(signal, error)` for pre-execution cancellation. Do not unwrap arbitrary causes or replace a quarantine result with `signal.reason`. Classification does not retire the Host; keep waiting for the original lifecycle operations before taking over external resources.
 
-While startup or change is unsettled, `stop()` and `host[Symbol.asyncDispose]()` still reject with `HOST_BUSY`, so a validator, setup or cleanup callback cannot await itself. Applications cancel their own execution request and then await its outcome.
+While startup or change is unsettled, `stop()` and `host[Symbol.asyncDispose]()` still reject with `HOST_BUSY`, so a setup or cleanup callback cannot await itself. Applications cancel their own execution request and then await its outcome.
 
 Each waiting budget belongs to the owner of its actual obligations. Neither falls back to the other or limits normal startup:
 

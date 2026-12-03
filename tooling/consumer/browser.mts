@@ -108,11 +108,13 @@ async function verifyResources() {
     },
   });
   const host = createHost({
-    installations: [{ id: "owner", plugin: owner }],
     onError(error) {
       failures.push(error);
     },
   });
+  const initial = host.change();
+  initial.install(owner, { id: "owner" });
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     values.set(2);

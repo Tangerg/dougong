@@ -9,22 +9,21 @@ it("does not grant Event listeners the hub, root Lifetime, or detach authority a
   const notice = event<void>("authority/notice");
   let retainedContext!: PluginContext<{}>;
   let receiver: unknown = null;
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          setup(context) {
-            retainedContext = context;
-            context.events.on(notice, function (this: unknown) {
-              receiver = this;
-            });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      setup(context) {
+        retainedContext = context;
+        context.events.on(notice, function (this: unknown) {
+          receiver = this;
+        });
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     await retainedContext.events.emit(notice);
@@ -57,19 +56,18 @@ it("publishes executable contribution values at the same boundary as their colle
   const gate = Promise.withResolvers<void>();
   const entered = Promise.withResolvers<void>();
   let retainedContext!: PluginContext<{}>;
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          setup(context) {
-            retainedContext = context;
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      setup(context) {
+        retainedContext = context;
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const first = () => 1;
   const next = () => 2;
@@ -114,19 +112,18 @@ it("publishes executable contribution values at the same boundary as their colle
 it("binds a detached public contribution updater to its original entry", async () => {
   const point = extensionPoint<number>("authority/detached");
   let update!: (value: number) => void;
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          setup({ contributions }) {
-            ({ update } = contributions.add(point, "one", 1));
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      setup({ contributions }) {
+        ({ update } = contributions.add(point, "one", 1));
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     update(2);
@@ -189,19 +186,18 @@ it.each(["timeout", "composite"] as const)(
 it("retains only ordered IDs in a snapshot when an executable contribution is replaced or removed", async () => {
   const token = extensionPoint<() => string>("authority/snapshot");
   let retainedContext!: PluginContext<{}>;
-  const host = createHost({
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          setup(context) {
-            retainedContext = context;
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      setup(context) {
+        retainedContext = context;
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const view = host.contributions(token);
   const run = () => "first";
@@ -263,19 +259,18 @@ it.each(["event", "contribution"] as const)(
   "does not reserve a contract kind when an invalid %s registration is rejected",
   async (kind) => {
     let retainedContext!: PluginContext<{}>;
-    const host = createHost({
-      installations: [
-        {
-          id: "owner",
-          plugin: definePlugin({
-            name: "owner",
-            setup(context) {
-              retainedContext = context;
-            },
-          }),
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "owner",
+        setup(context) {
+          retainedContext = context;
         },
-      ],
-    });
+      }),
+      { id: "owner" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const id = "authority/unclaimed";
     const notice = event<void>(id);

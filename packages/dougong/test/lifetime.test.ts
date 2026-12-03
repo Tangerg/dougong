@@ -285,19 +285,18 @@ describe("structured lifetime", () => {
     const listener = vi.fn<() => void>();
     const notified = vi.fn<() => void>();
     let emit!: (value: string) => Promise<void>;
-    const host = createHost({
-      installations: [
-        {
-          id: "emitter",
-          plugin: definePlugin({
-            name: "emitter",
-            setup({ events }) {
-              emit = (value) => events.emit(notice, value);
-            },
-          }),
+    const host = createHost();
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "emitter",
+        setup({ events }) {
+          emit = (value) => events.emit(notice, value);
         },
-      ],
-    });
+      }),
+      { id: "emitter" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const view = host.contributions(items);
     view.subscribe(notified);

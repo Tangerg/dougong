@@ -1,4 +1,3 @@
-import { DougongError, installationConflictCode } from "../contracts/errors.js";
 import type {
   HandleFields,
   Installation,
@@ -17,12 +16,6 @@ export interface InstallationDeclaration {
   readonly plugin: CapturedPlugin;
   readonly configuration: ConfigurationValue | undefined;
   readonly origin: InstallationOrigin | undefined;
-}
-
-export function claimInstallationId(ids: Set<string>, id: string) {
-  if (ids.has(id))
-    throw new DougongError(installationConflictCode, "Installation id is already installed: " + id);
-  ids.add(id);
 }
 
 export function installationIds(records: Iterable<InstallationRecord>): ReadonlyArray<string> {

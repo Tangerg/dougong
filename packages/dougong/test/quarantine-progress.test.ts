@@ -30,32 +30,30 @@ it("reports quarantine before a foreground borrow drains and then releases its i
   const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
   let early!: AsyncDisposable;
   let borrowedSignal!: AbortSignal;
-  const host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "failed",
-        plugin: definePlugin({
-          name: "failed",
-          setup({ lifetime }) {
-            early = lifetime.defer(releaseFailed);
-          },
-        }),
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "failed",
+      setup({ lifetime }) {
+        early = lifetime.defer(releaseFailed);
       },
-      {
-        id: "borrowed",
-        plugin: definePlugin({
-          name: "borrowed",
-          provides: { value },
-          setup({ lifetime }) {
-            borrowedSignal = lifetime.signal;
-            lifetime.defer(releaseBorrowed);
-            return { value: 1 };
-          },
-        }),
+    }),
+    { id: "failed" },
+  );
+  initial.install(
+    definePlugin({
+      name: "borrowed",
+      provides: { value },
+      setup({ lifetime }) {
+        borrowedSignal = lifetime.signal;
+        lifetime.defer(releaseBorrowed);
+        return { value: 1 };
       },
-    ],
-  });
+    }),
+    { id: "borrowed" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
   const borrowing = host.use(value, async () => {
@@ -106,43 +104,41 @@ it("cancels cooperative foreground work and joins its cancellation before destro
     expect(exited).toBe(true);
   });
   const cancel = vi.fn<() => void>(() => cancelled.reject(signal.reason));
-  const host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "failed",
-        plugin: definePlugin({
-          name: "failed",
-          setup({ lifetime }) {
-            early = lifetime.defer(() => {
-              throw new Error("early release failed");
-            });
-          },
-        }),
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "failed",
+      setup({ lifetime }) {
+        early = lifetime.defer(() => {
+          throw new Error("early release failed");
+        });
       },
-      {
-        id: "cancellable",
-        plugin: definePlugin({
-          name: "cancellable",
-          provides: { operation },
-          setup({ lifetime }) {
-            signal = lifetime.signal;
-            lifetime.defer(release);
-            return {
-              async operation() {
-                signal.addEventListener("abort", cancel, { once: true });
-                try {
-                  await cancelled.promise;
-                } finally {
-                  exited = true;
-                }
-              },
-            };
+    }),
+    { id: "failed" },
+  );
+  initial.install(
+    definePlugin({
+      name: "cancellable",
+      provides: { operation },
+      setup({ lifetime }) {
+        signal = lifetime.signal;
+        lifetime.defer(release);
+        return {
+          async operation() {
+            signal.addEventListener("abort", cancel, { once: true });
+            try {
+              await cancelled.promise;
+            } finally {
+              exited = true;
+            }
           },
-        }),
+        };
       },
-    ],
-  });
+    }),
+    { id: "cancellable" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const borrowing = host.use(operation, (run) => run()).catch((error: unknown) => error);
   try {
@@ -174,63 +170,60 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
   const releaseConsumer = vi.fn<() => Promise<void>>();
   let rootSignal!: AbortSignal;
   let providerSignal!: AbortSignal;
-  const host = createHost({
-    shutdownTimeoutMilliseconds,
-    onError: report,
-    installations: [
-      {
-        id: "root",
-        plugin: definePlugin({
-          name: "root",
-          provides: { root },
-          setup({ lifetime }) {
-            rootSignal = lifetime.signal;
-            lifetime.defer(() => {
-              released.push("root");
-            });
-            return { root: () => expect(rootSignal.aborted).toBe(false) };
-          },
-        }),
+  const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "root",
+      provides: { root },
+      setup({ lifetime }) {
+        rootSignal = lifetime.signal;
+        lifetime.defer(() => {
+          released.push("root");
+        });
+        return { root: () => expect(rootSignal.aborted).toBe(false) };
       },
-      {
-        id: "provider",
-        plugin: definePlugin({
-          name: "provider",
-          provides: { provider },
-          requires: { root },
-          setup({ lifetime, dependencies }) {
-            providerSignal = lifetime.signal;
-            lifetime.defer(() => {
-              dependencies.root();
-              released.push("provider");
-            });
-            return {
-              provider() {
-                expect(providerSignal.aborted).toBe(false);
-                dependencies.root();
-              },
-            };
+    }),
+    { id: "root" },
+  );
+  initial.install(
+    definePlugin({
+      name: "provider",
+      provides: { provider },
+      requires: { root },
+      setup({ lifetime, dependencies }) {
+        providerSignal = lifetime.signal;
+        lifetime.defer(() => {
+          dependencies.root();
+          released.push("provider");
+        });
+        return {
+          provider() {
+            expect(providerSignal.aborted).toBe(false);
+            dependencies.root();
           },
-        }),
+        };
       },
-      {
-        id: "consumer",
-        plugin: definePlugin({
-          name: "consumer",
-          requires: { provider },
-          setup({ lifetime, dependencies }) {
-            releaseConsumer.mockImplementation(async () => {
-              dependencies.provider();
-              await resume.promise;
-              dependencies.provider();
-              released.push("consumer");
-            });
-            lifetime.defer(releaseConsumer);
-          },
-        }),
+    }),
+    { id: "provider" },
+  );
+  initial.install(
+    definePlugin({
+      name: "consumer",
+      requires: { provider },
+      setup({ lifetime, dependencies }) {
+        releaseConsumer.mockImplementation(async () => {
+          dependencies.provider();
+          await resume.promise;
+          dependencies.provider();
+          released.push("consumer");
+        });
+        lifetime.defer(releaseConsumer);
       },
-    ],
-  });
+    }),
+    { id: "consumer" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const stopping = host.stop().catch((error: unknown) => error);
   try {
@@ -285,45 +278,42 @@ it.each(["consumer", "provider"] as const)(
       if (failing === "consumer") throw failure;
     });
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({
-      shutdownTimeoutMilliseconds,
-      onError: report,
-      installations: [
-        {
-          id: "root",
-          plugin: definePlugin({
-            name: "root",
-            provides: { root },
-            setup({ lifetime }) {
-              lifetime.defer(releaseRoot);
-              return { root: 1 };
-            },
-          }),
+    const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "root",
+        provides: { root },
+        setup({ lifetime }) {
+          lifetime.defer(releaseRoot);
+          return { root: 1 };
         },
-        {
-          id: "provider",
-          plugin: definePlugin({
-            name: "provider",
-            requires: { root },
-            provides: { provider },
-            setup({ lifetime, dependencies }) {
-              lifetime.defer(releaseProvider);
-              return { provider: dependencies.root };
-            },
-          }),
+      }),
+      { id: "root" },
+    );
+    initial.install(
+      definePlugin({
+        name: "provider",
+        requires: { root },
+        provides: { provider },
+        setup({ lifetime, dependencies }) {
+          lifetime.defer(releaseProvider);
+          return { provider: dependencies.root };
         },
-        {
-          id: "consumer",
-          plugin: definePlugin({
-            name: "consumer",
-            requires: { provider },
-            setup({ lifetime }) {
-              lifetime.defer(releaseConsumer);
-            },
-          }),
+      }),
+      { id: "provider" },
+    );
+    initial.install(
+      definePlugin({
+        name: "consumer",
+        requires: { provider },
+        setup({ lifetime }) {
+          lifetime.defer(releaseConsumer);
         },
-      ],
-    });
+      }),
+      { id: "consumer" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const stopping = host.stop().catch((error: unknown) => error);
     try {
@@ -380,45 +370,43 @@ it("preserves a deferred branch's failure when the first quarantine report is st
     if (containsCause(error, deferredFailure)) deferredReported.resolve(error);
     if (containsCause(error, initialFailure)) initialReported.resolve(error);
   });
-  const host = createHost({
-    onError: report,
-    installations: [
-      {
-        id: "failed",
-        plugin: definePlugin({
-          name: "failed",
-          setup({ lifetime }) {
-            early = lifetime.defer(() => {
-              throw initialFailure;
-            });
-          },
-        }),
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "failed",
+      setup({ lifetime }) {
+        early = lifetime.defer(() => {
+          throw initialFailure;
+        });
       },
-      {
-        id: "borrowed",
-        plugin: definePlugin({
-          name: "borrowed",
-          provides: { value },
-          setup({ lifetime }) {
-            lifetime.defer(releaseBorrowed);
-            return { value: 1 };
-          },
-        }),
+    }),
+    { id: "failed" },
+  );
+  initial.install(
+    definePlugin({
+      name: "borrowed",
+      provides: { value },
+      setup({ lifetime }) {
+        lifetime.defer(releaseBorrowed);
+        return { value: 1 };
       },
-      {
-        id: "cleaning",
-        plugin: definePlugin({
-          name: "cleaning",
-          setup({ lifetime }) {
-            lifetime.defer(async () => {
-              cleanupEntered.resolve();
-              await resumeCleanup.promise;
-            });
-          },
-        }),
+    }),
+    { id: "borrowed" },
+  );
+  initial.install(
+    definePlugin({
+      name: "cleaning",
+      setup({ lifetime }) {
+        lifetime.defer(async () => {
+          cleanupEntered.resolve();
+          await resumeCleanup.promise;
+        });
       },
-    ],
-  });
+    }),
+    { id: "cleaning" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const borrowing = host.use(value, () => resumeBorrow.promise);
   try {

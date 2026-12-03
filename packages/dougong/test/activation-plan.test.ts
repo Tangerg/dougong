@@ -20,18 +20,17 @@ const provider = (number: number) =>
   });
 
 it("reports the exact declarations and provider identities for each change kind", async () => {
-  const host = createHost({
-    installations: [
-      {
-        id: "consumer",
-        plugin: definePlugin({
-          name: "consumer",
-          requires: { value: optional(value) },
-          setup() {},
-        }),
-      },
-    ],
-  });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "consumer",
+      requires: { value: optional(value) },
+      setup() {},
+    }),
+    { id: "consumer" },
+  );
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
     const install = host.change();
@@ -111,17 +110,15 @@ it("explains declaration origins, both binding states and publication order with
     requires: { value: optional(value) },
     setup() {},
   });
-  const host = createHost({
-    installations: [
-      {
-        id: "provider",
-        plugin: provider(1),
-        configuration: { secret: "not-public" },
-        origin: { revision: "one" },
-      },
-      { id: "consumer", plugin: consumer },
-    ],
+  const host = createHost();
+  const initial = host.change();
+  initial.install(provider(1), {
+    id: "provider",
+    configuration: { secret: "not-public" },
+    origin: { revision: "one" },
   });
+  initial.install(consumer, { id: "consumer" });
+  await host.apply(await host.plan(initial));
   await host.start();
   const update = host.change();
   update.update(host.installation("provider")!, {
@@ -172,42 +169,41 @@ it("uses the same bindings to explain, inject and retire a consumer with several
   const actions = extensionPoint<string>("plan/actions");
   const observation = vi.fn<(...values: ReadonlyArray<unknown>) => void>();
   const released: string[] = [];
-  const host = createHost({
-    installations: [
-      {
-        id: "consumer",
-        plugin: definePlugin({
-          name: "consumer",
-          requires: {
-            actions,
-            first: value,
-            label: optional(label),
-            missing: optional(missing),
-          },
-          setup({ dependencies, lifetime }) {
-            observation(
-              dependencies.actions.get(),
-              dependencies.first,
-              dependencies.label,
-              dependencies.missing,
-            );
-            lifetime.defer(() => released.push("consumer"));
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "consumer",
+      requires: {
+        actions,
+        first: value,
+        label: optional(label),
+        missing: optional(missing),
       },
-      {
-        id: "provider",
-        plugin: definePlugin({
-          name: "provider",
-          provides: { value, label },
-          setup({ lifetime }) {
-            lifetime.defer(() => released.push("provider"));
-            return { value: 7, label: "shared provider" };
-          },
-        }),
+      setup({ dependencies, lifetime }) {
+        observation(
+          dependencies.actions.get(),
+          dependencies.first,
+          dependencies.label,
+          dependencies.missing,
+        );
+        lifetime.defer(() => released.push("consumer"));
       },
-    ],
-  });
+    }),
+    { id: "consumer" },
+  );
+  initial.install(
+    definePlugin({
+      name: "provider",
+      provides: { value, label },
+      setup({ lifetime }) {
+        lifetime.defer(() => released.push("provider"));
+        return { value: 7, label: "shared provider" };
+      },
+    }),
+    { id: "provider" },
+  );
+  await host.apply(await host.plan(initial));
   try {
     await host.start();
 
@@ -283,21 +279,20 @@ it("captures normalized configuration once and consumes only the issuing Host pl
 
 it("rejects stale plans before touching resources", async () => {
   const dispose = vi.fn<() => void>();
-  const host = createHost({
-    installations: [
-      {
-        id: "a",
-        plugin: definePlugin({
-          name: "a",
-          provides: { value },
-          setup({ lifetime }) {
-            lifetime.defer(dispose);
-            return { value: 1 };
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "a",
+      provides: { value },
+      setup({ lifetime }) {
+        lifetime.defer(dispose);
+        return { value: 1 };
       },
-    ],
-  });
+    }),
+    { id: "a" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const first = host.change(),
     second = host.change();
@@ -346,7 +341,10 @@ it("restores using captured configuration without rerunning its validator", asyn
       started.push("old");
     },
   });
-  const host = createHost({ installations: [{ id: "a", plugin: old }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(old, { id: "a" });
+  await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
   change.update(host.installation("a")!, {
@@ -401,21 +399,20 @@ it("rejects changes to Installations that are not committed", async () => {
 
 it("reports validation failure without changing the running generation", async () => {
   const stop = vi.fn<() => void>();
-  const host = createHost({
-    installations: [
-      {
-        id: "a",
-        plugin: definePlugin({
-          name: "a",
-          provides: { value },
-          setup({ lifetime }) {
-            lifetime.defer(stop);
-            return { value: 1 };
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "a",
+      provides: { value },
+      setup({ lifetime }) {
+        lifetime.defer(stop);
+        return { value: 1 };
       },
-    ],
-  });
+    }),
+    { id: "a" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const before = host.diagnostics.get();
   const change = host.change();

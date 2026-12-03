@@ -22,11 +22,10 @@ async function createFixture(options: HostOptions = {}) {
       owner = context.lifetime.child("application");
     },
   });
-  const host = createHost({
-    onError: report,
-    ...options,
-    installations: [{ id: "application", plugin }],
-  });
+  const host = createHost({ onError: report, ...options });
+  const initial = host.change();
+  initial.install(plugin, { id: "application" });
+  await host.apply(await host.plan(initial));
   await host.start();
   return {
     host,
@@ -550,34 +549,33 @@ describe("acquisition failure ownership", () => {
       let generation!: LifetimeContext;
       const draining = Promise.withResolvers<void>();
       const finish = Promise.withResolvers<void>();
-      const destination = createHost({
-        installations: [
-          {
-            id: "provider",
-            plugin: definePlugin({
-              name: "provider",
-              provides: { provider },
-              setup({ lifetime }) {
-                generation = lifetime;
-                return { provider: 1 };
-              },
-            }),
+      const destination = createHost();
+      const destinationChange = destination.change();
+      destinationChange.install(
+        definePlugin({
+          name: "provider",
+          provides: { provider },
+          setup({ lifetime }) {
+            generation = lifetime;
+            return { provider: 1 };
           },
-          {
-            id: "consumer",
-            plugin: definePlugin({
-              name: "consumer",
-              requires: { provider },
-              setup({ lifetime }) {
-                lifetime.defer(() => {
-                  draining.resolve();
-                  return finish.promise;
-                });
-              },
-            }),
+        }),
+        { id: "provider" },
+      );
+      destinationChange.install(
+        definePlugin({
+          name: "consumer",
+          requires: { provider },
+          setup({ lifetime }) {
+            lifetime.defer(() => {
+              draining.resolve();
+              return finish.promise;
+            });
           },
-        ],
-      });
+        }),
+        { id: "consumer" },
+      );
+      await destination.apply(await destination.plan(destinationChange));
       const value = { id: "connection" };
       const releaseFailure = new Error("connection close failed");
       const dispose = vi.fn<(value: object) => void>(() => {

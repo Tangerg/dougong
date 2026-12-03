@@ -21,7 +21,6 @@ export type {
   InstallationArguments,
   InstallationUpdate,
   InstallationOrigin,
-  InitialInstallation,
   InstallationState,
 } from "./composition/declarations.js";
 export {

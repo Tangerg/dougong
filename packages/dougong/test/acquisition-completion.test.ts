@@ -38,28 +38,26 @@ it.each(["stop", "update", "remove"] as const)(
         };
       },
     });
-    const host = createHost({
-      onError: report,
-      installations: [
-        { id: "provider", plugin: provider },
-        {
-          id: "consumer",
-          plugin: definePlugin({
-            name: "consumer",
-            requires: { storage: optional(storage) },
-            setup({ lifetime, dependencies }) {
-              lifetime.defer(async () => {
-                if (!dependencies.storage) return;
-                trace.push("consumer cleanup entered");
-                consumerEntered.resolve();
-                await dependencies.storage.flush();
-                trace.push("consumer cleanup complete");
-              });
-            },
-          }),
+    const host = createHost({ onError: report });
+    const initial = host.change();
+    initial.install(provider, { id: "provider" });
+    initial.install(
+      definePlugin({
+        name: "consumer",
+        requires: { storage: optional(storage) },
+        setup({ lifetime, dependencies }) {
+          lifetime.defer(async () => {
+            if (!dependencies.storage) return;
+            trace.push("consumer cleanup entered");
+            consumerEntered.resolve();
+            await dependencies.storage.flush();
+            trace.push("consumer cleanup complete");
+          });
         },
-      ],
-    });
+      }),
+      { id: "consumer" },
+    );
+    await host.apply(await host.plan(initial));
     const resource: StorageResource = {
       flush() {
         trace.push("resource flushed");

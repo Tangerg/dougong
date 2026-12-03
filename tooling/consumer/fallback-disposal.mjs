@@ -28,26 +28,25 @@ assert.equal(asyncDisposeSymbol, Symbol.for("Symbol.asyncDispose"));
 const released = [];
 let child;
 let readable;
-const host = createHost({
-  installations: [
-    {
-      id: "owner",
-      plugin: definePlugin({
-        name: "owner",
-        setup({ lifetime }) {
-          lifetime.use({
-            [disposeSymbol]() {
-              released.push("root");
-            },
-          });
-          child = lifetime.child("child");
-          child.defer(() => released.push("child"));
-          readable = bridge(child, signal(7));
+const host = createHost();
+const initial = host.change();
+initial.install(
+  definePlugin({
+    name: "owner",
+    setup({ lifetime }) {
+      lifetime.use({
+        [disposeSymbol]() {
+          released.push("root");
         },
-      }),
+      });
+      child = lifetime.child("child");
+      child.defer(() => released.push("child"));
+      readable = bridge(child, signal(7));
     },
-  ],
-});
+  }),
+  { id: "owner" },
+);
+await host.apply(await host.plan(initial));
 const subscription = host.diagnostics.subscribe(() => {});
 const platform = createPlatform({
   id: "fallback",

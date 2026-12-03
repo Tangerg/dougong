@@ -4,6 +4,7 @@ import {
   groupConflictCode,
   groupUncommittedCode,
   installationUncommittedCode,
+  installationConflictCode,
 } from "../contracts/errors.js";
 import type { ContractRegistry } from "../contracts/contract-registry.js";
 import { InstallationGraph } from "./installation-graph.js";
@@ -11,7 +12,6 @@ import { resolvePluginConfiguration, type ConfigurationValue } from "./configura
 import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.js";
 import type { GroupNode } from "./group.js";
 import {
-  claimInstallationId,
   installationIds,
   type InstallationDeclaration,
   type InstallationRecord,
@@ -22,7 +22,6 @@ import {
   type CompiledChange,
   type DirectImpactKind,
   type PlanReport,
-  type PreparedTransition,
   type ResolvedConfigurations,
 } from "./plan.js";
 
@@ -59,12 +58,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   if (draft.direct.size) {
     graph = new InstallationGraph(draft.declarations);
     contracts.assertKinds(graph.contractKinds);
-    configurations = await resolveConfigurations(
-      current,
-      graph,
-      (record) => draft.direct.has(record),
-      validity,
-    );
+    configurations = await resolveConfigurations(current, graph, validity);
   }
   const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
   return {
@@ -77,20 +71,6 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
       configurations,
     }),
   };
-}
-
-export async function prepareLifecycle(
-  current: CompositionState,
-  affected: ReadonlySet<InstallationRecord>,
-  request:
-    { readonly intent: "start"; readonly validity: AbortSignal } | { readonly intent: "stop" },
-): Promise<PreparedTransition> {
-  const { graph, groups } = current;
-  const configurations =
-    request.intent === "start"
-      ? await resolveConfigurations(current, graph, () => true, request.validity)
-      : current.configurations;
-  return Object.freeze({ intent: request.intent, groups, graph, affected, configurations });
 }
 
 // Applies staged operations to a copy of the committed composition; nothing here touches the Host.
@@ -163,7 +143,12 @@ class CompositionDraft {
   }
 
   #install(record: InstallationRecord, declaration: InstallationDeclaration) {
-    claimInstallationId(this.#ids, record.id);
+    if (this.#ids.has(record.id))
+      throw new DougongError(
+        installationConflictCode,
+        "Installation id is already installed: " + record.id,
+      );
+    this.#ids.add(record.id);
     this.declarations.set(record, declaration);
     this.direct.set(record, "installed");
   }
@@ -224,17 +209,13 @@ class CompositionDraft {
 async function resolveConfigurations(
   current: CompositionState,
   graph: InstallationGraph,
-  validate: (record: InstallationRecord) => boolean,
   validity: AbortSignal,
 ): Promise<ResolvedConfigurations> {
   const configurations = new Map<InstallationRecord, ConfigurationValue | undefined>();
   for (const [record, declaration] of graph.declarations) {
-    if (
-      current.graph.declarations.get(record) === declaration &&
-      current.configurations.has(record)
-    )
+    if (current.graph.declarations.get(record) === declaration)
       configurations.set(record, current.configurations.get(record));
-    else if (validate(record)) {
+    else {
       configurations.set(
         record,
         await resolvePluginConfiguration(

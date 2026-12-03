@@ -95,7 +95,10 @@ assert(
   JSON.stringify(description).includes("consumer/greeting"),
   "Description is not serializable data",
 );
-const host = createHost({ installations: [{ id: "greeting", plugin: greeting }] });
+const host = createHost();
+const initial = host.change();
+initial.install(greeting, { id: "greeting" });
+await host.apply(await host.plan(initial));
 await host.start();
 assert(!(Symbol.asyncDispose in owner), "Plugin root can bypass Engine shutdown");
 const actions = host.contributions(ACTIONS);

@@ -60,7 +60,7 @@ await host.apply(await host.plan(removal));
 await host[asyncDisposeSymbol]();
 ```
 
-安装必须提供在 Host 内唯一的稳定 `id`。分组通过 `change.group(id, parent)` 创建，通过 `change.removeGroup(group)` 移除。也可以在 `createHost` 的 `installations` 和 `groups` 中声明初始结构。查询已提交身份使用 `host.installation(id)` 和 `host.group(id)`。
+安装必须提供在 Host 内唯一的稳定 `id`。分组通过 `change.group(id, parent)` 创建，通过 `change.removeGroup(group)` 移除。查询已提交身份使用 `host.installation(id)` 和 `host.group(id)`。
 
 删除对旧句柄 ready 方法的等待，直接等待 `plan`、`apply`、`start` 或 `stop`。规划时运行配置验证，apply 使用已经捕获的结果；规划不会执行 setup。运行中的整笔变更会在全部候选准备完成后共同发布。
 

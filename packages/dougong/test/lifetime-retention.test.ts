@@ -305,7 +305,10 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
   const write = () => {
     void loggerPayload;
   };
-  const host = createHost({ log: write, installations: [{ id: "retained", plugin }] });
+  const host = createHost({ log: write });
+  const initial = host.change();
+  initial.install(plugin, { id: "retained" });
+  await host.apply(await host.plan(initial));
   references.set("Host", new WeakRef(host));
   await host.start();
   const task = handles.get("task") as { result: Promise<void> };
@@ -317,19 +320,18 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
 
 async function releasedChild() {
   let child!: ChildLifetime;
-  const host = createHost({
-    installations: [
-      {
-        id: "child",
-        plugin: definePlugin({
-          name: "child",
-          setup({ lifetime }) {
-            child = lifetime.child("released");
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "child",
+      setup({ lifetime }) {
+        child = lifetime.child("released");
       },
-    ],
-  });
+    }),
+    { id: "child" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   await release(child);
   return { child, host: new WeakRef(host) };
@@ -343,7 +345,10 @@ async function historicalSnapshot(fail: boolean) {
       if (fail) throw new Error("historical", { cause: host });
     },
   });
-  host = createHost({ installations: [{ id: "historical", plugin }] });
+  host = createHost();
+  const initial = host.change();
+  initial.install(plugin, { id: "historical" });
+  await host.apply(await host.plan(initial));
   await host.start().catch((error) => {
     if (!fail) throw error;
   });
@@ -353,7 +358,10 @@ async function historicalSnapshot(fail: boolean) {
 }
 
 async function abandonedHost() {
-  const host = createHost({ installations: [{ id: "abandoned", plugin: empty }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(empty, { id: "abandoned" });
+  await host.apply(await host.plan(initial));
   await host.start();
   return new WeakRef(host);
 }
@@ -363,20 +371,18 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
   const payload = { starts: 0 };
   const observerPayload = { notifications: 0 };
   const point = extensionPoint<number>("retention/terminal-view");
-  const host = createHost({
-    onError: reporter,
-    installations: [
-      {
-        id: "original",
-        plugin: definePlugin({
-          name: "original",
-          setup() {
-            if (++payload.starts > 1) throw new Error("Restoration failed");
-          },
-        }),
+  const host = createHost({ onError: reporter });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "original",
+      setup() {
+        if (++payload.starts > 1) throw new Error("Restoration failed");
       },
-    ],
-  });
+    }),
+    { id: "original" },
+  );
+  await host.apply(await host.plan(initial));
   let view = afterQuarantine
     ? undefined
     : kind === "diagnostics"
@@ -424,35 +430,32 @@ async function completedLateRetirement() {
   const finished = Promise.withResolvers<void>();
   let owner!: LifetimeContext;
   let provided!: WeakRef<object>;
-  const host = createHost({
-    shutdownTimeoutMilliseconds: 1,
-    onError: reporter,
-    installations: [
-      {
-        id: "provider",
-        plugin: definePlugin({
-          name: "provider",
-          provides: { value },
-          setup({ lifetime }) {
-            owner = lifetime;
-            const serviceValue = { payload };
-            provided = new WeakRef(serviceValue);
-            return { value: serviceValue };
-          },
-        }),
+  const host = createHost({ shutdownTimeoutMilliseconds: 1, onError: reporter });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "provider",
+      provides: { value },
+      setup({ lifetime }) {
+        owner = lifetime;
+        const serviceValue = { payload };
+        provided = new WeakRef(serviceValue);
+        return { value: serviceValue };
       },
-      {
-        id: "consumer",
-        plugin: definePlugin({
-          name: "consumer",
-          requires: { value },
-          setup({ lifetime }) {
-            lifetime.defer(() => resume.promise);
-          },
-        }),
+    }),
+    { id: "provider" },
+  );
+  initial.install(
+    definePlugin({
+      name: "consumer",
+      requires: { value },
+      setup({ lifetime }) {
+        lifetime.defer(() => resume.promise);
       },
-    ],
-  });
+    }),
+    { id: "consumer" },
+  );
+  await host.apply(await host.plan(initial));
   const view = host.diagnostics;
   const subscription = view.subscribe(() => {
     observerPayload.notifications++;
@@ -489,7 +492,10 @@ function discardedWriter() {
 }
 
 async function removedInstallation() {
-  const host = createHost({ installations: [{ id: "removed", plugin: empty }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.install(empty, { id: "removed" });
+  await host.apply(await host.plan(initial));
   const installation = host.installation("removed")!;
   await host.start();
   const change = host.change();
@@ -520,10 +526,11 @@ async function rejectedCandidate(stack: boolean) {
 }
 
 async function removedGroup() {
-  const host = createHost({
-    groups: [{ id: "parent" }],
-    installations: [{ id: "owned", plugin: empty, groupId: "parent" }],
-  });
+  const host = createHost();
+  const initial = host.change();
+  const groupParent = initial.group("parent");
+  initial.install(empty, { id: "owned", group: groupParent });
+  await host.apply(await host.plan(initial));
   const group = host.group("parent")!;
   await host.start();
   const change = host.change();
@@ -536,24 +543,22 @@ async function removedGroup() {
 async function lateGroup() {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const host = createHost({
-    groups: [{ id: "parent" }],
-    installations: [
-      {
-        id: "owned",
-        groupId: "parent",
-        plugin: definePlugin({
-          name: "late",
-          setup({ lifetime }) {
-            lifetime.defer(async () => {
-              entered.resolve();
-              await resume.promise;
-            });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  const groupParent = initial.group("parent");
+  initial.install(
+    definePlugin({
+      name: "late",
+      setup({ lifetime }) {
+        lifetime.defer(async () => {
+          entered.resolve();
+          await resume.promise;
+        });
       },
-    ],
-  });
+    }),
+    { id: "owned", group: groupParent },
+  );
+  await host.apply(await host.plan(initial));
   const parent = host.group("parent")!;
   await host.start();
   const remove = host.change();
@@ -647,23 +652,20 @@ async function retainedCandidate(host: Host) {
 async function terminalHandles() {
   const onError = () => undefined;
   const payload = { calls: 0 };
-  const host = createHost({
-    onError,
-    installations: [
-      {
-        id: "owner",
-        origin: { revision: "v1" },
-        plugin: definePlugin({
-          name: "owner",
-          setup({ lifetime }) {
-            lifetime.defer(() => {
-              throw new Error("cleanup failed");
-            });
-          },
-        }),
+  const host = createHost({ onError });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      setup({ lifetime }) {
+        lifetime.defer(() => {
+          throw new Error("cleanup failed");
+        });
       },
-    ],
-  });
+    }),
+    { id: "owner", origin: { revision: "v1" } },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const owner = host.installation("owner")!;
   const draft = host.change();

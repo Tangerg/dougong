@@ -8,7 +8,7 @@
 | --- | --- |
 | 契约 / Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
-| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `InitialInstallation`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue` |
+| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Disposable`, `AsyncDisposable`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
@@ -36,15 +36,15 @@
 
 ## Host 与安装
 
-`start(signal?)` 与 `apply(plan, signal?)` 可取消验证或候选准备。执行前取消不消费 Plan；执行中取消须等待候选清理与恢复，结果区分 `restored` 与 `quarantined`，不会只提前结束外层 Promise。提交后的取消不改写结果。执行期间 `stop()` 与标准异步释放仍拒绝 busy，以防回调等待自己；应用持有并取消原请求信号。完整语义见[执行和结果](../guide/transactions.md#执行和结果)。
+`start(signal?)` 与 `apply(plan, signal?)` 可取消候选准备。执行前取消不消费 Plan；执行中取消须等待候选清理与恢复，结果区分 `restored` 与 `quarantined`，不会只提前结束外层 Promise。提交后的取消不改写结果。执行期间 `stop()` 与标准异步释放仍拒绝 busy，以防回调等待自己；应用持有并取消原请求信号。完整语义见[执行和结果](../guide/transactions.md#执行和结果)。
 
-`HostOptions` 的各项都可省略：`name`、初始 `installations`、初始 `groups`、日志与错误报告端口。可选的 `shutdownTimeoutMilliseconds` 约束每个 Lifetime 的退出等待，`restorationTimeoutMilliseconds` 约束失败后重建旧声明的准备阶段；两者不互相回退，不限制正常启动。每个 Installation ID 在 Host 中唯一，Group ID 也是应用声明的稳定身份。
+`createHost()` 创建空的 Host，初始状态为 `stopped`，修订为零。`HostOptions` 可指定名称、日志、错误报告和期限。可选的 `shutdownTimeoutMilliseconds` 约束每个 Lifetime 的退出等待，`restorationTimeoutMilliseconds` 约束失败后重建旧声明的准备阶段；两者不互相回退，不限制正常启动。每个 Installation ID 在 Host 中唯一，Group ID 也是应用声明的稳定身份。
 
-`createHost` 按初始列表中的每个 Plugin 推断其配置输入；异构列表也保留各自的配对。`InitialInstallation<typeof plugin>` 和 `InstallationOptions<typeof plugin>` 从同一 Plugin 类型派生配置要求。输入允许 `undefined` 时可以省略配置，包括 `void`、可选输入与 schema 默认值；否则必须提供配置。schema 转换后的输出只供 setup 使用，安装声明仍须提供转换前的输入。配置不能反向扩宽 Plugin 类型来通过检查。
+`change.install(plugin, options)` 从 Plugin 推断输入。如果 schema 输入排除了 `undefined`，`InstallationOptions<typeof plugin>` 要求提供配置。规划时捕获验证后的输出，供 setup、重启和回滚复用。
 
 `setup` 接收配置输出的深只读视图：记录字段、嵌套对象、数组与元组都不能修改。调用方仍可提供普通可变输入；Core 捕获输入和验证后的输出，Plugin 不获得这些数据的写权限。schema 的输入与原始输出类型保持各自含义，无 schema 的显式配置类型也遵守同一只读规则。类型保留普通 interface、联合与可选字段；有限数值、稠密数组和普通数据对象等要求仍由运行时捕获边界校验。
 
-`ChangeSet.install` 保留同样的 Plugin 与输入关联。`InstallationArguments<First | Second>` 分发完整的 `[plugin, options]` 元组，`InitialInstallation` 从这条规则投影初始声明。联合 Plugin 与独立选择的配置会被拒绝，`void` 分支也不能掩盖另一个分支必填的输入。在多个 Plugin 中选择时，应保留完整配对：
+`InstallationArguments<First | Second>` 分发完整的 `[plugin, options]` 元组。联合 Plugin 与独立选择的配置会被拒绝，`void` 分支也不能掩盖另一个分支必填的输入。在多个 Plugin 中选择时，应保留完整配对：
 
 ```ts
 const declaration: InstallationArguments<typeof textPlugin | typeof numberPlugin> = useText
@@ -62,8 +62,6 @@ const installation = change.install(...declaration);
 `update` 分别推断 Installation 的 Plugin 合同与本次完整更新值，实际替换声明也必须通过同一作者检查，不能因目标 Installation 的较宽类型而跳过。显式形式为 `update<Declaration, Update>`；原有单一类型参数形式已移除。普通调用保留自动推断与配置、替换分支的关联。
 
 需要传递安装命令时，直接保存 `const install = change.install`，可保留完整签名与已有绑定。针对已知 Plugin 集合的包装函数可以接收 `InstallationArguments<First | Second>` 并展开调用。TypeScript 5.9.3 无法证明任意泛型 `P` 的 `InstallationArguments<P>` 在再次展开后仍保留关联，因此这种泛型装饰器不能直接转发；将它宽化为 `AnyPlugin` 会丢失输入契约。
-
-保存带类型的 Host 选项时，可用 `HostOptions<readonly [typeof firstPlugin, typeof secondPlugin]>` 描述异构列表。显式使用 `AnyPlugin` 或不带类型参数的 `HostOptions` 会擦除具体输入类型，适用于动态加载边界；未知配置仍经过原有的数据捕获与 schema 验证，不增加独立的配置状态。
 
 ```ts
 const change = host.change();

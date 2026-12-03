@@ -21,47 +21,45 @@ it.each(["child", "cleanup"] as const)(
     const reported = Promise.withResolvers<unknown>();
     const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
     let early!: AsyncDisposable;
-    const host = createHost({
-      onError: report,
-      installations: [
-        {
-          id: "provider",
-          plugin: definePlugin({
-            name: "provider",
-            provides: { provider },
-            setup({ lifetime }) {
-              lifetime.defer(releaseProvider);
-              return { provider: 7 };
-            },
-          }),
+    const host = createHost({ onError: report });
+    const initial = host.change();
+    initial.install(
+      definePlugin({
+        name: "provider",
+        provides: { provider },
+        setup({ lifetime }) {
+          lifetime.defer(releaseProvider);
+          return { provider: 7 };
         },
-        {
-          id: "owner",
-          plugin: definePlugin({
-            name: "owner",
-            requires: { provider },
-            provides: { value },
-            setup({ lifetime, dependencies }) {
-              if (kind === "child") {
-                const child = lifetime.child("failed-resource");
-                child.defer(releaseFailed);
-                early = child;
-              } else early = lifetime.defer(releaseFailed);
-              return { value: dependencies.provider };
-            },
-          }),
+      }),
+      { id: "provider" },
+    );
+    initial.install(
+      definePlugin({
+        name: "owner",
+        requires: { provider },
+        provides: { value },
+        setup({ lifetime, dependencies }) {
+          if (kind === "child") {
+            const child = lifetime.child("failed-resource");
+            child.defer(releaseFailed);
+            early = child;
+          } else early = lifetime.defer(releaseFailed);
+          return { value: dependencies.provider };
         },
-        {
-          id: "independent",
-          plugin: definePlugin({
-            name: "independent",
-            setup({ lifetime }) {
-              lifetime.defer(releaseIndependent);
-            },
-          }),
+      }),
+      { id: "owner" },
+    );
+    initial.install(
+      definePlugin({
+        name: "independent",
+        setup({ lifetime }) {
+          lifetime.defer(releaseIndependent);
         },
-      ],
-    });
+      }),
+      { id: "independent" },
+    );
+    await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;
     const plan = await host.plan(host.change());
@@ -92,46 +90,44 @@ it("does not commit a candidate after its early child release fails during prepa
   const provider = service<number>("preparing-release/provider");
   const setupLater = vi.fn<() => void>();
   const value = service<number>("preparing-release/value");
-  const host = createHost({
-    onError() {},
-    installations: [
-      {
-        id: "provider",
-        plugin: definePlugin({
-          name: "provider",
-          provides: { provider },
-          setup({ lifetime }) {
-            lifetime.defer(releaseProvider);
-            return { provider: 7 };
-          },
-        }),
+  const host = createHost({ onError() {} });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "provider",
+      provides: { provider },
+      setup({ lifetime }) {
+        lifetime.defer(releaseProvider);
+        return { provider: 7 };
       },
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          requires: { provider },
-          provides: { value },
-          async setup({ lifetime, dependencies }) {
-            const child = lifetime.child("failed-child");
-            child.defer(() => {
-              throw failure;
-            });
-            await child[Symbol.asyncDispose]().catch(() => undefined);
-            return { value: dependencies.provider };
-          },
-        }),
+    }),
+    { id: "provider" },
+  );
+  initial.install(
+    definePlugin({
+      name: "owner",
+      requires: { provider },
+      provides: { value },
+      async setup({ lifetime, dependencies }) {
+        const child = lifetime.child("failed-child");
+        child.defer(() => {
+          throw failure;
+        });
+        await child[Symbol.asyncDispose]().catch(() => undefined);
+        return { value: dependencies.provider };
       },
-      {
-        id: "later",
-        plugin: definePlugin({
-          name: "later",
-          requires: { value },
-          setup: setupLater,
-        }),
-      },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  initial.install(
+    definePlugin({
+      name: "later",
+      requires: { value },
+      setup: setupLater,
+    }),
+    { id: "later" },
+  );
+  await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
   expect(host.status).toBe("quarantined");
   expect(setupLater).not.toHaveBeenCalled();
@@ -149,30 +145,28 @@ it("blocks an active transition when an unaffected Instance loses a cleanup obli
   const value = service<number>("concurrent-release/value");
   let lifetime!: LifetimeContext;
   let early!: AsyncDisposable;
-  const host = createHost({
-    onError() {},
-    installations: [
-      {
-        id: "failing",
-        plugin: definePlugin({
-          name: "failing",
-          setup(context) {
-            early = context.lifetime.defer(() => {
-              throw new Error("early cleanup failed");
-            });
-          },
-        }),
+  const host = createHost({ onError() {} });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "failing",
+      setup(context) {
+        early = context.lifetime.defer(() => {
+          throw new Error("early cleanup failed");
+        });
       },
-      {
-        id: "changing",
-        plugin: definePlugin({
-          name: "changing",
-          provides: { value },
-          setup: () => ({ value: 1 }),
-        }),
-      },
-    ],
-  });
+    }),
+    { id: "failing" },
+  );
+  initial.install(
+    definePlugin({
+      name: "changing",
+      provides: { value },
+      setup: () => ({ value: 1 }),
+    }),
+    { id: "changing" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
   change.update(host.installation("changing")!, {

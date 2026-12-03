@@ -27,7 +27,7 @@ const options = capturePlainRecord(input, "Adapter options", { fields });
 | Registration 句柄属于另一个 Platform | `TypeError` | `REGISTRATION_FOREIGN` |
 | 加载等待期间 Platform Group 被移除 | `REGISTRATION_UNAVAILABLE` | `PLATFORM_UNAVAILABLE`；应退役该 Platform，不要重试 |
 
-`GROUP_MISSING` 只保留给引用了未声明 Group id 的初始声明，`CHANGE_FOREIGN` 只保留给属于其他 Host 的 ChangeSet。完整列表见[错误码](../reference/errors.md)。
+`CHANGE_FOREIGN` 表示 ChangeSet 来自另一个 Host。完整列表见[错误码](../reference/errors.md)。
 
 ## 检查 Platform 的 Host 替身
 

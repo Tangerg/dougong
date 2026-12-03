@@ -8,23 +8,21 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
   const cleanup = vi.fn<() => Promise<void>>(() => release.promise);
   const value = service<number>("terminal/value");
   const setup = vi.fn<() => void>();
-  const host = createHost({
-    shutdownTimeoutMilliseconds: 10,
-    installations: [
-      {
-        id: "owner",
-        plugin: definePlugin({
-          name: "owner",
-          provides: { value },
-          setup({ lifetime }) {
-            setup();
-            lifetime.defer(cleanup);
-            return { value: 1 };
-          },
-        }),
+  const host = createHost({ shutdownTimeoutMilliseconds: 10 });
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "owner",
+      provides: { value },
+      setup({ lifetime }) {
+        setup();
+        lifetime.defer(cleanup);
+        return { value: 1 };
       },
-    ],
-  });
+    }),
+    { id: "owner" },
+  );
+  await host.apply(await host.plan(initial));
 
   try {
     await host.start();
@@ -90,24 +88,23 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
       if (generation > 1) throw new Error("restoration failed");
     },
   });
-  const host = createHost({
-    installations: [
-      { id: "target", plugin: previous },
-      {
-        id: "independent",
-        plugin: definePlugin({
-          name: "independent",
-          setup({ lifetime }) {
-            lifetime.defer(async () => {
-              entered.resolve();
-              await resume.promise;
-              released.push("independent");
-            });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(previous, { id: "target" });
+  initial.install(
+    definePlugin({
+      name: "independent",
+      setup({ lifetime }) {
+        lifetime.defer(async () => {
+          entered.resolve();
+          await resume.promise;
+          released.push("independent");
+        });
       },
-    ],
-  });
+    }),
+    { id: "independent" },
+  );
+  await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
   change.update(host.installation("target")!, {

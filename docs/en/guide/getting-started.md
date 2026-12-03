@@ -17,9 +17,10 @@ const greeter = definePlugin({
     return { greeter: { greet: (name) => `Hello, ${name}` } };
   },
 });
-const host = createHost({ name: "application",
-  installations: [{ id: "greeter", plugin: greeter }],
-});
+const host = createHost({ name: "application" });
+const initial = host.change();
+initial.install(greeter, { id: "greeter" });
+await host.apply(await host.plan(initial));
 await host.start();
 const message = await host.use(GREETER, (service) => service.greet("Dougong"));
 await host[asyncDisposeSymbol]();

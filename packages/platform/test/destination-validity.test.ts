@@ -20,10 +20,11 @@ it.each([
           });
       },
     });
-    const host = createHost({
-      groups: [{ id: "delivery" }],
-      installations: [{ id: "native", plugin: native }],
-    });
+    const host = createHost();
+    const initial = host.change();
+    initial.group("delivery");
+    initial.install(native, { id: "native" });
+    await host.apply(await host.plan(initial));
     await host.start();
     const group = host.group("delivery")!;
     const entered = deferred<AbortSignal>();

@@ -29,10 +29,10 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
     },
   });
 
-  await using host = createHost({
-    name: "lifetime",
-    installations: [{ id: "editor", plugin: editorPlugin }],
-  });
+  await using host = createHost({ name: "lifetime" });
+  const initial = host.change();
+  initial.install(editorPlugin, { id: "editor" });
+  await host.apply(await host.plan(initial));
   await host.start();
   const acquired = [...trace];
 

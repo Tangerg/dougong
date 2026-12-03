@@ -107,21 +107,20 @@ it("treats different dependency and trigger orders as the same committed descrip
 });
 
 it("rejects a quarantined destination before requesting admission or evaluating a module", async () => {
-  const host = createHost({
-    installations: [
-      {
-        id: "x",
-        plugin: definePlugin({
-          name: "x",
-          setup({ lifetime }) {
-            lifetime.defer(() => {
-              throw new Error("unreleased");
-            });
-          },
-        }),
+  const host = createHost();
+  const initial = host.change();
+  initial.install(
+    definePlugin({
+      name: "x",
+      setup({ lifetime }) {
+        lifetime.defer(() => {
+          throw new Error("unreleased");
+        });
       },
-    ],
-  });
+    }),
+    { id: "x" },
+  );
+  await host.apply(await host.plan(initial));
   const authorize = vi.fn<() => void>();
   const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
   const platform = createPlatform({
@@ -145,7 +144,10 @@ it("rejects a quarantined destination before requesting admission or evaluating 
 });
 
 it("rechecks the destination Group after asynchronous admission and before executing the loader", async () => {
-  const host = createHost({ groups: [{ id: "delivery" }] });
+  const host = createHost();
+  const initial = host.change();
+  initial.group("delivery");
+  await host.apply(await host.plan(initial));
   const group = host.group("delivery")!;
   const entered = deferred();
   const resume = deferred();

@@ -27,7 +27,7 @@ Code that branches on `DougongError.code` or `PlatformError.code` should update 
 | A Registration handle belongs to another Platform | `TypeError` | `REGISTRATION_FOREIGN` |
 | The Platform Group was removed while a load waited | `REGISTRATION_UNAVAILABLE` | `PLATFORM_UNAVAILABLE`; retire the Platform instead of retrying |
 
-`GROUP_MISSING` remains only for initial declarations that reference an undeclared Group id, and `CHANGE_FOREIGN` only for a ChangeSet of another Host. See [Error codes](../reference/errors.md) for the complete list.
+`CHANGE_FOREIGN` identifies a ChangeSet issued by another Host. See [Error codes](../reference/errors.md) for the complete list.
 
 ## Check Platform Host doubles
 

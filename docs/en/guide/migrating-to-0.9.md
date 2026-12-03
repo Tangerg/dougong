@@ -60,7 +60,7 @@ await host.apply(await host.plan(removal));
 await host[asyncDisposeSymbol]();
 ```
 
-Every installation needs a stable `id` unique within its Host. Create groups with `change.group(id, parent)` and remove their ownership subtrees with `change.removeGroup(group)`. Initial declarations can also be supplied through `createHost` options `installations` and `groups`. Query committed identities with `host.installation(id)` and `host.group(id)`.
+Every installation needs a stable `id` unique within its Host. Create groups with `change.group(id, parent)` and remove their ownership subtrees with `change.removeGroup(group)`. Query committed identities with `host.installation(id)` and `host.group(id)`.
 
 Replace waits on old handle ready methods with awaits on `plan`, `apply`, `start` or `stop`. Configuration validation runs during planning; apply uses the captured result. Planning does not execute setup. A running transition publishes the whole change after all candidates have prepared.
 
