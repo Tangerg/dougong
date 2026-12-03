@@ -10,13 +10,13 @@ describe("Registration installation authority", () => {
       id: "shared-name",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["module", { default: valuePlugin("sample", 1) }]])),
+      loader: new MemoryLoader([["module", valuePlugin("sample", 1)]]),
     });
     const second = createPlatform({
       id: "shared-name",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["module", { default: valuePlugin("sample", 2) }]])),
+      loader: new MemoryLoader([["module", valuePlugin("sample", 2)]]),
     });
     const owned = await select(first, "sample", "module");
     const foreign = await select(second, "sample", "module");
@@ -44,7 +44,7 @@ describe("Registration installation authority", () => {
         id: "race",
         host,
         apiVersion: "1.0.0",
-        loader: new MemoryLoader(new Map([["module", { default: valuePlugin("sample", value) }]])),
+        loader: new MemoryLoader([["module", valuePlugin("sample", value)]]),
       }),
     );
     const registrations = await Promise.all(

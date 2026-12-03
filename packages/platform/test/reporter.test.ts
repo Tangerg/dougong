@@ -14,7 +14,7 @@ it("observes a Platform error reporter rejection without changing its commit", a
     id: "reporter",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+    loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
     onError(error) {
       logError(error);
       return pending.promise;
@@ -60,7 +60,7 @@ it("reports observer failures to the console without an onError option", async (
     id: "default-reporter",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+    loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
   });
   const subscription = platform.diagnostics.subscribe(() => {
     throw observerFailure;
@@ -97,7 +97,7 @@ it("observes Core reporter and terminal logger rejections after a Platform commi
     id: "reporter",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+    loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
   });
   const registration = await select(platform, "sample", "sample");
   await host.start();

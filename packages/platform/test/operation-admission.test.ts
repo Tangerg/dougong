@@ -13,7 +13,7 @@ it.each([
   "keeps the first %s cancellation during activation publication",
   async (first, reason) => {
     const host = createHost();
-    const load = vi.fn<(reference: string) => unknown>(() => ({ default: emptyPlugin("sample") }));
+    const load = vi.fn<(reference: string) => unknown>(() => emptyPlugin("sample"));
     const platform = createPlatform({
       id: "reentrant-operation-admission",
       host,

@@ -55,17 +55,11 @@ async function loadPlugin<Reference>(
   signal.throwIfAborted();
   let plugin: AnyPlugin;
   try {
-    if (!loaded || (typeof loaded !== "object" && typeof loaded !== "function")) {
-      throw new TypeError("Loader must return a module object");
-    }
-    const descriptor = Object.getOwnPropertyDescriptor(loaded, "default");
-    if (!descriptor || !("value" in descriptor))
-      throw new TypeError("Module must default-export a Plugin");
-    plugin = capturePluginDeclaration(descriptor.value);
+    plugin = capturePluginDeclaration(loaded);
   } catch (error) {
     throw new PlatformError(
       moduleInvalidCode,
-      `Artifact '${artifact.manifest.name}' does not default-export a valid Plugin`,
+      `Loader for Artifact '${artifact.manifest.name}' returned an invalid Plugin declaration`,
       { cause: error },
     );
   }

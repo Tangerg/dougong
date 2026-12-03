@@ -1,4 +1,10 @@
-import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
+import {
+  createHost,
+  definePlugin,
+  extensionPoint,
+  type AnyPlugin,
+  type ContributionView,
+} from "dougong";
 import { createPlatform, MemoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
 import type { ExampleResult } from "./example.ts";
 
@@ -127,13 +133,13 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
     },
   });
 
-  const modules = new Map<string, unknown>([
-    ["outline-v1", { default: viewPlugin(OUTLINE, "outline", "Outline v1") }],
-    ["outline-v2", { default: viewPlugin(OUTLINE, "outline", "Outline v2") }],
-    ["search-v1", { default: viewPlugin(SEARCH, "search", "Search v1") }],
-    ["search-v2", { default: viewPlugin(SEARCH, "search", "Search v2") }],
-    ["theme-v1", { default: viewPlugin(THEME, "theme", "Theme v1") }],
-    ["theme-v2", { default: viewPlugin(THEME, "theme", "Theme v2") }],
+  const modules = new Map<string, AnyPlugin>([
+    ["outline-v1", viewPlugin(OUTLINE, "outline", "Outline v1")],
+    ["outline-v2", viewPlugin(OUTLINE, "outline", "Outline v2")],
+    ["search-v1", viewPlugin(SEARCH, "search", "Search v1")],
+    ["search-v2", viewPlugin(SEARCH, "search", "Search v2")],
+    ["theme-v1", viewPlugin(THEME, "theme", "Theme v1")],
+    ["theme-v2", viewPlugin(THEME, "theme", "Theme v2")],
   ]);
   await using host = createHost({ name: "hot-module-replacement-example" });
   const initial = host.change();

@@ -29,7 +29,7 @@ try {
     id: "extensions",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map([["counter-v1", { default: counter }]])),
+    loader: new MemoryLoader([["counter-v1", counter]]),
   });
   try {
     const artifact = platform.catalog.add({

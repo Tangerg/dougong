@@ -12,7 +12,7 @@ const platform = createPlatform({
   id: "editor-plugins",
   host,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader(new Map([["formatter-module", { default: formatter }]])),
+  loader: new MemoryLoader([["formatter-module", formatter]]),
   authorizer: new PermissionSet(["workspace:read"]),
 });
 const artifact = platform.catalog.add({

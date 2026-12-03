@@ -19,7 +19,7 @@ it.each(["select", "activate", "dispose"] as const)(
       id: "notifications",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+      loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
       onError: report,
     });
     const artifact = add(platform, "sample", "sample");
@@ -83,7 +83,7 @@ it.each(["after activation", "during notification"] as const)(
       id: "notifications",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+      loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
       onError: report,
     });
     const registration = await select(platform, "sample", "sample");
@@ -130,7 +130,7 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
   });
   const report = vi.fn<(error: unknown) => void>();
   const entered = deferred();
-  const resume = deferred<{ default: ReturnType<typeof emptyPlugin> }>();
+  const resume = deferred<ReturnType<typeof emptyPlugin>>();
   const platform = createPlatform({
     id: "cancel-notifications",
     host: createHost(),
@@ -155,7 +155,7 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
     expect(foreignReport).toHaveBeenCalledWith(observerFailure);
     expect(report).not.toHaveBeenCalled();
   } finally {
-    resume.resolve({ default: emptyPlugin("sample") });
+    resume.resolve(emptyPlugin("sample"));
     await activation;
     await platform[Symbol.asyncDispose]();
   }

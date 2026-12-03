@@ -2,6 +2,10 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 让 Loader 直接返回插件声明
+
+将已捕获的插件直接放入内存表，例如 `new MemoryLoader([[reference, plugin]])`。自定义 `Loader.load` 直接返回声明或解析为声明的 Promise，删掉原来的 `{ default: plugin }` 包装。使用 `ImportLoader` 的 ES 模块继续默认导出插件。
+
 ## 安装已捕获的插件声明
 
 原始对象用 `PluginAuthoring<...>` 标注，交给 `definePlugin` 后再安装或替换。展开已有 Plugin 后也要重新调用 `definePlugin`。显式的 `change.update<Declaration, Update>(...)` 改为 `change.update(installation, update)` 或 `change.update<Declaration>(...)`。未知模块或另一份 Core 创建的声明，用本地 `capturePluginDeclaration` 接收。JavaScript 调用安装、替换或描述操作时也须传入已捕获对象。

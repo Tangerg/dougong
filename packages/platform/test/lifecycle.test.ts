@@ -124,7 +124,7 @@ describe("Platform lifecycle", () => {
         async load() {
           entered.resolve();
           await release.promise;
-          return { default: definePlugin({ name: "sample", setup }) };
+          return definePlugin({ name: "sample", setup });
         },
       },
     });
@@ -194,9 +194,7 @@ describe("Platform lifecycle", () => {
     initial.group("extensions");
     await host.apply(await host.plan(initial));
     const group = host.group("extensions")!;
-    const load = vi.fn<() => { default: ReturnType<typeof emptyPlugin> }>(() => ({
-      default: emptyPlugin("sample"),
-    }));
+    const load = vi.fn<() => ReturnType<typeof emptyPlugin>>(() => emptyPlugin("sample"));
     const platform = createPlatform({
       id: "group",
       host,
@@ -228,7 +226,7 @@ describe("Platform lifecycle", () => {
         host,
         group,
         apiVersion: "1.0.0",
-        loader: new MemoryLoader(new Map()),
+        loader: new MemoryLoader([]),
       }),
     ).toThrow("committed");
   });
@@ -240,7 +238,7 @@ describe("Platform lifecycle", () => {
       id: "observer",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["one", { default: emptyPlugin("sample") }]])),
+      loader: new MemoryLoader([["one", emptyPlugin("sample")]]),
       onError,
     });
     const registration = await select(platform, "sample", "one");
@@ -262,7 +260,7 @@ describe("Platform lifecycle", () => {
       id: "sink",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map()),
+      loader: new MemoryLoader([]),
       onError,
     });
     platform.diagnostics.subscribe(() => {
@@ -280,7 +278,7 @@ describe("Platform lifecycle", () => {
       id: "capture",
       host: first,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["one", { default: emptyPlugin("sample") }]])),
+      loader: new MemoryLoader([["one", emptyPlugin("sample")]]),
     };
     const platform = createPlatform(options);
     options.host = second;
@@ -353,7 +351,7 @@ describe("Platform lifecycle", () => {
       id: "validation",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map()),
+      loader: new MemoryLoader([]),
     };
     expect(() =>
       createPlatform(override === null ? (null as never) : ({ ...options, ...override } as never)),
@@ -398,7 +396,7 @@ it.each(["remove", "dispose"] as const)(
             loading.resolve();
             await holdLoad.promise;
           }
-          return { default: plugin };
+          return plugin;
         },
       },
     });
@@ -434,7 +432,7 @@ it("lets an activation policy await disposal without joining its own callback", 
     id: "policy-disposal",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map([["one", { default: emptyPlugin("sample") }]])),
+    loader: new MemoryLoader([["one", emptyPlugin("sample")]]),
     authorizer: {
       async authorize({ operation }) {
         if (operation === "activate") {

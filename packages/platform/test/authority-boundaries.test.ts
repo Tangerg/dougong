@@ -18,7 +18,7 @@ it.each(["load", "activate"] as const)(
     const host = createHost();
     const setup = vi.fn<() => void>();
     const plugin = definePlugin({ name: "sample", setup });
-    const load = vi.fn<() => { default: typeof plugin }>(() => ({ default: plugin }));
+    const load = vi.fn<() => typeof plugin>(() => plugin);
     const platform = createPlatform({
       id: "invalid-policy",
       host,
@@ -122,7 +122,7 @@ it("rejects a quarantined destination before requesting admission or evaluating 
   );
   await host.apply(await host.plan(initial));
   const authorize = vi.fn<() => void>();
-  const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
+  const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
   const platform = createPlatform({
     id: "destination",
     host,
@@ -151,7 +151,7 @@ it("rechecks the destination Group after asynchronous admission and before execu
   const group = host.group("delivery")!;
   const entered = deferred();
   const resume = deferred();
-  const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
+  const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
   const platform = createPlatform({
     id: "destination",
     host,
@@ -193,7 +193,7 @@ it("does not publish caller cancellation as a selected artifact failure or erase
         }
         entered.resolve();
         await resume.promise;
-        return { default: emptyPlugin("sample") };
+        return emptyPlugin("sample");
       },
     },
   });
@@ -258,9 +258,7 @@ it.each(["validation", "admission"] as const)(
       host,
       apiVersion: "1.0.0",
       loader: {
-        load: (reference: string) => ({
-          default: reference === "pending" ? plugin : emptyPlugin(reference),
-        }),
+        load: (reference: string) => (reference === "pending" ? plugin : emptyPlugin(reference)),
       },
       authorizer: {
         authorize({ artifact, operation }) {
@@ -301,7 +299,7 @@ it.each(["validation", "admission"] as const)(
 it("allows another activation while retired admission is still pending", async () => {
   const started = deferred();
   const resume = deferred();
-  const load = vi.fn<() => unknown>(() => ({ default: emptyPlugin("sample") }));
+  const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
   let first = true;
   const platform = createPlatform({
     id: "retired-load",
@@ -342,7 +340,7 @@ it("uses the adapter receivers and supplies the Artifact descriptor in both admi
     loader: {
       load: vi.fn<(name: string) => unknown>(function (this: unknown, name) {
         expect(this).toBe(platformOptions.loader);
-        return { default: emptyPlugin(name) };
+        return emptyPlugin(name);
       }),
     },
     authorizer: {
@@ -386,7 +384,7 @@ it("keeps the admitted adapter methods for loading and final authorization", asy
     authorizer.authorize = replacementAuthorize;
   });
   const authorizer = { authorize };
-  const loadModule = (name: string) => ({ default: emptyPlugin(name) });
+  const loadModule = (name: string) => emptyPlugin(name);
   const load = vi.fn<typeof loadModule>(loadModule);
   const replacementLoad = vi.fn<typeof loadModule>(loadModule);
   const loader = { load };

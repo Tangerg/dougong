@@ -208,7 +208,7 @@ describe("Catalog and selection ownership", () => {
       id: "prerelease",
       host: createHost(),
       apiVersion: "1.2.3-beta.1",
-      loader: new MemoryLoader(new Map()),
+      loader: new MemoryLoader([]),
     });
     expect(() => add(platform, "sample", "one")).toThrow(
       expect.objectContaining({ code: "API_INCOMPATIBLE" }),

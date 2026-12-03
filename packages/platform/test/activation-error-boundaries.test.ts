@@ -30,7 +30,7 @@ async function preparationFixture(
       load() {
         if (phase === "load") prepare();
         else interceptObservation = true;
-        return { default: emptyPlugin("sample") };
+        return emptyPlugin("sample");
       },
     },
     authorizer: {
@@ -99,7 +99,7 @@ it.each([false, true])(
             rejectLoad = false;
             throw primary;
           }
-          return { default: emptyPlugin("sample") };
+          return emptyPlugin("sample");
         },
       },
     });

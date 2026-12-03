@@ -33,7 +33,7 @@ it.each([
       entered.resolve(signal);
       return resume.promise;
     };
-    const module = { default: emptyPlugin("sample") };
+    const module = emptyPlugin("sample");
     const load = vi.fn<Loader<string>["load"]>((_reference, signal) =>
       stage === "loader" ? wait(signal).then(() => module) : module,
     );

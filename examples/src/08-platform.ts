@@ -34,7 +34,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
     host,
     apiVersion: "1.0.0",
     authorizer: new PermissionSet(["network"]),
-    loader: new MemoryLoader(new Map([["remote", { default: active }]])),
+    loader: new MemoryLoader([["remote", active]]),
   });
   const [registration] = await platform.select([
     platform.catalog.add({

@@ -161,12 +161,10 @@ const platform = createPlatform({
   id: "consumer-delivery",
   host,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader<string>(
-    new Map<string, unknown>([
-      ["module", { default: remote }],
-      ["next", { default: nextRemote }],
-    ]),
-  ),
+  loader: new MemoryLoader<string>([
+    ["module", remote],
+    ["next", nextRemote],
+  ]),
 });
 const [selected] = await platform.select([
   platform.catalog.add({

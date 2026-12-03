@@ -164,7 +164,7 @@ export async function planetScenario(): Promise<ExampleResult> {
     host,
     apiVersion: "1.0.0",
     authorizer: new PermissionSet(["network"]),
-    loader: new MemoryLoader(new Map([[remoteReference, { default: remoteSource }]])),
+    loader: new MemoryLoader([[remoteReference, remoteSource]]),
   });
   const [remote] = await platform.select([
     platform.catalog.add({

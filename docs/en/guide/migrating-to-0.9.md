@@ -124,7 +124,7 @@ const platform = createPlatform({
   id: "application-plugins",
   host: deliveryHost,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader(new Map([["greeter-module", { default: greeter }]])),
+  loader: new MemoryLoader([["greeter-module", greeter]]),
 });
 const artifact = platform.catalog.add({
   revision: "greeter-content-1",

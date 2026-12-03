@@ -74,7 +74,7 @@ Manifest 的输入、输出类型和冻结语义由同一验证 schema 定义。
 
 提交 Core Plan 前，Platform 会为直接安装和更新的 Artifact 请求激活授权。如果该 Plan 还会重启本 Platform 拥有的其他 Artifact，授权使用其已提交的来源。如果无法从已提交的来源恢复匹配的 Manifest，或其 API 范围与当前 Platform 不兼容，整笔变更会在执行前被拒绝。显式将该 Registration 加入激活目标，可按当前选择重新安装。依赖规划失败会记录在本次选中且需要安装或更新的 Registration 上，调用 preview 则只读取状态。Core 接手计划后，如果需要回滚，可能沿用已提交版本原先的准入结果并再次执行其 setup。直接调用 Host 或经其他 Platform 提交的命令也不经过这个 Platform 的准入。
 
-Platform 保留传入的 Loader 和 Authorizer，并在它们自身上调用方法。Loader 是结构协议；ImportLoader 用同一 realm 的动态导入，MemoryLoader 复制模块表，适合测试与受控模块表。PermissionSet 是声明权限集合的 Authorizer 实现，不提供操作系统隔离。
+Platform 保留传入的 Loader 和 Authorizer，并在它们自身上调用方法。Loader 直接返回插件声明或解析为声明的 Promise。Platform 捕获声明，并核对插件名与已准入的 Manifest。ImportLoader 读取同一 realm 内 ES 模块的默认导出。MemoryLoader 复制以引用为键的插件声明表。PermissionSet 是声明权限集合的 Authorizer 实现，不提供操作系统隔离。
 
 `ImportLoader` 实现 `Loader<string>`，只接受原始字符串模块定位值，在运行时同样拒绝 `URL` 及其他对象，不执行隐式字符串转换。应用在创建 Artifact 时用 `url.href` 捕获定位值；目标改变应通过新的 Artifact 修订表达。原生模块解析、缓存和求值的取消限制仍然适用，字符串定位值不代表内容完整性或执行隔离保证。见[加载引用示例](../guide/platform.md#在发行声明中捕获模块定位值)。
 

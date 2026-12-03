@@ -9,11 +9,7 @@ import {
 import type { Artifact, Loader } from "@dougongjs/platform";
 import { DeploymentController } from "../src/deployment-controller";
 
-interface ModuleReference {
-  readonly default: AnyPlugin;
-}
-
-async function createFixture(load: Loader<ModuleReference>["load"] = (reference) => reference) {
+async function createFixture(load: Loader<AnyPlugin>["load"] = (reference) => reference) {
   const host = createHost({ name: "deployment-controller-test" });
   await host.start();
   const deployment = new DeploymentController({
@@ -26,7 +22,7 @@ async function createFixture(load: Loader<ModuleReference>["load"] = (reference)
     deployment.catalog.add({
       revision,
       manifest: { name, version: "1.0.0" },
-      reference: { default: definePlugin({ name, setup() {} }) },
+      reference: definePlugin({ name, setup() {} }),
     });
   const commits: Array<{ stateRevision: number; artifacts: string[] }> = [];
   let observedRevision = host.stateRevision;
@@ -106,7 +102,7 @@ describe("deployment requests", () => {
     const resume = Promise.withResolvers<void>();
     const blockedName = "blocked";
     await using fixture = await createFixture(async (reference) => {
-      if (reference.default.name === blockedName) {
+      if (reference.name === blockedName) {
         loading.resolve();
         await resume.promise;
       }
@@ -138,7 +134,7 @@ describe("deployment requests", () => {
     const unavailableName = "unavailable";
     const loadFailure = new Error("module unavailable");
     await using fixture = await createFixture((reference) => {
-      if (reference.default.name === unavailableName) throw loadFailure;
+      if (reference.name === unavailableName) throw loadFailure;
       return reference;
     });
     const { deployment, artifact, commits } = fixture;
@@ -214,7 +210,7 @@ describe("deployment requests", () => {
     const getter = vi.fn<() => typeof first.manifest>(() => first.manifest);
     const forged = Object.defineProperty({}, "manifest", {
       get: getter,
-    }) as Artifact<ModuleReference>;
+    }) as Artifact<AnyPlugin>;
 
     await expect(deployment.deploy([first, forged])).rejects.toMatchObject({
       code: "ARTIFACT_UNAVAILABLE",
@@ -266,7 +262,7 @@ describe("deployment requests", () => {
     const resume = Promise.withResolvers<void>();
     const loadedNames: string[] = [];
     await using fixture = await createFixture(async (reference) => {
-      loadedNames.push(reference.default.name);
+      loadedNames.push(reference.name);
       loading.resolve();
       await resume.promise;
       return reference;

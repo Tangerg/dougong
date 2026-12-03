@@ -130,7 +130,7 @@ it("retains the previous failure during activation and clears it only after comm
         if (++attempts === 1) throw new Error("first load failed");
         entered.resolve();
         await resume.promise;
-        return { default: emptyPlugin("sample") };
+        return emptyPlugin("sample");
       },
     },
   });

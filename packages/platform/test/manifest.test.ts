@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHost } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { z } from "zod";
 import {
   createPlatform,
@@ -83,7 +83,7 @@ describe("manifest declarations", () => {
           id: "version",
           host: createHost(),
           apiVersion: version,
-          loader: new MemoryLoader(new Map()),
+          loader: new MemoryLoader([]),
         }),
       ).toThrow("semantic version");
     },
@@ -152,21 +152,20 @@ describe("manifest declarations", () => {
 
 describe("loaders and permission policy", () => {
   it("copies the MemoryLoader collection and rejects unknown references", () => {
-    const modules = new Map([["one", { value: 1 }]]);
-    const loader = new MemoryLoader(modules);
-    modules.set("one", { value: 2 });
+    const first = definePlugin({ name: "first", setup() {} });
+    const declarations = new Map([["one", first]]);
+    const loader = new MemoryLoader(declarations);
+    declarations.set("one", definePlugin({ name: "other", setup() {} }));
     const signal = new AbortController().signal;
-    expect(loader.load("one", signal)).toEqual({ value: 1 });
-    expect(() => loader.load("missing", signal)).toThrow("Unknown module");
+    expect(loader.load("one", signal)).toBe(first);
+    expect(() => loader.load("missing", signal)).toThrow("Unknown Plugin");
     expect(() => new MemoryLoader({} as never)).toThrow(TypeError);
   });
 
   it("imports trusted ESM and honors cancellation before evaluating", async () => {
     const loader = new ImportLoader();
     const source = "data:text/javascript,export default 42";
-    expect(
-      ((await loader.load(source, new AbortController().signal)) as { default: number }).default,
-    ).toBe(42);
+    expect(await loader.load(source, new AbortController().signal)).toBe(42);
     const controller = new AbortController();
     controller.abort();
     await expect(loader.load(source, controller.signal)).rejects.toBe(controller.signal.reason);
@@ -185,7 +184,7 @@ describe("loaders and permission policy", () => {
         id: invalid,
         host: createHost(),
         apiVersion: "1.0.0",
-        loader: new MemoryLoader(new Map()),
+        loader: new MemoryLoader([]),
       }),
     ).toThrow(TypeError);
   });

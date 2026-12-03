@@ -38,14 +38,12 @@ export async function declarativePlan(): Promise<ExampleResult> {
     id: "deployment",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader<string>(
-      new Map([
-        ["greeter-v1", { default: greeter("hello-v1") }],
-        ["greeter-v2", { default: greeter("hello-v2") }],
-        ["legacy", { default: legacy }],
-        ["tool", { default: tool }],
-      ]),
-    ),
+    loader: new MemoryLoader<string>([
+      ["greeter-v1", greeter("hello-v1")],
+      ["greeter-v2", greeter("hello-v2")],
+      ["legacy", legacy],
+      ["tool", tool],
+    ]),
   });
   const artifact = (name: string, version: string, reference: string) =>
     deployment.catalog.add({

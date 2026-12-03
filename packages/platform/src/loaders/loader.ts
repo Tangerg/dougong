@@ -1,4 +1,7 @@
+import type { AnyPlugin } from "dougong";
+
 export interface Loader<Reference> {
+  /** Returns a Plugin declaration, synchronously or asynchronously. Platform validates the result. */
   readonly load: (reference: Reference, signal: AbortSignal) => unknown;
 }
 
@@ -10,21 +13,21 @@ export class ImportLoader implements Loader<string> {
       throw new TypeError("ImportLoader reference must be a string");
     const module = await import(/* @vite-ignore */ reference);
     signal.throwIfAborted();
-    return module;
+    return module == null ? undefined : Object.getOwnPropertyDescriptor(module, "default")?.value;
   };
 }
 
 export class MemoryLoader<Reference> implements Loader<Reference> {
-  readonly #modules: ReadonlyMap<unknown, unknown>;
+  readonly #declarations: ReadonlyMap<unknown, AnyPlugin>;
 
   // A copy keeps later changes to the caller's map from changing what this loader serves.
-  constructor(modules: ReadonlyMap<Reference, unknown>) {
-    this.#modules = new Map(modules);
+  constructor(declarations: Iterable<readonly [Reference, AnyPlugin]>) {
+    this.#declarations = new Map(declarations);
   }
 
   readonly load = (reference: Reference, signal: AbortSignal) => {
     signal.throwIfAborted();
-    if (!this.#modules.has(reference)) throw new TypeError("Unknown module reference");
-    return this.#modules.get(reference);
+    if (!this.#declarations.has(reference)) throw new TypeError("Unknown Plugin reference");
+    return this.#declarations.get(reference);
   };
 }

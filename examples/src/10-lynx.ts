@@ -129,12 +129,10 @@ export async function lynxScenario(): Promise<ExampleResult> {
     host,
     apiVersion: "1.0.0",
     authorizer: new PermissionSet(["filesystem:read"]),
-    loader: new MemoryLoader(
-      new Map([
-        ["explorer-v1", { default: explorerPlugin("Explorer", "README.md") }],
-        ["explorer-v2", { default: explorerPlugin("Files", "GUIDE.md") }],
-      ]),
-    ),
+    loader: new MemoryLoader([
+      ["explorer-v1", explorerPlugin("Explorer", "README.md")],
+      ["explorer-v2", explorerPlugin("Files", "GUIDE.md")],
+    ]),
   });
   const artifact = (version: string, reference: string) =>
     platform.catalog.add({

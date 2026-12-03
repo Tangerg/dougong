@@ -55,7 +55,7 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
     id: "selection-diagnostic-isolation",
     host: source,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map<string, unknown>()),
+    loader: new MemoryLoader<string>([]),
     onError: report,
   });
   const artifact = add(platform, "sample", "sample");
@@ -101,7 +101,7 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
     id: "activation-diagnostic-isolation",
     host: source,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map([["sample", { default: plugin }]])),
+    loader: new MemoryLoader([["sample", plugin]]),
     onError: report,
   });
   const registration = await select(platform, "sample", "sample");
@@ -137,7 +137,7 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
   });
   const report = vi.fn<(error: unknown) => void>();
   const entered = deferred();
-  const loading = deferred<{ default: ReturnType<typeof emptyPlugin> }>();
+  const loading = deferred<ReturnType<typeof emptyPlugin>>();
   const platform = createPlatform({
     id: "disposal-diagnostic-isolation",
     host: source,
@@ -173,7 +173,7 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
   } finally {
     unreadable = false;
     const cleanup = platform[Symbol.asyncDispose]();
-    loading.resolve({ default: emptyPlugin("sample") });
+    loading.resolve(emptyPlugin("sample"));
     await activation;
     subscription[Symbol.dispose]();
     await cleanup;

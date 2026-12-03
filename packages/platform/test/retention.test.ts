@@ -20,7 +20,7 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
     return handle;
   });
   async function rejectDisposal() {
-    const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
+    const loader = { load: () => definePlugin({ name: "sample", setup() {} }) };
     const authorizer = { authorize() {} };
     const onError = () => {};
     const platform = createPlatform({
@@ -115,19 +115,17 @@ async function abandonPreparation(
     load(_reference: object, signal: AbortSignal) {
       signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
       if (phase === "module") return stall();
-      return {
-        default: definePlugin({
-          name: "example",
-          configuration: {
-            "~standard": {
-              version: 1,
-              vendor: "test",
-              validate: (input) => (phase === "validation" ? stall() : { value: input }),
-            },
+      return definePlugin({
+        name: "example",
+        configuration: {
+          "~standard": {
+            version: 1,
+            vendor: "test",
+            validate: (input) => (phase === "validation" ? stall() : { value: input }),
           },
-          setup() {},
-        }),
-      };
+        },
+        setup() {},
+      });
     },
   };
   const reference = {};
@@ -187,7 +185,7 @@ it("a retained Catalog releases its Platform and delivery ports after disposal",
 
 it("releases admission, loader and error reporting capabilities while application code retains the disposed Platform", async () => {
   async function dispose() {
-    const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
+    const loader = { load: () => definePlugin({ name: "sample", setup() {} }) };
     const authorizer = { authorize() {} };
     const onError = () => {};
     const host = createHost();

@@ -26,7 +26,7 @@ it.each([false, true])(
       id: "terminal-observation",
       host: source,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map<string, unknown>()),
+      loader: new MemoryLoader<string>([]),
     });
     const notifications: string[] = [];
     const subscription = platform.diagnostics.subscribe(() => {

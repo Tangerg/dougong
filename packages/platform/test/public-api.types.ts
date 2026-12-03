@@ -52,11 +52,13 @@ const busyBlocker: ActivationBlocker["code"] = "PLATFORM_BUSY";
 void [loadingBlocker, validationBlocker, permissionBlocker, busyBlocker];
 
 const plugin = definePlugin({ name: "types", setup() {} });
+// @ts-expect-error MemoryLoader takes declarations produced by Core.
+new MemoryLoader([["module", { default: plugin }]]);
 const platform = createPlatform({
   id: "types",
   host: createHost(),
   apiVersion: "1.0.0",
-  loader: new MemoryLoader(new Map([["module", { default: plugin }]])),
+  loader: new MemoryLoader([["module", plugin]]),
   async onError() {},
 });
 expectTypeOf<NonNullable<PlatformOptions<unknown>["onError"]>>().toEqualTypeOf<
@@ -162,7 +164,7 @@ async function usePlatform() {
     id: "scope",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map<string, unknown>()),
+    loader: new MemoryLoader<string>([]),
   });
   const [selected] = await owned.select([
     owned.catalog.add({

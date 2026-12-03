@@ -27,7 +27,7 @@ describe("selection and activation races", () => {
             entered.resolve();
             await release.promise;
           }
-          return { default: valuePlugin("sample", reference === "old" ? 1 : 2) };
+          return valuePlugin("sample", reference === "old" ? 1 : 2);
         },
       },
     });
@@ -67,7 +67,7 @@ describe("selection and activation races", () => {
             await release.promise;
             signal.throwIfAborted();
           }
-          return { default: emptyPlugin(reference) };
+          return emptyPlugin(reference);
         },
       },
     });
@@ -98,10 +98,10 @@ describe("selection and activation races", () => {
     const release = deferred();
     const setup = vi.fn<() => void>(() => undefined);
     const host = createHost();
-    const load = vi.fn<() => Promise<{ default: AnyPlugin }>>(async () => {
+    const load = vi.fn<() => Promise<AnyPlugin>>(async () => {
       entered.resolve();
       await release.promise;
-      return { default: definePlugin({ name: "sample", setup }) };
+      return definePlugin({ name: "sample", setup });
     });
     const platform = createPlatform({
       id: "concurrent",
@@ -138,7 +138,7 @@ describe("selection and activation races", () => {
             entered.resolve();
             await release.promise;
           }
-          return { default: emptyPlugin("sample") };
+          return emptyPlugin("sample");
         },
       },
     });
@@ -178,7 +178,7 @@ describe("selection and activation races", () => {
       apiVersion: "1.0.0",
       loader: {
         load(reference: string) {
-          return { default: reference === "old" ? old : valuePlugin("sample", 2) };
+          return reference === "old" ? old : valuePlugin("sample", 2);
         },
       },
     });
@@ -218,7 +218,7 @@ describe("selection and activation races", () => {
       apiVersion: "1.0.0",
       loader: {
         load() {
-          return { default: plugin };
+          return plugin;
         },
       },
     });
@@ -253,7 +253,7 @@ describe("selection and activation races", () => {
         async load() {
           entered.resolve();
           await release.promise;
-          return { default: definePlugin({ name: "sample", setup }) };
+          return definePlugin({ name: "sample", setup });
         },
       },
     });
@@ -301,7 +301,7 @@ describe("selection and activation races", () => {
       apiVersion: "1.0.0",
       loader: {
         load() {
-          return { default: emptyPlugin("sample") };
+          return emptyPlugin("sample");
         },
       },
     });
@@ -336,7 +336,7 @@ describe("selection and activation races", () => {
             entered.resolve();
             await gate.promise;
           }
-          return { default: modules.get(reference) };
+          return modules.get(reference);
         },
       },
     });
@@ -371,7 +371,7 @@ describe("selection and activation races", () => {
             entered.resolve();
             await gate.promise;
           }
-          return { default: emptyPlugin(name) };
+          return emptyPlugin(name);
         },
       },
     });
@@ -433,7 +433,7 @@ it("withdraws a loaded activation while another activation owns the Core handoff
           loading.resolve();
           await releaseLoader.promise;
         }
-        return { default: emptyPlugin(name) };
+        return emptyPlugin(name);
       },
     },
     authorizer: {
@@ -548,7 +548,7 @@ it.each(["revision", "quarantine"] as const)(
       id: "stale-admission",
       host,
       apiVersion: "1.0.0",
-      loader: { load: (reference: string) => ({ default: emptyPlugin(reference) }) },
+      loader: { load: (reference: string) => emptyPlugin(reference) },
       authorizer: {
         authorize({ operation }, signal) {
           if (operation === "activate" && hold) {

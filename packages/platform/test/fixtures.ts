@@ -29,15 +29,13 @@ export function emptyPlugin(name: string) {
   return definePlugin({ name, setup() {} });
 }
 
-export function fixture(modules: ReadonlyMap<string, AnyPlugin> = new Map()) {
+export function fixture(declarations: ReadonlyMap<string, AnyPlugin> = new Map()) {
   const host = createHost();
   const platform = createPlatform({
     id: "test",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(
-      new Map([...modules].map(([reference, plugin]) => [reference, { default: plugin }])),
-    ),
+    loader: new MemoryLoader(declarations),
   });
   return { host, platform };
 }

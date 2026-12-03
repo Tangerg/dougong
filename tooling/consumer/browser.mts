@@ -141,7 +141,7 @@ async function verifyResources() {
       id: "browser-delivery",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([[reference, { default: counter }]])),
+      loader: new MemoryLoader([[reference, counter]]),
     });
     try {
       const artifact = platform.catalog.add({

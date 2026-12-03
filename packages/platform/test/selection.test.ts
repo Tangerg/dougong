@@ -24,7 +24,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
         });
         entered.resolve();
         await release.promise;
-        return { default: emptyPlugin(name) };
+        return emptyPlugin(name);
       },
     },
   });
@@ -74,7 +74,7 @@ it("keeps a pending removal superseded after the original artifact is selected a
       async load(name: string) {
         entered.resolve();
         await release.promise;
-        return { default: emptyPlugin(name) };
+        return emptyPlugin(name);
       },
     },
   });

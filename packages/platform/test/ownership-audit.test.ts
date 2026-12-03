@@ -120,7 +120,7 @@ it.each(["validation", "admission", "setup", "release"] as const)(
       id: "reentry",
       host,
       apiVersion: "1.0.0",
-      loader: { load: () => ({ default: plugin }) },
+      loader: { load: () => plugin },
       authorizer: {
         async authorize({ operation }) {
           if (phase === "admission" && operation === "activate") await probe();
@@ -141,7 +141,7 @@ it("does not pin withdrawn artifact references or loaded plugins for a live Plat
     id: "cache-lifetime",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: { load: (reference: { plugin: AnyPlugin }) => ({ default: reference.plugin }) },
+    loader: { load: (reference: { plugin: AnyPlugin }) => reference.plugin },
   });
   async function retired() {
     const plugin = emptyPlugin("retired");
@@ -173,7 +173,7 @@ it("detaches an aborted caller while a different caller still waits on a shared 
       async load() {
         entered.resolve();
         await resume.promise;
-        return { default: emptyPlugin("sample") };
+        return emptyPlugin("sample");
       },
     },
   });

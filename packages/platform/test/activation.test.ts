@@ -65,7 +65,7 @@ describe("activation compilation", () => {
       loader: {
         load(reference: string) {
           order.push("load:" + reference);
-          return { default: modules.get(reference) };
+          return modules.get(reference);
         },
       },
     });
@@ -184,12 +184,10 @@ describe("activation compilation", () => {
       id: "restore",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(
-        new Map([
-          ["one", { default: valuePlugin("sample", 1) }],
-          ["two", { default: broken }],
-        ]),
-      ),
+      loader: new MemoryLoader([
+        ["one", valuePlugin("sample", 1)],
+        ["two", broken],
+      ]),
       authorizer: {
         authorize({ operation, artifact }) {
           if (operation !== "activate") return;
@@ -234,12 +232,10 @@ describe("activation compilation", () => {
       id: "observe",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(
-        new Map([
-          ["one", { default: valuePlugin("sample", 1) }],
-          ["two", { default: valuePlugin("sample", 2) }],
-        ]),
-      ),
+      loader: new MemoryLoader([
+        ["one", valuePlugin("sample", 1)],
+        ["two", valuePlugin("sample", 2)],
+      ]),
     });
     const registration = await select(platform, "sample", "one");
     await host.start();
@@ -430,7 +426,7 @@ describe("activation compilation", () => {
             entered.resolve();
             await release.promise;
           }
-          return { default: emptyPlugin(reference) };
+          return emptyPlugin(reference);
         },
       },
     });
@@ -449,7 +445,7 @@ describe("activation compilation", () => {
 
   it("reauthorizes cached code before a new generation is committed", async () => {
     const plugin = emptyPlugin("sample");
-    const load = vi.fn<() => { default: typeof plugin }>(() => ({ default: plugin }));
+    const load = vi.fn<() => typeof plugin>(() => plugin);
     const host = createHost();
     let allowActivation = false;
     const operations: string[] = [];
@@ -486,10 +482,10 @@ describe("activation compilation", () => {
         requires: { value: optional(VALUE) },
         setup,
       });
-      const modules = new Map<string, unknown>([
-        ["provider1", { default: valuePlugin("provider", 1) }],
-        ["provider2", { default: valuePlugin("provider", 2) }],
-        ["consumer1", { default: consumer }],
+      const modules = new Map<string, AnyPlugin>([
+        ["provider1", valuePlugin("provider", 1)],
+        ["provider2", valuePlugin("provider", 2)],
+        ["consumer1", consumer],
       ]);
       const admitted: string[] = [];
       let deny = false;
@@ -588,19 +584,19 @@ describe("activation compilation", () => {
     null,
     5,
     {},
-    { default: {} },
+    { default: emptyPlugin("sample") },
     {
-      get default() {
+      get name() {
         throw new Error("getter");
       },
     },
-  ])("rejects invalid module boundaries", async (module) => {
+  ])("rejects invalid loaded declarations", async (declaration) => {
     const host = createHost();
     const platform = createPlatform({
       id: "invalid-module",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader(new Map([["one", module]])),
+      loader: { load: () => declaration },
     });
     const registration = await select(platform, "sample", "one");
     await expect(platform.activate([registration])).rejects.toMatchObject({
