@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost } from "dougong";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 import { emptyPlugin, nextTurn, select } from "./fixtures";
 
 // Promise-returning callbacks stay unmocked because Vitest also observes mock Promise results.
@@ -14,7 +14,7 @@ it("observes a Platform error reporter rejection without changing its commit", a
     id: "reporter",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
+    load: memoryLoader([["sample", emptyPlugin("sample")]]),
     onError(error) {
       logError(error);
       return pending.promise;
@@ -60,7 +60,7 @@ it("reports observer failures to the console without an onError option", async (
     id: "default-reporter",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
+    load: memoryLoader([["sample", emptyPlugin("sample")]]),
   });
   const subscription = platform.diagnostics.subscribe(() => {
     throw observerFailure;
@@ -97,7 +97,7 @@ it("observes Core reporter and terminal logger rejections after a Platform commi
     id: "reporter",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
+    load: memoryLoader([["sample", emptyPlugin("sample")]]),
   });
   const registration = await select(platform, "sample", "sample");
   await host.start();

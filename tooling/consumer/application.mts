@@ -23,7 +23,7 @@ import {
 } from "dougong/advanced";
 import { bridge, computed } from "@dougongjs/reactive";
 import type * as Reactive from "@dougongjs/reactive";
-import { createPlatform, MemoryLoader } from "@dougongjs/platform";
+import { createPlatform, memoryLoader } from "@dougongjs/platform";
 import { verifyObservationBoundary } from "./observation-boundary.mjs";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -163,7 +163,7 @@ const platform = createPlatform({
   id: "consumer-delivery",
   host,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader<string>([
+  load: memoryLoader<string>([
     ["module", remote],
     ["next", nextRemote],
   ]),

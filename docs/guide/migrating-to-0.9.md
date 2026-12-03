@@ -116,7 +116,7 @@ for (const id of commands.get()) {
 用稳定 `id` 和完整 `host` 创建 Platform；原来的 installer 选项由 `host` 和可选的已提交 `group` 取代。先把带有显式 `revision` 的 Artifact 加入 Catalog，再选择并激活。
 
 ```ts
-import { createPlatform, MemoryLoader } from "@dougongjs/platform";
+import { createPlatform, memoryLoader } from "@dougongjs/platform";
 
 const deliveryHost = createHost();
 await deliveryHost.start();
@@ -124,7 +124,7 @@ const platform = createPlatform({
   id: "application-plugins",
   host: deliveryHost,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader([["greeter-module", greeter]]),
+  load: memoryLoader([["greeter-module", greeter]]),
 });
 const artifact = platform.catalog.add({
   revision: "greeter-content-1",

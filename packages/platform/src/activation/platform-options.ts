@@ -1,6 +1,6 @@
 import { capturePlainRecord, recordFields } from "dougong/advanced";
 import type { Awaitable, Group, Host } from "dougong";
-import { PermissionSet, type Authorizer } from "../admission/permissions.js";
+import { allowPermissions, type Authorizer } from "../admission/permissions.js";
 import { isConcreteVersion, isRegistrationIdPart } from "../artifacts/manifest.js";
 import type { Loader } from "../loaders/loader.js";
 
@@ -9,19 +9,9 @@ export interface PlatformOptions<Reference> {
   readonly host: Host;
   readonly group?: Group;
   readonly apiVersion: string;
-  readonly loader: Loader<Reference>;
-  readonly authorizer?: Authorizer;
+  readonly load: Loader<Reference>;
+  readonly authorize?: Authorizer;
   readonly onError?: (error: unknown) => Awaitable<void>;
-}
-
-export interface CapturedPlatformOptions<Reference> {
-  readonly id: string;
-  readonly apiVersion: string;
-  readonly host: Host;
-  readonly group: Group | undefined;
-  readonly load: Loader<Reference>["load"];
-  readonly authorize: Authorizer["authorize"];
-  readonly report: (error: unknown) => void;
 }
 
 const optionFields = recordFields<PlatformOptions<unknown>>()(
@@ -29,16 +19,22 @@ const optionFields = recordFields<PlatformOptions<unknown>>()(
   "host",
   "group",
   "apiVersion",
-  "loader",
-  "authorizer",
+  "load",
+  "authorize",
   "onError",
 );
 
-export function capturePlatformOptions<Reference>(
-  options: PlatformOptions<Reference>,
-): CapturedPlatformOptions<Reference> {
+export function capturePlatformOptions<Reference>(options: PlatformOptions<Reference>) {
   const declaration = capturePlainRecord(options, "Platform options", { fields: optionFields });
-  const { id, host, group, apiVersion, loader, authorizer, onError } = declaration;
+  const {
+    id,
+    host,
+    group,
+    apiVersion,
+    load,
+    authorize = allowPermissions(),
+    onError,
+  } = declaration;
   if (!isRegistrationIdPart(id))
     throw new TypeError("Platform id must be a non-empty trimmed Unicode identifier");
   if (!isConcreteVersion(apiVersion))
@@ -55,21 +51,17 @@ export function capturePlatformOptions<Reference>(
   }
   if (group !== undefined && host.group(group.id) !== group)
     throw new TypeError("Platform Group must be committed in its Host");
-  const load = loader?.load;
-  if (typeof load !== "function") throw new TypeError("Platform loader must implement load()");
-  const policy = authorizer === undefined ? new PermissionSet() : authorizer;
-  const authorize = policy?.authorize;
-  if (typeof authorize !== "function")
-    throw new TypeError("Platform authorizer must implement authorize()");
+  if (typeof load !== "function") throw new TypeError("Platform load must be a function");
+  if (typeof authorize !== "function") throw new TypeError("Platform authorize must be a function");
   if (onError !== undefined && typeof onError !== "function")
     throw new TypeError("Platform onError must be a function");
-  return Object.freeze<CapturedPlatformOptions<Reference>>({
+  return Object.freeze({
     id,
     apiVersion,
     host,
     group,
-    load: (reference, signal) => Reflect.apply(load, loader, [reference, signal]),
-    authorize: (request, signal) => Reflect.apply(authorize, policy, [request, signal]),
+    load,
+    authorize,
     // Console methods are namespace operations, so the default sink needs no receiver.
     report: createReporter(onError ?? console.error),
   });

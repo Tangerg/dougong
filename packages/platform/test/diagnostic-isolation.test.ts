@@ -1,6 +1,6 @@
 import { createHost, definePlugin, type Host } from "dougong";
 import { expect, it, vi } from "vitest";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
 
 function withDiagnosticReader(host: Host, read: Host["diagnostics"]["get"]): Host {
@@ -55,7 +55,7 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
     id: "selection-diagnostic-isolation",
     host: source,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader<string>([]),
+    load: memoryLoader<string>([]),
     onError: report,
   });
   const artifact = add(platform, "sample", "sample");
@@ -101,7 +101,7 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
     id: "activation-diagnostic-isolation",
     host: source,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["sample", plugin]]),
+    load: memoryLoader([["sample", plugin]]),
     onError: report,
   });
   const registration = await select(platform, "sample", "sample");
@@ -142,11 +142,9 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
     id: "disposal-diagnostic-isolation",
     host: source,
     apiVersion: "1.0.0",
-    loader: {
-      load() {
-        entered.resolve();
-        return loading.promise;
-      },
+    load() {
+      entered.resolve();
+      return loading.promise;
     },
     onError: report,
   });

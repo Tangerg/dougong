@@ -6,7 +6,7 @@ import {
   service,
   type ContributionView,
 } from "dougong";
-import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
+import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
 import { expectFailure, type ExampleResult } from "./example.ts";
 
@@ -128,8 +128,8 @@ export async function lynxScenario(): Promise<ExampleResult> {
     id: "workspace-extensions",
     host,
     apiVersion: "1.0.0",
-    authorizer: new PermissionSet(["filesystem:read"]),
-    loader: new MemoryLoader([
+    authorize: allowPermissions(["filesystem:read"]),
+    load: memoryLoader([
       ["explorer-v1", explorerPlugin("Explorer", "README.md")],
       ["explorer-v2", explorerPlugin("Files", "GUIDE.md")],
     ]),

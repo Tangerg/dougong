@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "dougong";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 import {
   add,
   deferred,
@@ -129,12 +129,10 @@ describe("Platform lifecycle", () => {
       id: "late",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load() {
-          entered.resolve();
-          await release.promise;
-          return definePlugin({ name: "sample", setup });
-        },
+      async load() {
+        entered.resolve();
+        await release.promise;
+        return definePlugin({ name: "sample", setup });
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -233,7 +231,7 @@ describe("Platform lifecycle", () => {
       host,
       group,
       apiVersion: "1.0.0",
-      loader: { load },
+      load,
     });
     const registration = await select(platform, "sample", "one");
     await platform.activate([registration]);
@@ -259,7 +257,7 @@ describe("Platform lifecycle", () => {
         host,
         group,
         apiVersion: "1.0.0",
-        loader: new MemoryLoader([]),
+        load: memoryLoader([]),
       }),
     ).toThrow("committed");
   });
@@ -271,7 +269,7 @@ describe("Platform lifecycle", () => {
       id: "observer",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([["one", emptyPlugin("sample")]]),
+      load: memoryLoader([["one", emptyPlugin("sample")]]),
       onError,
     });
     const registration = await select(platform, "sample", "one");
@@ -293,7 +291,7 @@ describe("Platform lifecycle", () => {
       id: "sink",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([]),
+      load: memoryLoader([]),
       onError,
     });
     platform.diagnostics.subscribe(() => {
@@ -311,7 +309,7 @@ describe("Platform lifecycle", () => {
       id: "capture",
       host: first,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([["one", emptyPlugin("sample")]]),
+      load: memoryLoader([["one", emptyPlugin("sample")]]),
     };
     const platform = createPlatform(options);
     options.host = second;
@@ -376,15 +374,15 @@ describe("Platform lifecycle", () => {
     { id: "" },
     { host: {} },
     { host: { ...createHost(), group: undefined } },
-    { loader: {} },
-    { authorizer: {} },
+    { load: {} },
+    { authorize: {} },
     { onError: {} },
   ])("validates Platform constructor capabilities", (override) => {
     const options = {
       id: "validation",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([]),
+      load: memoryLoader([]),
     };
     expect(() =>
       createPlatform(override === null ? (null as never) : ({ ...options, ...override } as never)),
@@ -423,14 +421,12 @@ it.each(["remove", "dispose"] as const)(
       id: "real-release",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load(reference: string) {
-          if (reference === "two") {
-            loading.resolve();
-            await holdLoad.promise;
-          }
-          return plugin;
-        },
+      async load(reference: string) {
+        if (reference === "two") {
+          loading.resolve();
+          await holdLoad.promise;
+        }
+        return plugin;
       },
     });
     await host.start();
@@ -465,14 +461,12 @@ it("lets an activation policy await disposal without joining its own callback", 
     id: "policy-disposal",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["one", emptyPlugin("sample")]]),
-    authorizer: {
-      async authorize({ operation }) {
-        if (operation === "activate") {
-          await platform[Symbol.asyncDispose]();
-          completed.resolve();
-        }
-      },
+    load: memoryLoader([["one", emptyPlugin("sample")]]),
+    async authorize({ operation }) {
+      if (operation === "activate") {
+        await platform[Symbol.asyncDispose]();
+        completed.resolve();
+      }
     },
   });
   const registration = await select(platform, "sample", "one");

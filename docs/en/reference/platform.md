@@ -1,6 +1,6 @@
 # Platform specification
 
-`@dougongjs/platform` depends only on formal `dougong` public entrypoints. Runtime exports are `createPlatform`, `defineManifest`, `MemoryLoader`, `ImportLoader`, `PermissionSet`, `PlatformError` and `PermissionDeniedError`.
+`@dougongjs/platform` depends only on formal `dougong` public entrypoints. Runtime exports are `createPlatform`, `defineManifest`, `memoryLoader`, `importPlugin`, `allowPermissions`, `PlatformError` and `PermissionDeniedError`.
 
 Type exports: `Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationStatus`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
 
@@ -24,7 +24,7 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 
 `PlatformOptions.id` distinguishes delivery namespaces in a shared Host. Optional `group` must already be committed in the given Host. Application code supplies the application API version through `PlatformOptions.apiVersion`. Platform captures that version and checks the compatibility range declared by `Manifest.apiVersion`. Host is the Core execution boundary.
 
-Platform captures `Loader.load` and `Authorizer.authorize` at construction and invokes each with its original object as `this`. Load and activation admission use the same captured method. Application code can update policy through state owned by the Authorizer.
+Platform captures the standalone `load` and `authorize` callbacks at construction. Both admission phases use the same callback. Application code can read the current policy in its closure. Bind methods that require a receiver before passing them to Platform.
 
 An Artifact's `origin.revision` is a caller-supplied content or release identity, never a clock-generated version. Reuse requires the revision and validated Manifest of the same committed Installation to match the selection. The order of dependencies, activation events and permissions does not affect that match. Registration's `selectionRevision` rejects stale activation. `activeOrigin` derives from Installation origin, which is already correct inside Core commit notifications.
 
@@ -76,9 +76,9 @@ Declaration reading, validation and error-formatting failures report [`MANIFEST_
 
 Before submitting a Core Plan, Platform requests activation admission for direct installations and updates. If the Plan restarts another Artifact owned by this Platform, admission uses its committed origin. A missing or invalid committed origin, an incompatible API range, or an admission denial stops the entire change before setup. Explicitly targeting the affected Registration lets Platform restore its selected Artifact. Dependency planning failures are recorded on selected Registrations that require installation or an update. Preview is read-only. Once Core accepts the plan, rollback can run setup again for previously committed revisions using their prior admission. Direct Host commands and commands from other Platforms operate outside this Platform’s admission hook.
 
-Platform keeps the Loader and Authorizer it was given and calls their methods on them. A Loader returns a Plugin declaration or a promise for one. Platform captures that declaration and checks its name against the admitted Manifest. ImportLoader reads the default export of a same-realm ES module. MemoryLoader copies a table of Plugin declarations keyed by reference. PermissionSet implements Authorizer with a declared permission set and provides no operating-system isolation.
+The loader returns a Plugin declaration or a promise for one. Platform captures the declaration and checks its name against the admitted Manifest. `importPlugin` reads the default export of a same-realm ES module. `memoryLoader` copies a table of Plugin declarations keyed by reference. `allowPermissions` creates an authorizer from a set of granted permissions.
 
-`ImportLoader` implements `Loader<string>`. It accepts primitive string module specifiers and rejects `URL` and other objects at runtime without implicit string conversion. Applications capture `url.href` when declaring an Artifact; a changed target requires another Artifact revision. Native module resolution, caching and evaluation cancellation limits still apply. A string specifier does not guarantee content integrity or execution isolation. See the [loading reference example](../guide/platform.md#capture-module-specifiers-in-artifact-declarations).
+`importPlugin` implements `Loader<string>`. It accepts primitive string module specifiers and rejects `URL` and other objects at runtime without implicit string conversion. Applications capture `url.href` when declaring an Artifact; a changed target requires another Artifact revision. Native module resolution, caching and evaluation cancellation limits still apply. A string specifier does not guarantee content integrity or execution isolation. See the [loading reference example](../guide/platform.md#capture-module-specifiers-in-artifact-declarations).
 
 Other `Loader<Reference>` implementations may define their own opaque reference protocols, including object identities. Platform does not deep-clone those references. Their meaning, mapping stability and integrity guarantees belong to the corresponding Loader and cannot be inferred from the generic type.
 

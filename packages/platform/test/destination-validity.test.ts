@@ -34,7 +34,7 @@ it.each([
       return resume.promise;
     };
     const module = emptyPlugin("sample");
-    const load = vi.fn<Loader<string>["load"]>((_reference, signal) =>
+    const load = vi.fn<Loader<string>>((_reference, signal) =>
       stage === "loader" ? wait(signal).then(() => module) : module,
     );
     const platform = createPlatform({
@@ -42,11 +42,9 @@ it.each([
       host,
       group,
       apiVersion: "1.0.0",
-      loader: { load },
-      authorizer: {
-        authorize: ({ operation }, signal) =>
-          operation === "load" && stage === "load admission" ? wait(signal) : undefined,
-      },
+      load,
+      authorize: ({ operation }, signal) =>
+        operation === "load" && stage === "load admission" ? wait(signal) : undefined,
     });
     const target = await select(platform, "sample", "sample");
     const attempt = platform.activate([target]).catch((error: unknown) => error);

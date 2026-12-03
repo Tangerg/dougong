@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost } from "dougong";
-import { createPlatform, ImportLoader } from "../src";
+import { createPlatform, importPlugin } from "../src";
 import { add, deferred } from "./fixtures";
 
 it.each(["selection", "admission"] as const)(
@@ -98,14 +98,12 @@ function importFixture(initialRevision: string) {
     id: "imports",
     host,
     apiVersion: "1.0.0",
-    loader: new ImportLoader(),
-    authorizer: {
-      async authorize({ origin, operation }) {
-        if (operation === "load" && origin.revision === initialRevision) {
-          entered.resolve();
-          await resume.promise;
-        }
-      },
+    load: importPlugin,
+    async authorize({ origin, operation }) {
+      if (operation === "load" && origin.revision === initialRevision) {
+        entered.resolve();
+        await resume.promise;
+      }
     },
   });
   return { host, platform, info, entered, resume };

@@ -6,14 +6,14 @@ Manifest `dependencies` is a plain object with Registration names as keys and se
 
 ```ts
 import { asyncDisposeSymbol } from "dougong";
-import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
+import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 
 const platform = createPlatform({
   id: "editor-plugins",
   host,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader([["formatter-module", formatter]]),
-  authorizer: new PermissionSet(["workspace:read"]),
+  load: memoryLoader([["formatter-module", formatter]]),
+  authorize: allowPermissions(["workspace:read"]),
 });
 const artifact = platform.catalog.add({
   revision: "formatter-content-1",
@@ -48,20 +48,20 @@ Submit related targets as one `select([firstArtifact, secondArtifact])` request.
 
 Combined additions, updates and removals compile to one Core Plan. A removal on its own passes no activation roots: `platform.activate([], { remove: [obsolete] })`. Deleting a Catalog entry forgets discovery data; it does not implicitly remove selected or running capabilities.
 
-A separate Host is an assembly boundary. ImportLoader in the same realm is not a permission sandbox. Untrusted-code execution requires a separate process, Worker or WASM executor with explicit permissions, communication and termination protocols.
+A separate Host is an assembly boundary. `importPlugin` in the same realm is not a permission sandbox. Untrusted-code execution requires a separate process, Worker or WASM executor with explicit permissions, communication and termination protocols.
 
 ## Capture module specifiers in artifact declarations
 
-The built-in `ImportLoader` accepts only string module specifiers and rejects `URL` objects at runtime. Read `url.href` when declaring an Artifact instead of retaining a mutable URL until asynchronous admission completes:
+The built-in `importPlugin` accepts only string module specifiers and rejects `URL` objects at runtime. Read `url.href` when declaring an Artifact instead of retaining a mutable URL until asynchronous admission completes:
 
 ```ts
-import { createPlatform, ImportLoader } from "@dougongjs/platform";
+import { createPlatform, importPlugin } from "@dougongjs/platform";
 
 const importedPlugins = createPlatform({
   id: "imported-plugins",
   host,
   apiVersion: "1.0.0",
-  loader: new ImportLoader(),
+  load: importPlugin,
 });
 const artifact = importedPlugins.catalog.add({
   revision: "formatter-content-1",
@@ -72,7 +72,7 @@ const artifact = importedPlugins.catalog.add({
 
 Mutating the original URL cannot change the captured string. To change the loading target, add another Artifact revision, select it and activate it. Native import caching still applies; a new Artifact revision does not automatically clear the cache for the same module specifier.
 
-The generic `Loader<Reference>` protocol still permits opaque object identities. Platform preserves that identity without deep-cloning it or guessing its meaning; the corresponding Loader defines how its reference stably identifies an artifact. ImportLoader's string contract does not change those Loaders' reference models.
+The generic `Loader<Reference>` protocol still permits opaque object identities. Platform preserves that identity without deep-cloning it or guessing its meaning; the corresponding Loader defines how its reference stably identifies an artifact. The string contract of `importPlugin` does not change those Loaders' reference models.
 
 ## Deriving activation from action declarations
 

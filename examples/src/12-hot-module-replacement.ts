@@ -5,7 +5,7 @@ import {
   type AnyPlugin,
   type ContributionView,
 } from "dougong";
-import { createPlatform, MemoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
+import { createPlatform, memoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
 import type { ExampleResult } from "./example.ts";
 
 interface View {
@@ -150,7 +150,7 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
     id: "workbench-extensions",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader<string>(modules),
+    load: memoryLoader<string>(modules),
   });
 
   await platform.select(

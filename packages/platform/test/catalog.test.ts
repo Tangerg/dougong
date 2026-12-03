@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, type ConfigurationValue } from "dougong";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("Catalog and selection ownership", () => {
@@ -208,7 +208,7 @@ describe("Catalog and selection ownership", () => {
       id: "prerelease",
       host: createHost(),
       apiVersion: "1.2.3-beta.1",
-      loader: new MemoryLoader([]),
+      load: memoryLoader([]),
     });
     expect(() => add(platform, "sample", "one")).toThrow(
       expect.objectContaining({ code: "API_INCOMPATIBLE" }),

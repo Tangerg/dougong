@@ -7,10 +7,10 @@ export type {
   RegistrationSnapshot,
   RegistrationStatus,
 } from "./activation/registration.js";
-export { ImportLoader, MemoryLoader, type Loader } from "./loaders/loader.js";
+export { importPlugin, memoryLoader, type Loader } from "./loaders/loader.js";
 export {
   PermissionDeniedError,
-  PermissionSet,
+  allowPermissions,
   type Authorizer,
   type AdmissionRequest,
 } from "./admission/permissions.js";

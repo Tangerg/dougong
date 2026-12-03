@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createHost } from "dougong";
 import { SnapshotPublisher } from "dougong/advanced";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 import { add, deferred, emptyPlugin, nextTurn, select } from "./fixtures";
 
 it.each(["select", "activate", "dispose"] as const)(
@@ -19,7 +19,7 @@ it.each(["select", "activate", "dispose"] as const)(
       id: "notifications",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
+      load: memoryLoader([["sample", emptyPlugin("sample")]]),
       onError: report,
     });
     const artifact = add(platform, "sample", "sample");
@@ -83,7 +83,7 @@ it.each(["after activation", "during notification"] as const)(
       id: "notifications",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([["sample", emptyPlugin("sample")]]),
+      load: memoryLoader([["sample", emptyPlugin("sample")]]),
       onError: report,
     });
     const registration = await select(platform, "sample", "sample");
@@ -135,12 +135,10 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
     id: "cancel-notifications",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      load(_reference: string, signal: AbortSignal) {
-        signal.addEventListener("abort", () => publisher.invalidate(), { once: true });
-        entered.resolve();
-        return resume.promise;
-      },
+    load(_reference: string, signal: AbortSignal) {
+      signal.addEventListener("abort", () => publisher.invalidate(), { once: true });
+      entered.resolve();
+      return resume.promise;
     },
     onError: report,
   });

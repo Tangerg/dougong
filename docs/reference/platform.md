@@ -1,6 +1,6 @@
 # Platform 规范
 
-`@dougongjs/platform` 仅依赖 `dougong` 的正式公开入口。运行值导出 `createPlatform`、`defineManifest`、`MemoryLoader`、`ImportLoader`、`PermissionSet`、`PlatformError`、`PermissionDeniedError`。
+`@dougongjs/platform` 仅依赖 `dougong` 的正式公开入口。运行值导出 `createPlatform`、`defineManifest`、`memoryLoader`、`importPlugin`、`allowPermissions`、`PlatformError`、`PermissionDeniedError`。
 
 类型导出：`Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationStatus`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
 
@@ -24,7 +24,7 @@ Catalog 在添加 Artifact 时生成冻结的 `artifact.origin`，包含 `kind`�
 
 `PlatformOptions.id` 区分同一 Host 中的交付命名空间。可选 `group` 必须已提交并属于给定 Host。应用代码通过 `PlatformOptions.apiVersion` 提供应用 API 版本，Platform 捕获该版本并校验 `Manifest.apiVersion` 声明的兼容范围。Host 是 Core 的执行边界。
 
-创建 Platform 时捕获 `Loader.load` 和 `Authorizer.authorize`，调用时使用各自的原对象作为 `this`。加载前和最终激活的准入使用同一个捕获的方法。应用可以通过 Authorizer 自己的状态更新策略。
+Platform 在创建时捕获独立的 `load` 和 `authorize` 函数。两个准入阶段调用同一授权函数。应用可在闭包内读取当前策略。若适配器依赖 `this`，创建 Platform 时传入已绑定的方法。
 
 Artifact 的 `origin.revision` 是调用方给定的内容或发行身份；没有依赖时钟生成的版本。复用要求同一已提交 Installation 上的 revision 和经验证的 Manifest 都与选择一致。依赖键、激活事件和权限的声明顺序不影响匹配。Registration 的 `selectionRevision` 用于拒绝过期激活。`activeOrigin` 由 Installation origin 派生，Core 提交通知中已经能够看到正确来源。
 
@@ -76,9 +76,9 @@ Manifest dependencies 负责发行依赖；Plugin requires 负责真实能力绑
 
 提交 Core Plan 前，Platform 会为直接安装和更新的 Artifact 请求激活授权。如果该 Plan 还会重启本 Platform 拥有的其他 Artifact，授权使用其已提交的来源。如果无法从已提交的来源恢复匹配的 Manifest，或其 API 范围与当前 Platform 不兼容，整笔变更会在执行前被拒绝。显式将该 Registration 加入激活目标，可按当前选择重新安装。依赖规划失败会记录在本次选中且需要安装或更新的 Registration 上，调用 preview 则只读取状态。Core 接手计划后，如果需要回滚，可能沿用已提交版本原先的准入结果并再次执行其 setup。直接调用 Host 或经其他 Platform 提交的命令也不经过这个 Platform 的准入。
 
-Platform 保留传入的 Loader 和 Authorizer，并在它们自身上调用方法。Loader 直接返回插件声明或解析为声明的 Promise。Platform 捕获声明，并核对插件名与已准入的 Manifest。ImportLoader 读取同一 realm 内 ES 模块的默认导出。MemoryLoader 复制以引用为键的插件声明表。PermissionSet 是声明权限集合的 Authorizer 实现，不提供操作系统隔离。
+加载函数返回插件声明或解析为声明的 Promise。Platform 捕获声明，并核对插件名与已准入的 Manifest。`importPlugin` 读取同一 realm 内 ES 模块的默认导出，`memoryLoader` 按引用复制插件声明表。`allowPermissions` 根据应用授予的权限生成授权函数。
 
-`ImportLoader` 实现 `Loader<string>`，只接受原始字符串模块定位值，在运行时同样拒绝 `URL` 及其他对象，不执行隐式字符串转换。应用在创建 Artifact 时用 `url.href` 捕获定位值；目标改变应通过新的 Artifact 修订表达。原生模块解析、缓存和求值的取消限制仍然适用，字符串定位值不代表内容完整性或执行隔离保证。见[加载引用示例](../guide/platform.md#在发行声明中捕获模块定位值)。
+`importPlugin` 实现 `Loader<string>`，只接受原始字符串模块定位值，在运行时同样拒绝 `URL` 及其他对象，不执行隐式字符串转换。应用在创建 Artifact 时用 `url.href` 捕获定位值；目标改变应通过新的 Artifact 修订表达。原生模块解析、缓存和求值的取消限制仍然适用，字符串定位值不代表内容完整性或执行隔离保证。见[加载引用示例](../guide/platform.md#在发行声明中捕获模块定位值)。
 
 其他 `Loader<Reference>` 可以定义自己的不透明引用协议，包括对象身份。Platform 不深克隆这种引用；其含义、映射稳定性及完整性保证由对应 Loader 拥有，不能从泛型类型推断。
 

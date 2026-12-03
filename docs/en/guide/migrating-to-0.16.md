@@ -18,9 +18,9 @@ Change the final argument of `events.on` and `contributions.add` from `{ lifetim
 
 Subscriptions returned by custom Readables, Host diagnostics views and contribution views, as well as contribution leases, must finish `[Symbol.dispose]()` synchronously. Returning a Promise or another thenable gives the releasing caller a `TypeError`. Resources that need asynchronous cleanup can register with a Lifetime using `Symbol.asyncDispose`.
 
-## Return declarations from Loaders
+## Pass loading and admission functions
 
-Pass captured declarations to `MemoryLoader`, for example `new MemoryLoader([[reference, plugin]])`. A custom `Loader.load` returns the declaration or a promise for it. Remove the old `{ default: plugin }` wrapper. With `ImportLoader`, keep publishing the plugin as the ES module’s default export.
+Replace the `loader` and `authorizer` options with `load` and `authorize` functions. Bind methods that require a receiver, for example `load: adapter.load.bind(adapter)`. Use `load: memoryLoader([[reference, plugin]])` for an in-memory table, `load: importPlugin` for native modules and `authorize: allowPermissions(grants)` for a fixed permission set. Custom loaders return a Plugin declaration or a promise for it. ES modules still export the Plugin as their default.
 
 ## Read Manifest data records
 
@@ -109,7 +109,7 @@ await platform.activate([], { remove: [obsolete] });
 `PlatformOptions.logger` is replaced by `onError?: (error) => Awaitable<void>`, the same shape as `HostOptions.onError`. Platform only reports observer failures and never needed four log methods. Without the option it still writes to `console.error`. `isLogger` from `dougong` and `captureLogger` from `dougong/advanced` are removed with it; `Logger` describes only the plugin's `context.logger` and no longer takes a type parameter.
 
 ```ts
-const platform = createPlatform({ id, host, apiVersion, loader, onError: (error) => log.error(error) });
+const platform = createPlatform({ id, host, apiVersion, load, onError: (error) => log.error(error) });
 ```
 
 ## Install the first declarations through a Plan

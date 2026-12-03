@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, optional, service, type AnyPlugin } from "dougong";
-import { createPlatform, MemoryLoader, type Platform } from "../src";
+import { createPlatform, memoryLoader, type Platform } from "../src";
 import { ActivationPlan } from "../src/activation/plan";
 import { RegistrationRecord } from "../src/activation/registration";
 import { add, deferred, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
@@ -14,8 +14,8 @@ describe("activation compilation", () => {
       id: "preview",
       host,
       apiVersion: "1.0.0",
-      loader: { load },
-      authorizer: { authorize },
+      load,
+      authorize,
     });
     const registration = await select(platform, "sample", "one");
     const report = platform.preview([registration]);
@@ -62,11 +62,9 @@ describe("activation compilation", () => {
       id: "closure",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        load(reference: string) {
-          order.push("load:" + reference);
-          return modules.get(reference);
-        },
+      load(reference: string) {
+        order.push("load:" + reference);
+        return modules.get(reference);
       },
     });
     const dependency = await select(platform, "dependency", "dependency");
@@ -184,16 +182,14 @@ describe("activation compilation", () => {
       id: "restore",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([
+      load: memoryLoader([
         ["one", valuePlugin("sample", 1)],
         ["two", broken],
       ]),
-      authorizer: {
-        authorize({ operation, origin }) {
-          if (operation !== "activate") return;
-          admitted.push(origin.revision);
-          if (origin.revision !== permitted) throw new Error("denied");
-        },
+      authorize({ operation, origin }) {
+        if (operation !== "activate") return;
+        admitted.push(origin.revision);
+        if (origin.revision !== permitted) throw new Error("denied");
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -232,7 +228,7 @@ describe("activation compilation", () => {
       id: "observe",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([
+      load: memoryLoader([
         ["one", valuePlugin("sample", 1)],
         ["two", valuePlugin("sample", 2)],
       ]),
@@ -313,7 +309,7 @@ describe("activation compilation", () => {
       id: "contradiction",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: { load },
+      load,
     });
     const dependency = await select(platform, "dependency", "dependency");
     const consumer = await select(platform, "consumer", "consumer", {
@@ -414,20 +410,16 @@ describe("activation compilation", () => {
       id: "admission",
       host,
       apiVersion: "1.0.0",
-      authorizer: {
-        authorize({ origin }) {
-          if (origin.manifest.name === "root" && !allowed) throw new Error("revoked");
-        },
+      authorize({ origin }) {
+        if (origin.manifest.name === "root" && !allowed) throw new Error("revoked");
       },
-      loader: {
-        async load(reference: string) {
-          loaded.push(reference);
-          if (reference === "dependency") {
-            entered.resolve();
-            await release.promise;
-          }
-          return emptyPlugin(reference);
-        },
+      async load(reference: string) {
+        loaded.push(reference);
+        if (reference === "dependency") {
+          entered.resolve();
+          await release.promise;
+        }
+        return emptyPlugin(reference);
       },
     });
     const dependency = await select(platform, "dependency", "dependency");
@@ -453,13 +445,11 @@ describe("activation compilation", () => {
       id: "policy",
       host,
       apiVersion: "1.0.0",
-      loader: { load },
-      authorizer: {
-        authorize(request) {
-          operations.push(request.operation);
-          if (request.operation === "activate" && !allowActivation)
-            throw new Error("activation denied");
-        },
+      load,
+      authorize(request) {
+        operations.push(request.operation);
+        if (request.operation === "activate" && !allowActivation)
+          throw new Error("activation denied");
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -493,13 +483,11 @@ describe("activation compilation", () => {
         id: "rebind",
         host,
         apiVersion: "1.0.0",
-        loader: new MemoryLoader(modules),
-        authorizer: {
-          authorize({ operation, origin }) {
-            if (operation !== "activate") return;
-            admitted.push(origin.manifest.name + "/" + origin.revision);
-            if (deny && origin.manifest.name === "consumer") throw new Error("consumer denied");
-          },
+        load: memoryLoader(modules),
+        authorize({ operation, origin }) {
+          if (operation !== "activate") return;
+          admitted.push(origin.manifest.name + "/" + origin.revision);
+          if (deny && origin.manifest.name === "consumer") throw new Error("consumer denied");
         },
       });
       const provider = await select(platform, "provider", "provider1");
@@ -596,7 +584,7 @@ describe("activation compilation", () => {
       id: "invalid-module",
       host,
       apiVersion: "1.0.0",
-      loader: { load: () => declaration },
+      load: () => declaration,
     });
     const registration = await select(platform, "sample", "one");
     await expect(platform.activate([registration])).rejects.toMatchObject({
@@ -627,10 +615,8 @@ describe("activation compilation", () => {
       id: "loader-failure",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        load() {
-          throw reason;
-        },
+      load() {
+        throw reason;
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -650,10 +636,8 @@ describe("activation compilation", () => {
       id: "failure",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: {
-        load() {
-          throw reason;
-        },
+      load() {
+        throw reason;
       },
     });
     const registration = await select(platform, "sample", "one");

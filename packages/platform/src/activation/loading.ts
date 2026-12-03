@@ -12,10 +12,7 @@ import type { Loader } from "../loaders/loader.js";
 import { authorizeArtifact } from "./authorization.js";
 import { callAdapter } from "./call-adapter.js";
 
-export function createModuleLoader<Reference>(
-  load: Loader<Reference>["load"],
-  authorize: Authorizer["authorize"],
-) {
+export function createModuleLoader<Reference>(load: Loader<Reference>, authorize: Authorizer) {
   const loads = new WeakMap<Artifact<Reference>, SharedLoad>();
   return (artifact: Artifact<Reference>, signal: AbortSignal) => {
     signal.throwIfAborted();
@@ -37,7 +34,7 @@ export function createModuleLoader<Reference>(
 }
 
 async function loadPlugin<Reference>(
-  load: Loader<Reference>["load"],
+  load: Loader<Reference>,
   artifact: Artifact<Reference>,
   signal: AbortSignal,
 ): Promise<AnyPlugin> {

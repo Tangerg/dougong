@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, type AnyPlugin } from "dougong";
-import { createPlatform, defineManifest, PermissionSet, type Authorizer } from "../src";
+import { createPlatform, defineManifest, allowPermissions, type Authorizer } from "../src";
 import {
   add,
   deferred,
@@ -23,13 +23,11 @@ it.each(["load", "activate"] as const)(
       id: "invalid-policy",
       host,
       apiVersion: "1.0.0",
-      loader: { load },
-      authorizer: {
-        authorize({ operation }) {
-          return operation === phase
-            ? ((phase === "load" ? false : Promise.resolve(false)) as never)
-            : undefined;
-        },
+      load,
+      authorize({ operation }) {
+        return operation === phase
+          ? ((phase === "load" ? false : Promise.resolve(false)) as never)
+          : undefined;
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -127,8 +125,8 @@ it("rejects a quarantined destination before requesting admission or evaluating 
     id: "destination",
     host,
     apiVersion: "1.0.0",
-    loader: { load },
-    authorizer: { authorize },
+    load,
+    authorize,
   });
   const registration = await select(platform, "sample", "one");
   await host.start();
@@ -157,12 +155,10 @@ it("rechecks the destination Group after asynchronous admission and before execu
     host,
     group,
     apiVersion: "1.0.0",
-    loader: { load },
-    authorizer: {
-      async authorize() {
-        entered.resolve();
-        await resume.promise;
-      },
+    load,
+    async authorize() {
+      entered.resolve();
+      await resume.promise;
     },
   });
   const registration = await select(platform, "sample", "one");
@@ -185,16 +181,14 @@ it("does not publish caller cancellation as a selected artifact failure or erase
     id: "retry",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      async load() {
-        if (first) {
-          first = false;
-          throw new Error("invalid module");
-        }
-        entered.resolve();
-        await resume.promise;
-        return emptyPlugin("sample");
-      },
+    async load() {
+      if (first) {
+        first = false;
+        throw new Error("invalid module");
+      }
+      entered.resolve();
+      await resume.promise;
+      return emptyPlugin("sample");
     },
   });
   const registration = await select(platform, "sample", "one");
@@ -222,7 +216,7 @@ it("cannot hide a denied permission by replacing the request array's filter", ()
   Object.setPrototypeOf(permissions, { __proto__: Array.prototype, filter: () => [] });
   const manifest = { ...defineManifest({ name: "policy", version: "1.0.0" }), permissions };
   expect(() =>
-    new PermissionSet().authorize(
+    allowPermissions()(
       {
         origin: { kind: "artifact", platformId: "policy", revision: "r", manifest },
         operation: "activate",
@@ -265,19 +259,11 @@ it.each(["validation", "admission"] as const)(
       id: "preparation",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        load: (reference: string) => (reference === "pending" ? plugin : emptyPlugin(reference)),
-      },
-      authorizer: {
-        authorize({ origin, operation }) {
-          if (
-            phase === "admission" &&
-            operation === "activate" &&
-            origin.manifest.name === "pending"
-          )
-            return pause();
-          return undefined;
-        },
+      load: (reference: string) => (reference === "pending" ? plugin : emptyPlugin(reference)),
+      authorize({ origin, operation }) {
+        if (phase === "admission" && operation === "activate" && origin.manifest.name === "pending")
+          return pause();
+        return undefined;
       },
     });
     const pending = await select(platform, "pending", "pending");
@@ -313,15 +299,13 @@ it("allows another activation while retired admission is still pending", async (
     id: "retired-load",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: { load },
-    authorizer: {
-      async authorize({ operation }) {
-        if (operation === "load" && first) {
-          first = false;
-          started.resolve();
-          await resume.promise;
-        }
-      },
+    load,
+    async authorize({ operation }) {
+      if (operation === "load" && first) {
+        first = false;
+        started.resolve();
+        await resume.promise;
+      }
     },
   });
   const registration = await select(platform, "sample", "sample");
@@ -343,19 +327,15 @@ it("allows another activation while retired admission is still pending", async (
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it("uses the adapter receivers and shares the Catalog origin through preview, admission and commit", async () => {
+it("calls standalone callbacks and shares the Catalog origin through preview, admission and commit", async () => {
   const platformOptions = {
-    loader: {
-      load: vi.fn<(name: string) => unknown>(function (this: unknown, name) {
-        expect(this).toBe(platformOptions.loader);
-        return emptyPlugin(name);
-      }),
-    },
-    authorizer: {
-      authorize: vi.fn<Authorizer["authorize"]>(function (this: unknown) {
-        expect(this).toBe(platformOptions.authorizer);
-      }),
-    },
+    load: vi.fn<(name: string) => unknown>(function (this: unknown, name) {
+      expect(this).toBeUndefined();
+      return emptyPlugin(name);
+    }),
+    authorize: vi.fn<Authorizer>(function (this: unknown) {
+      expect(this).toBeUndefined();
+    }),
   };
   const platform = createPlatform({
     id: "adapters",
@@ -370,7 +350,7 @@ it("uses the adapter receivers and shares the Catalog origin through preview, ad
   await platform.activate([record]);
   expect(record.activeOrigin).toBe(origin);
   expect(record.installation?.origin).toBe(origin);
-  const requests = platformOptions.authorizer.authorize.mock.calls.map(([request]) => request);
+  const requests = platformOptions.authorize.mock.calls.map(([request]) => request);
   expect(requests).toEqual([
     {
       origin,
@@ -387,32 +367,25 @@ it("uses the adapter receivers and shares the Catalog origin through preview, ad
     expect(request.origin).not.toHaveProperty("reference");
     expect(request.origin).not.toHaveProperty("configuration");
   }
-  expect(platformOptions.loader.load).toHaveBeenCalledOnce();
+  expect(platformOptions.load).toHaveBeenCalledOnce();
   await platform[Symbol.asyncDispose]();
 });
 
-it("keeps the admitted adapter methods for loading and final authorization", async () => {
+it("keeps the captured callbacks for loading and final authorization", async () => {
   const refusal = new Error("Refused final admission");
-  const replacementAuthorize = vi.fn<Authorizer["authorize"]>();
-  const authorize = vi.fn<Authorizer["authorize"]>(({ operation }) => {
+  const replacementAuthorize = vi.fn<Authorizer>();
+  const authorize = vi.fn<Authorizer>(({ operation }) => {
     if (operation === "activate") throw refusal;
-    authorizer.authorize = replacementAuthorize;
+    options.authorize = replacementAuthorize;
   });
-  const authorizer = { authorize };
   const loadModule = (name: string) => emptyPlugin(name);
   const load = vi.fn<typeof loadModule>(loadModule);
   const replacementLoad = vi.fn<typeof loadModule>(loadModule);
-  const loader = { load };
   const host = createHost();
-  const platform = createPlatform({
-    id: "adapters",
-    host,
-    apiVersion: "1.0.0",
-    loader,
-    authorizer,
-  });
+  const options = { id: "adapters", host, apiVersion: "1.0.0", load, authorize };
+  const platform = createPlatform(options);
   const registration = await select(platform, "sample", "sample");
-  loader.load = replacementLoad;
+  options.load = replacementLoad;
 
   try {
     await expect(platform.activate([registration])).rejects.toBe(refusal);

@@ -21,7 +21,7 @@ const detach = onAbort(controller.signal, () => called++);
 detach();
 controller.abort();
 assert.equal(called, 0);
-const { createPlatform, MemoryLoader } = await import("@dougongjs/platform");
+const { createPlatform, memoryLoader } = await import("@dougongjs/platform");
 assert.equal(disposeSymbol, Symbol.for("Symbol.dispose"));
 assert.equal(asyncDisposeSymbol, Symbol.for("Symbol.asyncDispose"));
 
@@ -52,7 +52,7 @@ const platform = createPlatform({
   id: "fallback",
   host,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader(new Map()),
+  load: memoryLoader(new Map()),
 });
 assert.equal("undefined" in host, false);
 assert.equal("undefined" in platform, false);

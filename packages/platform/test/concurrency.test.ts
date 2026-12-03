@@ -21,14 +21,12 @@ describe("selection and activation races", () => {
       id: "selection",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load(reference: string) {
-          if (reference === "old") {
-            entered.resolve();
-            await release.promise;
-          }
-          return valuePlugin("sample", reference === "old" ? 1 : 2);
-        },
+      async load(reference: string) {
+        if (reference === "old") {
+          entered.resolve();
+          await release.promise;
+        }
+        return valuePlugin("sample", reference === "old" ? 1 : 2);
       },
     });
     const registration = await select(platform, "sample", "old");
@@ -59,16 +57,14 @@ describe("selection and activation races", () => {
       id: "sharing",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load(reference: string, signal: AbortSignal) {
-          loaded.push(reference);
-          if (reference === "dependency") {
-            entered.resolve();
-            await release.promise;
-            signal.throwIfAborted();
-          }
-          return emptyPlugin(reference);
-        },
+      async load(reference: string, signal: AbortSignal) {
+        loaded.push(reference);
+        if (reference === "dependency") {
+          entered.resolve();
+          await release.promise;
+          signal.throwIfAborted();
+        }
+        return emptyPlugin(reference);
       },
     });
     const dependency = await select(platform, "dependency", "dependency");
@@ -107,7 +103,7 @@ describe("selection and activation races", () => {
       id: "concurrent",
       host,
       apiVersion: "1.0.0",
-      loader: { load },
+      load,
     });
     const registration = await select(platform, "sample", "one");
     await host.start();
@@ -132,14 +128,12 @@ describe("selection and activation races", () => {
       id: "retry",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load() {
-          if (++calls === 1) {
-            entered.resolve();
-            await release.promise;
-          }
-          return emptyPlugin("sample");
-        },
+      async load() {
+        if (++calls === 1) {
+          entered.resolve();
+          await release.promise;
+        }
+        return emptyPlugin("sample");
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -176,10 +170,8 @@ describe("selection and activation races", () => {
       id: "commit",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        load(reference: string) {
-          return reference === "old" ? old : valuePlugin("sample", 2);
-        },
+      load(reference: string) {
+        return reference === "old" ? old : valuePlugin("sample", 2);
       },
     });
     const registration = await select(platform, "sample", "old");
@@ -216,10 +208,8 @@ describe("selection and activation races", () => {
       id: "late-cancel",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        load() {
-          return plugin;
-        },
+      load() {
+        return plugin;
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -249,12 +239,10 @@ describe("selection and activation races", () => {
       id: "remove-load",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load() {
-          entered.resolve();
-          await release.promise;
-          return definePlugin({ name: "sample", setup });
-        },
+      async load() {
+        entered.resolve();
+        await release.promise;
+        return definePlugin({ name: "sample", setup });
       },
     });
     const registration = await select(platform, "sample", "one");
@@ -278,8 +266,8 @@ describe("selection and activation races", () => {
       id: "observer-cancel",
       host,
       apiVersion: "1.0.0",
-      loader: { load },
-      authorizer: { authorize },
+      load,
+      authorize,
     });
     const registration = await select(platform, "sample", "one");
     let disposal: Promise<void> | undefined;
@@ -299,10 +287,8 @@ describe("selection and activation races", () => {
       id: "identity",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        load() {
-          return emptyPlugin("sample");
-        },
+      load() {
+        return emptyPlugin("sample");
       },
     });
     const artifact = add(platform, "sample", "one");
@@ -330,14 +316,12 @@ describe("selection and activation races", () => {
       id: "core-change",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load(reference: string) {
-          if (reference === "root") {
-            entered.resolve();
-            await gate.promise;
-          }
-          return modules.get(reference);
-        },
+      async load(reference: string) {
+        if (reference === "root") {
+          entered.resolve();
+          await gate.promise;
+        }
+        return modules.get(reference);
       },
     });
     const dependency = await select(platform, "dependency", "dependency");
@@ -365,14 +349,12 @@ describe("selection and activation races", () => {
       id: "committed-origins",
       host,
       apiVersion: "1.0.0",
-      loader: {
-        async load(name: string) {
-          if (name === "root") {
-            entered.resolve();
-            await gate.promise;
-          }
-          return emptyPlugin(name);
-        },
+      async load(name: string) {
+        if (name === "root") {
+          entered.resolve();
+          await gate.promise;
+        }
+        return emptyPlugin(name);
       },
     });
     const dependency = await select(platform, "dependency", "dependency");
@@ -427,22 +409,18 @@ it("withdraws a loaded activation while another activation owns the Core handoff
     id: "handoff",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      async load(name: string) {
-        if (name === "queued") {
-          loading.resolve();
-          await releaseLoader.promise;
-        }
-        return emptyPlugin(name);
-      },
+    async load(name: string) {
+      if (name === "queued") {
+        loading.resolve();
+        await releaseLoader.promise;
+      }
+      return emptyPlugin(name);
     },
-    authorizer: {
-      async authorize({ operation, origin }) {
-        if (operation === "activate" && origin.manifest.name === "first") {
-          admissionEntered.resolve();
-          await releaseAdmission.promise;
-        }
-      },
+    async authorize({ operation, origin }) {
+      if (operation === "activate" && origin.manifest.name === "first") {
+        admissionEntered.resolve();
+        await releaseAdmission.promise;
+      }
     },
   });
   const queued = await select(platform, "queued", "queued");
@@ -479,24 +457,22 @@ it.each(["select", "remove", "dispose"] as const)(
       id: "projection",
       host: createHost(),
       apiVersion: "1.0.0",
-      loader: {
-        load(_reference: string, signal: AbortSignal) {
-          signal.addEventListener("abort", () => {
-            const snapshot = platform.diagnostics.get();
-            observed.push({
-              status: snapshot.status,
-              live: platform
-                .registrations()
-                .map((registration) => registration.selectedArtifact.origin.revision),
-              projected: Object.values(snapshot.registrations).map((registration) => {
-                assert.isDefined(registration);
-                return registration.selectedOrigin.revision;
-              }),
-            });
+      load(_reference: string, signal: AbortSignal) {
+        signal.addEventListener("abort", () => {
+          const snapshot = platform.diagnostics.get();
+          observed.push({
+            status: snapshot.status,
+            live: platform
+              .registrations()
+              .map((registration) => registration.selectedArtifact.origin.revision),
+            projected: Object.values(snapshot.registrations).map((registration) => {
+              assert.isDefined(registration);
+              return registration.selectedOrigin.revision;
+            }),
           });
-          entered.resolve();
-          return blocked.promise;
-        },
+        });
+        entered.resolve();
+        return blocked.promise;
       },
     });
     const first = await select(platform, "a", "a");
@@ -548,15 +524,13 @@ it.each(["revision", "quarantine"] as const)(
       id: "stale-admission",
       host,
       apiVersion: "1.0.0",
-      loader: { load: (reference: string) => emptyPlugin(reference) },
-      authorizer: {
-        authorize({ operation }, signal) {
-          if (operation === "activate" && hold) {
-            entered.resolve(signal);
-            return release.promise;
-          }
-          return undefined;
-        },
+      load: (reference: string) => emptyPlugin(reference),
+      authorize({ operation }, signal) {
+        if (operation === "activate" && hold) {
+          entered.resolve(signal);
+          return release.promise;
+        }
+        return undefined;
       },
     });
     const target = await select(platform, "sample", "sample");

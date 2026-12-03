@@ -20,15 +20,15 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
     return handle;
   });
   async function rejectDisposal() {
-    const loader = { load: () => definePlugin({ name: "sample", setup() {} }) };
-    const authorizer = { authorize() {} };
+    const load = () => definePlugin({ name: "sample", setup() {} });
+    const authorize = () => {};
     const onError = () => {};
     const platform = createPlatform({
       id: "failed-withdrawal",
       host: observed,
       apiVersion: "1.0.0",
-      loader,
-      authorizer,
+      load,
+      authorize,
       onError,
     });
     await expect(platform[Symbol.asyncDispose]()).rejects.toBe(failure);
@@ -36,8 +36,8 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
       view: platform.diagnostics,
       references: {
         platform: new WeakRef(platform),
-        loader: new WeakRef(loader),
-        authorizer: new WeakRef(authorizer),
+        load: new WeakRef(load),
+        authorize: new WeakRef(authorize),
         onError: new WeakRef(onError),
         withdrawal,
       },
@@ -65,24 +65,22 @@ it("detaches terminal handles, diagnostic views and historical failures from liv
 
 async function createDetachedViews() {
   const host = createHost();
-  const loader = {
-    load() {
-      throw new Error("historical failure", { cause: host });
-    },
+  const load = () => {
+    throw new Error("historical failure", { cause: host });
   };
-  const platform = createPlatform({ id: "retention", host, apiVersion: "1.0.0", loader });
+  const platform = createPlatform({ id: "retention", host, apiVersion: "1.0.0", load });
   const registration = await select(platform, "sample", "unused");
   await platform.activate([registration]).catch(() => undefined);
   const diagnostics = platform.diagnostics;
   const snapshot = diagnostics.get().registrations.sample;
   const subscription = diagnostics.subscribe(() => {
     void host;
-    void loader;
+    void load;
     void platform;
   });
   const references = {
     host: new WeakRef(host),
-    loader: new WeakRef(loader),
+    load: new WeakRef(load),
     platform: new WeakRef(platform),
   };
   await platform[Symbol.asyncDispose]();
@@ -111,34 +109,30 @@ async function abandonPreparation(
   };
   const logger = () => {};
   const host = createHost({ log: logger });
-  const loader = {
-    load(_reference: object, signal: AbortSignal) {
-      signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-      if (phase === "module") return stall();
-      return definePlugin({
-        name: "example",
-        configuration: {
-          "~standard": {
-            version: 1,
-            vendor: "test",
-            validate: (input) => (phase === "validation" ? stall() : { value: input }),
-          },
+  const load = (_reference: object, signal: AbortSignal) => {
+    signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+    if (phase === "module") return stall();
+    return definePlugin({
+      name: "example",
+      configuration: {
+        "~standard": {
+          version: 1,
+          vendor: "test",
+          validate: (input) => (phase === "validation" ? stall() : { value: input }),
         },
-        setup() {},
-      });
-    },
+      },
+      setup() {},
+    });
   };
   const reference = {};
   const platform = createPlatform({
     id: "retention",
     apiVersion: "1.0.0",
     host,
-    loader,
-    authorizer: {
-      authorize({ operation }, signal) {
-        signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-        return phase === operation ? stall() : undefined;
-      },
+    load,
+    authorize({ operation }, signal) {
+      signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+      return phase === operation ? stall() : undefined;
     },
   });
   const [chosen] = await platform.select([
@@ -156,7 +150,7 @@ async function abandonPreparation(
   return {
     logger: new WeakRef(logger),
     reference: new WeakRef(reference),
-    loader: new WeakRef(loader),
+    load: new WeakRef(load),
     host: new WeakRef(host),
     platform: new WeakRef(platform),
   };
@@ -165,8 +159,8 @@ async function abandonPreparation(
 it("a retained Catalog releases its Platform and delivery ports after disposal", async () => {
   async function dispose() {
     const host = createHost();
-    const loader = { load() {} };
-    const platform = createPlatform({ id: "catalog", apiVersion: "1.0.0", host, loader });
+    const load = () => {};
+    const platform = createPlatform({ id: "catalog", apiVersion: "1.0.0", host, load });
     const { catalog } = platform;
     await platform[Symbol.asyncDispose]();
     return {
@@ -174,7 +168,7 @@ it("a retained Catalog releases its Platform and delivery ports after disposal",
       references: {
         platform: new WeakRef(platform),
         host: new WeakRef(host),
-        loader: new WeakRef(loader),
+        load: new WeakRef(load),
       },
     };
   }
@@ -183,18 +177,18 @@ it("a retained Catalog releases its Platform and delivery ports after disposal",
   expect(catalog.list()).toEqual([]);
 });
 
-it("releases admission, loader and error reporting capabilities while application code retains the disposed Platform", async () => {
+it("releases loading, admission and error reporting callbacks while application code retains the disposed Platform", async () => {
   async function dispose() {
-    const loader = { load: () => definePlugin({ name: "sample", setup() {} }) };
-    const authorizer = { authorize() {} };
+    const load = () => definePlugin({ name: "sample", setup() {} });
+    const authorize = () => {};
     const onError = () => {};
     const host = createHost();
     const platform = createPlatform({
       id: "retained",
       host,
       apiVersion: "1.0.0",
-      loader,
-      authorizer,
+      load,
+      authorize,
       onError,
     });
     await platform.activate([await select(platform, "sample", "one")]);
@@ -203,8 +197,8 @@ it("releases admission, loader and error reporting capabilities while applicatio
       platform,
       references: {
         host: new WeakRef(host),
-        loader: new WeakRef(loader),
-        authorizer: new WeakRef(authorizer),
+        load: new WeakRef(load),
+        authorize: new WeakRef(authorize),
         onError: new WeakRef(onError),
       },
     };

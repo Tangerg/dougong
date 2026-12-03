@@ -3,7 +3,7 @@ import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import { callAdapter } from "./call-adapter.js";
 
 export function authorizeArtifact(
-  authorize: Authorizer["authorize"],
+  authorize: Authorizer,
   origin: ArtifactOrigin,
   operation: AdmissionRequest["operation"],
   signal: AbortSignal,

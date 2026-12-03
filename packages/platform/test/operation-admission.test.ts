@@ -18,7 +18,7 @@ it.each([
       id: "reentrant-operation-admission",
       host,
       apiVersion: "1.0.0",
-      loader: { load },
+      load,
     });
     const registration = await select(platform, "sample", "one");
     const caller = new AbortController();

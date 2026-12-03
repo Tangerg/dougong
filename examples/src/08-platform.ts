@@ -1,5 +1,5 @@
 import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
-import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
+import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
 import type { ExampleResult } from "./example.ts";
 
@@ -33,8 +33,8 @@ export async function lazyPlatform(): Promise<ExampleResult> {
     id: "commands",
     host,
     apiVersion: "1.0.0",
-    authorizer: new PermissionSet(["network"]),
-    loader: new MemoryLoader([["remote", active]]),
+    authorize: allowPermissions(["network"]),
+    load: memoryLoader([["remote", active]]),
   });
   const [registration] = await platform.select([
     platform.catalog.add({

@@ -4,10 +4,10 @@ import { z } from "zod";
 import {
   createPlatform,
   defineManifest,
-  ImportLoader,
-  MemoryLoader,
+  importPlugin,
+  memoryLoader,
   PermissionDeniedError,
-  PermissionSet,
+  allowPermissions,
 } from "../src";
 
 import { emptyPlugin, fixture, select } from "./fixtures";
@@ -98,7 +98,7 @@ describe("manifest declarations", () => {
           id: "version",
           host: createHost(),
           apiVersion: version,
-          loader: new MemoryLoader([]),
+          load: memoryLoader([]),
         }),
       ).toThrow("semantic version");
     },
@@ -169,24 +169,24 @@ describe("manifest declarations", () => {
 });
 
 describe("loaders and permission policy", () => {
-  it("copies the MemoryLoader collection and rejects unknown references", () => {
+  it("copies the memoryLoader collection and rejects unknown references", () => {
     const first = definePlugin({ name: "first", setup() {} });
     const declarations = new Map([["one", first]]);
-    const loader = new MemoryLoader(declarations);
+    const load = memoryLoader(declarations);
     declarations.set("one", definePlugin({ name: "other", setup() {} }));
     const signal = new AbortController().signal;
-    expect(loader.load("one", signal)).toBe(first);
-    expect(() => loader.load("missing", signal)).toThrow("Unknown Plugin");
-    expect(() => new MemoryLoader({} as never)).toThrow(TypeError);
+    expect(load("one", signal)).toBe(first);
+    expect(() => load("missing", signal)).toThrow("Unknown Plugin");
+    expect(() => memoryLoader({} as never)).toThrow(TypeError);
   });
 
   it("imports trusted ESM and honors cancellation before evaluating", async () => {
-    const loader = new ImportLoader();
+    const load = importPlugin;
     const source = "data:text/javascript,export default 42";
-    expect(await loader.load(source, new AbortController().signal)).toBe(42);
+    expect(await load(source, new AbortController().signal)).toBe(42);
     const controller = new AbortController();
     controller.abort();
-    await expect(loader.load(source, controller.signal)).rejects.toBe(controller.signal.reason);
+    await expect(load(source, controller.signal)).rejects.toBe(controller.signal.reason);
   });
 
   it("rejects identities that cannot be encoded in an Installation ID at declaration", () => {
@@ -202,7 +202,7 @@ describe("loaders and permission policy", () => {
         id: invalid,
         host: createHost(),
         apiVersion: "1.0.0",
-        loader: new MemoryLoader([]),
+        load: memoryLoader([]),
       }),
     ).toThrow(TypeError);
   });
@@ -211,14 +211,12 @@ describe("loaders and permission policy", () => {
     const reference = new URL("data:text/javascript,export default 817");
     const substitute = vi.fn<() => string>(() => "data:text/javascript,export default 0");
     Object.defineProperty(reference, Symbol.toPrimitive, { value: substitute });
-    const rejection = await new ImportLoader()
-      .load(reference as never, new AbortController().signal)
-      .then(
-        () => undefined,
-        (error: unknown) => error,
-      );
+    const rejection = await importPlugin(reference as never, new AbortController().signal).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
     expect(rejection).toBeInstanceOf(TypeError);
-    expect(rejection).toMatchObject({ message: "ImportLoader reference must be a string" });
+    expect(rejection).toMatchObject({ message: "importPlugin reference must be a string" });
     expect(substitute).not.toHaveBeenCalled();
   });
 
@@ -235,7 +233,7 @@ describe("loaders and permission policy", () => {
 
   it("captures grants and exposes owned denied-permission data", () => {
     const grants = ["read"];
-    const policy = new PermissionSet(grants);
+    const policy = allowPermissions(grants);
     grants.push("write");
     const manifest = defineManifest({
       name: "permission",
@@ -243,7 +241,7 @@ describe("loaders and permission policy", () => {
       permissions: ["read", "write"],
     });
     expect(() =>
-      policy.authorize(
+      policy(
         {
           origin: { kind: "artifact", platformId: "policy", revision: "r1", manifest },
           operation: "load",
@@ -267,7 +265,7 @@ describe("loaders and permission policy", () => {
   it.each([null, "read", [""], [" read"], [4]])(
     "rejects malformed permission grants %j",
     (value) => {
-      expect(() => new PermissionSet(value as never)).toThrow(TypeError);
+      expect(() => allowPermissions(value as never)).toThrow(TypeError);
     },
   );
 
@@ -278,7 +276,7 @@ describe("loaders and permission policy", () => {
     const controller = new AbortController();
     controller.abort();
     expect(() =>
-      new PermissionSet().authorize(
+      allowPermissions()(
         {
           origin: {
             kind: "artifact",

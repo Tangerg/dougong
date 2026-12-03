@@ -116,7 +116,7 @@ Subscriptions, contributions and resource handles use `Symbol.dispose` or `Symbo
 Construct Platform with a stable `id` and its full `host`. The old installer option is replaced by `host` and an optional committed `group`. Add an Artifact with an explicit `revision` to the Catalog, then select and activate it.
 
 ```ts
-import { createPlatform, MemoryLoader } from "@dougongjs/platform";
+import { createPlatform, memoryLoader } from "@dougongjs/platform";
 
 const deliveryHost = createHost();
 await deliveryHost.start();
@@ -124,7 +124,7 @@ const platform = createPlatform({
   id: "application-plugins",
   host: deliveryHost,
   apiVersion: "1.0.0",
-  loader: new MemoryLoader([["greeter-module", greeter]]),
+  load: memoryLoader([["greeter-module", greeter]]),
 });
 const artifact = platform.catalog.add({
   revision: "greeter-content-1",

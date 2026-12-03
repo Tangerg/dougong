@@ -12,7 +12,7 @@ only the public `dougong` and `dougong/advanced` protocols.
 
 ```ts
 import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
-import { createPlatform, MemoryLoader } from "@dougongjs/platform";
+import { createPlatform, memoryLoader } from "@dougongjs/platform";
 
 const COUNTER = service<{ value: number }>("example/counter");
 const counter = definePlugin({
@@ -29,7 +29,7 @@ try {
     id: "extensions",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["counter-v1", counter]]),
+    load: memoryLoader([["counter-v1", counter]]),
   });
   try {
     const artifact = platform.catalog.add({
@@ -157,25 +157,24 @@ effects are outside Core rollback.
 ## Admission
 
 ```ts
-const authorizer = {
-  authorize({ artifact, operation }, signal) {
-    signal.throwIfAborted();
-    policy.check({
-      name: artifact.manifest.name,
-      revision: artifact.revision,
-      permissions: artifact.manifest.permissions,
-      operation,
-    });
-  },
+import type { Authorizer } from "@dougongjs/platform";
+
+const authorize: Authorizer = ({ origin, operation }, signal) => {
+  signal.throwIfAborted();
+  policy.check({
+    name: origin.manifest.name,
+    revision: origin.revision,
+    permissions: origin.manifest.permissions,
+    operation,
+  });
 };
 ```
 
-Admission receives the concrete artifact descriptor and either `load` or `activate`.
+Admission receives the Catalog origin and either `load` or `activate`.
 An Authorizer approves by returning or resolving with `undefined`. To deny, throw or reject.
 If an existing JavaScript policy returns a boolean, change its false branch to throw and
 let its true branch return normally. Any non-undefined result is a policy protocol error.
-`PermissionSet` implements a fixed allow-list of manifest permission names; the default
-policy grants none. Loading checks happen after dependency waits and immediately before the
+`allowPermissions` creates a policy with a fixed list of granted permission names. The default policy grants none. Loading checks happen after dependency waits and immediately before the
 Loader is entered. Before submitting its plan, Platform authorizes each requested install or
 update and each of its own committed artifacts that Core will restart because a binding changed.
 An indirect restart uses the committed origin, even if a newer revision is selected. If a direct Host update
@@ -186,11 +185,11 @@ reconstruct the previously committed revisions during rollback, using their prio
 Direct Host commands and commands from other Platforms also operate outside this admission hook.
 
 Admission authorizes an attempt. It does not sandbox admitted code or revoke already-started
-same-realm JavaScript. `ImportLoader` preserves native import caching and does not claim
+same-realm JavaScript. `importPlugin` preserves native import caching and does not claim
 transitive hot module replacement or cancellation of module evaluation. Use a Loader backed by a real execution
 boundary when stronger execution controls are required.
 
-`ImportLoader` implements `Loader<string>` and rejects `URL` objects at runtime. Capture a
+`importPlugin` implements `Loader<string>` and rejects `URL` objects at runtime. Capture a
 module specifier with `new URL("./plugin.js", import.meta.url).href` when declaring the Artifact,
 before selection or asynchronous admission. A changed target requires a new Artifact revision;
 mutating the original URL cannot change the captured string. A new revision does not bypass

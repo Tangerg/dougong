@@ -1,7 +1,7 @@
 import { createHost, definePlugin, service, type AnyPlugin, type Host } from "dougong";
 import {
   createPlatform,
-  MemoryLoader,
+  memoryLoader,
   type ArtifactInput,
   type ManifestInput,
   type Platform,
@@ -35,7 +35,7 @@ export function fixture(declarations: ReadonlyMap<string, AnyPlugin> = new Map()
     id: "test",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader(declarations),
+    load: memoryLoader(declarations),
   });
   return { host, platform };
 }

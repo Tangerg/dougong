@@ -18,9 +18,9 @@
 
 自定义 Readable、Host 诊断视图和贡献视图返回的订阅，以及贡献租约，其 `[Symbol.dispose]()` 必须同步完成。返回 Promise 或其他 thenable 会让释放方收到 `TypeError`。需要等待的资源应由 Lifetime 通过 `Symbol.asyncDispose` 接管。
 
-## 让 Loader 直接返回插件声明
+## 传入加载与授权函数
 
-将已捕获的插件直接放入内存表，例如 `new MemoryLoader([[reference, plugin]])`。自定义 `Loader.load` 直接返回声明或解析为声明的 Promise，删掉原来的 `{ default: plugin }` 包装。使用 `ImportLoader` 的 ES 模块继续默认导出插件。
+将 `loader`、`authorizer` 选项改为函数 `load` 和 `authorize`。需要接收者的方法由应用绑定，例如 `load: adapter.load.bind(adapter)`。内存模块表使用 `load: memoryLoader([[reference, plugin]])`，原生模块使用 `load: importPlugin`，固定权限列表使用 `authorize: allowPermissions(grants)`。自定义加载函数直接返回插件声明或解析为声明的 Promise。ES 模块继续默认导出插件。
 
 ## 读取 Manifest 数据记录
 
@@ -109,7 +109,7 @@ await platform.activate([], { remove: [obsolete] });
 `PlatformOptions.logger` 已由 `onError?: (error) => Awaitable<void>` 取代，形态与 `HostOptions.onError` 相同。Platform 只报告观察者的失败，不需要四个日志方法。缺省时仍写入 `console.error`。`dougong` 的 `isLogger` 与 `dougong/advanced` 的 `captureLogger` 随之移除；`Logger` 只描述插件上下文中的 `context.logger`，不再带类型参数。
 
 ```ts
-const platform = createPlatform({ id, host, apiVersion, loader, onError: (error) => log.error(error) });
+const platform = createPlatform({ id, host, apiVersion, load, onError: (error) => log.error(error) });
 ```
 
 ## 通过 Plan 提交首次安装

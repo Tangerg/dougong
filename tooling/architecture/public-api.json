@@ -130,10 +130,10 @@
   "@dougongjs/platform": {
     "documentation": ["reference/platform.md", "reference/errors.md"],
     "values": [
-      "ImportLoader",
-      "MemoryLoader",
+      "importPlugin",
+      "memoryLoader",
       "PermissionDeniedError",
-      "PermissionSet",
+      "allowPermissions",
       "PlatformError",
       "createPlatform",
       "defineManifest"

@@ -26,17 +26,13 @@ async function preparationFixture(
     id: "activation-errors",
     host: source,
     apiVersion: "1.0.0",
-    loader: {
-      load() {
-        if (phase === "load") prepare();
-        else interceptObservation = true;
-        return emptyPlugin("sample");
-      },
+    load() {
+      if (phase === "load") prepare();
+      else interceptObservation = true;
+      return emptyPlugin("sample");
     },
-    authorizer: {
-      authorize({ operation }) {
-        if (phase === "activate" && operation === "activate") prepare();
-      },
+    authorize({ operation }) {
+      if (phase === "activate" && operation === "activate") prepare();
     },
   });
   const registration = await select(platform, "sample", "one");
@@ -93,14 +89,12 @@ it.each([false, true])(
       id: "preflight-cancellation",
       host: forwardedHost,
       apiVersion: "1.0.0",
-      loader: {
-        load() {
-          if (rejectLoad) {
-            rejectLoad = false;
-            throw primary;
-          }
-          return emptyPlugin("sample");
-        },
+      load() {
+        if (rejectLoad) {
+          rejectLoad = false;
+          throw primary;
+        }
+        return emptyPlugin("sample");
       },
     });
     const registration = await select(platform, "sample", "one");

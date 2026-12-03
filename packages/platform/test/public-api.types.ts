@@ -11,8 +11,8 @@ import {
 import {
   createPlatform,
   defineManifest,
-  ImportLoader,
-  MemoryLoader,
+  importPlugin,
+  memoryLoader,
   type ActivationBlocker,
   type Artifact,
   type ArtifactOrigin,
@@ -25,11 +25,21 @@ import {
   type RegistrationSnapshot,
 } from "@dougongjs/platform";
 
-const invalidPolicy: Authorizer = {
-  // @ts-expect-error Denials must throw or reject so a false result cannot open admission.
-  authorize: () => false,
-};
+// @ts-expect-error Denials must throw or reject so a false result cannot open admission.
+const invalidPolicy: Authorizer = () => false;
 void invalidPolicy;
+
+const policy = {
+  allowed: true,
+  check(this: { allowed: boolean }) {
+    if (!this.allowed) throw new Error("Admission denied");
+  },
+};
+// @ts-expect-error An unbound method cannot require a receiver.
+const unbound: Authorizer = policy.check;
+const bound: Authorizer = policy.check.bind(policy);
+void unbound;
+void bound;
 
 expectTypeOf<PlatformSnapshot["registrations"][string]>().toEqualTypeOf<
   RegistrationSnapshot | undefined
@@ -52,13 +62,13 @@ const busyBlocker: ActivationBlocker["code"] = "PLATFORM_BUSY";
 void [loadingBlocker, validationBlocker, permissionBlocker, busyBlocker];
 
 const plugin = definePlugin({ name: "types", setup() {} });
-// @ts-expect-error MemoryLoader takes declarations produced by Core.
-new MemoryLoader([["module", { default: plugin }]]);
+// @ts-expect-error memoryLoader takes declarations produced by Core.
+memoryLoader([["module", { default: plugin }]]);
 const platform = createPlatform({
   id: "types",
   host: createHost(),
   apiVersion: "1.0.0",
-  loader: new MemoryLoader([["module", plugin]]),
+  load: memoryLoader([["module", plugin]]),
   async onError() {},
 });
 expectTypeOf<NonNullable<PlatformOptions<unknown>["onError"]>>().toEqualTypeOf<
@@ -115,16 +125,15 @@ const fabricatedRegistration = {
 // @ts-expect-error Only Platform-issued identities are Registration handles.
 platform.activate([fabricatedRegistration]);
 
-const importLoader = new ImportLoader();
 const importReference = new URL("data:text/javascript,export default 42");
-importLoader.load(importReference.href, new AbortController().signal);
+importPlugin(importReference.href, new AbortController().signal);
 // @ts-expect-error Import references must capture their string value before deferred loading.
-importLoader.load(importReference, new AbortController().signal);
+importPlugin(importReference, new AbortController().signal);
 const importPlatform = createPlatform({
   id: "import-types",
   host: createHost(),
   apiVersion: "1.0.0",
-  loader: importLoader,
+  load: importPlugin,
 });
 const importArtifact = importPlatform.catalog.add({
   revision: "import-release-1",
@@ -135,7 +144,7 @@ expectTypeOf(importArtifact).toEqualTypeOf<Artifact<string>>();
 importPlatform.catalog.add({
   revision: "import-release-2",
   manifest,
-  // @ts-expect-error Catalog must not infer a mutable URL reference from ImportLoader.
+  // @ts-expect-error Catalog must not infer a mutable URL reference from importPlugin.
   reference: importReference,
 });
 
@@ -164,7 +173,7 @@ async function usePlatform() {
     id: "scope",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: new MemoryLoader<string>([]),
+    load: memoryLoader<string>([]),
   });
   const [selected] = await owned.select([
     owned.catalog.add({

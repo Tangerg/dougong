@@ -1,5 +1,5 @@
 import { createHost, definePlugin, service } from "dougong";
-import { MemoryLoader } from "@dougongjs/platform";
+import { memoryLoader } from "@dougongjs/platform";
 import { DeploymentController } from "./deployment-controller.ts";
 import { expectFailure, type ExampleResult } from "./example.ts";
 
@@ -38,7 +38,7 @@ export async function declarativePlan(): Promise<ExampleResult> {
     id: "deployment",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader<string>([
+    load: memoryLoader<string>([
       ["greeter-v1", greeter("hello-v1")],
       ["greeter-v2", greeter("hello-v2")],
       ["legacy", legacy],

@@ -12,20 +12,18 @@ it("accepts a whole selection before notifying observers or cancelling supersede
     id: "selection",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      async load(name: string, signal: AbortSignal) {
-        signal.addEventListener("abort", () => {
-          cancelled.push(
-            Object.values(platform.diagnostics.get().registrations).map((registration) => {
-              assert.isDefined(registration);
-              return registration.name + "@" + registration.selectedOrigin.revision;
-            }),
-          );
-        });
-        entered.resolve();
-        await release.promise;
-        return emptyPlugin(name);
-      },
+    async load(name: string, signal: AbortSignal) {
+      signal.addEventListener("abort", () => {
+        cancelled.push(
+          Object.values(platform.diagnostics.get().registrations).map((registration) => {
+            assert.isDefined(registration);
+            return registration.name + "@" + registration.selectedOrigin.revision;
+          }),
+        );
+      });
+      entered.resolve();
+      await release.promise;
+      return emptyPlugin(name);
     },
   });
   const first = add(platform, "left", "left");
@@ -70,12 +68,10 @@ it("keeps a pending removal superseded after the original artifact is selected a
     id: "reselection",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      async load(name: string) {
-        entered.resolve();
-        await release.promise;
-        return emptyPlugin(name);
-      },
+    async load(name: string) {
+      entered.resolve();
+      await release.promise;
+      return emptyPlugin(name);
     },
   });
   const old = add(platform, "retiring", "retiring");

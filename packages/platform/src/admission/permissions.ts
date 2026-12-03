@@ -10,9 +10,11 @@ export interface AdmissionRequest {
 }
 
 // Admission authorizes an attempt; it cannot constrain code already executing in the same realm.
-export interface Authorizer {
-  readonly authorize: (request: AdmissionRequest, signal: AbortSignal) => Awaitable<void>;
-}
+export type Authorizer = (
+  this: void,
+  request: AdmissionRequest,
+  signal: AbortSignal,
+) => Awaitable<void>;
 
 export class PermissionDeniedError extends PlatformError {
   override readonly name: string = "PermissionDeniedError";
@@ -46,27 +48,20 @@ export class PermissionDeniedError extends PlatformError {
   }
 }
 
-export class PermissionSet implements Authorizer {
-  readonly #allowed: ReadonlySet<string>;
-
-  constructor(allowed: Iterable<string> & object = []) {
-    if (!allowed || (typeof allowed !== "object" && typeof allowed !== "function")) {
-      throw new TypeError("PermissionSet permissions must be an iterable object");
-    }
-    const permissions = new Set<string>();
-    for (const permission of allowed) {
-      if (!isTrimmedText(permission))
-        throw new TypeError("PermissionSet entry must be a non-empty trimmed string");
-      permissions.add(permission);
-    }
-    this.#allowed = permissions;
-    Object.freeze(this);
+export function allowPermissions(allowed: Iterable<string> & object = []): Authorizer {
+  if (!allowed || (typeof allowed !== "object" && typeof allowed !== "function")) {
+    throw new TypeError("Allowed permissions must be an iterable object");
   }
-
-  readonly authorize = ({ origin }: AdmissionRequest, signal: AbortSignal) => {
+  const permissions = new Set<string>();
+  for (const permission of allowed) {
+    if (!isTrimmedText(permission))
+      throw new TypeError("Permission must be a non-empty trimmed string");
+    permissions.add(permission);
+  }
+  return ({ origin }, signal) => {
     signal.throwIfAborted();
     const requested = captureDataArray(origin.manifest.permissions, "Manifest permissions");
-    const denied = requested.filter((permission) => !this.#allowed.has(permission));
+    const denied = requested.filter((permission) => !permissions.has(permission));
     if (denied.length) throw new PermissionDeniedError(origin.manifest.name, denied);
   };
 }

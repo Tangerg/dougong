@@ -120,11 +120,9 @@ it.each(["validation", "admission", "setup", "release"] as const)(
       id: "reentry",
       host,
       apiVersion: "1.0.0",
-      loader: { load: () => plugin },
-      authorizer: {
-        async authorize({ operation }) {
-          if (phase === "admission" && operation === "activate") await probe();
-        },
+      load: () => plugin,
+      async authorize({ operation }) {
+        if (phase === "admission" && operation === "activate") await probe();
       },
     });
     await host.start();
@@ -141,7 +139,7 @@ it("does not pin withdrawn artifact references or loaded plugins for a live Plat
     id: "cache-lifetime",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: { load: (reference: { plugin: AnyPlugin }) => reference.plugin },
+    load: (reference: { plugin: AnyPlugin }) => reference.plugin,
   });
   async function retired() {
     const plugin = emptyPlugin("retired");
@@ -169,12 +167,10 @@ it("detaches an aborted caller while a different caller still waits on a shared 
     id: "waiter-lifetime",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      async load() {
-        entered.resolve();
-        await resume.promise;
-        return emptyPlugin("sample");
-      },
+    async load() {
+      entered.resolve();
+      await resume.promise;
+      return emptyPlugin("sample");
     },
   });
   const registration = await select(platform, "sample", "one");
@@ -242,11 +238,9 @@ it("records one immutable diagnostic for selections rejected by the same atomic 
     id: "batch",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: { load: emptyPlugin },
-    authorizer: {
-      authorize() {
-        throw failure;
-      },
+    load: emptyPlugin,
+    authorize() {
+      throw failure;
     },
   });
   const first = await select(platform, "first", "first");

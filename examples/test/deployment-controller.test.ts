@@ -9,14 +9,14 @@ import {
 import type { Artifact, Loader } from "@dougongjs/platform";
 import { DeploymentController } from "../src/deployment-controller";
 
-async function createFixture(load: Loader<AnyPlugin>["load"] = (reference) => reference) {
+async function createFixture(load: Loader<AnyPlugin> = (reference) => reference) {
   const host = createHost({ name: "deployment-controller-test" });
   await host.start();
   const deployment = new DeploymentController({
     id: "deployment",
     host,
     apiVersion: "1.0.0",
-    loader: { load },
+    load,
   });
   const artifact = (name: string, revision: string) =>
     deployment.catalog.add({

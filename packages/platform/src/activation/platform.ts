@@ -89,7 +89,7 @@ export interface Platform<Reference> extends AsyncDisposable {
 interface PlatformPorts<Reference> {
   readonly loadModule: ReturnType<typeof createModuleLoader<Reference>>;
   readonly host: Host;
-  readonly authorize: Authorizer["authorize"];
+  readonly authorize: Authorizer;
   readonly group: Group | undefined;
 }
 

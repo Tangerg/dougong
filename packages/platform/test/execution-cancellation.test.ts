@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createHost, definePlugin } from "dougong";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 
 it("preserves Core quarantine when cancelled setup does not cooperate", async () => {
   const entered = Promise.withResolvers<void>();
@@ -21,7 +21,7 @@ it("preserves Core quarantine when cancelled setup does not cooperate", async ()
     id: "cancellation",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["sample", plugin]]),
+    load: memoryLoader([["sample", plugin]]),
   });
   const [registration] = await platform.select([
     platform.catalog.add({
@@ -58,7 +58,7 @@ it("keeps the committed activation when its caller cancels during commit notific
     id: "committed",
     host,
     apiVersion: "1.0.0",
-    loader: new MemoryLoader([["sample", plugin]]),
+    load: memoryLoader([["sample", plugin]]),
   });
   const [registration] = await platform.select([
     platform.catalog.add({

@@ -1,7 +1,7 @@
 import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
 import { onAbort } from "dougong/advanced";
 import { computed, disposeSymbol, observe, signal, type Readable } from "@dougongjs/reactive";
-import { createPlatform, MemoryLoader } from "@dougongjs/platform";
+import { createPlatform, memoryLoader } from "@dougongjs/platform";
 import { verifyObservationBoundary } from "./observation-boundary.mjs";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -142,7 +142,7 @@ async function verifyResources() {
       id: "browser-delivery",
       host,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader([[reference, counter]]),
+      load: memoryLoader([[reference, counter]]),
     });
     try {
       const artifact = platform.catalog.add({

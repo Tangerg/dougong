@@ -125,13 +125,11 @@ it("retains the previous failure during activation and clears it only after comm
     id: "retry",
     host: createHost(),
     apiVersion: "1.0.0",
-    loader: {
-      async load() {
-        if (++attempts === 1) throw new Error("first load failed");
-        entered.resolve();
-        await resume.promise;
-        return emptyPlugin("sample");
-      },
+    async load() {
+      if (++attempts === 1) throw new Error("first load failed");
+      entered.resolve();
+      await resume.promise;
+      return emptyPlugin("sample");
     },
   });
   const registration = await select(platform, "sample", "module");

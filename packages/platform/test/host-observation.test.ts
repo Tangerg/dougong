@@ -1,6 +1,6 @@
 import { createHost } from "dougong";
 import { expect, it } from "vitest";
-import { createPlatform, MemoryLoader } from "../src";
+import { createPlatform, memoryLoader } from "../src";
 import { withDiagnosticsSubscription } from "./fixtures";
 
 it("reports a diagnostics subscription that returns a Promise from synchronous disposal", async () => {
@@ -9,7 +9,7 @@ it("reports a diagnostics subscription that returns a Promise from synchronous d
     id: "async-withdrawal",
     host: withDiagnosticsSubscription(host, () => ({ [Symbol.dispose]: () => Promise.resolve() })),
     apiVersion: "1.0.0",
-    loader: new MemoryLoader<string>([]),
+    load: memoryLoader<string>([]),
   });
   await expect(platform[Symbol.asyncDispose]()).rejects.toThrow(
     "Host diagnostics withdrawal must be synchronous",
@@ -40,7 +40,7 @@ it.each([false, true])(
       id: "terminal-observation",
       host: source,
       apiVersion: "1.0.0",
-      loader: new MemoryLoader<string>([]),
+      load: memoryLoader<string>([]),
     });
     const notifications: string[] = [];
     const subscription = platform.diagnostics.subscribe(() => {

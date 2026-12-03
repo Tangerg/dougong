@@ -6,7 +6,7 @@ import {
   extensionPoint,
   service,
 } from "dougong";
-import { createPlatform, MemoryLoader, PermissionSet } from "@dougongjs/platform";
+import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
 import type { ExampleResult } from "./example.ts";
 
@@ -163,8 +163,8 @@ export async function planetScenario(): Promise<ExampleResult> {
     id: "media-providers",
     host,
     apiVersion: "1.0.0",
-    authorizer: new PermissionSet(["network"]),
-    loader: new MemoryLoader([[remoteReference, remoteSource]]),
+    authorize: allowPermissions(["network"]),
+    load: memoryLoader([[remoteReference, remoteSource]]),
   });
   const [remote] = await platform.select([
     platform.catalog.add({
