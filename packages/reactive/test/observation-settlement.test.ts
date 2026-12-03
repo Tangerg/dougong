@@ -28,7 +28,7 @@ function ownerWithChildren(child: () => AsyncDisposable): ObservationOwner {
 }
 
 it.each([false, true])(
-  "releases its subscription and child when its drain task is independently cancelled (before start: %s)",
+  "releases its subscription and child when another listener stops abort delivery (before start: %s)",
   async (beforeStart) => {
     const releaseChild = vi.fn<() => void>();
     const unsubscribe = vi.fn<() => void>();
@@ -41,7 +41,12 @@ it.each([false, true])(
     const owner: ObservationOwner = {
       ...base,
       spawn(task) {
-        runner = base.spawn(task);
+        runner = base.spawn((signal) => {
+          signal.addEventListener("abort", (event) => event.stopImmediatePropagation(), {
+            once: true,
+          });
+          return task(signal);
+        });
         return runner;
       },
     };
@@ -65,8 +70,10 @@ it.each([false, true])(
     );
     try {
       if (!beforeStart) await nextTurn();
-      await runner[Symbol.asyncDispose]();
+      const stopped = runner[Symbol.asyncDispose]();
+      await nextTurn();
       expect(unsubscribe).toHaveBeenCalledOnce();
+      await stopped;
       expect(releaseChild).toHaveBeenCalledOnce();
       source.set(1);
       await nextTurn();
