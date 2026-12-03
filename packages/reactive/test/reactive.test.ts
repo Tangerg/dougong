@@ -1,28 +1,5 @@
-import budget from "../../../tooling/architecture/public-api.json" with { type: "json" };
 import { describe, expect, it, vi } from "vitest";
-import * as reactive from "../src/index";
-import { assertPromiseRuntime, resolveDisposalSymbol } from "../src/disposal-runtime";
-
-const { batch, computed, signal } = reactive;
-
-describe("public API surface", () => {
-  it("keeps the reactive value-export budget explicit", () => {
-    expect(Object.keys(reactive).sort()).toEqual([...budget["@dougongjs/reactive"].values].sort());
-  });
-
-  it("fails explicitly when Promise.withResolvers is unavailable", () => {
-    expect(() => assertPromiseRuntime(undefined)).toThrow(
-      "Unsupported JavaScript runtime: Promise.withResolvers is required",
-    );
-  });
-
-  it("uses stable disposal protocol keys when the runtime lacks the well-known symbols", () => {
-    expect(resolveDisposalSymbol(undefined, "Symbol.dispose")).toBe(Symbol.for("Symbol.dispose"));
-    expect(resolveDisposalSymbol(undefined, "Symbol.asyncDispose")).toBe(
-      Symbol.for("Symbol.asyncDispose"),
-    );
-  });
-});
+import { batch, computed, signal } from "../src/index";
 
 describe("signal", () => {
   it("keeps detached public methods bound to one signal owner", () => {

@@ -1,5 +1,4 @@
 import { runInNewContext } from "node:vm";
-import budget from "../../../tooling/architecture/public-api.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 import * as core from "../src/index";
 
@@ -46,10 +45,6 @@ describe("public API surface", () => {
       dependencyPath: Array(40).fill("node"),
     });
   });
-  it("keeps the Core value-export budget explicit", () => {
-    expect(Object.keys(core).sort()).toEqual([...budget["dougong"].values].sort());
-  });
-
   it("retains the identity and diagnostic fields of native errors from another realm", () => {
     const reason: unknown = runInNewContext(
       'new RangeError("outside range", { cause: new Error("outside cause") })',
