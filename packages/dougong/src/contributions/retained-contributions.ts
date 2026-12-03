@@ -5,6 +5,7 @@ import {
 } from "../contracts/errors.js";
 import { disposeSymbol, type Disposable } from "../contracts/resource.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
+import { combineFailures } from "../primitives/failures.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";
 
 export interface RetainedContributions<T> extends Disposable {
@@ -99,27 +100,38 @@ export function retainContributions<T, Result>(
         const leases = [...selected].map((id) => candidates.get(id)!);
         const snapshot = Object.freeze(leases.map((lease) => lease.value));
         current.selection = { values: snapshot, leases };
-        candidates.clear();
         return snapshot;
-      } finally {
-        if (current.selection === "selecting") current.selection = undefined;
-        for (const lease of candidates.values()) lease[disposeSymbol]();
+      } catch (error) {
+        current.selection = undefined;
+        throw combineFailures(
+          [error, ...releaseFailures(candidates.values())],
+          "Contribution selection and release failed",
+        );
       }
     },
     [disposeSymbol]() {
       const current = binding;
       if (!current) return;
       binding = undefined;
-      try {
-        current.subscription?.[disposeSymbol]();
-      } finally {
-        releaseSelection(current.selection);
-      }
+      releaseSelection(current.selection, current.subscription);
     },
   });
 }
 
-function releaseSelection<T>(selection: SelectionState<T>) {
-  if (selection && selection !== "selecting")
-    for (const lease of selection.leases) lease[disposeSymbol]();
+function releaseSelection<T>(selection: SelectionState<T>, subscription?: Disposable) {
+  const leases = selection && selection !== "selecting" ? selection.leases : [];
+  const errors = releaseFailures(subscription ? [subscription, ...leases] : leases);
+  if (errors.length) throw combineFailures(errors, "Contribution release failed");
+}
+
+function releaseFailures(resources: Iterable<Disposable>): unknown[] {
+  const errors: unknown[] = [];
+  for (const resource of resources) {
+    try {
+      resource[disposeSymbol]();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return errors;
 }

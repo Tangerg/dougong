@@ -14,7 +14,7 @@
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
 | 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `isLogger`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
-多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。读取时，选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。`onChange` 作为源的快照订阅者，在已持有的租约归还后运行，必须同步完成；它的失败与其他订阅者一样由源报告。关闭句柄会归还选中的全部租约，并释放对源订阅、选择函数和通知回调的引用。同一次发布内递归读取会被拒绝。选择期间如源重新发布或句柄关闭，该次读取会抛错并归还尚未交付的租约。
+多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。读取时，选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。`onChange` 作为源的快照订阅者，在已持有的租约归还后运行，必须同步完成；它的失败与其他订阅者一样由源报告。关闭句柄会归还选中的全部租约，并释放对源订阅、选择函数和通知回调的引用。同一次发布内递归读取会被拒绝。选择期间如源重新发布或句柄关闭，该次读取会抛错并归还尚未交付的租约。每项资源都会尝试归还一次。单个错误按原值抛出，多个错误按发生顺序放入 `AggregateError`，其中选择或退订的原始错误排在最前。
 
 插件上下文的 `LifetimeContext` 只授予工作与资源登记能力；`child(label)` 返回可以提前释放的 `ChildLifetime`。关闭整个 Instance 始终经过 Engine。
 

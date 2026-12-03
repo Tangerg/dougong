@@ -244,6 +244,82 @@ it("rejects recursive selection and lets the next read select again", async () =
   }
 });
 
+it.each(["dispose", "publish", "select"] as const)(
+  "returns every held lease when a contribution release throws during %s",
+  async (phase) => {
+    const reports: unknown[] = [];
+    let publish!: () => void;
+    const host = createHost({
+      onError: (error) => {
+        reports.push(error);
+      },
+      installations: [
+        {
+          id: "producer",
+          plugin: definePlugin({
+            name: "lease.release",
+            setup({ contributions }) {
+              const first = contributions.add(labels, "first", { title: "First" });
+              contributions.add(labels, "second", { title: "Second" });
+              publish = () => first.update({ title: "Changed" });
+            },
+          }),
+        },
+      ],
+    });
+    await host.start();
+    const source = host.contributions(labels);
+    const releaseError = new Error("first release failed");
+    const primary = new Error(phase);
+    const returned: string[] = [];
+    const retained = retainContributions(
+      {
+        ...source,
+        subscribe(listener) {
+          const subscription = source.subscribe(listener);
+          return {
+            [Symbol.dispose]() {
+              subscription[Symbol.dispose]();
+              if (phase === "dispose") throw primary;
+            },
+          };
+        },
+        retain(id) {
+          const lease = source.retain(id);
+          return {
+            value: lease.value,
+            [Symbol.dispose]() {
+              returned.push(id);
+              lease[Symbol.dispose]();
+              if (id === "producer/first") throw releaseError;
+            },
+          };
+        },
+      },
+      (values) => {
+        if (phase === "select") throw primary;
+        return values.keys();
+      },
+      () => undefined,
+    );
+
+    const thrown: unknown[] = [];
+    try {
+      retained.get();
+      if (phase === "publish") publish();
+      else retained[Symbol.dispose]();
+    } catch (error) {
+      thrown.push(error);
+    }
+    retained[Symbol.dispose]();
+    expect(returned).toEqual(["producer/first", "producer/second"]);
+    await host.stop();
+    expect(reports).toEqual(phase === "publish" ? [releaseError] : []);
+    const combined = expect.objectContaining({ errors: [primary, releaseError] });
+    expect(thrown).toEqual(phase === "publish" ? [] : [combined]);
+  },
+);
+
 it("reports a change callback that escapes the notification instead of dropping its result", async () => {
   const onError = vi.fn<(error: unknown) => void>();
   const failure = new Error("asynchronous change callback");
