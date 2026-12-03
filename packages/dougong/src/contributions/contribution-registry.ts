@@ -12,7 +12,6 @@ import {
   type Contribution,
   type SnapshotBatchMember,
 } from "./contribution-store.js";
-import { ContributionViewHandle, type ContributionView } from "./contribution-view.js";
 
 export interface ContributionOperations {
   readonly add: <T>(
@@ -27,7 +26,6 @@ export class ContributionRegistry {
   readonly #stores = new Map<string, ContributionStore<unknown>>();
   #pending: Set<SnapshotBatchMember> | undefined;
   readonly #report: (error: unknown) => void;
-  #hostViewsSealed = false;
 
   constructor(report: (error: unknown) => void) {
     this.#report = report;
@@ -51,19 +49,7 @@ export class ContributionRegistry {
     return store;
   }
 
-  view<T = unknown>(token: ExtensionPointIdentity, owner?: Lifetime): ContributionView<T> {
-    if (!owner && this.#hostViewsSealed) {
-      return new ContributionViewHandle<T>({
-        binding: { phase: "sealed", snapshot: Object.freeze([]) },
-      });
-    }
-    const store = this.store<T>(token);
-    return owner ? store.view(owner) : store.hostView();
-  }
-
   sealHostViews() {
-    if (this.#hostViewsSealed) return;
-    this.#hostViewsSealed = true;
     for (const store of this.#stores.values()) store.sealHostView();
   }
 

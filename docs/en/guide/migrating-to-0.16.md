@@ -39,6 +39,8 @@ Declarations, options and configuration must still be plain data records, but Co
 
 ## Adjust reporting shapes
 
+To display contributions after quarantine, keep the view returned by `host.contributions(point)` while the Host is healthy and read its final IDs with `view.get()`. Requesting a view after quarantine now throws `HOST_QUARANTINED` synchronously.
+
 Read each string or number in `ConfigurationValidationError.issues[].path` directly. Replace `segment.key` with `segment`. Symbols and non-finite numbers use their text representation. Validators can still return Standard Schema `{ key }` segments.
 
 `batchSnapshotNotifications` takes only the operation callback and no notification error boundary. A subscriber failure goes to its publisher's error reporter; when that reporter fails too, the failure is reported as an uncaught error in a separate microtask instead of being thrown from the batch caller. The constant `PlanReport.execution` and `ActivationPreview.deferred` fields are removed: framework publication is always atomically visible and never rolls back external effects, and preview never runs admission, module and configuration validation, Core binding or setup. `PlatformErrorCode` keeps the same codes.

@@ -125,7 +125,7 @@ it("retains the first ownership and terminal detachment of contribution view sub
   const registry = new ContributionRegistry(() => undefined);
   const point = extensionPoint<number>("owned/subscriptions");
   const contribution = registry.store<number>(point).stage("owner/item", 1, owner, () => undefined);
-  const view = registry.view<number>(point, owner);
+  const view = registry.store<number>(point).view(owner);
   owner.publish();
   const before = owner.snapshot();
   const listener = vi.fn<() => void>();

@@ -391,7 +391,7 @@ describe("structured lifetime", () => {
   it("prevents an obsolete contribution from deleting its replacement", async () => {
     const registry = new ContributionRegistry(() => undefined);
     const token = extensionPoint<string>("replacement");
-    const view = registry.view<string>(token);
+    const view = registry.store<string>(token).hostView();
     const first = lifetime();
     const old = registry.store<string>(token).stage("owner/item", "old", first, () => undefined);
     first.publish();
@@ -413,7 +413,7 @@ describe("structured lifetime", () => {
   it("closes contribution views with their owning lifetime", async () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
-    const view = registry.view(extensionPoint("view"), owner);
+    const view = registry.store(extensionPoint("view")).view(owner);
     expect(view.get().length).toBe(0);
     await owner.stop();
     const closed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
@@ -428,7 +428,7 @@ describe("structured lifetime", () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
     const token = extensionPoint<string>("subscription");
-    const view = registry.view<string>(token, owner);
+    const view = registry.store<string>(token).view(owner);
     const notified = vi.fn<() => void>();
     const subscription: Disposable = view.subscribe(notified);
     subscription[Symbol.dispose]();
@@ -518,9 +518,12 @@ describe("structured lifetime", () => {
       .scope(owner, "owner", () => undefined)
       .add(token, "kept", "value", { lifetime: child });
     owner.publish();
-    expect(await registry.view<string>(token).use("owner/kept", (value) => [value])).toEqual([
-      "value",
-    ]);
+    expect(
+      await registry
+        .store<string>(token)
+        .hostView()
+        .use("owner/kept", (value) => [value]),
+    ).toEqual(["value"]);
     draining.resolve();
     await closing;
     await owner.stop();
@@ -531,7 +534,7 @@ describe("structured lifetime", () => {
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<string>("late");
     const contributions = registry.scope(owner, "owner", () => undefined);
-    const view = registry.view<string>(point);
+    const view = registry.store<string>(point).hostView();
     owner.publish();
     const child = owner.child("outer").child("inner");
     contributions.add(point, "key", "value", { lifetime: child });

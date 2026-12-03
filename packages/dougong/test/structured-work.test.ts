@@ -241,7 +241,7 @@ describe("structured work boundaries", () => {
     const pending = Promise.withResolvers<void>();
     const contributions = registry.scope(owner, "plugin", () => undefined);
     contributions.add(point, "run", { run: () => pending.promise });
-    const view = registry.view<{ run(): Promise<void> }>(point);
+    const view = registry.store<{ run(): Promise<void> }>(point).hostView();
     owner.publish();
     const invocation = view.use("plugin/run", (command) => command.run());
     expect(owner.busy).toBe(true);

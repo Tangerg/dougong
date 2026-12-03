@@ -59,12 +59,11 @@ it("seals terminal views after delivering the final committed snapshot", async (
   expect(original.status).toBe("quarantined");
   expect(host.explain("original")).toEqual([]);
 
-  const later = host.contributions(extensionPoint<number>("terminal-observation/later"));
-  expect(later.get()).toEqual([]);
-  expect(() => later.subscribe(() => {})).toThrow("sealed");
-  await expect(later.use("original/item", () => {})).rejects.toMatchObject({
-    code: "LIFETIME_DISPOSED",
-  });
+  for (const point of [items, extensionPoint<number>("terminal-observation/later")]) {
+    expect(() => host.contributions(point)).toThrow(
+      expect.objectContaining({ code: "HOST_QUARANTINED" }),
+    );
+  }
 });
 
 it("keeps stopped Host views active across restart", async () => {
@@ -119,6 +118,9 @@ it("delivers late shutdown progress before sealing observation without a new rev
     expect(await stopping).toMatchObject({ code: "HOST_QUARANTINED" });
     const revision = host.stateRevision;
     expect(diagnostics.get().unresolved).toHaveLength(1);
+    expect(() => host.contributions(extensionPoint("terminal-observation/during-release"))).toThrow(
+      expect.objectContaining({ code: "HOST_QUARANTINED" }),
+    );
     const snapshots: HostSnapshot[] = [];
     using _subscription = diagnostics.subscribe(() => {
       snapshots.push(diagnostics.get());

@@ -81,6 +81,7 @@ Use `isRestoredCancellation(signal, error)` to classify a restored transaction c
 | `host.diagnostics.subscribe()` | 观察真实迟到进度；全部义务和转换完成、最终通知交付后自动结束，之后的新订阅被拒绝 |
 | `installation(id)`、`group(id)`、`explain(id)` | 检查保留的声明身份与绑定；这些数据不代表可执行权限 |
 | `change()`、`plan()`、`apply()`、`start()`、`stop()` | 拒绝并报告 [`HOST_QUARANTINED`](../reference/errors.md)，不会开启一条重试退出或恢复路径 |
+| 新调用 `host.contributions(point)` | 同步抛出 `HOST_QUARANTINED`。隔离前取得的视图继续发布迟到进度，封存后可读最终 ID |
 | `host[Symbol.asyncDispose]()` | 复用 stop，也会拒绝；标准释放语法不会消除已有故障 |
 | 新的 `host.use()` 或贡献借用 | 拒绝访问已封闭的执行所有者 |
 | 已开始的任务、获取或清理 | 可能迟到完成；超时和封闭入口不能强制终止任意 JavaScript |

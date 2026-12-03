@@ -5,6 +5,7 @@ import { type Resource } from "../src/contracts/resource";
 import { ContractRegistry } from "../src/contracts/contract-registry";
 import { Lifetime, type ChildLifetime, type LifetimeContext } from "../src/lifetime/lifetime";
 import { EventHub } from "../src/events/event-hub";
+import type { ContributionView } from "../src/contributions/contribution-view";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { createHost } from "../src/execution/host";
 import { definePlugin } from "../src/composition/plugin";
@@ -51,7 +52,7 @@ describe("lifetime retention", () => {
     const registry = new ContributionRegistry(() => undefined);
     const items = extensionPoint<number>("retention/items");
     const contributions = registry.scope(owner, "owner", () => undefined);
-    const view = registry.view<number>(items, owner);
+    const view = registry.store<number>(items).view(owner);
     owner.publish();
     const baseline = owner.snapshot();
     const references = await createAndReleaseResources(owner, events, contributions, view);
@@ -115,7 +116,6 @@ describe("lifetime retention", () => {
     { kind: "diagnostics", afterQuarantine: false },
     { kind: "diagnostics", afterQuarantine: true },
     { kind: "contributions", afterQuarantine: false },
-    { kind: "contributions", afterQuarantine: true },
   ] as const)(
     "releases execution through a terminal $kind view (created after quarantine: $afterQuarantine)",
     async ({ kind, afterQuarantine }) => {
@@ -188,7 +188,7 @@ async function createAndReleaseResources(
   owner: Lifetime,
   events: ReturnType<EventHub["scope"]>,
   contributions: ReturnType<ContributionRegistry["scope"]>,
-  view: ReturnType<ContributionRegistry["view"]>,
+  view: ContributionView<number>,
 ) {
   const references: Record<string, WeakRef<object>> = {};
   const remember = <T extends object>(name: string, value: T) => {
@@ -234,7 +234,7 @@ async function releasedStore(registry: ContributionRegistry) {
   const store = registry.store<number>(point);
   const reference = new WeakRef(store);
   store.stage("owner/item", 1, owner, () => undefined);
-  registry.view(point, owner);
+  store.view(owner);
   owner.publish();
   await owner.stop();
   return reference;
@@ -408,7 +408,7 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
   if (!failure || host.status !== "quarantined" || host.diagnostics.get().unresolved.length) {
     throw new Error("Expected terminal quarantine with completed release obligations");
   }
-  view ??= kind === "diagnostics" ? host.diagnostics : host.contributions(point);
+  view ??= host.diagnostics;
   return {
     view,
     subscription,

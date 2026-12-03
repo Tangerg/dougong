@@ -109,7 +109,9 @@ export class Instance {
     for (const binding of graph.dependenciesFor(this.installation)) {
       const { alias } = binding;
       if ("point" in binding) {
-        dependencies[alias] = this.#environment.contributions.view(binding.point, this.lifetime);
+        dependencies[alias] = this.#environment.contributions
+          .store(binding.point)
+          .view(this.lifetime);
       } else {
         const { contract, provider } = binding;
         dependencies[alias] = provider ? instances.get(provider)!.read(contract) : undefined;
