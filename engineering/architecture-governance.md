@@ -347,3 +347,39 @@ Node 24.22.0 首次默认运行有 1,314 项通过，3 项触及发布夹具的 
 | --- | --- | --- |
 | 本地验证从冻结安装开始 | 起点的锁文件缺少可选绑定，本地已有的 `node_modules` 掩盖了 CI 失败 | 修改依赖或锁文件后，先执行 `pnpm install --frozen-lockfile` 再运行门禁 |
 | 示例包的库入口 | 私有包导出全部示例，供示例测试和构建使用 | 示例改为只通过运行脚本消费时，再删除这层导出 |
+
+## 第十三轮
+
+本轮从主工作区的 `fd03e3b` 创建独立工作树 `dougong-architecture-entropy`，分支为 `codex/architecture-entropy`。工作分支先快进到本地已有的第十二轮末端 `0fa1303`，以下差异均以该提交为基线。
+
+| 提交 | 收回的维护职责 | 批内验证 |
+| --- | --- | --- |
+| `c361bdf` | 首次装图也走 ChangeSet、Plan 和 apply。删除 Host 构造器里的分组解析、安装入口和独立身份端口。 | Core、Platform 与示例共 817 项测试。运行 12 章 CLI 和 Node、三种浏览器的打包消费者。 |
+| `f860f6c` | 每份安装图声明保存捕获的输入和已验证的输出。删去执行、回滚、隔离之间另传的配置表。 | 530 项 Core 测试。真实示例用无效容量触发规划失败，用失败的 setup 验证回滚后的容量。 |
+| `3a4e127` | Registration 从绑定的 Installation 读取执行状态与来源。删除按 Host 快照重新扫描安装列表的弱索引。 | 212 项 Platform 测试和 12 章 CLI。检查同 ID 替换、改选、历史快照与退出。 |
+| `7bd0e30` | 私有示例包由 Node 直接执行。删除示例库入口、Vite 配置、声明和产物依赖。 | 111 项相关测试，以及 `pnpm examples`、`pnpm examples:benchmark`、类型检查、Knip 和分层守卫。关闭第十二轮记录的示例库入口事项。 |
+| `cc32d1d` | 一条课程记录同时持有章节、阶段、概念和执行函数。删除单章回查元数据的注册表和重复顺序。 | 75 项示例测试。逐行比较 12 章 CLI 输出，只有 `change-set` 首次出现的章节从 05 调整到 01。 |
+| `ca223a1` | Core 与 Reactive 直接用 TypeScript 的标准释放类型。删除两套接口及四处发行导出。 | 139 项相关测试、类型检查和 Node 26.10.0 上的发行声明、Node 与三种浏览器 tarball 消费者。 |
+
+### 反向核对
+
+- Core 源码内，Installation 和 Group 身份分别只有一个创建点，均在 `ChangeSets`。应用配置验证只有 `InstallationGraph.rebuild` 一个调用点。实际 ESM 消费者确认旧构造字段在 JavaScript 入口也会报错，规划失败保持修订零，首个非空 Plan 提交后为一，重启拿回同一份冻结输出。
+- Platform 继续保留加载前与最终 Core Plan 的两次准入。后者覆盖间接受影响的已安装插件。关闭时先封住新操作，再等待已有操作并回收该 Platform 拥有的安装。这两种操作都通过 Core Plan 提交。Reactive 的 bridge 将外部源接到信号，observe 持有可取消的子生命周期，两者有各自的清理义务。
+- VitePress 负责双语 UI 和导航。三个发行包的公开入口来自各自清单，源码与生成物由既有守卫核对。检查了错误和诊断、模块缓存与选择、配置捕获、日志与准入、依赖与生成、CLI 和打包发布。发布入口在临时 Git 仓库、裸远端和模拟注册表中验证。业务数据库、网络服务和持久化数据格式归上层应用。
+
+以后调整“哪些安装声明需要再次运行 schema”，只改 `InstallationGraph.rebuild` 的声明复用规则。此前需同时核对显式规划和启动对配置表的填充，以及回滚时旧表与旧图的配对。
+
+### 仓外升级位置
+
+桌面包清单中有两个独立项目固定在旧版本。两者均在本仓库之外。
+
+- Flame 的 `apps/web` 固定 0.15.0，`flame-architecture-entropy` 工作树亦然。升级时，在 `src/extensions/bootstrap.ts` 将构造时传入的插件数组改为一次 ChangeSet，在原有启动错误处理内等待 plan、apply 和 start。`src/extensions/kernel.ts`、`src/extensions/types/lifetime.ts` 及 `src/features/plugins/adapters/installedPlugins.ts` 改用全局释放类型。旧版本其他差异见迁移指南。
+- Planet 的 `planet_new/frontend` 固定 0.5.0。`src/app/composePlanet.ts` 仍使用该版本的 `Installer` 和 `host.install`。跨版本升级时，扩展回调接收 ChangeSet，每个安装提供 id 和配置，批量提交后启动。该调用方式早于本轮基线。
+
+仓内 breaking 的完整示例见[升级指南](../docs/guide/migrating-to-0.16.md)。这次变更只涉及代码调用和私有示例构建。
+
+### 集成验收
+
+冻结锁文件安装后，功能提交 `ca223a1` 在 macOS arm64、Node 24.22.0 上通过 `pnpm check` 的全部门禁。101 个文件共 1,260 项测试通过，行覆盖率 98.96%，各包原有门槛全部通过。源码依赖图零环。发行声明有 4 个入口、137 个公开标识符、45 个错误码。实际 tarball 在 Node、Chromium、Firefox 和 WebKit 均通过，包括原生及注册释放符号。Chromium 从中英文站点侧栏进入迁移页，两种语言均能读到首次装图和标准释放类型的示例。
+
+复跑在工作树根目录执行 `pnpm install --frozen-lockfile`、`pnpm check` 和 `pnpm examples:benchmark`。两个最低支持版本分别为 Node 24.22.0 和 26.10.0。
