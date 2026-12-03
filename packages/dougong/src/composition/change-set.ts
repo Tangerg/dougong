@@ -13,6 +13,7 @@ import { assertTrimmedText } from "../primitives/text.js";
 import type {
   ChangeSet,
   Group,
+  HandleFields,
   Installation,
   InstallationArguments,
   InstallationOptions,
@@ -26,7 +27,6 @@ import {
   type InstallationDeclaration,
   InstallationRecord,
 } from "./installation.js";
-import { GroupNode } from "./group.js";
 
 const installationOptionFields = recordFields<InstallationOptions>()(
   "id",
@@ -62,15 +62,15 @@ export type ChangeOperation =
       readonly update: CapturedInstallationUpdate;
     }
   | { readonly kind: "remove"; readonly installation: InstallationRecord }
-  | { readonly kind: "group"; readonly group: GroupNode }
-  | { readonly kind: "removeGroup"; readonly group: GroupNode };
+  | { readonly kind: "group"; readonly group: Group; readonly parent: Group | undefined }
+  | { readonly kind: "removeGroup"; readonly group: Group };
 
 // A planned draft keeps only its marker so reuse is distinguishable from a foreign ChangeSet.
 type DraftState =
   | {
       readonly phase: "open";
       readonly operations: ChangeOperation[];
-      readonly targets: Set<InstallationRecord | GroupNode>;
+      readonly targets: Set<InstallationRecord | Group>;
     }
   | { readonly phase: "planned" };
 
@@ -84,7 +84,7 @@ export class ChangeSets {
   #state: ChangeSetsState = { phase: "open", drafts: new WeakMap() };
   readonly #pending = new PendingInstallations();
   readonly #installations = new WeakMap<object, InstallationRecord>();
-  readonly #groups = new WeakMap<object, GroupNode>();
+  readonly #groups = new WeakSet<Group>();
 
   create(): ChangeSet {
     const draft = new ChangeSetDraft(this);
@@ -111,7 +111,7 @@ export class ChangeSets {
     return state;
   }
 
-  createInstallation(id: string, group: GroupNode | undefined) {
+  createInstallation(id: string, group: Group | undefined) {
     const record = new InstallationRecord(id, group);
     this.#installations.set(record.facade, record);
     this.#pending.attach(record);
@@ -125,15 +125,20 @@ export class ChangeSets {
     return record;
   }
 
-  createGroup(id: string, parent: GroupNode | undefined) {
-    const group = new GroupNode(id, parent);
-    this.#groups.set(group.facade, group);
+  createGroup(id: string, parent: Group | undefined) {
+    if (parent !== undefined) this.requireGroup(parent);
+    const group = Object.freeze({
+      id,
+      parentId: parent?.id,
+    } satisfies HandleFields<Group>) as Group;
+    this.#groups.add(group);
     return group;
   }
 
-  resolveGroup(handle: object) {
-    const group = this.#groups.get(handle);
-    if (!group) throw new DougongError(groupForeignCode, "Group belongs to another Host");
+  requireGroup(value: unknown) {
+    const group = value as Group;
+    if (!this.#groups.has(group))
+      throw new DougongError(groupForeignCode, "Group belongs to another Host");
     return group;
   }
 
@@ -176,8 +181,7 @@ class ChangeSetDraft {
       fields: installationOptionFields,
     });
     assertTrimmedText(input.id, "Installation id");
-    const group =
-      input.group === undefined ? undefined : this.#authority.resolveGroup(input.group as object);
+    const group = input.group === undefined ? undefined : this.#authority.requireGroup(input.group);
     const declaration = captureInstallationDeclaration(plugin, input.configuration, input.origin);
     this.#requireOpen();
     const installation = this.#authority.createInstallation(input.id, group);
@@ -219,18 +223,14 @@ class ChangeSetDraft {
   group(id: string, parent?: Group) {
     this.#requireOpen();
     assertTrimmedText(id, "Group id");
-    const group = this.#authority.createGroup(
-      id,
-      parent === undefined ? undefined : this.#authority.resolveGroup(parent),
-    );
-    this.#stage({ kind: "group", group });
-    return group.facade;
+    const group = this.#authority.createGroup(id, parent);
+    this.#stage({ kind: "group", group, parent });
+    return group;
   }
 
   removeGroup(group: Group) {
     this.#requireOpen();
-    const record = this.#authority.resolveGroup(group);
-    this.#stage({ kind: "removeGroup", group: record });
+    this.#stage({ kind: "removeGroup", group: this.#authority.requireGroup(group) });
   }
 
   #stage(operation: ChangeOperation) {

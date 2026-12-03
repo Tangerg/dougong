@@ -204,6 +204,28 @@ it("rejects late plans targeting removed Group identity", async () => {
   await expect(host.plan(repeated)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
 });
 
+it("rejects a staged child when another Group takes its parent's id", async () => {
+  const host = createHost();
+  const initial = host.change();
+  const parent = initial.group("parent");
+  await host.apply(await host.plan(initial));
+  const pending = host.change();
+  pending.group("child", parent);
+  const remove = host.change();
+  remove.removeGroup(parent);
+  await host.apply(await host.plan(remove));
+  const replace = host.change();
+  const replacement = replace.group("parent");
+  await host.apply(await host.plan(replace));
+  await expect(host.plan(pending)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
+  expect(host.group("child")).toBeUndefined();
+  const added = host.change();
+  const child = added.group("child", replacement);
+  await host.apply(await host.plan(added));
+  expect(host.group("child")).toBe(child);
+  expect(child.parentId).toBe(replacement.id);
+});
+
 it("rejects conflicting edits inside a removed subtree", async () => {
   const host = createHost();
   const initial = host.change();

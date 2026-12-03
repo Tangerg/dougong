@@ -9,7 +9,7 @@ import {
 import type { ContractRegistry } from "../contracts/contract-registry.js";
 import type { InstallationGraph } from "./installation-graph.js";
 import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.js";
-import type { GroupNode } from "./group.js";
+import type { Group } from "./declarations.js";
 import {
   installationIds,
   type InstallationDeclaration,
@@ -25,7 +25,7 @@ import {
 
 export interface CompositionState {
   readonly revision: number;
-  readonly groups: ReadonlyMap<string, GroupNode>;
+  readonly groups: ReadonlyMap<string, Group>;
   readonly graph: InstallationGraph;
 }
 
@@ -49,7 +49,6 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const draft = new CompositionDraft(current);
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
-  draft.assertGroupsCommitted();
   const graph = draft.direct.size
     ? await current.graph.rebuild(draft.declarations, contracts, validity)
     : current.graph;
@@ -68,11 +67,11 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
 // Applies staged operations to a copy of the committed composition; nothing here touches the Host.
 class CompositionDraft {
   readonly declarations: Map<InstallationRecord, InstallationDeclaration>;
-  readonly groups: Map<string, GroupNode>;
+  readonly groups: Map<string, Group>;
   readonly direct = new Map<InstallationRecord, DirectImpactKind>();
   readonly #committed: CompositionState;
   readonly #ids: Set<string>;
-  readonly #removedGroups = new Set<GroupNode>();
+  readonly #removedGroups = new Set<Group>();
 
   constructor(committed: CompositionState) {
     this.#committed = committed;
@@ -84,7 +83,7 @@ class CompositionDraft {
   apply(operation: ChangeOperation) {
     switch (operation.kind) {
       case "group":
-        return this.#createGroup(operation.group);
+        return this.#createGroup(operation.group, operation.parent);
       case "removeGroup":
         return this.#removeGroup(operation.group);
       case "install":
@@ -99,7 +98,7 @@ class CompositionDraft {
   // Group expresses installation ownership, so its removal takes every owned Installation with it.
   cascadeGroupRemovals() {
     if (!this.#removedGroups.size) return;
-    const children = Map.groupBy(this.groups.values(), (group) => group.parent);
+    const children = Map.groupBy(this.groups.values(), (group) => group.parentId);
     // The Set visits each overlapping ownership subtree once, including descendants added during traversal.
     for (const group of this.#removedGroups) {
       if (this.#committed.groups.get(group.id) !== group)
@@ -108,7 +107,7 @@ class CompositionDraft {
           "Group creation conflicts with ancestor removal: " + group.id,
         );
       this.groups.delete(group.id);
-      for (const child of children.get(group) ?? []) this.#removedGroups.add(child);
+      for (const child of children.get(group.id) ?? []) this.#removedGroups.add(child);
     }
     for (const record of this.declarations.keys()) {
       if (!record.group || !this.#removedGroups.has(record.group)) continue;
@@ -122,13 +121,14 @@ class CompositionDraft {
     }
   }
 
-  #createGroup(group: GroupNode) {
+  #createGroup(group: Group, parent: Group | undefined) {
     if (this.groups.has(group.id))
       throw new DougongError(groupConflictCode, "Group id is already installed: " + group.id);
+    this.#requireGroup(parent);
     this.groups.set(group.id, group);
   }
 
-  #removeGroup(group: GroupNode) {
+  #removeGroup(group: Group) {
     if (this.#committed.groups.get(group.id) !== group)
       throw new DougongError(groupUncommittedCode, "Group is not committed: " + group.id);
     this.#removedGroups.add(group);
@@ -140,6 +140,7 @@ class CompositionDraft {
         installationConflictCode,
         "Installation id is already installed: " + record.id,
       );
+    this.#requireGroup(record.group);
     this.#ids.add(record.id);
     this.declarations.set(record, declaration);
     this.direct.set(record, "installed");
@@ -184,20 +185,10 @@ class CompositionDraft {
     return declaration;
   }
 
-  // Every Group is created with an existing immutable parent. Membership of the direct edge suffices.
-  assertGroupsCommitted() {
-    for (const group of this.groups.values()) {
-      const parent = group.parent;
-      if (parent && this.groups.get(parent.id) !== parent)
-        throw new DougongError(groupUncommittedCode, "Group parent is not committed: " + parent.id);
-    }
-    for (const record of this.declarations.keys()) {
-      if (record.group && this.groups.get(record.group.id) !== record.group)
-        throw new DougongError(
-          groupUncommittedCode,
-          "Installation Group is not committed: " + record.group.id,
-        );
-    }
+  // Edges are immutable. Authenticate a new edge before IDs can be used for subtree traversal.
+  #requireGroup(group: Group | undefined) {
+    if (group && this.groups.get(group.id) !== group)
+      throw new DougongError(groupUncommittedCode, "Group is not committed: " + group.id);
   }
 }
 

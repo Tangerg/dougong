@@ -10,8 +10,7 @@ import {
   type InstallationDeclaration,
   type InstallationRecord,
 } from "./installation.js";
-import type { GroupNode } from "./group.js";
-import type { InstallationOrigin } from "./declarations.js";
+import type { Group, InstallationOrigin } from "./declarations.js";
 import type { ChangeOperation } from "./change-set.js";
 
 export type DirectImpactKind = "installed" | "updated" | "removed";
@@ -78,7 +77,7 @@ export interface Plan {
 }
 export interface PreparedTransition {
   readonly intent: "change" | "start" | "stop";
-  readonly groups: ReadonlyMap<string, GroupNode>;
+  readonly groups: ReadonlyMap<string, Group>;
   readonly graph: InstallationGraph;
   readonly affected: ReadonlySet<InstallationRecord>;
 }

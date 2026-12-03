@@ -1,4 +1,5 @@
 import type {
+  Group,
   HandleFields,
   Installation,
   InstallationOrigin,
@@ -10,7 +11,6 @@ import {
   captureConfigurationRecord,
   type ConfigurationValue,
 } from "./configuration.js";
-import type { GroupNode } from "./group.js";
 
 export interface InstallationDeclaration {
   readonly plugin: CapturedPlugin;
@@ -65,11 +65,11 @@ export class PendingInstallations {
 // a pending draft or Plan, then the Engine; a terminal projection remains after the last owner leaves.
 export class InstallationRecord {
   readonly id: string;
-  readonly group: GroupNode | undefined;
+  readonly group: Group | undefined;
   readonly facade: Installation;
   #projection: InstallationProjection = { status: "pending", origin: undefined };
 
-  constructor(id: string, group: GroupNode | undefined) {
+  constructor(id: string, group: Group | undefined) {
     this.id = id;
     this.group = group;
     const record = this;

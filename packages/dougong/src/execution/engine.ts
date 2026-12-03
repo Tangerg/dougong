@@ -128,7 +128,7 @@ export class Engine {
   }
 
   group(id: string): Group | undefined {
-    return this.#state.groups.get(id)?.facade;
+    return this.#state.groups.get(id);
   }
 
   explain(id: string) {
