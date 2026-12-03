@@ -114,7 +114,7 @@ async function verifyResources() {
     },
   });
   const initial = host.change();
-  initial.install(owner, { id: "owner" });
+  initial.install("owner", { plugin: owner });
   await host.apply(await host.plan(initial));
   try {
     await host.start();

@@ -15,7 +15,7 @@ it("publishes committed Host availability only with the matching contribution sn
     });
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin(1), { id: "provider" });
+  initial.install("provider", { plugin: plugin(1) });
   await host.apply(await host.plan(initial));
   const installation = host.installation("provider")!;
   const contributions = host.contributions(values);
@@ -60,7 +60,7 @@ it.each(["startup", "change"] as const)(
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(operation === "startup" ? broken : original, { id: "owner" });
+    initial.install("owner", { plugin: operation === "startup" ? broken : original });
     await host.apply(await host.plan(initial));
     if (operation === "change") await host.start();
     const snapshots: ReturnType<typeof host.diagnostics.get>[] = [];
@@ -92,16 +92,15 @@ it("projects sealed descendants before resource withdrawal can notify observers"
   const notice = event<void>("audit/sealed-lifetime");
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "audit.sealed-lifetime",
       setup(context) {
         context.events.on(notice, () => undefined);
         context.events.on(notice, () => undefined, context.lifetime.child("child"));
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const phases: string[] = [];
@@ -122,7 +121,7 @@ it("projects sealed descendants before resource withdrawal can notify observers"
 it("projects Installation status from the same committed owner as Host diagnostics", async () => {
   const host = createHost();
   const initial = host.change();
-  initial.install(definePlugin({ name: "audit.projection", setup() {} }), { id: "owner" });
+  initial.install("owner", { plugin: definePlugin({ name: "audit.projection", setup() {} }) });
   await host.apply(await host.plan(initial));
   const installation = host.installation("owner")!;
   const observed: Array<readonly [string, string | undefined]> = [];
@@ -159,8 +158,8 @@ it("keeps dependency and group membership committed while a Plan validates", asy
   const initial = host.change();
   const groupConsumers = initial.group("consumers");
   initial.group("empty", groupConsumers);
-  initial.install(provider, { id: "provider" });
-  initial.install(consumer, { id: "consumer", group: groupConsumers });
+  initial.install("provider", { plugin: provider });
+  initial.install("consumer", { plugin: consumer }, groupConsumers);
   await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
@@ -202,7 +201,7 @@ it("reports committed removal observer failures without changing the transition 
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(definePlugin({ name: "audit.terminal", setup() {} }), { id: "owner" });
+  initial.install("owner", { plugin: definePlugin({ name: "audit.terminal", setup() {} }) });
   await host.apply(await host.plan(initial));
   const installation = host.installation("owner")!;
   await host.start();
@@ -228,15 +227,14 @@ it("rejects the stale concurrent removal Plan without releasing one Installation
   const cleanup = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "audit.concurrent-removal",
       setup(context) {
         context.lifetime.defer(cleanup);
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const installation = host.installation("owner")!;

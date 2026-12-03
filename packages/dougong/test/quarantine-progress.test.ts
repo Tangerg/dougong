@@ -32,17 +32,16 @@ it("reports quarantine before a foreground borrow drains and then releases its i
   let borrowedSignal!: AbortSignal;
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("failed", {
+    plugin: definePlugin({
       name: "failed",
       setup({ lifetime }) {
         early = lifetime.defer(releaseFailed);
       },
     }),
-    { id: "failed" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("borrowed", {
+    plugin: definePlugin({
       name: "borrowed",
       provides: { value },
       setup({ lifetime }) {
@@ -51,8 +50,7 @@ it("reports quarantine before a foreground borrow drains and then releases its i
         return { value: 1 };
       },
     }),
-    { id: "borrowed" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
@@ -106,8 +104,8 @@ it("cancels cooperative foreground work and joins its cancellation before destro
   const cancel = vi.fn<() => void>(() => cancelled.reject(signal.reason));
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("failed", {
+    plugin: definePlugin({
       name: "failed",
       setup({ lifetime }) {
         early = lifetime.defer(() => {
@@ -115,10 +113,9 @@ it("cancels cooperative foreground work and joins its cancellation before destro
         });
       },
     }),
-    { id: "failed" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("cancellable", {
+    plugin: definePlugin({
       name: "cancellable",
       provides: { operation },
       setup({ lifetime }) {
@@ -136,8 +133,7 @@ it("cancels cooperative foreground work and joins its cancellation before destro
         };
       },
     }),
-    { id: "cancellable" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const borrowing = host.use(operation, (run) => run()).catch((error: unknown) => error);
@@ -172,8 +168,8 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
   let providerSignal!: AbortSignal;
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("root", {
+    plugin: definePlugin({
       name: "root",
       provides: { root },
       setup({ lifetime }) {
@@ -184,10 +180,9 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
         return { root: () => expect(rootSignal.aborted).toBe(false) };
       },
     }),
-    { id: "root" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { provider },
       requires: { root },
@@ -205,10 +200,9 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
         };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { provider },
       setup({ lifetime, dependencies }) {
@@ -221,8 +215,7 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
         lifetime.defer(releaseConsumer);
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const stopping = host.stop().catch((error: unknown) => error);
@@ -280,8 +273,8 @@ it.each(["consumer", "provider"] as const)(
     const report = vi.fn<(error: unknown) => void>();
     const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("root", {
+      plugin: definePlugin({
         name: "root",
         provides: { root },
         setup({ lifetime }) {
@@ -289,10 +282,9 @@ it.each(["consumer", "provider"] as const)(
           return { root: 1 };
         },
       }),
-      { id: "root" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("provider", {
+      plugin: definePlugin({
         name: "provider",
         requires: { root },
         provides: { provider },
@@ -301,18 +293,16 @@ it.each(["consumer", "provider"] as const)(
           return { provider: dependencies.root };
         },
       }),
-      { id: "provider" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("consumer", {
+      plugin: definePlugin({
         name: "consumer",
         requires: { provider },
         setup({ lifetime }) {
           lifetime.defer(releaseConsumer);
         },
       }),
-      { id: "consumer" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const stopping = host.stop().catch((error: unknown) => error);
@@ -372,8 +362,8 @@ it("preserves a deferred branch's failure when the first quarantine report is st
   });
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("failed", {
+    plugin: definePlugin({
       name: "failed",
       setup({ lifetime }) {
         early = lifetime.defer(() => {
@@ -381,10 +371,9 @@ it("preserves a deferred branch's failure when the first quarantine report is st
         });
       },
     }),
-    { id: "failed" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("borrowed", {
+    plugin: definePlugin({
       name: "borrowed",
       provides: { value },
       setup({ lifetime }) {
@@ -392,10 +381,9 @@ it("preserves a deferred branch's failure when the first quarantine report is st
         return { value: 1 };
       },
     }),
-    { id: "borrowed" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("cleaning", {
+    plugin: definePlugin({
       name: "cleaning",
       setup({ lifetime }) {
         lifetime.defer(async () => {
@@ -404,8 +392,7 @@ it("preserves a deferred branch's failure when the first quarantine report is st
         });
       },
     }),
-    { id: "cleaning" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const borrowing = host.use(value, () => resumeBorrow.promise);

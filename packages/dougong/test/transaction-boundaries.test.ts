@@ -25,8 +25,8 @@ it.each([false, true])(
     const starts = vi.fn<() => void>();
     const host = createHost();
     const initial = host.change();
-    initial.install(definePlugin({ name: "a", setup: starts }), { id: "a" });
-    initial.install(definePlugin({ name: "b", setup() {} }), { id: "b" });
+    initial.install("a", { plugin: definePlugin({ name: "a", setup: starts }) });
+    initial.install("b", { plugin: definePlugin({ name: "b", setup() {} }) });
     await host.apply(await host.plan(initial));
     await host.start();
     const changes = host.change();
@@ -91,18 +91,17 @@ it("keeps old Lifetime capabilities during rejected candidate validation", async
   const stopped = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("a", {
+    plugin: definePlugin({
       name: "a",
       setup(context) {
         retainedContext = context;
         retainedContext.lifetime.defer(stopped);
       },
     }),
-    { id: "a" },
-  );
-  initial.install(definePlugin({ name: "b", configuration: schema, setup() {} }), {
-    id: "b",
+  });
+  initial.install("b", {
+    plugin: definePlugin({ name: "b", configuration: schema, setup() {} }),
     configuration: true,
   });
   await host.apply(await host.plan(initial));
@@ -152,9 +151,9 @@ it.each(["cleanup", "restore", "stop"] as const)(
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(provider, { id: "provider" });
-    initial.install(
-      definePlugin({
+    initial.install("provider", { plugin: provider });
+    initial.install("consumer", {
+      plugin: definePlugin({
         name: "consumer",
         requires: { value },
         async setup(context) {
@@ -174,9 +173,8 @@ it.each(["cleanup", "restore", "stop"] as const)(
           }
         },
       }),
-      { id: "consumer" },
-    );
-    initial.install(definePlugin({ name: "unrelated", setup() {} }), { id: "unrelated" });
+    });
+    initial.install("unrelated", { plugin: definePlugin({ name: "unrelated", setup() {} }) });
     await host.apply(await host.plan(initial));
     await host.start();
     failing = true;
@@ -212,14 +210,17 @@ it("retains a Group's committed first change while a subsequent candidate rolls 
   const first = host.change();
   const group = first.group("new");
   first.install(
-    definePlugin({
-      name: "first",
-      async setup() {
-        entered.resolve();
-        await resume.promise;
-      },
-    }),
-    { id: "first", group },
+    "first",
+    {
+      plugin: definePlugin({
+        name: "first",
+        async setup() {
+          entered.resolve();
+          await resume.promise;
+        },
+      }),
+    },
+    group,
   );
   const applying = host.apply(await host.plan(first));
   await entered.promise;
@@ -230,13 +231,16 @@ it("retains a Group's committed first change while a subsequent candidate rolls 
   const revision = host.stateRevision;
   const second = host.change();
   second.install(
-    definePlugin({
-      name: "second",
-      setup() {
-        throw new Error("second failed");
-      },
-    }),
-    { id: "second", group },
+    "second",
+    {
+      plugin: definePlugin({
+        name: "second",
+        setup() {
+          throw new Error("second failed");
+        },
+      }),
+    },
+    group,
   );
   await expect(host.apply(await host.plan(second))).rejects.toMatchObject({
     cause: { message: "second failed" },
@@ -261,25 +265,24 @@ it.each(["install", "create", "remove"] as const)(
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     const blocking = host.change();
-    blocking.install(
-      definePlugin({
+    blocking.install("blocker", {
+      plugin: definePlugin({
         name: "blocker",
         async setup() {
           entered.resolve();
           await resume.promise;
         },
       }),
-      { id: "blocker" },
-    );
+    });
     const applying = host.apply(await host.plan(blocking));
     await entered.promise;
     const child = host.group("child")!;
     const pending = host.change();
     const plugin = definePlugin({ name: "dynamic", setup() {} });
-    if (kind === "install") pending.install(plugin, { id: "dynamic", group: child });
+    if (kind === "install") pending.install("dynamic", { plugin }, child);
     else if (kind === "create") {
       const nested = pending.group("nested", child);
-      pending.install(plugin, { id: "dynamic", group: nested });
+      pending.install("dynamic", { plugin }, nested);
     } else pending.removeGroup(child);
     const plan = await host.plan(pending);
     await expect(host.apply(plan)).rejects.toMatchObject({
@@ -312,9 +315,9 @@ it("rejects a concurrent start and preserves quarantined ownership after the act
   let attempts = 0;
   const host = createHost();
   const initial = host.change();
-  initial.install(provider, { id: "provider" });
-  initial.install(
-    definePlugin({
+  initial.install("provider", { plugin: provider });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value },
       async setup(context) {
@@ -327,8 +330,7 @@ it("rejects a concurrent start and preserves quarantined ownership after the act
         throw new Error("setup failed");
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -351,8 +353,8 @@ it("retains a provider when its timed out consumer can still use its resources",
   let task!: Task;
   const host = createHost({ shutdownTimeoutMilliseconds: 5 });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "timeout.provider",
       provides: { resource },
       setup(context) {
@@ -363,10 +365,9 @@ it("retains a provider when its timed out consumer can still use its resources",
         return { resource: { read: () => alive } };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "timeout.consumer",
       requires: { resource },
       setup(context) {
@@ -376,8 +377,7 @@ it("retains a provider when its timed out consumer can still use its resources",
         });
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
@@ -398,17 +398,16 @@ it("reports late setup failure and refreshes unresolved ownership after the dead
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ shutdownTimeoutMilliseconds: 5, onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("first", {
+    plugin: definePlugin({
       name: "deadline.first",
       setup() {
         throw new Error("first setup failure");
       },
     }),
-    { id: "first" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("late", {
+    plugin: definePlugin({
       name: "deadline.late",
       async setup() {
         try {
@@ -419,8 +418,7 @@ it("reports late setup failure and refreshes unresolved ownership after the dead
         }
       },
     }),
-    { id: "late" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
   const before = host.diagnostics.get();
@@ -450,7 +448,7 @@ it("validates the first declaration in its Plan and starts from the committed ou
     },
   });
   const initial = host.change();
-  const installation = initial.install(plugin, { id: "owner", configuration: 7 });
+  const installation = initial.install("owner", { plugin, configuration: 7 });
   const plan = await host.plan(initial);
   expect(validate).toHaveBeenCalledOnce();
   expect(host.installation("owner")).toBeUndefined();
@@ -468,8 +466,8 @@ it("validates the first declaration in its Plan and starts from the committed ou
 it("consumes a stale Plan and detaches the Installation identities it can no longer commit", async () => {
   const host = createHost();
   const change = host.change();
-  const candidate = change.install(definePlugin({ name: "plan.stale-candidate", setup() {} }), {
-    id: "candidate",
+  const candidate = change.install("candidate", {
+    plugin: definePlugin({ name: "plan.stale-candidate", setup() {} }),
   });
   const plan = await host.plan(change);
   await host.start();
@@ -487,8 +485,8 @@ it.each([false, true])(
     const finish = Promise.withResolvers<void>();
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owner",
         setup({ lifetime }) {
           if (quarantine)
@@ -497,14 +495,13 @@ it.each([false, true])(
             });
         },
       }),
-      { id: "owner" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();
-    const candidate = change.install(
-      definePlugin({
+    const candidate = change.install("candidate", {
+      plugin: definePlugin({
         name: "candidate",
         configuration: {
           "~standard": {
@@ -519,8 +516,8 @@ it.each([false, true])(
         },
         setup() {},
       }),
-      { id: "candidate", configuration: null },
-    );
+      configuration: null,
+    });
     const planning = host.plan(change);
     await validating.promise;
     await host.stop().catch((error: unknown) => {
@@ -547,8 +544,8 @@ it.each([false, true])(
     const later = vi.fn<() => { value: null }>(() => ({ value: null }));
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owner",
         setup({ lifetime }) {
           if (quarantine)
@@ -557,8 +554,7 @@ it.each([false, true])(
             });
         },
       }),
-      { id: "owner" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const change = host.change();
@@ -573,14 +569,14 @@ it.each([false, true])(
       ],
       ["later", later],
     ] as const) {
-      change.install(
-        definePlugin({
+      change.install(id, {
+        plugin: definePlugin({
           name: id,
           configuration: { "~standard": { version: 1, vendor: "test", validate } },
           setup() {},
         }),
-        { id, configuration: null },
-      );
+        configuration: null,
+      });
     }
     const reason = vi.fn<(error: unknown) => void>();
     const caller = new AbortController();
@@ -615,14 +611,14 @@ it.each([false, true])(
     const host = createHost();
     const controller = new AbortController();
     const change = host.change();
-    const pending = change.install(
-      definePlugin({
+    const pending = change.install("blocked", {
+      plugin: definePlugin({
         name: "blocked",
         configuration: { "~standard": { version: 1, vendor: "test", validate } },
         setup() {},
       }),
-      { id: "blocked", configuration: null },
-    );
+      configuration: null,
+    });
     const reason = new Error("caller withdrew");
     const stateRevision = host.stateRevision;
     const other = await host.plan(host.change());
@@ -651,7 +647,9 @@ it("ends caller cancellation authority when the Host issues its Plan", async () 
   const controller = new AbortController();
   const host = createHost();
   const change = host.change();
-  const pending = change.install(definePlugin({ name: "issued", setup() {} }), { id: "issued" });
+  const pending = change.install("issued", {
+    plugin: definePlugin({ name: "issued", setup() {} }),
+  });
   const plan = await host.plan(change, controller.signal);
   controller.abort();
   await host.apply(plan);
@@ -665,8 +663,8 @@ it("opens contribution publication before announcing an admitted transition to o
   const finish = Promise.withResolvers<void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ contributions }) {
         const current = contributions.add(point, "current", 0);
@@ -676,23 +674,21 @@ it("opens contribution publication before announcing an admitted transition to o
         };
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const view = host.contributions(point);
   const before = view.get();
   const change = host.change();
-  change.install(
-    definePlugin({
+  change.install("joining", {
+    plugin: definePlugin({
       name: "joining",
       async setup() {
         entered.resolve();
         await finish.promise;
       },
     }),
-    { id: "joining" },
-  );
+  });
   const plan = await host.plan(change);
   let added = false;
   const watching = host.diagnostics.subscribe(() => {
@@ -744,7 +740,7 @@ it("keeps the revision authority's shared rejection stable across planning calle
   });
   const plan = (id: string) => {
     const change = host.change();
-    change.install(plugin, { id, configuration: null });
+    change.install(id, { plugin, configuration: null });
     return host.plan(change);
   };
   const first = plan("first").catch((error: Error) => {
@@ -770,18 +766,17 @@ it("records a failed startup without advancing the committed revision", async ()
   const failure = new Error("broken setup");
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("broken", {
+    plugin: definePlugin({
       name: "transaction.broken-startup",
       setup() {
         throw failure;
       },
     }),
-    { id: "broken" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const change = host.change();
-  change.install(definePlugin({ name: "transaction.planned", setup() {} }), { id: "planned" });
+  change.install("planned", { plugin: definePlugin({ name: "transaction.planned", setup() {} }) });
   const plan = await host.plan(change);
   const revision = host.stateRevision;
   await expect(host.start()).rejects.toMatchObject({

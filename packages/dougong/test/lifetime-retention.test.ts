@@ -137,14 +137,13 @@ describe("lifetime retention", () => {
     const second = service<number>("retention/second");
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("provider", {
+      plugin: definePlugin({
         name: "provider",
         provides: { first, second },
         setup: () => ({ first: 1, second: 2 }),
       }),
-      { id: "provider" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     async function runConsumer() {
@@ -156,7 +155,7 @@ describe("lifetime retention", () => {
         },
       });
       const add = host.change();
-      const installation = add.install(consumer, { id: "consumer" });
+      const installation = add.install("consumer", { plugin: consumer });
       await host.apply(await host.plan(add));
       const remove = host.change();
       remove.remove(installation);
@@ -346,7 +345,7 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
   };
   const host = createHost({ log: write });
   const initial = host.change();
-  initial.install(plugin, { id: "retained" });
+  initial.install("retained", { plugin });
   await host.apply(await host.plan(initial));
   references.set("Host", new WeakRef(host));
   await host.start();
@@ -361,15 +360,14 @@ async function releasedChild() {
   let child!: ChildLifetime;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("child", {
+    plugin: definePlugin({
       name: "child",
       setup({ lifetime }) {
         child = lifetime.child("released");
       },
     }),
-    { id: "child" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   await release(child);
@@ -386,7 +384,7 @@ async function historicalSnapshot(fail: boolean) {
   });
   host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "historical" });
+  initial.install("historical", { plugin });
   await host.apply(await host.plan(initial));
   await host.start().catch((error) => {
     if (!fail) throw error;
@@ -399,7 +397,7 @@ async function historicalSnapshot(fail: boolean) {
 async function abandonedHost() {
   const host = createHost();
   const initial = host.change();
-  initial.install(empty, { id: "abandoned" });
+  initial.install("abandoned", { plugin: empty });
   await host.apply(await host.plan(initial));
   await host.start();
   return new WeakRef(host);
@@ -412,15 +410,14 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
   const point = extensionPoint<number>("retention/terminal-view");
   const host = createHost({ onError: reporter });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("original", {
+    plugin: definePlugin({
       name: "original",
       setup() {
         if (++payload.starts > 1) throw new Error("Restoration failed");
       },
     }),
-    { id: "original" },
-  );
+  });
   await host.apply(await host.plan(initial));
   let view = afterQuarantine
     ? undefined
@@ -471,8 +468,8 @@ async function completedLateRetirement() {
   let provided!: WeakRef<object>;
   const host = createHost({ shutdownTimeoutMilliseconds: 1, onError: reporter });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value },
       setup({ lifetime }) {
@@ -482,18 +479,16 @@ async function completedLateRetirement() {
         return { value: serviceValue };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value },
       setup({ lifetime }) {
         lifetime.defer(() => resume.promise);
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const view = host.diagnostics;
   const subscription = view.subscribe(() => {
@@ -533,7 +528,7 @@ function discardedWriter() {
 async function removedInstallation() {
   const host = createHost();
   const initial = host.change();
-  initial.install(empty, { id: "removed" });
+  initial.install("removed", { plugin: empty });
   await host.apply(await host.plan(initial));
   const installation = host.installation("removed")!;
   await host.start();
@@ -548,8 +543,8 @@ async function rejectedCandidate(stack: boolean) {
   const host = createHost();
   await host.start();
   const change = host.change();
-  const installation = change.install(
-    definePlugin({
+  const installation = change.install("rejected", {
+    plugin: definePlugin({
       name: "rejected",
       setup() {
         const error = new Error("rejected candidate");
@@ -557,8 +552,7 @@ async function rejectedCandidate(stack: boolean) {
         throw error;
       },
     }),
-    { id: "rejected" },
-  );
+  });
   const error = await host.apply(await host.plan(change)).catch((error) => String(error));
   await host.stop();
   return { installation, error, reference: new WeakRef(host) };
@@ -568,7 +562,7 @@ async function removedGroup() {
   const host = createHost();
   const initial = host.change();
   const groupParent = initial.group("parent");
-  initial.install(empty, { id: "owned", group: groupParent });
+  initial.install("owned", { plugin: empty }, groupParent);
   await host.apply(await host.plan(initial));
   const group = host.group("parent")!;
   await host.start();
@@ -586,16 +580,19 @@ async function lateGroup() {
   const initial = host.change();
   const groupParent = initial.group("parent");
   initial.install(
-    definePlugin({
-      name: "late",
-      setup({ lifetime }) {
-        lifetime.defer(async () => {
-          entered.resolve();
-          await resume.promise;
-        });
-      },
-    }),
-    { id: "owned", group: groupParent },
+    "owned",
+    {
+      plugin: definePlugin({
+        name: "late",
+        setup({ lifetime }) {
+          lifetime.defer(async () => {
+            entered.resolve();
+            await resume.promise;
+          });
+        },
+      }),
+    },
+    groupParent,
   );
   await host.apply(await host.plan(initial));
   const parent = host.group("parent")!;
@@ -623,7 +620,7 @@ async function abandonedInstallation(planned: boolean) {
   const onError = () => undefined;
   const host = createHost({ onError });
   const change = host.change();
-  const installation = change.install(empty, { id: "pending" });
+  const installation = change.install("pending", { plugin: empty });
   if (planned) await host.plan(change);
   return { installation, reporter: new WeakRef(onError) };
 }
@@ -635,8 +632,8 @@ it("keeps stale Plan reports and pending identities without retaining their plug
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const change = host.change();
-  change.install(
-    definePlugin({
+  change.install("validating", {
+    plugin: definePlugin({
       name: "validating",
       configuration: {
         "~standard": {
@@ -651,8 +648,8 @@ it("keeps stale Plan reports and pending identities without retaining their plug
       },
       setup() {},
     }),
-    { id: "validating", configuration: null },
-  );
+    configuration: null,
+  });
   const validation = host.plan(change).then(
     () => undefined,
     (error: unknown) => error,
@@ -676,15 +673,14 @@ it("keeps stale Plan reports and pending identities without retaining their plug
 async function retainedCandidate(host: Host) {
   const payload = { uses: 0 };
   const change = host.change();
-  const pending = change.install(
-    definePlugin({
+  const pending = change.install("candidate", {
+    plugin: definePlugin({
       name: "candidate",
       setup() {
         payload.uses++;
       },
     }),
-    { id: "candidate" },
-  );
+  });
   return { plan: await host.plan(change), pending, reference: new WeakRef(payload) };
 }
 
@@ -693,8 +689,8 @@ async function terminalHandles() {
   const payload = { calls: 0 };
   const host = createHost({ onError });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ lifetime }) {
         lifetime.defer(() => {
@@ -702,21 +698,20 @@ async function terminalHandles() {
         });
       },
     }),
-    { id: "owner", origin: { revision: "v1" } },
-  );
+    origin: { revision: "v1" },
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const owner = host.installation("owner")!;
   const draft = host.change();
-  const unresolved = draft.install(
-    definePlugin({
+  const unresolved = draft.install("unused", {
+    plugin: definePlugin({
       name: "unused",
       setup() {
         payload.calls++;
       },
     }),
-    { id: "unused" },
-  );
+  });
   const failed = await host.stop().then(
     () => false,
     () => true,
@@ -765,8 +760,8 @@ async function obsoleteValidation(finish: Promise<void>) {
   const host = createHost({ onError });
   const change = host.change();
   const entered = Promise.withResolvers<void>();
-  change.install(stalledValidation(entered.resolve, finish), {
-    id: "stalled",
+  change.install("stalled", {
+    plugin: stalledValidation(entered.resolve, finish),
     configuration: null,
   });
   const planning = host.plan(change).then(

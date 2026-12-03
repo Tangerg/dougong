@@ -17,9 +17,7 @@ export type {
   ChangeSet,
   Group,
   Installation,
-  InstallationOptions,
-  InstallationArguments,
-  InstallationReplacement,
+  InstallationDeclaration,
   InstallationOrigin,
   InstallationState,
 } from "./composition/declarations.js";

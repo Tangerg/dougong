@@ -22,19 +22,18 @@ const provider = (number: number) =>
 it("reports the exact declarations and provider identities for each change kind", async () => {
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value: optional(value) },
       setup() {},
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
     const install = host.change();
-    const installation = install.install(provider(1), { id: "provider" });
+    const installation = install.install("provider", { plugin: provider(1) });
     const installing = await host.plan(install);
     expect(installing.report.operations).toEqual([
       {
@@ -112,12 +111,12 @@ it("explains declaration origins, both binding states and publication order with
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(provider(1), {
-    id: "provider",
+  initial.install("provider", {
+    plugin: provider(1),
     configuration: { secret: "not-public" },
     origin: { revision: "one" },
   });
-  initial.install(consumer, { id: "consumer" });
+  initial.install("consumer", { plugin: consumer });
   await host.apply(await host.plan(initial));
   await host.start();
   const update = host.change();
@@ -171,8 +170,8 @@ it("uses the same bindings to explain, inject and retire a consumer with several
   const released: string[] = [];
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: {
         actions,
@@ -190,10 +189,9 @@ it("uses the same bindings to explain, inject and retire a consumer with several
         lifetime.defer(() => released.push("consumer"));
       },
     }),
-    { id: "consumer" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value, label },
       setup({ lifetime }) {
@@ -201,8 +199,7 @@ it("uses the same bindings to explain, inject and retire a consumer with several
         return { value: 7, label: "shared provider" };
       },
     }),
-    { id: "provider" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -226,7 +223,7 @@ it("reports declaration-only changes without claiming runtime stop or publish wo
   const host = createHost();
   const change = host.change();
   const group = change.group("root");
-  change.install(provider(1), { id: "provider", group });
+  change.install("provider", { plugin: provider(1) }, group);
   const plan = await host.plan(change);
   expect(plan.report.operations).toEqual([
     { kind: "group", id: "root", parentId: undefined },
@@ -261,7 +258,7 @@ it("captures normalized configuration once and consumes only the issuing Host pl
   const host = createHost(),
     other = createHost();
   const change = host.change();
-  change.install(plugin, { id: "configured", configuration: "3" });
+  change.install("configured", { plugin, configuration: "3" });
   const plan = await host.plan(change);
   expect(validate).toHaveBeenCalledOnce();
   expect(host.installation("configured")).toBeUndefined();
@@ -283,8 +280,8 @@ it("rejects stale plans before touching resources", async () => {
   const dispose = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("a", {
+    plugin: definePlugin({
       name: "a",
       provides: { value },
       setup({ lifetime }) {
@@ -292,8 +289,7 @@ it("rejects stale plans before touching resources", async () => {
         return { value: 1 };
       },
     }),
-    { id: "a" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const first = host.change(),
@@ -318,7 +314,7 @@ it("does not execute setup while planning and retains empty change identity", as
   const setup = vi.fn<() => void>();
   const host = createHost();
   const change = host.change();
-  change.install(definePlugin({ name: "a", setup }), { id: "a" });
+  change.install("a", { plugin: definePlugin({ name: "a", setup }) });
   const plan = await host.plan(change);
   expect(setup).not.toHaveBeenCalled();
   await host.apply(plan);
@@ -345,7 +341,7 @@ it("restores using captured configuration without rerunning its validator", asyn
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(old, { id: "a" });
+  initial.install("a", { plugin: old });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -370,7 +366,7 @@ it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
     other = createHost();
   const change = host.change(),
     foreign = other.change();
-  const installation = change.install(provider(1), { id: "a" });
+  const installation = change.install("a", { plugin: provider(1) });
   expect(() => change.remove(installation)).toThrow("only once");
   const group = change.group("later");
   expect(() => change.removeGroup(group)).toThrow("only once");
@@ -387,7 +383,7 @@ it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
   await host.apply(plan);
   expect(host.installation("a")).toBe(installation);
   expect(host.group("later")).toBe(group);
-  expect(() => change.install(provider(2), { id: "b" })).toThrowError(
+  expect(() => change.install("b", { plugin: provider(2) })).toThrowError(
     expect.objectContaining({ code: "CHANGE_CONSUMED" }),
   );
   await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
@@ -399,7 +395,7 @@ it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
 it("rejects changes to Installations that are not committed", async () => {
   const host = createHost();
   const staged = host.change();
-  const pending = staged.install(provider(1), { id: "pending" });
+  const pending = staged.install("pending", { plugin: provider(1) });
   const premature = host.change();
   premature.remove(pending);
   await expect(host.plan(premature)).rejects.toMatchObject({ code: "INSTALLATION_UNCOMMITTED" });
@@ -416,8 +412,8 @@ it("reports validation failure without changing the running generation", async (
   const stop = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("a", {
+    plugin: definePlugin({
       name: "a",
       provides: { value },
       setup({ lifetime }) {
@@ -425,13 +421,12 @@ it("reports validation failure without changing the running generation", async (
         return { value: 1 };
       },
     }),
-    { id: "a" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const before = host.diagnostics.get();
   const change = host.change();
-  change.install(provider(2), { id: "conflict" });
+  change.install("conflict", { plugin: provider(2) });
   await expect(host.plan(change)).rejects.toMatchObject({ code: "SERVICE_CONFLICT" });
   expect(host.diagnostics.get()).toBe(before);
   expect(stop).not.toHaveBeenCalled();
@@ -448,9 +443,9 @@ it("orders independent Installations by committed declarations even when drafts 
     },
   });
   const earlierDraft = host.change();
-  earlierDraft.install(plugin, { id: "committed-second" });
+  earlierDraft.install("committed-second", { plugin });
   const laterDraft = host.change();
-  laterDraft.install(plugin, { id: "committed-first" });
+  laterDraft.install("committed-first", { plugin });
   await host.apply(await host.plan(laterDraft));
   await host.apply(await host.plan(earlierDraft));
 

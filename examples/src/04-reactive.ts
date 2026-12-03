@@ -22,7 +22,7 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
 
   await using host = createHost({ name: "reactive-lifetime" });
   const initial = host.change();
-  initial.install(connectionPlugin, { id: "connection" });
+  initial.install("connection", { plugin: connectionPlugin });
   await host.apply(await host.plan(initial));
   await host.start();
 

@@ -8,34 +8,14 @@ import {
 } from "../errors/dougong-error.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
 import type { AnyPlugin } from "./plugin.js";
-import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import type {
-  ChangeSet,
-  Group,
-  Installation,
-  InstallationArguments,
-  InstallationOptions,
-  InstallationReplacement,
-} from "./declarations.js";
+import type { ChangeSet, Group, Installation } from "./declarations.js";
 import {
   PendingInstallations,
   captureInstallationDeclaration,
   type StagedInstallationDeclaration,
   InstallationRecord,
 } from "./installation.js";
-
-const installationOptionFields = recordFields<InstallationOptions>()(
-  "id",
-  "configuration",
-  "origin",
-  "group",
-);
-const installationReplacementFields = recordFields<InstallationReplacement>()(
-  "plugin",
-  "configuration",
-  "origin",
-);
 
 export type ChangeOperation =
   | {
@@ -150,20 +130,19 @@ class ChangeSetDraft {
     Object.freeze(this);
   }
 
-  install<Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
-    ...[plugin, options]: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
-  ): Installation<Arguments[0]> {
+  install<Input extends { readonly plugin: AnyPlugin }>(
+    id: string,
+    input: Input,
+    group?: Group,
+  ): Installation<Input["plugin"]> {
     this.#requireOpen();
-    const input = capturePlainRecord(options, "Installation options", {
-      fields: installationOptionFields,
-    });
-    assertTrimmedText(input.id, "Installation id");
-    const group = input.group === undefined ? undefined : this.#authority.requireGroup(input.group);
-    const declaration = captureInstallationDeclaration(plugin, input.configuration, input.origin);
+    assertTrimmedText(id, "Installation id");
+    if (group !== undefined) this.#authority.requireGroup(group);
+    const declaration = captureInstallationDeclaration(input);
     this.#requireOpen();
-    const installation = this.#authority.createInstallation(input.id, group);
+    const installation = this.#authority.createInstallation(id, group);
     this.#stage({ kind: "install", installation, declaration });
-    return installation.facade as unknown as Installation<Arguments[0]>;
+    return installation.facade as unknown as Installation<Input["plugin"]>;
   }
 
   configure(installation: object, configuration: unknown) {
@@ -179,14 +158,7 @@ class ChangeSetDraft {
   replace(installation: object, replacement: unknown) {
     this.#requireOpen();
     const record = this.#authority.resolveInstallation(installation);
-    const input = capturePlainRecord(replacement, "Installation replacement", {
-      fields: installationReplacementFields,
-    });
-    const declaration = captureInstallationDeclaration(
-      input.plugin,
-      input.configuration,
-      input.origin,
-    );
+    const declaration = captureInstallationDeclaration(replacement);
     this.#stage({ kind: "replace", installation: record, declaration });
   }
 

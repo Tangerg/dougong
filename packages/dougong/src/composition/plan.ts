@@ -7,7 +7,7 @@ import {
 import type { BindingReport, InstallationGraph, InstallationLayers } from "./installation-graph.js";
 import {
   PendingInstallations,
-  type InstallationDeclaration,
+  type GraphDeclaration,
   type InstallationRecord,
 } from "./installation.js";
 import type { Group, InstallationOrigin } from "./declarations.js";
@@ -235,6 +235,6 @@ function providerChange(
   return undefined;
 }
 
-function describeDeclaration(declaration: InstallationDeclaration): DeclarationSnapshot {
+function describeDeclaration(declaration: GraphDeclaration): DeclarationSnapshot {
   return Object.freeze({ pluginName: declaration.plugin.name, origin: declaration.origin });
 }

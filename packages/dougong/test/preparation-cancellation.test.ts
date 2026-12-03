@@ -61,9 +61,9 @@ it.each(["start", "change"] as const)(
       });
     const host = createHost();
     const initial = host.change();
-    initial.install(storageProvider, { id: "storage" });
-    initial.install(buffer, { id: "buffer" });
-    initial.install(createConsumer(operation === "start"), { id: "consumer" });
+    initial.install("storage", { plugin: storageProvider });
+    initial.install("buffer", { plugin: buffer });
+    initial.install("consumer", { plugin: createConsumer(operation === "start") });
     await host.apply(await host.plan(initial));
     try {
       let failed: Promise<unknown>;
@@ -123,8 +123,8 @@ it("releases prepared dependencies when restoration setup also fails", async () 
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(provider, { id: "provider" });
-  initial.install(original, { id: "consumer" });
+  initial.install("provider", { plugin: provider });
+  initial.install("consumer", { plugin: original });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -173,8 +173,8 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { flush },
       setup({ lifetime }) {
@@ -185,10 +185,9 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
         return { flush: () => providerSignal.throwIfAborted() };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("failing", {
+    plugin: definePlugin({
       name: "failing",
       requires: { flush },
       async setup() {
@@ -196,10 +195,9 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
         throw setupFailure;
       },
     }),
-    { id: "failing" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("waiting", {
+    plugin: definePlugin({
       name: "waiting",
       requires: { flush },
       async setup({ lifetime, dependencies }) {
@@ -214,8 +212,7 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
         await finishPeer.promise;
       },
     }),
-    { id: "waiting" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const starting = host.start().catch((error: unknown) => error);
   try {
@@ -264,8 +261,8 @@ it.each([false, true])(
     let release!: AsyncDisposable;
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("cleanup-owner", {
+      plugin: definePlugin({
         name: "cleanup-owner",
         setup({ lifetime }) {
           release = lifetime.defer(() => {
@@ -273,10 +270,9 @@ it.each([false, true])(
           });
         },
       }),
-      { id: "cleanup-owner" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("first-setup", {
+      plugin: definePlugin({
         name: "first-setup",
         setup({ lifetime }) {
           const signal = lifetime.signal;
@@ -286,10 +282,9 @@ it.each([false, true])(
           });
         },
       }),
-      { id: "first-setup" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("later-setup", {
+      plugin: definePlugin({
         name: "later-setup",
         async setup({ lifetime }) {
           const signal = lifetime.signal;
@@ -302,8 +297,7 @@ it.each([false, true])(
           throw independentFailure ? lateFailure : reason;
         },
       }),
-      { id: "later-setup" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const starting = Promise.allSettled([host.start()]);
     try {

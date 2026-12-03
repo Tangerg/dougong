@@ -41,8 +41,8 @@ describe("observe composition", () => {
     const change = host.change();
     const source = signal(1);
     const seen: number[] = [];
-    change.install(
-      definePlugin({
+    change.install("observe.cancelled-replacement", {
+      plugin: definePlugin({
         name: "observe.cancelled-replacement",
         setup(context) {
           observe(context.lifetime, source, (value, child) => {
@@ -54,8 +54,7 @@ describe("observe composition", () => {
           });
         },
       }),
-      { id: "observe.cancelled-replacement" },
-    );
+    });
     await host.apply(await host.plan(change));
     await host.start();
     source.set(2);
@@ -74,15 +73,14 @@ describe("observe composition", () => {
     const source = signal(0);
     const seen: number[] = [];
     let begin!: () => AsyncDisposable;
-    const installation = change.install(
-      definePlugin({
+    const installation = change.install("observe.initial-boundary", {
+      plugin: definePlugin({
         name: "observe.initial-boundary",
         setup(context) {
           begin = () => observe(context.lifetime, source, (value) => seen.push(value));
         },
       }),
-      { id: "observe.initial-boundary" },
-    );
+    });
     await host.apply(await host.plan(change));
     await host.start();
     const subscription = host.diagnostics.subscribe(() => {
@@ -125,7 +123,7 @@ describe("observe composition", () => {
     });
     const host = createHost();
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
 
     await host.apply(await host.plan(change));
     const failure = await host.start().catch((error: unknown) => error);
@@ -152,7 +150,7 @@ describe("observe composition", () => {
     });
     const host = createHost();
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
 
     await host.apply(await host.plan(change));
     const failure = await host.start().catch((error: unknown) => error);
@@ -172,7 +170,7 @@ describe("observe composition", () => {
     });
     const host = createHost();
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
 
     await host.apply(await host.plan(change));
     const failure = await host.start().catch((error: unknown) => error);
@@ -195,7 +193,7 @@ describe("observe composition", () => {
     });
     const host = createHost({ log: logger.log });
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
     await host.apply(await host.plan(change));
     await host.start();
 
@@ -234,7 +232,7 @@ describe("observe composition", () => {
     });
     const host = createHost({ log: logger.log });
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
     await host.apply(await host.plan(change));
     await host.start();
 
@@ -286,7 +284,7 @@ describe("observe composition", () => {
     });
     const host = createHost({ log: logger.log });
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
     await host.apply(await host.plan(change));
     await host.start();
 
@@ -333,7 +331,7 @@ describe("observe composition", () => {
     });
     const host = createHost({ log: logger.log });
     const change = host.change();
-    change.install(plugin, { id: plugin.name });
+    change.install(plugin.name, { plugin });
     await host.apply(await host.plan(change));
     await host.start();
 
@@ -380,8 +378,8 @@ async function createStoppedObservationRetentionFixture() {
   } = { source, observer };
   const host = createHost({ log: observeHostErrors().log });
   const change = host.change();
-  change.install(
-    definePlugin({
+  change.install("observe.stopped-retention", {
+    plugin: definePlugin({
       name: "observe.stopped-retention",
       setup(context) {
         const currentSource = declaration.source;
@@ -390,8 +388,7 @@ async function createStoppedObservationRetentionFixture() {
         observe(context.lifetime, currentSource, currentObserver);
       },
     }),
-    { id: "observe.stopped-retention" },
-  );
+  });
   await host.apply(await host.plan(change));
   await host.start();
 
@@ -415,8 +412,8 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   const seen: string[] = [];
   const host = createHost();
   const change = host.change();
-  change.install(
-    definePlugin({
+  change.install("observe.latest", {
+    plugin: definePlugin({
       name: "observe.latest",
       setup(context) {
         observe(context.lifetime, source, (value, child) => {
@@ -430,8 +427,7 @@ it("observes only the latest value after asynchronous cleanup completes", async 
         });
       },
     }),
-    { id: "observe.latest" },
-  );
+  });
   await host.apply(await host.plan(change));
   await host.start();
   source.value = "B";
@@ -471,15 +467,14 @@ it("keeps failed unsubscription owned after a source read stops the drain", asyn
     },
   });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("observer", {
+    plugin: definePlugin({
       name: "observer",
       setup({ lifetime }) {
         observe(lifetime, source, () => undefined);
       },
     }),
-    { id: "observer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   broken = true;
@@ -524,8 +519,8 @@ it.each(["bridge", "observe"] as const)(
     };
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owner",
         setup({ lifetime }) {
           attach = () => {
@@ -534,8 +529,7 @@ it.each(["bridge", "observe"] as const)(
           };
         },
       }),
-      { id: "owner" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const before = host.diagnostics.get().installations[0]!.lifetime!;

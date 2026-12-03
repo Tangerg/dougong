@@ -14,8 +14,8 @@ it.each(["historical failure", "prototype", "constructor"])(
   async (source) => {
     const failedHost = createHost();
     const failedHostChange = failedHost.change();
-    failedHostChange.install(
-      definePlugin({
+    failedHostChange.install("failure", {
+      plugin: definePlugin({
         name: "owned.previous-cleanup-failure",
         setup(context) {
           context.lifetime.defer(() => {
@@ -24,8 +24,7 @@ it.each(["historical failure", "prototype", "constructor"])(
           throw new Error("previous setup failed");
         },
       }),
-      { id: "failure" },
-    );
+    });
     await failedHost.apply(await failedHost.plan(failedHostChange));
     const historical = await failedHost.start().catch((error: unknown) => error);
     const value = service<number>("owned/cleanup-outcome");
@@ -36,7 +35,7 @@ it.each(["historical failure", "prototype", "constructor"])(
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(original, { id: "owner" });
+    initial.install("owner", { plugin: original });
     await host.apply(await host.plan(initial));
     const installation = host.installation("owner")!;
     await host.start();
@@ -78,16 +77,19 @@ it("keeps committed membership and revision behind a parent removal transaction"
   const initial = host.change();
   const groupChild = initial.group("child");
   initial.install(
-    definePlugin({
-      name: "owned.child",
-      setup(context) {
-        context.lifetime.defer(async () => {
-          entered.resolve();
-          await resume.promise;
-        });
-      },
-    }),
-    { id: "owner", group: groupChild },
+    "owner",
+    {
+      plugin: definePlugin({
+        name: "owned.child",
+        setup(context) {
+          context.lifetime.defer(async () => {
+            entered.resolve();
+            await resume.promise;
+          });
+        },
+      }),
+    },
+    groupChild,
   );
   await host.apply(await host.plan(initial));
   await host.start();
@@ -120,16 +122,19 @@ it("includes empty descendants in an explicitly planned subtree removal", async 
   const groupParent = initial.group("parent");
   initial.group("empty", groupParent);
   initial.install(
-    definePlugin({
-      name: "owned.parent",
-      setup(context) {
-        context.lifetime.defer(async () => {
-          entered.resolve();
-          await resume.promise;
-        });
-      },
-    }),
-    { id: "owner", group: groupParent },
+    "owner",
+    {
+      plugin: definePlugin({
+        name: "owned.parent",
+        setup(context) {
+          context.lifetime.defer(async () => {
+            entered.resolve();
+            await resume.promise;
+          });
+        },
+      }),
+    },
+    groupParent,
   );
   await host.apply(await host.plan(initial));
   await host.start();
@@ -158,14 +163,13 @@ it.each([false, true])(
     const nextService = service<number>("owned/next");
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("provider", {
+      plugin: definePlugin({
         name: "owned.provider",
         provides: { value: oldService },
         setup: () => ({ value: 1 }),
       }),
-      { id: "provider" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const installation = host.installation("provider")!;
@@ -219,15 +223,14 @@ it("captures ContributionStore identity independently of a mutable input token",
   let retainedContext!: PluginContext<{}>;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owned.contributor",
       setup(context) {
         retainedContext = context;
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const first = retainedContext.contributions.add(mutable, "first", 1);
@@ -245,16 +248,15 @@ it("preserves independent sibling failures even when one is an AbortError", asyn
   const host = createHost();
   const initial = host.change();
   for (const [index, failure] of failures.entries())
-    initial.install(
-      definePlugin({
+    initial.install(`failure-${index}`, {
+      plugin: definePlugin({
         name: `owned.failure.${index}`,
         setup(context) {
           aborted.push(context.lifetime.signal.aborted);
           throw failure;
         },
       }),
-      { id: `failure-${index}` },
-    );
+    });
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({
     cause: { errors: failures },
@@ -272,8 +274,8 @@ it.each([false, true])(
     let task!: Task;
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owned.task",
         setup(context) {
           const fail = (signal: AbortSignal): never => {
@@ -284,8 +286,7 @@ it.each([false, true])(
           task = context.lifetime.spawn(asynchronous ? async (signal) => fail(signal) : fail);
         },
       }),
-      { id: "owner" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const started = host.start();
     await entered.promise;
@@ -306,8 +307,8 @@ it("keeps independently disposed Tasks from sharing cancellation provenance", as
   let second!: Task;
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ lifetime }) {
         first = lifetime.spawn(
@@ -324,8 +325,7 @@ it("keeps independently disposed Tasks from sharing cancellation provenance", as
         });
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -346,7 +346,7 @@ it("keeps independently disposed Tasks from sharing cancellation provenance", as
 it("retains an immutable historical snapshot while a removed Installation detaches", async () => {
   const host = createHost();
   const initial = host.change();
-  initial.install(definePlugin({ name: "owned.snapshot", setup() {} }), { id: "owner" });
+  initial.install("owner", { plugin: definePlugin({ name: "owned.snapshot", setup() {} }) });
   await host.apply(await host.plan(initial));
   await host.start();
   const installation = host.installation("owner")!;
@@ -381,10 +381,11 @@ it("does not let a removed Group handle address a new Group with the same id", a
   await host.apply(await host.plan(replacing));
   expect(replacement).not.toBe(original);
   const addition = host.change();
-  const candidate = addition.install(definePlugin({ name: "owned.reused-group", setup() {} }), {
-    id: "candidate",
-    group: original,
-  });
+  const candidate = addition.install(
+    "candidate",
+    { plugin: definePlugin({ name: "owned.reused-group", setup() {} }) },
+    original,
+  );
   await expect(host.plan(addition)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
   expect(candidate.status).toBe("removed");
   expect(host.group("group")).toBe(replacement);

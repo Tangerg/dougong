@@ -8,7 +8,7 @@ The main `dougong` package is the actual kernel. Its default surface exposes one
 | --- | --- |
 | 契约 / Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
-| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationReplacement`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
+| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationDeclaration`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
@@ -42,33 +42,41 @@ Use `ReadonlyConfiguration<T>` for the deeply readonly view of captured configur
 
 `createHost()` creates an empty, stopped Host at revision zero. The optional `HostOptions` fields configure its name, logging, error reporting and deadlines. Optional `shutdownTimeoutMilliseconds` bounds each Lifetime's shutdown wait, while `restorationTimeoutMilliseconds` bounds preparation when reconstructing previous declarations after a failure; neither falls back to the other or limits normal startup. Installation IDs are unique within a Host. Group IDs are stable identities declared by the application.
 
-`change.install(plugin, options)` infers the input from the Plugin. `InstallationOptions<typeof plugin>` requires configuration when the schema input excludes `undefined`. Planning captures the validated output for setup, restart and rollback.
+`change.install(id, declaration, group?)` creates an Installation at its permanent ID and Group. The same `InstallationDeclaration<P>` supplies the Plugin, configuration input and optional origin to both `install` and `replace`. A Plugin whose schema requires input also requires the declaration’s `configuration` field. Planning validates it once and retains the output for setup, restart and rollback.
 
 `setup` receives a deeply readonly view of configuration output: record fields, nested objects, arrays and tuples cannot be changed. Callers may still supply ordinary mutable input; Core captures the input and validated output without granting the Plugin write access to that data. Schema input and original output types retain their distinct meanings, and explicit configuration types without a schema follow the same readonly rule. Types preserve ordinary interfaces, unions and optional fields. Finite numbers, dense arrays and plain data objects remain requirements checked by the runtime capture boundary.
 
-`InstallationArguments<First | Second>` distributes complete `[plugin, options]` tuples. A union Plugin and an independently chosen configuration are rejected, including a missing required input hidden by a `void` branch. Preserve the complete pair when selecting between Plugins:
+When a choice determines both a Plugin and its input, keep them in one declaration. Each branch retains its own configuration type.
 
 ```ts
-const declaration: InstallationArguments<typeof textPlugin | typeof numberPlugin> = useText
-  ? [textPlugin, { id: "selected", configuration: "text" }]
-  : [numberPlugin, { id: "selected", configuration: 42 }];
-const installation = change.install(...declaration);
+const declaration: InstallationDeclaration<typeof textPlugin | typeof numberPlugin> = useText
+  ? { plugin: textPlugin, configuration: "text" }
+  : { plugin: numberPlugin, configuration: 42 };
+const installation = change.install("selected", declaration);
 ```
 
 `change.configure(installation, input)` keeps the current Plugin and origin. For an `Installation<First | Second>`, the input must satisfy both possible Plugins. A single Plugin with a `string | number` input accepts either type.
 
 Install the declaration returned by `definePlugin`. TypeScript keeps its configuration input invariant and drops its captured identity on object spread. Pass a spread through `definePlugin` again, even when changing only the name. Loaders can validate unknown input with `capturePluginDeclaration` and install the resulting `AnyPlugin`. Installation, replacement and description check the captured object identity at runtime. When receiving a Plugin from another copy of Core, call the local capture factory first.
 
-An explicit `install` type argument now describes the complete tuple: `install<InstallationArguments<typeof plugin>>(plugin, options)`. The former `install<typeof plugin>` form has been removed. Ordinary calls continue to infer their types without explicit arguments.
-
 `change.replace(installation, { plugin, configuration, origin })` keeps the installation identity and group. The new Plugin determines the input contract, just as it does at installation. Supply required configuration explicitly. Omitting optional configuration passes `undefined` to the schema so it can apply a default. Omitting `origin` clears the previous origin.
 
-To pass the installation command elsewhere, retain `const install = change.install`; its full signature and existing binding remain intact. A wrapper for a known Plugin set can accept `InstallationArguments<First | Second>` and spread it into the call. TypeScript 5.9.3 cannot prove that an unresolved generic `InstallationArguments<P>` preserves its correlation when spread again, so that generic decorator cannot forward directly. Widening it to `AnyPlugin` would erase the input contract.
+A generic adapter can forward `InstallationDeclaration<P>` directly and return the precise `Installation<P>` handle. The bound command can also be passed as `change.install`.
+
+```ts
+function stage<P extends AnyPlugin>(
+  change: ChangeSet,
+  id: string,
+  declaration: InstallationDeclaration<P>,
+): Installation<P> {
+  return change.install(id, declaration);
+}
+```
 
 ```ts
 const change = host.change();
 const group = change.group("workspace");
-const installation = change.install(plugin, { id: "search", group, configuration });
+const installation = change.install("search", { plugin, configuration }, group);
 await host.apply(await host.plan(change));
 await host.start();
 

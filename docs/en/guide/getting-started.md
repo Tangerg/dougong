@@ -19,7 +19,7 @@ const greeter = definePlugin({
 });
 const host = createHost({ name: "application" });
 const initial = host.change();
-initial.install(greeter, { id: "greeter" });
+initial.install("greeter", { plugin: greeter });
 await host.apply(await host.plan(initial));
 await host.start();
 const message = await host.use(GREETER, (service) => service.greet("Dougong"));

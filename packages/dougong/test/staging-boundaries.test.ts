@@ -7,7 +7,7 @@ it.each(["install", "replace", "configure"])(
     const original = definePlugin({ name: "staging.declaration", setup() {} });
     const host = createHost();
     const initial = host.change();
-    initial.install(original, { id: "owner" });
+    initial.install("owner", { plugin: original });
     await host.apply(await host.plan(initial));
     const installation = host.installation("owner")!;
     await host.start();
@@ -18,10 +18,10 @@ it.each(["install", "replace", "configure"])(
     };
     expect(() => {
       if (operation === "install") {
-        change.install(original, {
-          get id() {
+        change.install("late", {
+          get plugin() {
             consumeDraft();
-            return "late";
+            return original;
           },
         });
       } else if (operation === "configure") {
@@ -56,8 +56,8 @@ it("keeps Instance lifetime termination in the Engine while a plugin can retire 
   let child!: ChildLifetime;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value },
       setup({ lifetime }) {
@@ -67,8 +67,7 @@ it("keeps Instance lifetime termination in the Engine while a plugin can retire 
         return { value: 1 };
       },
     }),
-    { id: "provider" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   await child[Symbol.asyncDispose]();

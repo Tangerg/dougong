@@ -75,8 +75,8 @@ it.each([false, true])(
     });
     const host = createHost({ onError() {} });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("sample", {
+      plugin: definePlugin({
         name: "sample",
         async setup({ lifetime }) {
           lifetime.defer(cleanup);
@@ -84,8 +84,7 @@ it.each([false, true])(
           await setup.promise;
         },
       }),
-      { id: "sample" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const reason = new Error("caller cancelled");
@@ -122,8 +121,8 @@ it("preserves an independent setup rejection when cancellation overtakes it", as
   const independent = new Error("setup failed independently");
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("sample", {
+    plugin: definePlugin({
       name: "sample",
       async setup() {
         entered.resolve();
@@ -131,8 +130,7 @@ it("preserves an independent setup rejection when cancellation overtakes it", as
         throw independent;
       },
     }),
-    { id: "sample" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const controller = new AbortController();
   const outcome = host.start(controller.signal).catch((error: unknown) => error);

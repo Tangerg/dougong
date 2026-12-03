@@ -26,8 +26,8 @@ export async function serviceBasics(): Promise<ExampleResult> {
 
   await using host = createHost({ name: "service-basics" });
   const initial = host.change();
-  initial.install(greeterPlugin, { id: "greeter" });
-  initial.install(clockPlugin, { id: "clock" });
+  initial.install("greeter", { plugin: greeterPlugin });
+  initial.install("clock", { plugin: clockPlugin });
   await host.apply(await host.plan(initial));
   await host.start();
 

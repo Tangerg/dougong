@@ -118,10 +118,10 @@ export async function lynxScenario(): Promise<ExampleResult> {
   await using host = createHost({ name: "lynx-example" });
   const initial = host.change();
   const workspace = initial.group(workspaceGroupId);
-  initial.install(filesystem, { id: "filesystem" });
-  initial.install(catalog, { id: "catalog" });
-  initial.install(state, { id: "workspace-state", group: workspace });
-  initial.install(shell, { id: "workspace-shell", group: workspace });
+  initial.install("filesystem", { plugin: filesystem });
+  initial.install("catalog", { plugin: catalog });
+  initial.install("workspace-state", { plugin: state }, workspace);
+  initial.install("workspace-shell", { plugin: shell }, workspace);
   await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({

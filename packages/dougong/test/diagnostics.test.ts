@@ -37,7 +37,7 @@ it("separates planning from the visible startup transition", async () => {
     },
   });
   const initial = host.change();
-  initial.install(plugin, { id: "startup" });
+  initial.install("startup", { plugin });
   await host.apply(await host.plan(initial));
   const snapshots: HostSnapshot[] = [];
   using subscription = host.diagnostics.subscribe(() => {
@@ -58,15 +58,14 @@ it("caches immutable projections while resource changes do not advance stateRevi
   let scope!: LifetimeContext;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("a", {
+    plugin: definePlugin({
       name: "a",
       setup({ lifetime }) {
         scope = lifetime;
       },
     }),
-    { id: "a" },
-  );
+  });
   await host.apply(await host.plan(initial));
   expect(host.diagnostics.get()).toBe(host.diagnostics.get());
   await host.start();

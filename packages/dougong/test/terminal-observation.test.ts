@@ -8,16 +8,15 @@ it("seals terminal views after delivering the final committed snapshot", async (
   let starts = 0;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("original", {
+    plugin: definePlugin({
       name: "original",
       setup({ contributions }) {
         if (++starts > 1) throw new Error("Restoration failed");
         contributions.add(items, "item", 1);
       },
     }),
-    { id: "original" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const diagnostics = host.diagnostics;
   const contributions = host.contributions(items);
@@ -70,15 +69,14 @@ it("keeps stopped Host views active across restart", async () => {
   const items = extensionPoint<number>("terminal-observation/restart");
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ contributions }) {
         contributions.add(items, "item", 1);
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const diagnostics = host.diagnostics;
   const contributions = host.contributions(items);
@@ -100,15 +98,14 @@ it("delivers late shutdown progress before sealing observation without a new rev
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ lifetime }) {
         lifetime.defer(() => release.promise);
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const diagnostics = host.diagnostics;
   await host.start();

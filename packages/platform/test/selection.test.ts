@@ -228,7 +228,7 @@ it("starts subscription comparisons at the current snapshot and ignores unrelate
   using _subscription = platform.diagnostics.subscribe(changed);
   try {
     const change = host.change();
-    change.install(definePlugin({ name: "native", setup() {} }), { id: "native" });
+    change.install("native", { plugin: definePlugin({ name: "native", setup() {} }) });
     await host.apply(await host.plan(change));
     await platform.select([artifact]);
     expect(changed).not.toHaveBeenCalled();

@@ -286,22 +286,21 @@ describe("structured lifetime", () => {
     let emit!: (value: string) => Promise<void>;
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("emitter", {
+      plugin: definePlugin({
         name: "emitter",
         setup({ events }) {
           emit = (value) => events.emit(notice, value);
         },
       }),
-      { id: "emitter" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const view = host.contributions(items);
     view.subscribe(notified);
     const change = host.change();
-    change.install(
-      definePlugin({
+    change.install("broken", {
+      plugin: definePlugin({
         name: "broken",
         setup({ events, contributions }) {
           events.on(notice, listener);
@@ -309,8 +308,7 @@ describe("structured lifetime", () => {
           throw new Error("setup failed");
         },
       }),
-      { id: "broken" },
-    );
+    });
     await expect(host.apply(await host.plan(change))).rejects.toMatchObject({
       details: { outcome: "restored" },
       cause: { message: "setup failed" },
@@ -454,13 +452,16 @@ describe("structured lifetime", () => {
     const group = change.group("batch");
     for (const id of ["first", "second"])
       change.install(
-        definePlugin({
-          name: id,
-          setup({ contributions }) {
-            contributions.add(items, "shared", id);
-          },
-        }),
-        { id, group },
+        id,
+        {
+          plugin: definePlugin({
+            name: id,
+            setup({ contributions }) {
+              contributions.add(items, "shared", id);
+            },
+          }),
+        },
+        group,
       );
     await host.apply(await host.plan(change));
     expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([

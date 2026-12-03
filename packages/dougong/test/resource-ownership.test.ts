@@ -11,15 +11,14 @@ it.each(["use", "acquire"] as const)(
     const release = vi.fn<() => void>();
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owner",
         setup({ lifetime }) {
           context = lifetime;
         },
       }),
-      { id: "owner" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     try {
@@ -72,8 +71,8 @@ it("reserves the resource before a release getter can offer it to another Lifeti
   const release = vi.fn<() => void>();
   let competingFailure: unknown;
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("resource", {
+    plugin: definePlugin({
       name: "resource",
       setup({ lifetime }) {
         const competitor = lifetime.child("competitor");
@@ -95,8 +94,7 @@ it("reserves the resource before a release getter can offer it to another Lifeti
         return competitor[Symbol.asyncDispose]();
       },
     }),
-    { id: "resource" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();

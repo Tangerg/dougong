@@ -26,7 +26,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
   });
   await using host = createHost({ name: "lazy-platform" });
   const initial = host.change();
-  initial.install(shell, { id: "shell" });
+  initial.install("shell", { plugin: shell });
   await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({

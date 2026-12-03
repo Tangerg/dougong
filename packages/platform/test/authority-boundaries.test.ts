@@ -107,8 +107,8 @@ it("treats different dependency and trigger orders as the same committed descrip
 it("rejects a quarantined destination before requesting admission or evaluating a module", async () => {
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("x", {
+    plugin: definePlugin({
       name: "x",
       setup({ lifetime }) {
         lifetime.defer(() => {
@@ -116,8 +116,7 @@ it("rejects a quarantined destination before requesting admission or evaluating 
         });
       },
     }),
-    { id: "x" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const authorize = vi.fn<() => void>();
   const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));

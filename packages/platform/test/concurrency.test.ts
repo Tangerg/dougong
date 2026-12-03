@@ -516,7 +516,7 @@ it.each(["revision", "quarantine"] as const)(
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(native, { id: "native" });
+    initial.install("native", { plugin: native });
     await host.apply(await host.plan(initial));
     await host.start();
     let hold = true;

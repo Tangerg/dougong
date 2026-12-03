@@ -7,15 +7,14 @@ it("publishes dynamic contribution membership and Lifetime ownership before noti
   let add!: () => Contribution<number>;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ contributions }) {
         add = () => contributions.add(point, "item", 1);
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   try {
@@ -47,8 +46,8 @@ it("broadcasts to available owners while a sealed listener waits for its depende
   let emit!: () => Promise<void>;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("listener", {
+    plugin: definePlugin({
       name: "listener",
       provides: { value },
       setup({ events }) {
@@ -56,10 +55,9 @@ it("broadcasts to available owners while a sealed listener waits for its depende
         return { value: 1 };
       },
     }),
-    { id: "listener" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("dependent", {
+    plugin: definePlugin({
       name: "dependent",
       requires: { value },
       setup({ lifetime }) {
@@ -69,18 +67,16 @@ it("broadcasts to available owners while a sealed listener waits for its depende
         });
       },
     }),
-    { id: "dependent" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("unrelated", {
+    plugin: definePlugin({
       name: "unrelated",
       setup({ events }) {
         events.on(notice, available);
         emit = () => events.emit(notice);
       },
     }),
-    { id: "unrelated" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -104,8 +100,8 @@ it("rejects unissued owners before either publication can escape to the root", a
   const point = extensionPoint<number>("items");
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ lifetime, events, contributions }) {
         const child = lifetime.child("session");
@@ -115,8 +111,7 @@ it("rejects unissued owners before either publication can escape to the root", a
         }
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();

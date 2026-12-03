@@ -149,11 +149,11 @@ export async function planetScenario(): Promise<ExampleResult> {
 
   await using host = createHost({ name: "planet-example" });
   const initial = host.change();
-  initial.install(audioAdapter, { id: "audio" });
-  initial.install(localSource, { id: "local" });
-  initial.install(playerPlugin, { id: "player" });
-  initial.install(historyPlugin, { id: "history" });
-  initial.install(shellPlugin, { id: "shell" });
+  initial.install("audio", { plugin: audioAdapter });
+  initial.install("local", { plugin: localSource });
+  initial.install("player", { plugin: playerPlugin });
+  initial.install("history", { plugin: historyPlugin });
+  initial.install("shell", { plugin: shellPlugin });
   await host.apply(await host.plan(initial));
   await host.start();
 

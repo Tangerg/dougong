@@ -275,7 +275,7 @@ describe("public API surface", () => {
     const plugin = core.definePlugin({ name: "surface.plugin", setup() {} });
     await using host = core.createHost();
     const initial = host.change();
-    initial.install(plugin, { id: "installed" });
+    initial.install("installed", { plugin });
     await host.apply(await host.plan(initial));
     const installation = host.installation("installed")!;
     expect(Reflect.set(installation, "id", "other")).toBe(false);

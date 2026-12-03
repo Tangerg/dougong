@@ -17,8 +17,8 @@ it.each(["child", "cleanup"] as const)(
     let early!: AsyncDisposable;
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("provider", {
+      plugin: definePlugin({
         name: "provider",
         provides: { provider },
         setup({ lifetime }) {
@@ -26,10 +26,9 @@ it.each(["child", "cleanup"] as const)(
           return { provider: 7 };
         },
       }),
-      { id: "provider" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owner",
         requires: { provider },
         provides: { value },
@@ -42,17 +41,15 @@ it.each(["child", "cleanup"] as const)(
           return { value: dependencies.provider };
         },
       }),
-      { id: "owner" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("independent", {
+      plugin: definePlugin({
         name: "independent",
         setup({ lifetime }) {
           lifetime.defer(releaseIndependent);
         },
       }),
-      { id: "independent" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;
@@ -86,8 +83,8 @@ it("does not commit a candidate after its early child release fails during prepa
   const value = service<number>("preparing-release/value");
   const host = createHost({ onError() {} });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { provider },
       setup({ lifetime }) {
@@ -95,10 +92,9 @@ it("does not commit a candidate after its early child release fails during prepa
         return { provider: 7 };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       requires: { provider },
       provides: { value },
@@ -111,16 +107,14 @@ it("does not commit a candidate after its early child release fails during prepa
         return { value: dependencies.provider };
       },
     }),
-    { id: "owner" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("later", {
+    plugin: definePlugin({
       name: "later",
       requires: { value },
       setup: setupLater,
     }),
-    { id: "later" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
   expect(host.status).toBe("quarantined");
@@ -141,8 +135,8 @@ it("blocks an active transition when an unaffected Instance loses a cleanup obli
   let early!: AsyncDisposable;
   const host = createHost({ onError() {} });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("failing", {
+    plugin: definePlugin({
       name: "failing",
       setup(context) {
         early = context.lifetime.defer(() => {
@@ -150,16 +144,14 @@ it("blocks an active transition when an unaffected Instance loses a cleanup obli
         });
       },
     }),
-    { id: "failing" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("changing", {
+    plugin: definePlugin({
       name: "changing",
       provides: { value },
       setup: () => ({ value: 1 }),
     }),
-    { id: "changing" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();

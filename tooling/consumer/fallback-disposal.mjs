@@ -30,8 +30,8 @@ let child;
 let readable;
 const host = createHost();
 const initial = host.change();
-initial.install(
-  definePlugin({
+initial.install("owner", {
+  plugin: definePlugin({
     name: "owner",
     setup({ lifetime }) {
       lifetime.use({
@@ -44,8 +44,7 @@ initial.install(
       readable = bridge(child, signal(7));
     },
   }),
-  { id: "owner" },
-);
+});
 await host.apply(await host.plan(initial));
 const subscription = host.diagnostics.subscribe(() => {});
 const platform = createPlatform({

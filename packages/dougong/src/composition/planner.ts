@@ -10,11 +10,7 @@ import type { ContractRegistry } from "../contracts/contract-registry.js";
 import { InstallationGraph } from "./installation-graph.js";
 import type { ChangeOperation } from "./change-set.js";
 import type { Group } from "./declarations.js";
-import {
-  installationIds,
-  type InstallationDeclaration,
-  type InstallationRecord,
-} from "./installation.js";
+import { installationIds, type GraphDeclaration, type InstallationRecord } from "./installation.js";
 import {
   describeImpact,
   describeOperations,
@@ -70,7 +66,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
 
 // Applies staged operations to a copy of the committed composition; nothing here touches the Host.
 class CompositionDraft {
-  readonly declarations: Map<InstallationRecord, InstallationDeclaration>;
+  readonly declarations: Map<InstallationRecord, GraphDeclaration>;
   readonly groups: Map<string, Group>;
   readonly direct = new Map<InstallationRecord, DirectImpactKind>();
   readonly #committed: CompositionState;
@@ -148,7 +144,7 @@ class CompositionDraft {
     this.#removedGroups.add(group);
   }
 
-  #install(record: InstallationRecord, declaration: InstallationDeclaration) {
+  #install(record: InstallationRecord, declaration: GraphDeclaration) {
     if (this.#ids.has(record.id))
       throw new DougongError(
         installationConflictCode,

@@ -38,7 +38,7 @@ const { value: answer } = await host.use(SEARCH, (search) => search.query(query)
 
 `BindingReport` 通过 `optional` 区分绑定：`optional: false` 必须有字符串 `provider`，只有可选绑定允许没有提供者。手写报告和测试数据应保持这个关联。
 
-显式传给 `ChangeSet.install` 的类型参数表示完整参数元组，例如 `InstallationArguments<typeof plugin>`，不再是 Plugin 类型。普通调用仍会推断该元组。更新安装时，每个 Plugin 与其输入保持配对；替换后的声明无法接受全部旧输入时，必须显式提供配置。
+0.10 版的 `ChangeSet.install` 通过完整参数元组关联插件和配置。升级到当前版本时，用 `InstallationDeclaration<P>` 保存这对值，并单独传入安装 ID。见 [0.16 迁移指南](./migrating-to-0.16.md)。
 
 ## 5. 以批次选择 Artifact
 

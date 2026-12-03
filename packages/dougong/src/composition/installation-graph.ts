@@ -11,7 +11,7 @@ import {
   serviceMissingCode,
 } from "../errors/dougong-error.js";
 import type {
-  InstallationDeclaration,
+  GraphDeclaration,
   InstallationRecord,
   ResolvedInstallationDeclaration,
 } from "./installation.js";
@@ -30,9 +30,7 @@ export type BindingReport = { readonly installation: string } & ServiceBinding<s
 
 export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>>;
 
-function isResolved(
-  declaration: InstallationDeclaration,
-): declaration is ResolvedInstallationDeclaration {
+function isResolved(declaration: GraphDeclaration): declaration is ResolvedInstallationDeclaration {
   return Object.hasOwn(declaration, "configuration");
 }
 
@@ -48,7 +46,7 @@ export class InstallationGraph {
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
 
-  private constructor(declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>) {
+  private constructor(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
     const installations = [...declarations.keys()];
     const contractKinds = new Map<string, ContractKind>();
     const providers = collectProviders(declarations, contractKinds);
@@ -76,7 +74,7 @@ export class InstallationGraph {
   }
 
   static async build(
-    declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>,
+    declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
     contracts: ContractRegistry,
     validity: AbortSignal,
   ) {
@@ -160,7 +158,7 @@ export class InstallationGraph {
 }
 
 function collectProviders(
-  declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>,
+  declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
   contractKinds: Map<string, ContractKind>,
 ) {
   const providers = new Map<string, InstallationRecord>();
@@ -188,7 +186,7 @@ function collectProviders(
 }
 
 function bindRequirements(
-  declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>,
+  declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
   providers: ReadonlyMap<string, InstallationRecord>,
   contractKinds: Map<string, ContractKind>,
 ) {

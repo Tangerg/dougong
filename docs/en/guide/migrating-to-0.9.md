@@ -46,7 +46,7 @@ const greeter = definePlugin({
 
 const host = createHost({ name: "application" });
 const change = host.change();
-const installation = change.install(greeter, { id: "greeter" });
+const installation = change.install("greeter", { plugin: greeter });
 const plan = await host.plan(change);
 await host.apply(plan);
 await host.start();

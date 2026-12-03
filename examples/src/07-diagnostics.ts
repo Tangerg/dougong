@@ -45,8 +45,8 @@ export async function diagnostics(): Promise<ExampleResult> {
   });
   await using host = createHost({ name: "diagnostics" });
   const initial = host.change();
-  initial.install(workbenchPlugin, { id: "workbench" });
-  initial.install(shellPlugin, { id: "shell" });
+  initial.install("workbench", { plugin: workbenchPlugin });
+  initial.install("shell", { plugin: shellPlugin });
   await host.apply(await host.plan(initial));
   const revisions: number[] = [];
   const subscription = host.diagnostics.subscribe(() =>

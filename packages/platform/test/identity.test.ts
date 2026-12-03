@@ -77,8 +77,8 @@ describe("Registration installation authority", () => {
     change.remove(previous);
     await host.apply(await host.plan(change));
     const replacementChange = host.change();
-    const replacement = replacementChange.install(valuePlugin("sample", 9), {
-      id: registration.id,
+    const replacement = replacementChange.install(registration.id, {
+      plugin: valuePlugin("sample", 9),
       origin,
     });
     await host.apply(await host.plan(replacementChange));

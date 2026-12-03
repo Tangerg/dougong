@@ -23,7 +23,7 @@ it.each([
     const host = createHost();
     const initial = host.change();
     initial.group("delivery");
-    initial.install(native, { id: "native" });
+    initial.install("native", { plugin: native });
     await host.apply(await host.plan(initial));
     await host.start();
     const group = host.group("delivery")!;

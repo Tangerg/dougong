@@ -88,8 +88,8 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
 
   await using host = createHost({ name: "configuration-failure" });
   const initial = host.change();
-  const cacheInstallation = initial.install(cachePlugin, {
-    id: "cache",
+  const cacheInstallation = initial.install("cache", {
+    plugin: cachePlugin,
     configuration: { capacity: 128 },
   });
   await host.apply(await host.plan(initial));
@@ -109,8 +109,8 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   const afterInvalidConfiguration = await host.use(CACHE, (cache) => cache.capacity);
 
   const change = host.change();
-  change.install(auditPlugin, { id: "audit" });
-  change.install(exporterPlugin, { id: "exporter" });
+  change.install("audit", { plugin: auditPlugin });
+  change.install("exporter", { plugin: exporterPlugin });
   const plan = await host.plan(change);
   const failure = await expectFailure("TRANSITION_FAILED", () => host.apply(plan));
   if (failure.details.outcome !== "restored" || failure.cause !== socketFailure) throw failure;

@@ -6,7 +6,7 @@ import {
   captureConfiguration,
   createHost,
   definePlugin,
-  type InstallationArguments,
+  type InstallationDeclaration,
 } from "../src/index";
 
 function schemaReturning(result: unknown): StandardSchemaV1<unknown, unknown> {
@@ -27,7 +27,7 @@ async function validateWith(schema: StandardSchemaV1<unknown, unknown>, configur
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "configuration", configuration });
+  initial.install("configuration", { plugin, configuration });
   return host.plan(initial).then(
     () => undefined,
     (error: unknown) => error,
@@ -59,12 +59,12 @@ describe("Plugin configuration validation", () => {
           received.push(configuration);
         },
       });
-      const declaration: InstallationArguments<typeof parsed | typeof unconfigured> = configured
-        ? [parsed, { id: "selected", configuration: "42" }]
-        : [unconfigured, { id: "selected" }];
+      const declaration: InstallationDeclaration<typeof parsed | typeof unconfigured> = configured
+        ? { plugin: parsed, configuration: "42" }
+        : { plugin: unconfigured };
       const host = createHost();
       const change = host.change();
-      const installation = change.install(...declaration);
+      const installation = change.install("selected", declaration);
 
       try {
         await host.apply(await host.plan(change));
@@ -90,7 +90,7 @@ describe("Plugin configuration validation", () => {
     (origin) => {
       const change = createHost().change();
       const plugin = definePlugin({ name: "configuration.origin", setup: () => undefined });
-      expect(() => change.install(plugin, { id: "origin", origin: origin as never })).toThrow(
+      expect(() => change.install("origin", { plugin, origin: origin as never })).toThrow(
         "Installation origin must be a data record",
       );
     },
@@ -107,7 +107,7 @@ describe("Plugin configuration validation", () => {
     });
     const host = createHost();
     const change = host.change();
-    change.install(plugin, { id: "own-output", configuration: "input" });
+    change.install("own-output", { plugin, configuration: "input" });
     let plan;
     const previous = Object.getOwnPropertyDescriptor(Object.prototype, "configuration");
     Object.defineProperty(Object.prototype, "configuration", {
@@ -152,8 +152,8 @@ describe("Plugin configuration validation", () => {
     });
     const host = createHost();
     const initial = host.change();
-    const installation = initial.install(plugin, {
-      id: "summary",
+    const installation = initial.install("summary", {
+      plugin,
       configuration: { field: "private" },
     });
     await host.apply(await host.plan(initial));
@@ -226,7 +226,7 @@ describe("Plugin configuration validation", () => {
     });
     const host = createHost();
     const change = host.change();
-    change.install(plugin, { id: "configured", configuration: "input" });
+    change.install("configured", { plugin, configuration: "input" });
     const plan = await host.plan(change);
     output.nested.count = 9;
     output.values.push(3);
@@ -318,7 +318,7 @@ describe("Plugin configuration validation", () => {
     expect(() =>
       createHost()
         .change()
-        .install(plugin, { id: "configuration", configuration: Promise.resolve(1) }),
+        .install("configuration", { plugin, configuration: Promise.resolve(1) }),
     ).toThrow("configuration must be a plain record");
     expect(setup).not.toHaveBeenCalled();
   });
@@ -362,8 +362,8 @@ describe("Plugin configuration validation", () => {
       const setup = vi.fn<() => void>();
       const host = createHost();
       const initial = host.change();
-      initial.install(definePlugin({ name: "configuration", configuration: schema, setup }), {
-        id: "configuration",
+      initial.install("configuration", {
+        plugin: definePlugin({ name: "configuration", configuration: schema, setup }),
       });
       try {
         await expect(host.plan(initial)).rejects.toMatchObject({
@@ -399,16 +399,15 @@ describe("Plugin configuration validation", () => {
     const received: unknown[] = [];
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("configuration", {
+      plugin: definePlugin({
         name: "configuration",
         configuration: schema,
         setup(_context, configuration) {
           received.push(configuration);
         },
       }),
-      { id: "configuration" },
-    );
+    });
     await host.apply(await host.plan(initial));
     try {
       await host.start();
@@ -443,16 +442,15 @@ describe("Plugin configuration validation", () => {
     const received: unknown[] = [];
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("configuration", {
+      plugin: definePlugin({
         name: "configuration",
         configuration: schema,
         setup(_context, configuration) {
           received.push(configuration);
         },
       }),
-      { id: "configuration" },
-    );
+    });
     await host.apply(await host.plan(initial));
     try {
       await host.start();
@@ -474,7 +472,7 @@ describe("Plugin configuration validation", () => {
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(plugin, { id: "configuration", configuration: { port: "8080" } });
+    initial.install("configuration", { plugin, configuration: { port: "8080" } });
     await host.apply(await host.plan(initial));
     await host.start();
 

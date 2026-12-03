@@ -2,13 +2,29 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 首次安装与替换共用一份声明
+
+首次安装把 ID 放在第一个参数，可选 Group 放在第三个参数。插件、配置和来源放在同一份声明里，安装和替换都接受它。原来保存的 `InstallationArguments<P>` 元组、`InstallationOptions<P>` 和 `InstallationReplacement<P>` 改用 `InstallationDeclaration<P>`。泛型调用方可以直接转发声明对象。
+
+```ts
+const initial = host.change();
+const group = initial.group("workspace");
+const declaration = { plugin: searchPlugin, configuration, origin };
+const installation = initial.install("search", declaration, group);
+await host.apply(await host.plan(initial));
+
+const change = host.change();
+change.replace(installation, { ...declaration, configuration: nextConfiguration });
+await host.apply(await host.plan(change));
+```
+
 ## 传递签发的原始句柄
 
 把原始 `ChangeSet`、`Plan`、`Installation`、`Group`、`Artifact` 和 `Registration` 传给对应命令。TypeScript 现在会拒绝用对象展开构造的副本。需要序列化计划时保存 `plan.report`，要执行计划时保留原始 `plan`。可以继续单独传递已绑定的 `change.install` 等函数。
 
 ## 分别修改配置与替换插件
 
-原来只给 `change.update` 传配置的调用改成 `change.configure(installation, input)`，原插件和来源会继续生效。替换插件改用 `change.replace(installation, { plugin, configuration, origin })`，声明类型为 `InstallationReplacement`。需要沿用旧输入或旧来源时显式传入。省略可选输入会让新插件收到 `undefined` 或取得 schema 的默认值。计划报告中的 `update` 操作改为 `configure` 或 `replace`，影响原因仍为 `updated`。
+原来只给 `change.update` 传配置的调用改成 `change.configure(installation, input)`，原插件和来源会继续生效。替换插件改用 `change.replace(installation, { plugin, configuration, origin })`，声明类型为 `InstallationDeclaration`。需要沿用旧输入或旧来源时显式传入。省略可选输入会让新插件收到 `undefined` 或取得 schema 的默认值。计划报告中的 `update` 操作改为 `configure` 或 `replace`，影响原因仍为 `updated`。
 
 ## 读取 Artifact 的来源
 
@@ -119,13 +135,13 @@ const platform = createPlatform({ id, host, apiVersion, load });
 
 ## 通过 Plan 提交首次安装
 
-将原先的 `HostOptions.groups` 和 `HostOptions.installations` 移入 ChangeSet。先创建父 Group，再把句柄传给子 Group 和 Installation。需要保存安装命令时，用 `InstallationArguments<P>` 取代 `InitialInstallation<P>`。
+将原先的 `HostOptions.groups` 和 `HostOptions.installations` 移入 ChangeSet。先创建父 Group，再把句柄传给子 Group 和 Installation。需要保存安装命令时，用 `InstallationDeclaration<P>` 保存插件、配置和来源。
 
 ```ts
 const host = createHost();
 const change = host.change();
 const parent = change.group("workspace");
-change.install(plugin, { id: "search", group: parent, configuration });
+change.install("search", { plugin, configuration }, parent);
 await host.apply(await host.plan(change));
 await host.start();
 ```

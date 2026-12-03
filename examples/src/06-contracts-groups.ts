@@ -38,21 +38,31 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
   const alpha = initial.group(alphaWorkspaceId);
   const beta = initial.group(betaWorkspaceId);
   const alphaProvider = initial.install(
-    storePlugin("examples.workspaces.alpha.store", ALPHA_STORE, alphaWorkspaceId),
-    { id: "alpha-store", group: alpha, configuration: 1 },
+    "alpha-store",
+    {
+      plugin: storePlugin("examples.workspaces.alpha.store", ALPHA_STORE, alphaWorkspaceId),
+      configuration: 1,
+    },
+    alpha,
   );
   const betaProvider = initial.install(
-    storePlugin("examples.workspaces.beta.store", BETA_STORE, betaWorkspaceId),
-    { id: "beta-store", group: beta, configuration: 1 },
+    "beta-store",
+    {
+      plugin: storePlugin("examples.workspaces.beta.store", BETA_STORE, betaWorkspaceId),
+      configuration: 1,
+    },
+    beta,
   );
-  initial.install(readerPlugin("examples.workspaces.alpha.reader", ALPHA_STORE, trace), {
-    id: "alpha-reader",
-    group: alpha,
-  });
-  initial.install(readerPlugin("examples.workspaces.beta.reader", BETA_STORE, trace), {
-    id: "beta-reader",
-    group: beta,
-  });
+  initial.install(
+    "alpha-reader",
+    { plugin: readerPlugin("examples.workspaces.alpha.reader", ALPHA_STORE, trace) },
+    alpha,
+  );
+  initial.install(
+    "beta-reader",
+    { plugin: readerPlugin("examples.workspaces.beta.reader", BETA_STORE, trace) },
+    beta,
+  );
   await host.apply(await host.plan(initial));
   await host.start();
 

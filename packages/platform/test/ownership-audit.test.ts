@@ -28,7 +28,7 @@ it("preserves Platform snapshot identity and notifications across unrelated Core
   await platform.select([registration.selectedArtifact]);
   await host.start();
   const change = host.change();
-  change.install(emptyPlugin("native"), { id: "native" });
+  change.install("native", { plugin: emptyPlugin("native") });
   await host.apply(await host.plan(change));
   expect(platform.diagnostics.get()).toBe(before);
   expect(changed).not.toHaveBeenCalled();

@@ -7,6 +7,9 @@ import {
   service,
   isRestoredCancellation,
   type AnyPlugin,
+  type ChangeSet,
+  type Installation,
+  type InstallationDeclaration,
   type PluginAuthoring,
   type PluginContext,
   type Provisions,
@@ -28,6 +31,14 @@ import { verifyObservationBoundary } from "./observation-boundary.mjs";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
+}
+
+function stage<Plugin extends AnyPlugin>(
+  change: ChangeSet,
+  id: string,
+  declaration: InstallationDeclaration<Plugin>,
+): Installation<Plugin> {
+  return change.install(id, declaration);
 }
 
 const cancellation = new Error("packed caller cancelled");
@@ -99,7 +110,7 @@ assert(
 );
 const host = createHost();
 const initial = host.change();
-initial.install(greeting, { id: "greeting" });
+stage(initial, "greeting", { plugin: greeting });
 await host.apply(await host.plan(initial));
 await host.start();
 assert(!(Symbol.asyncDispose in owner), "Plugin root can bypass Engine shutdown");
@@ -254,8 +265,8 @@ const probe = definePlugin<string | undefined>({
     probeInputs.push(input);
   },
 });
-const probeInstallation = change.install(probe, {
-  id: "probe",
+const probeInstallation = stage(change, "probe", {
+  plugin: probe,
   origin: { kind: "fixture", revision: "probe-1" },
 });
 const plan = await host.plan(change);

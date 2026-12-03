@@ -24,7 +24,7 @@ async function createFixture(options: HostOptions = {}) {
   });
   const host = createHost({ onError: report, ...options });
   const initial = host.change();
-  initial.install(plugin, { id: "application" });
+  initial.install("application", { plugin });
   await host.apply(await host.plan(initial));
   await host.start();
   return {
@@ -551,8 +551,8 @@ describe("acquisition failure ownership", () => {
       const finish = Promise.withResolvers<void>();
       const destination = createHost();
       const destinationChange = destination.change();
-      destinationChange.install(
-        definePlugin({
+      destinationChange.install("provider", {
+        plugin: definePlugin({
           name: "provider",
           provides: { provider },
           setup({ lifetime }) {
@@ -560,10 +560,9 @@ describe("acquisition failure ownership", () => {
             return { provider: 1 };
           },
         }),
-        { id: "provider" },
-      );
-      destinationChange.install(
-        definePlugin({
+      });
+      destinationChange.install("consumer", {
+        plugin: definePlugin({
           name: "consumer",
           requires: { provider },
           setup({ lifetime }) {
@@ -573,8 +572,7 @@ describe("acquisition failure ownership", () => {
             });
           },
         }),
-        { id: "consumer" },
-      );
+      });
       await destination.apply(await destination.plan(destinationChange));
       const value = { id: "connection" };
       const releaseFailure = new Error("connection close failed");

@@ -11,8 +11,8 @@ it("does not grant Event listeners the hub, root Lifetime, or detach authority a
   let receiver: unknown = null;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup(context) {
         retainedContext = context;
@@ -21,8 +21,7 @@ it("does not grant Event listeners the hub, root Lifetime, or detach authority a
         });
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -58,31 +57,29 @@ it("publishes executable contribution values at the same boundary as their colle
   let retainedContext!: PluginContext<{}>;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup(context) {
         retainedContext = context;
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const first = () => 1;
   const next = () => 2;
   const view = host.contributions(point);
   const change = host.change();
-  change.install(
-    definePlugin({
+  change.install("slow", {
+    plugin: definePlugin({
       name: "slow",
       async setup() {
         entered.resolve();
         await gate.promise;
       },
     }),
-    { id: "slow" },
-  );
+  });
   const existing = retainedContext.contributions.add(point, "existing", first);
   retainedContext.contributions.add(point, "stable", first);
   const updating = host.apply(await host.plan(change));
@@ -114,15 +111,14 @@ it("binds a detached public contribution updater to its original entry", async (
   let update!: (value: number) => void;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup({ contributions }) {
         ({ update } = contributions.add(point, "one", 1));
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -188,15 +184,14 @@ it("retains only ordered IDs in a snapshot when an executable contribution is re
   let retainedContext!: PluginContext<{}>;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       setup(context) {
         retainedContext = context;
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const view = host.contributions(token);
@@ -261,15 +256,14 @@ it.each(["event", "contribution"] as const)(
     let retainedContext!: PluginContext<{}>;
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("owner", {
+      plugin: definePlugin({
         name: "owner",
         setup(context) {
           retainedContext = context;
         },
       }),
-      { id: "owner" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const id = "authority/unclaimed";

@@ -10,19 +10,29 @@ it("groups installation ownership without creating another capability namespace"
     child = change.group("child", parent),
     other = change.group("other");
   change.install(
-    definePlugin({ name: "provider", provides: { serviceA }, setup: () => ({ serviceA: 1 }) }),
-    { id: "provider", group: parent },
+    "provider",
+    {
+      plugin: definePlugin({
+        name: "provider",
+        provides: { serviceA },
+        setup: () => ({ serviceA: 1 }),
+      }),
+    },
+    parent,
   );
   change.install(
-    definePlugin({
-      name: "consumer",
-      requires: { serviceA },
-      provides: { serviceB },
-      setup: ({ dependencies }) => ({ serviceB: dependencies.serviceA + 1 }),
-    }),
-    { id: "consumer", group: other },
+    "consumer",
+    {
+      plugin: definePlugin({
+        name: "consumer",
+        requires: { serviceA },
+        provides: { serviceB },
+        setup: ({ dependencies }) => ({ serviceB: dependencies.serviceA + 1 }),
+      }),
+    },
+    other,
   );
-  change.install(definePlugin({ name: "nested", setup() {} }), { id: "nested", group: child });
+  change.install("nested", { plugin: definePlugin({ name: "nested", setup() {} }) }, child);
   await host.apply(await host.plan(change));
   await host.start();
   expect(await host.use(serviceB, (result) => result)).toBe(2);
@@ -61,15 +71,18 @@ it("removes descendants in one plan and preserves unrelated Instances", async ()
   const groupRoot = initial.group("root");
   const groupChild = initial.group("child", groupRoot);
   initial.install(
-    definePlugin({
-      name: "child",
-      setup({ lifetime }) {
-        lifetime.defer(stopped);
-      },
-    }),
-    { id: "child", group: groupChild },
+    "child",
+    {
+      plugin: definePlugin({
+        name: "child",
+        setup({ lifetime }) {
+          lifetime.defer(stopped);
+        },
+      }),
+    },
+    groupChild,
   );
-  initial.install(definePlugin({ name: "other", setup: otherStarted }), { id: "other" });
+  initial.install("other", { plugin: definePlugin({ name: "other", setup: otherStarted }) });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -90,7 +103,7 @@ it("plans overlapping Group removals once for each affected Installation", async
   const outer = initial.group("outer");
   const inner = initial.group("inner", outer);
   for (const group of [outer, inner, initial.group("sibling"), initial.group("keep")])
-    initial.install(plugin, { id: group.id, group });
+    initial.install(group.id, { plugin }, group);
   await host.apply(await host.plan(initial));
   const change = host.change();
   for (const id of ["sibling", "inner", "outer"]) change.removeGroup(host.group(id)!);
@@ -144,8 +157,8 @@ it("shares committed bindings through an empty Plan and a Group-only commit", as
   const consumer = definePlugin({ name: "consumer", requires: { value }, setup() {} });
   const host = createHost();
   const initial = host.change();
-  initial.install(provider, { id: "provider" });
-  initial.install(consumer, { id: "consumer" });
+  initial.install("provider", { plugin: provider });
+  initial.install("consumer", { plugin: consumer });
   await host.apply(await host.plan(initial));
   await host.start();
   try {
@@ -207,7 +220,7 @@ it("rejects late plans targeting removed Group identity", async () => {
   await host.apply(await host.plan(initial));
   const group = host.group("x")!;
   const pending = host.change();
-  pending.install(definePlugin({ name: "a", setup() {} }), { id: "a", group });
+  pending.install("a", { plugin: definePlugin({ name: "a", setup() {} }) }, group);
   const remove = host.change();
   remove.removeGroup(group);
   await host.apply(await host.plan(remove));
@@ -243,7 +256,7 @@ it("rejects conflicting edits inside a removed subtree", async () => {
   const host = createHost();
   const initial = host.change();
   const groupX = initial.group("x");
-  initial.install(definePlugin({ name: "a", setup() {} }), { id: "a", group: groupX });
+  initial.install("a", { plugin: definePlugin({ name: "a", setup() {} }) }, groupX);
   await host.apply(await host.plan(initial));
   const change = host.change();
   change.removeGroup(host.group("x")!);

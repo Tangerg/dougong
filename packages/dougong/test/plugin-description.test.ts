@@ -74,7 +74,7 @@ it("describes schema absence without claiming a required typed configuration is 
   expect(received).not.toHaveBeenCalled();
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "configured", configuration: { port: 8080 } });
+  initial.install("configured", { plugin, configuration: { port: 8080 } });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -189,7 +189,7 @@ it("keeps schema export separate from Plan validation and execution", async () =
   const host = createHost();
   await host.start();
   const change = host.change();
-  change.install(plugin, { id: "configured", configuration: "42" });
+  change.install("configured", { plugin, configuration: "42" });
   const plan = await host.plan(change);
   expect(validate).toHaveBeenCalledOnce();
   expect(setup).not.toHaveBeenCalled();
@@ -292,8 +292,8 @@ it("identifies the failing Installation when a Plan validates several configurat
   });
   const host = createHost();
   const change = host.change();
-  change.install(plugin, { id: "valid", configuration: 1 });
-  change.install(plugin, { id: "invalid", configuration: -1 });
+  change.install("valid", { plugin, configuration: 1 });
+  change.install("invalid", { plugin, configuration: -1 });
   const failure = await host.plan(change).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ConfigurationValidationError);
   expect(failure).toMatchObject({

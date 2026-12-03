@@ -10,8 +10,8 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
   const setup = vi.fn<() => void>();
   const host = createHost({ shutdownTimeoutMilliseconds: 10 });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "owner",
       provides: { value },
       setup({ lifetime }) {
@@ -20,8 +20,7 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
         return { value: 1 };
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
 
   try {
@@ -90,9 +89,9 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(previous, { id: "target" });
-  initial.install(
-    definePlugin({
+  initial.install("target", { plugin: previous });
+  initial.install("independent", {
+    plugin: definePlugin({
       name: "independent",
       setup({ lifetime }) {
         lifetime.defer(async () => {
@@ -102,8 +101,7 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
         });
       },
     }),
-    { id: "independent" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();

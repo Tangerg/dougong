@@ -19,7 +19,7 @@ it("publishes the actual schema output through the declared Service", async () =
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "parsed", configuration: "42" });
+  initial.install("parsed", { plugin, configuration: "42" });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -56,7 +56,7 @@ it.each(["defined", "captured"] as const)(
       ingress === "defined" ? definePlugin(declaration) : capturePluginDeclaration(declaration);
     const host = createHost();
     const initial = host.change();
-    initial.install(plugin, { id: "checked", configuration: 42 });
+    initial.install("checked", { plugin, configuration: 42 });
     await host.apply(await host.plan(initial));
     try {
       await host.start();
@@ -70,10 +70,10 @@ it.each(["defined", "captured"] as const)(
 it("requires capture of a copied declaration at every consumer", () => {
   const plugin = definePlugin({ name: "original", setup() {} });
   const change = createHost().change();
-  const installation = change.install(plugin, { id: "original" });
+  const installation = change.install("original", { plugin });
   // Object.assign preserves the nominal type in TypeScript even though it creates a new object.
   const copy = Object.assign({}, plugin);
-  expect(() => change.install(copy, { id: "copy" })).toThrow("Expected a Plugin captured");
+  expect(() => change.install("copy", { plugin: copy })).toThrow("Expected a Plugin captured");
   expect(() => change.replace(installation, { plugin: copy })).toThrow(
     "Expected a Plugin captured",
   );

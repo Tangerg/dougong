@@ -3,7 +3,7 @@ import { expectTypeOf } from "vitest";
 import {
   createHost,
   definePlugin,
-  type InstallationOptions,
+  type InstallationDeclaration,
   type InstallationSnapshot,
   type ErrorSnapshot,
 } from "dougong";
@@ -210,25 +210,25 @@ const transformed = definePlugin({
   },
 });
 
-expectTypeOf<InstallationOptions<typeof defaulted>["configuration"]>().toEqualTypeOf<
+expectTypeOf<InstallationDeclaration<typeof defaulted>["configuration"]>().toEqualTypeOf<
   z.input<typeof defaultSchema>
 >();
-expectTypeOf<InstallationOptions<typeof transformed>["configuration"]>().toEqualTypeOf<
+expectTypeOf<InstallationDeclaration<typeof transformed>["configuration"]>().toEqualTypeOf<
   z.input<typeof transformSchema>
 >();
 const change = createHost().change();
-change.install(defaulted, { id: "defaulted" });
-change.install(defaulted, { id: "explicit-default", configuration: undefined });
-change.install(defaulted, { id: "configured", configuration: 7 });
-change.install(optional, { id: "optional" });
-change.install(optional, { id: "text", configuration: "text" });
-change.install(transformed, { id: "transformed", configuration: "42" });
+change.install("defaulted", { plugin: defaulted });
+change.install("explicit-default", { plugin: defaulted, configuration: undefined });
+change.install("configured", { plugin: defaulted, configuration: 7 });
+change.install("optional", { plugin: optional });
+change.install("text", { plugin: optional, configuration: "text" });
+change.install("transformed", { plugin: transformed, configuration: "42" });
 // @ts-expect-error A default permits omission without accepting a different input type.
-change.install(defaulted, { id: "wrong-default", configuration: "42" });
+change.install("wrong-default", { plugin: defaulted, configuration: "42" });
 // @ts-expect-error Transform output cannot substitute for the declared input.
-change.install(transformed, { id: "wrong-transform", configuration: 42 });
+change.install("wrong-transform", { plugin: transformed, configuration: 42 });
 // @ts-expect-error Transform input is required.
-change.install(transformed, { id: "missing-transform" });
+change.install("missing-transform", { plugin: transformed });
 
 function inspectRegistrationSnapshot(
   snapshot: RegistrationSnapshot,

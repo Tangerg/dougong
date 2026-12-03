@@ -18,14 +18,13 @@ describe("execution cancellation", () => {
     const validate = vi.fn<() => { value: undefined }>(() => ({ value: undefined }));
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("sample", {
+      plugin: definePlugin({
         name: "sample",
         configuration: { "~standard": { version: 1, vendor: "test", validate } },
         setup,
       }),
-      { id: "sample" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const reason = new Error("cancelled before startup");
     const signal = AbortSignal.abort(reason);
@@ -42,7 +41,7 @@ describe("execution cancellation", () => {
   it("does not consume a Plan whose execution was cancelled while queued", async () => {
     const host = createHost();
     const change = host.change();
-    change.install(definePlugin({ name: "sample", setup() {} }), { id: "sample" });
+    change.install("sample", { plugin: definePlugin({ name: "sample", setup() {} }) });
     const plan = await host.plan(change);
     const controller = new AbortController();
     const applying = host.apply(plan, controller.signal);
@@ -59,8 +58,8 @@ describe("execution cancellation", () => {
     const setup = vi.fn<() => void>();
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("sample", {
+      plugin: definePlugin({
         name: "sample",
         configuration: {
           "~standard": {
@@ -74,8 +73,7 @@ describe("execution cancellation", () => {
         },
         setup,
       }),
-      { id: "sample" },
-    );
+    });
     const controller = new AbortController();
     const planning = host.plan(initial, controller.signal);
     const reason = new Error("cancel initial validation");
@@ -101,8 +99,8 @@ describe("execution cancellation", () => {
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("sample", {
+      plugin: definePlugin({
         name: "sample",
         async setup({ lifetime }) {
           lifetime.defer(cleanup);
@@ -110,8 +108,7 @@ describe("execution cancellation", () => {
           await untilCancelled(lifetime.signal);
         },
       }),
-      { id: "sample" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const starting = host.start(controller.signal);
@@ -173,7 +170,7 @@ describe("execution cancellation", () => {
     });
     const host = createHost();
     const initial = host.change();
-    initial.install(original, { id: "sample" });
+    initial.install("sample", { plugin: original });
     await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;
@@ -207,8 +204,8 @@ describe("execution cancellation", () => {
     const cleanup: string[] = [];
     const host = createHost();
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("provider", {
+      plugin: definePlugin({
         name: "provider",
         provides: { value },
         setup({ lifetime }) {
@@ -218,10 +215,9 @@ describe("execution cancellation", () => {
           return { value: 1 };
         },
       }),
-      { id: "provider" },
-    );
-    initial.install(
-      definePlugin({
+    });
+    initial.install("consumer", {
+      plugin: definePlugin({
         name: "consumer",
         requires: { value },
         async setup({ lifetime }) {
@@ -234,8 +230,7 @@ describe("execution cancellation", () => {
           await untilCancelled(lifetime.signal);
         },
       }),
-      { id: "consumer" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const outcome = host.start(controller.signal).catch((error: unknown) => error);
@@ -257,8 +252,8 @@ describe("execution cancellation", () => {
     });
     const host = createHost({ shutdownTimeoutMilliseconds: 1, onError() {} });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("sample", {
+      plugin: definePlugin({
         name: "sample",
         async setup({ lifetime }) {
           lifetime.defer(cleanup);
@@ -266,8 +261,7 @@ describe("execution cancellation", () => {
           await release.promise;
         },
       }),
-      { id: "sample" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const outcome = host.start(controller.signal).catch((error: unknown) => error);
@@ -298,7 +292,7 @@ describe("execution cancellation", () => {
     const controller = new AbortController();
     const host = createHost();
     const initial = host.change();
-    initial.install(definePlugin({ name: "sample", setup() {} }), { id: "sample" });
+    initial.install("sample", { plugin: definePlugin({ name: "sample", setup() {} }) });
     await host.apply(await host.plan(initial));
     const subscription = host.diagnostics.subscribe(() => {
       if (host.status === "running") controller.abort();
@@ -343,7 +337,7 @@ describe("execution restoration deadlines", () => {
       onError() {},
     });
     const initial = host.change();
-    initial.install(original, { id: "sample" });
+    initial.install("sample", { plugin: original });
     await host.apply(await host.plan(initial));
     let outcome: Promise<unknown> | undefined;
     try {
@@ -411,16 +405,15 @@ describe("execution restoration deadlines", () => {
     const release = Promise.withResolvers<void>();
     const host = createHost({ restorationTimeoutMilliseconds });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("sample", {
+      plugin: definePlugin({
         name: "sample",
         async setup({ lifetime }) {
           entered.resolve(lifetime.signal);
           await release.promise;
         },
       }),
-      { id: "sample" },
-    );
+    });
     await host.apply(await host.plan(initial));
     let settled = false;
     const starting = host.start().then(
@@ -475,7 +468,7 @@ describe("execution restoration deadlines", () => {
     });
     const host = createHost({ restorationTimeoutMilliseconds });
     const initial = host.change();
-    initial.install(original, { id: "sample" });
+    initial.install("sample", { plugin: original });
     await host.apply(await host.plan(initial));
     let outcome: Promise<unknown> | undefined;
     try {

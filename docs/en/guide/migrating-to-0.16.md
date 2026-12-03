@@ -2,13 +2,29 @@
 
 Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
 
+## Use one declaration for installation and replacement
+
+Move the installation ID to the first argument and the optional Group to the third. Put the Plugin, its configuration and its origin in the declaration passed to either command. Replace stored `InstallationArguments<P>` tuples, `InstallationOptions<P>` and `InstallationReplacement<P>` with `InstallationDeclaration<P>`. Pass a declaration object directly to a generic adapter.
+
+```ts
+const initial = host.change();
+const group = initial.group("workspace");
+const declaration = { plugin: searchPlugin, configuration, origin };
+const installation = initial.install("search", declaration, group);
+await host.apply(await host.plan(initial));
+
+const change = host.change();
+change.replace(installation, { ...declaration, configuration: nextConfiguration });
+await host.apply(await host.plan(change));
+```
+
 ## Pass issued handles to commands
 
 Pass the original `ChangeSet`, `Plan`, `Installation`, `Group`, `Artifact` and `Registration` to their commands. TypeScript now rejects object-spread copies. Serialize `plan.report` for inspection and retain the original `plan` for execution. Bound functions such as `change.install` can still be passed independently.
 
 ## Configure an installation or replace its Plugin
 
-Migrate configuration-only calls to `change.update` to `change.configure(installation, input)`. This keeps the Plugin and origin. To replace a Plugin, call `change.replace(installation, { plugin, configuration, origin })`. The declaration type is `InstallationReplacement`. Pass the previous input or origin explicitly to reuse it. Omitting optional input supplies `undefined` and allows the new schema to apply its default. Plan reports use `configure` or `replace` for the operation and retain `updated` as the impact reason.
+Migrate configuration-only calls to `change.update` to `change.configure(installation, input)`. This keeps the Plugin and origin. To replace a Plugin, call `change.replace(installation, { plugin, configuration, origin })`. The declaration type is `InstallationDeclaration`. Pass the previous input or origin explicitly to reuse it. Omitting optional input supplies `undefined` and allows the new schema to apply its default. Plan reports use `configure` or `replace` for the operation and retain `updated` as the impact reason.
 
 ## Read one Artifact origin
 
@@ -119,13 +135,13 @@ const platform = createPlatform({ id, host, apiVersion, load });
 
 ## Install the first declarations through a Plan
 
-Move the former `HostOptions.groups` and `HostOptions.installations` into a ChangeSet. Create each parent Group first and pass its handle to its children and installations. Replace `InitialInstallation<P>` with `InstallationArguments<P>` when storing an installation command.
+Move the former `HostOptions.groups` and `HostOptions.installations` into a ChangeSet. Create each parent Group first and pass its handle to its children and installations. Store the Plugin, its configuration and origin in an `InstallationDeclaration<P>`.
 
 ```ts
 const host = createHost();
 const change = host.change();
 const parent = change.group("workspace");
-change.install(plugin, { id: "search", group: parent, configuration });
+change.install("search", { plugin, configuration }, parent);
 await host.apply(await host.plan(change));
 await host.start();
 ```

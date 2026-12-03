@@ -5,15 +5,14 @@ async function startedLifetime(report: (error: unknown) => void = () => undefine
   let lifetime!: LifetimeContext;
   const host: Host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("runner", {
+    plugin: definePlugin({
       name: "owned-work.runner",
       setup(context) {
         lifetime = context.lifetime;
       },
     }),
-    { id: "runner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   return { host, lifetime };

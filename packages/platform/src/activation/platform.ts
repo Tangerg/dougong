@@ -401,18 +401,15 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
           `Installation '${selection.registration.id}' changed during loading; activation must be planned again`,
         );
       const declaration = {
+        plugin,
         configuration: selection.artifact.configuration,
         origin: selection.artifact.origin,
       };
       const installation = selection.registration.installation;
-      if (installation) change.replace(installation, { plugin, ...declaration });
+      if (installation) change.replace(installation, declaration);
       else
         selection.registration.bindInstallation(
-          change.install(plugin, {
-            id: selection.registration.id,
-            ...declaration,
-            ...(group ? { group } : {}),
-          }),
+          change.install(selection.registration.id, declaration, group),
         );
     }
   }

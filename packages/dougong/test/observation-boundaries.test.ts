@@ -26,7 +26,7 @@ it.each(["start", "apply", "stop"] as const)(
     });
     if (operation === "apply") {
       const draft = host.change();
-      draft.install(definePlugin({ name: "candidate", setup() {} }), { id: "candidate" });
+      draft.install("candidate", { plugin: definePlugin({ name: "candidate", setup() {} }) });
       change = host.apply(await host.plan(draft));
     } else change = host[operation]();
     const outcome = await change.then(
@@ -55,7 +55,7 @@ it("preserves the failed-and-restored outcome while foreign observation failures
   const original = definePlugin({ name: "original", setup() {} });
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install(original, { id: "target" });
+  initial.install("target", { plugin: original });
   await host.apply(await host.plan(initial));
   await host.start();
   const before = host.stateRevision;

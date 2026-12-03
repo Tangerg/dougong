@@ -23,15 +23,14 @@ async function measureIndependent(plugins: number, delayMilliseconds: number) {
   const host = createHost({ name: "benchmark-independent" });
   const initial = host.change();
   for (let index = 0; index < plugins; index++) {
-    initial.install(
-      definePlugin({
+    initial.install(`independent-${index}`, {
+      plugin: definePlugin({
         name: `examples.benchmark.independent-${index}`,
         async setup() {
           await delay(delayMilliseconds);
         },
       }),
-      { id: `independent-${index}` },
-    );
+    });
   }
   await host.apply(await host.plan(initial));
   const elapsed = await measure(() => host.start());
@@ -46,8 +45,8 @@ function link(index: number): Service<number> {
 async function measureChained(plugins: number, delayMilliseconds: number) {
   const host = createHost({ name: "benchmark-chained" });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("link-0", {
+    plugin: definePlugin({
       name: "examples.benchmark.link-0",
       provides: { value: link(0) },
       async setup() {
@@ -55,13 +54,12 @@ async function measureChained(plugins: number, delayMilliseconds: number) {
         return { value: 0 };
       },
     }),
-    { id: "link-0" },
-  );
+  });
   for (let index = 1; index < plugins; index++) {
     const previous = link(index - 1);
     const current = link(index);
-    initial.install(
-      definePlugin({
+    initial.install(`link-${index}`, {
+      plugin: definePlugin({
         name: `examples.benchmark.link-${index}`,
         requires: { previous },
         provides: { value: current },
@@ -70,8 +68,7 @@ async function measureChained(plugins: number, delayMilliseconds: number) {
           return { value: context.dependencies.previous + 1 };
         },
       }),
-      { id: `link-${index}` },
-    );
+    });
   }
   await host.apply(await host.plan(initial));
   const elapsed = await measure(() => host.start());

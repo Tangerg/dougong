@@ -1,4 +1,11 @@
-import type { Group, Installation, InstallationOrigin, InstallationState } from "./declarations.js";
+import type {
+  Group,
+  Installation,
+  InstallationDeclaration,
+  InstallationOrigin,
+  InstallationState,
+} from "./declarations.js";
+import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { requireCapturedPlugin, type CapturedPlugin } from "./plugin.js";
 import {
   captureConfiguration,
@@ -15,8 +22,7 @@ export interface StagedInstallationDeclaration extends PluginSource {
   readonly configurationInput: ConfigurationValue | undefined;
 }
 
-export type InstallationDeclaration =
-  StagedInstallationDeclaration | ResolvedInstallationDeclaration;
+export type GraphDeclaration = StagedInstallationDeclaration | ResolvedInstallationDeclaration;
 
 export interface ResolvedInstallationDeclaration extends PluginSource {
   readonly configuration: ConfigurationValue | undefined;
@@ -26,11 +32,16 @@ export function installationIds(records: Iterable<InstallationRecord>): Readonly
   return Object.freeze(Array.from(records, (record) => record.id));
 }
 
-export function captureInstallationDeclaration(
-  plugin: unknown,
-  configuration: unknown,
-  origin: unknown,
-): StagedInstallationDeclaration {
+const declarationFields = recordFields<InstallationDeclaration>()(
+  "plugin",
+  "configuration",
+  "origin",
+);
+
+export function captureInstallationDeclaration(value: unknown): StagedInstallationDeclaration {
+  const { plugin, configuration, origin } = capturePlainRecord(value, "Installation declaration", {
+    fields: declarationFields,
+  });
   return Object.freeze({
     plugin: requireCapturedPlugin(plugin),
     configurationInput: captureConfiguration(configuration),

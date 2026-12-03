@@ -83,7 +83,7 @@ describe("Plugin declaration contracts", () => {
     }
     const host = createHost();
     const initial = host.change();
-    initial.install(composed, { id: "composed", configuration: 1 });
+    initial.install("composed", { plugin: composed, configuration: 1 });
     await host.apply(await host.plan(initial));
     await host.start();
     expect(validate).toHaveBeenCalledExactlyOnceWith(1);

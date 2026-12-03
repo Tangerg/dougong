@@ -27,7 +27,7 @@ it.each(["left", "right"])(
       });
     const host = createHost();
     const initial = host.change();
-    initial.install(declaration(1), { id: "owner" });
+    initial.install("owner", { plugin: declaration(1) });
     await host.apply(await host.plan(initial));
     const installation = host.installation("owner")!;
     const leftView = host.contributions(left);
@@ -79,7 +79,7 @@ it("publishes child contribution IDs in committed order even when all values are
     });
   await using host = createHost();
   const initial = host.change();
-  initial.install(declaration("first", "second"), { id: "owner" });
+  initial.install("owner", { plugin: declaration("first", "second") });
   await host.apply(await host.plan(initial));
   const view = host.contributions(point);
   const committed: ReadonlyArray<string>[] = [];
@@ -105,8 +105,8 @@ it("keeps an entered event callback borrowed until it settles before closing its
   let emit!: () => Promise<void>;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "boundary.queued-event",
       setup(context) {
         child = context.lifetime.child("child");
@@ -114,8 +114,7 @@ it("keeps an entered event callback borrowed until it settles before closing its
         emit = () => context.events.emit(notice);
       },
     }),
-    { id: "owner" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const emission = emit();
@@ -137,17 +136,16 @@ it("closes incoming subscriptions before diagnostics can reenter shutdown", asyn
   const listener = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("source", {
+    plugin: definePlugin({
       name: "boundary.source",
       setup(context) {
         item = context.contributions.add(items, "value", 0);
       },
     }),
-    { id: "source" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("reader", {
+    plugin: definePlugin({
       name: "boundary.reader",
       requires: { items },
       setup(context) {
@@ -155,8 +153,7 @@ it("closes incoming subscriptions before diagnostics can reenter shutdown", asyn
         context.dependencies.items.subscribe(listener);
       },
     }),
-    { id: "reader" },
-  );
+  });
   await host.apply(await host.plan(initial));
   const owner = host.installation("reader")!;
   await host.start();
@@ -185,8 +182,8 @@ it("closes all descendant event entrances before cancellation and while tasks se
   const heard = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("owner", {
+    plugin: definePlugin({
       name: "boundary.owner",
       setup(context) {
         parent = context.lifetime.child("parent");
@@ -206,17 +203,15 @@ it("closes all descendant event entrances before cancellation and while tasks se
         });
       },
     }),
-    { id: "owner" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("emitter", {
+    plugin: definePlugin({
       name: "boundary.emitter",
       setup(context) {
         emit = () => context.events.emit(ping);
       },
     }),
-    { id: "emitter" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const stopping = parent[Symbol.asyncDispose]();
@@ -272,8 +267,8 @@ it("owns frozen Contract identities after normalizing structural declarations", 
   optionalToken.service.id = "also-mutated";
   const host = createHost();
   const initial = host.change();
-  initial.install(provider, { id: "provider" });
-  initial.install(consumer, { id: "consumer" });
+  initial.install("provider", { plugin: provider });
+  initial.install("consumer", { plugin: consumer });
   await host.apply(await host.plan(initial));
   await host.start();
   expect(await host.use(service<number>("boundary.value"), (value) => value)).toBe(7);

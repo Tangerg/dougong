@@ -25,17 +25,6 @@ type ConfigurationField<Declaration extends AnyPlugin> =
     ? { readonly configuration?: NoInfer<PluginConfigurationInput<Declaration>> }
     : { readonly configuration: NoInfer<PluginConfigurationInput<Declaration>> };
 
-export type InstallationOptions<Declaration extends AnyPlugin = AnyPlugin> = {
-  readonly id: string;
-  readonly group?: Group;
-  readonly origin?: InstallationOrigin;
-} & ConfigurationField<Declaration>;
-
-export type InstallationArguments<Declaration extends AnyPlugin = AnyPlugin> =
-  Declaration extends unknown
-    ? [plugin: Declaration, options: InstallationOptions<Declaration>]
-    : never;
-
 // Configuration-only updates must be valid for every possible installed declaration.
 type SharedConfigurationInput<Declaration extends AnyPlugin> = (
   Declaration extends unknown ? (input: PluginConfigurationInput<Declaration>) => void : never
@@ -43,7 +32,7 @@ type SharedConfigurationInput<Declaration extends AnyPlugin> = (
   ? Input
   : never;
 
-export type InstallationReplacement<Declaration extends AnyPlugin = AnyPlugin> =
+export type InstallationDeclaration<Declaration extends AnyPlugin = AnyPlugin> =
   Declaration extends unknown
     ? {
         readonly plugin: Declaration;
@@ -53,17 +42,27 @@ export type InstallationReplacement<Declaration extends AnyPlugin = AnyPlugin> =
 
 export declare abstract class ChangeSet {
   protected readonly draftIdentity: void;
-  // Inferring the complete tuple preserves correlations that separate parameters would lose.
-  readonly install: <Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
-    ...declaration: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
-  ) => Installation<Arguments[0]>;
+  readonly install: {
+    // Infer a union of complete inputs before checking each Plugin/configuration pair.
+    <Input extends { readonly plugin: AnyPlugin }>(
+      id: string,
+      declaration: Input & NoInfer<InstallationDeclaration<Input["plugin"]>>,
+      group?: Group,
+    ): Installation<Input["plugin"]>;
+    // A generic adapter can also forward an InstallationDeclaration<P> with P still unresolved.
+    <Declaration extends AnyPlugin>(
+      id: string,
+      declaration: InstallationDeclaration<Declaration>,
+      group?: Group,
+    ): Installation<Declaration>;
+  };
   readonly configure: <Declaration extends AnyPlugin>(
     installation: Installation<Declaration>,
     configuration: NoInfer<SharedConfigurationInput<Declaration>>,
   ) => void;
   readonly replace: <Declaration extends AnyPlugin>(
     installation: Installation<Declaration>,
-    replacement: NoInfer<InstallationReplacement<Declaration>>,
+    declaration: NoInfer<InstallationDeclaration<Declaration>>,
   ) => void;
   readonly remove: <Declaration extends AnyPlugin>(installation: Installation<Declaration>) => void;
   readonly group: (id: string, parent?: Group) => Group;

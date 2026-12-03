@@ -143,7 +143,7 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
   ]);
   await using host = createHost({ name: "hot-module-replacement-example" });
   const initial = host.change();
-  initial.install(observer, { id: "observer" });
+  initial.install("observer", { plugin: observer });
   await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({

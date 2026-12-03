@@ -12,7 +12,7 @@ it("captures plugin declarations and configuration before external mutation", as
   const plugin = definePlugin({ name: "capture", requires: requirements, setup });
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "a", configuration });
+  initial.install("a", { plugin, configuration });
   await host.apply(await host.plan(initial));
   configuration.port = 2;
   requirements.input = optional(service<number>("capture/other"));
@@ -49,7 +49,7 @@ it("captures update configuration when staged and validator output when planned"
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "a", configuration: { input: 1 } });
+  initial.install("a", { plugin, configuration: { input: 1 } });
   await host.apply(await host.plan(initial));
   await host.start();
   const configuration = { input: 2 };
@@ -68,7 +68,7 @@ it("replaces source atomically with implementation and preserves it for configur
   const plugin = definePlugin({ name: "a", setup() {} });
   const host = createHost();
   const initial = host.change();
-  initial.install(plugin, { id: "a", origin: { version: "1" } });
+  initial.install("a", { plugin, origin: { version: "1" } });
   await host.apply(await host.plan(initial));
   const id = host.installation("a")!;
   const first = host.change();
@@ -113,7 +113,7 @@ it.each(["omitted", "replacement-undefined", "configuration-undefined"] as const
     const origin = { revision: "original" };
     const host = createHost();
     const initial = host.change();
-    initial.install(original, { id: "configured", configuration: "captured", origin });
+    initial.install("configured", { plugin: original, configuration: "captured", origin });
     await host.apply(await host.plan(initial));
     try {
       await host.start();
@@ -153,8 +153,8 @@ it("accepts the same cross-realm Contract identity for provisions, requirements 
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(provider, { id: "provider" });
-  initial.install(consumer, { id: "consumer" });
+  initial.install("provider", { plugin: provider });
+  initial.install("consumer", { plugin: consumer });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -183,7 +183,7 @@ it("runs a foreign-realm Plugin with its own declarations, configuration and pro
   );
   const host = createHost();
   const change = host.change();
-  change.install(plugin, { id: "provider", configuration: { input: 7 } });
+  change.install("provider", { plugin, configuration: { input: 7 } });
   await host.apply(await host.plan(change));
   try {
     await host.start();
@@ -197,8 +197,8 @@ it("captures optional token identity only once during use", async () => {
   const token = service<number>("capture/optional");
   const host = createHost();
   const initial = host.change();
-  initial.install(definePlugin({ name: "a", provides: { token }, setup: () => ({ token: 7 }) }), {
-    id: "a",
+  initial.install("a", {
+    plugin: definePlugin({ name: "a", provides: { token }, setup: () => ({ token: 7 }) }),
   });
   await host.apply(await host.plan(initial));
   await host.start();
@@ -229,11 +229,11 @@ it("retains the committed identity when a Plan reuses its installation ID", asyn
   const host = createHost();
   const plugin = definePlugin({ name: "unique", setup() {} });
   const initial = host.change();
-  const committed = initial.install(plugin, { id: "same" });
+  const committed = initial.install("same", { plugin });
   await host.apply(await host.plan(initial));
   const change = host.change();
   change.remove(committed);
-  const replacement = change.install(plugin, { id: committed.id });
+  const replacement = change.install(committed.id, { plugin });
   await expect(host.plan(change)).rejects.toMatchObject({ code: "INSTALLATION_CONFLICT" });
   expect(host.installation(committed.id)).toBe(committed);
   expect(replacement.status).toBe("removed");

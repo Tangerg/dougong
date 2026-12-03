@@ -40,9 +40,9 @@ it.each(["stop", "update", "remove"] as const)(
     });
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install(provider, { id: "provider" });
-    initial.install(
-      definePlugin({
+    initial.install("provider", { plugin: provider });
+    initial.install("consumer", {
+      plugin: definePlugin({
         name: "consumer",
         requires: { storage: optional(storage) },
         setup({ lifetime, dependencies }) {
@@ -55,8 +55,7 @@ it.each(["stop", "update", "remove"] as const)(
           });
         },
       }),
-      { id: "consumer" },
-    );
+    });
     await host.apply(await host.plan(initial));
     const resource: StorageResource = {
       flush() {

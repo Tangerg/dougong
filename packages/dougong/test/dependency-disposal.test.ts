@@ -28,8 +28,8 @@ it("releases independent branches while retaining a failed consumer's transitive
   const released: string[] = [];
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("root", {
+    plugin: definePlugin({
       name: "root",
       provides: { root },
       setup({ lifetime }) {
@@ -39,10 +39,9 @@ it("releases independent branches while retaining a failed consumer's transitive
         return { root: 1 };
       },
     }),
-    { id: "root" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("independent-provider", {
+    plugin: definePlugin({
       name: "independent-provider",
       provides: { independent },
       setup({ lifetime }) {
@@ -52,10 +51,9 @@ it("releases independent branches while retaining a failed consumer's transitive
         return { independent: 2 };
       },
     }),
-    { id: "independent-provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("middle", {
+    plugin: definePlugin({
       name: "middle",
       requires: { root },
       provides: { middle },
@@ -66,10 +64,9 @@ it("releases independent branches while retaining a failed consumer's transitive
         return { middle: dependencies.root };
       },
     }),
-    { id: "middle" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("independent-consumer", {
+    plugin: definePlugin({
       name: "independent-consumer",
       requires: { independent },
       setup({ lifetime }) {
@@ -78,10 +75,9 @@ it("releases independent branches while retaining a failed consumer's transitive
         });
       },
     }),
-    { id: "independent-consumer" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("failed-consumer", {
+    plugin: definePlugin({
       name: "failed-consumer",
       requires: { middle },
       setup({ lifetime }) {
@@ -91,8 +87,7 @@ it("releases independent branches while retaining a failed consumer's transitive
         });
       },
     }),
-    { id: "failed-consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
@@ -116,33 +111,30 @@ it("aggregates independent cleanup failures once while continuing safe teardown"
   });
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("clean", {
+    plugin: definePlugin({
       name: "clean",
       setup: ({ lifetime }) => {
         lifetime.defer(clean);
       },
     }),
-    { id: "clean" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("first", {
+    plugin: definePlugin({
       name: "first",
       setup: ({ lifetime }) => {
         lifetime.defer(releaseFirst);
       },
     }),
-    { id: "first" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("second", {
+    plugin: definePlugin({
       name: "second",
       setup: ({ lifetime }) => {
         lifetime.defer(releaseSecond);
       },
     }),
-    { id: "second" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const error = await host.stop().catch((error: unknown) => error);
@@ -163,8 +155,8 @@ it("retains the previous optional binding after removal fails and drains unaffec
   const releaseUnrelated = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value },
       setup({ lifetime }) {
@@ -172,10 +164,9 @@ it("retains the previous optional binding after removal fails and drains unaffec
         return { value: 1 };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value: optional(value) },
       setup({ dependencies, lifetime }) {
@@ -185,17 +176,15 @@ it("retains the previous optional binding after removal fails and drains unaffec
         });
       },
     }),
-    { id: "consumer" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("unrelated", {
+    plugin: definePlugin({
       name: "unrelated",
       setup({ lifetime }) {
         lifetime.defer(releaseUnrelated);
       },
     }),
-    { id: "unrelated" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -222,16 +211,15 @@ it("retains a failed candidate's actual provider generation instead of its previ
   const host = createHost();
   const initial = host.change();
   providers.install(initial);
-  initial.install(
-    definePlugin({
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "old",
       requires: { originalService },
       setup({ lifetime }) {
         lifetime.defer(releaseOld);
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -269,8 +257,8 @@ it("drains independent startup candidates after a failed candidate cannot releas
   const independentRelease = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value },
       setup({ lifetime }) {
@@ -278,19 +266,17 @@ it("drains independent startup candidates after a failed candidate cannot releas
         return { value: 1 };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("independent", {
+    plugin: definePlugin({
       name: "independent",
       setup({ lifetime }) {
         lifetime.defer(independentRelease);
       },
     }),
-    { id: "independent" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value },
       setup({ lifetime }) {
@@ -300,8 +286,7 @@ it("drains independent startup candidates after a failed candidate cannot releas
         throw new Error("startup failed");
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({
     details: { outcome: "quarantined", phase: "prepare" },
@@ -322,17 +307,16 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
   const host = createHost();
   const initial = host.change();
   providers.install(initial);
-  initial.install(
-    definePlugin({
+  initial.install("independent", {
+    plugin: definePlugin({
       name: "independent",
       setup({ lifetime }) {
         lifetime.defer(releaseIndependent);
       },
     }),
-    { id: "independent" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "old",
       requires: { originalService },
       setup({ lifetime }) {
@@ -343,8 +327,7 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
         throw new Error("restored setup failed");
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -381,8 +364,8 @@ it("drains a borrower after its callback receives quarantine without releasing i
   const releaseIndependent = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { provider },
       setup({ lifetime }) {
@@ -390,10 +373,9 @@ it("drains a borrower after its callback receives quarantine without releasing i
         return { provider: 1 };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { provider },
       provides: { consumer },
@@ -402,19 +384,17 @@ it("drains a borrower after its callback receives quarantine without releasing i
         return { consumer: dependencies.provider };
       },
     }),
-    { id: "consumer" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("independent", {
+    plugin: definePlugin({
       name: "independent",
       setup({ lifetime }) {
         lifetime.defer(releaseIndependent);
       },
     }),
-    { id: "independent" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("failure", {
+    plugin: definePlugin({
       name: "failure",
       setup({ lifetime }) {
         lifetime.defer(() => {
@@ -422,8 +402,7 @@ it("drains a borrower after its callback receives quarantine without releasing i
         });
       },
     }),
-    { id: "failure" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
@@ -459,8 +438,8 @@ it("retains a timed out consumer while releasing independent work", async () => 
   let task!: Task;
   const host = createHost({ shutdownTimeoutMilliseconds: 5 });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value },
       setup({ lifetime }) {
@@ -468,19 +447,17 @@ it("retains a timed out consumer while releasing independent work", async () => 
         return { value: 1 };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("independent", {
+    plugin: definePlugin({
       name: "independent",
       setup({ lifetime }) {
         lifetime.defer(releaseIndependent);
       },
     }),
-    { id: "independent" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value },
       setup({ lifetime }) {
@@ -489,8 +466,7 @@ it("retains a timed out consumer while releasing independent work", async () => 
         });
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   try {
     await host.start();
@@ -522,8 +498,8 @@ it.each([false, true])(
     const host = createHost();
     await host.start();
     const change = host.change();
-    change.install(
-      definePlugin({
+    change.install("candidate", {
+      plugin: definePlugin({
         name: "candidate",
         async setup({ events, lifetime }) {
           lifetime.defer(release);
@@ -532,8 +508,7 @@ it.each([false, true])(
           await resume.promise;
         },
       }),
-      { id: "candidate" },
-    );
+    });
     const changing = host.apply(await host.plan(change)).catch((error: unknown) => error);
     await entered.promise;
     host.contributions(collision);
@@ -563,16 +538,15 @@ it("joins an already running shutdown without retrying it or quarantining succes
   let child!: ChildLifetime;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("plugin", {
+    plugin: definePlugin({
       name: "plugin",
       setup(context) {
         child = context.lifetime.child("plugin-owned");
         child.defer(cleanup);
       },
     }),
-    { id: "plugin" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const selfDisposal = child[Symbol.asyncDispose]();
@@ -600,8 +574,8 @@ it("starts independent shutdown branches while protecting a provider until its l
   const order: string[] = [];
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("provider", {
+    plugin: definePlugin({
       name: "provider",
       provides: { value },
       setup({ lifetime }) {
@@ -611,10 +585,9 @@ it("starts independent shutdown branches while protecting a provider until its l
         return { value: 1 };
       },
     }),
-    { id: "provider" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("independent", {
+    plugin: definePlugin({
       name: "independent",
       setup({ lifetime }) {
         lifetime.defer(() => {
@@ -622,10 +595,9 @@ it("starts independent shutdown branches while protecting a provider until its l
         });
       },
     }),
-    { id: "independent" },
-  );
-  initial.install(
-    definePlugin({
+  });
+  initial.install("consumer", {
+    plugin: definePlugin({
       name: "consumer",
       requires: { value },
       setup({ lifetime }) {
@@ -636,8 +608,7 @@ it("starts independent shutdown branches while protecting a provider until its l
         });
       },
     }),
-    { id: "consumer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const stopping = host.stop();
@@ -665,8 +636,8 @@ function switchableProviders(prefix: string) {
     value: number,
     release: () => void,
   ) =>
-    change.install(
-      definePlugin({
+    change.install(id, {
+      plugin: definePlugin({
         name: id,
         provides: { provided: token },
         setup({ lifetime }) {
@@ -674,8 +645,7 @@ function switchableProviders(prefix: string) {
           return { provided: value };
         },
       }),
-      { id },
-    );
+    });
   return {
     originalService,
     replacementService,

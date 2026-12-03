@@ -38,7 +38,7 @@ A `SnapshotPublisher` error reporter performs synchronous side effects and retur
 
 `BindingReport` uses `optional` to distinguish bindings: `optional: false` requires a string `provider`; only optional bindings may lack a provider. Hand-written reports and test fixtures must preserve this relationship.
 
-An explicit type argument to `ChangeSet.install` names the complete argument tuple, such as `InstallationArguments<typeof plugin>`, rather than the Plugin type. Ordinary calls continue to infer the tuple. Installation updates keep each Plugin paired with its input and require explicit configuration when the replacement cannot accept every earlier input.
+For the 0.10 release, an explicit type argument to `ChangeSet.install` described a complete argument tuple. Applications upgrading to the current version use `InstallationDeclaration<P>` and pass the ID separately. See the [0.16 migration guide](./migrating-to-0.16.md).
 
 ## 5. Select Artifacts as one batch
 

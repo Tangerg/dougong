@@ -37,8 +37,8 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   let released = false;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("producer", {
+    plugin: definePlugin({
       name: "lease.nested",
       setup({ contributions, lifetime }) {
         child = lifetime.child("child");
@@ -49,8 +49,7 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
         contributions.add(labels, "title", { title: "Ready" }, grandchild);
       },
     }),
-    { id: "producer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const view = host.contributions(labels);
@@ -75,16 +74,15 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
 async function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("producer", {
+    plugin: definePlugin({
       name: "lease.producer",
       setup({ contributions, lifetime }) {
         contributions.add(labels, "title", { title: "Ready" });
         onAdopt?.(lifetime);
       },
     }),
-    { id: "producer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   return host;
 }
@@ -138,8 +136,8 @@ it("keeps only selected registration leases and refreshes the same ID after repu
   const host = createHost();
   const initial = host.change();
   for (const id of ["first", "second"])
-    initial.install(
-      definePlugin({
+    initial.install(id, {
+      plugin: definePlugin({
         name: "lease." + id,
         setup({ contributions }) {
           const current = contributions.add(labels, "title", shared);
@@ -150,8 +148,7 @@ it("keeps only selected registration leases and refreshes the same ID after repu
             };
         },
       }),
-      { id },
-    );
+    });
   await host.apply(await host.plan(initial));
   await host.start();
   const source = host.contributions(labels);
@@ -200,16 +197,15 @@ it("keeps a newer selection when publication reenters the reader", async () => {
   let publish!: () => void;
   const host = createHost();
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("producer", {
+    plugin: definePlugin({
       name: "lease.publication",
       setup({ contributions }) {
         const contribution = contributions.add(labels, "title", { title: "Before" });
         publish = () => contribution.update({ title: "After" });
       },
     }),
-    { id: "producer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   let published = false;
@@ -274,8 +270,8 @@ it.each(["dispose", "publish", "select"] as const)(
       },
     });
     const initial = host.change();
-    initial.install(
-      definePlugin({
+    initial.install("producer", {
+      plugin: definePlugin({
         name: "lease.release",
         setup({ contributions }) {
           const first = contributions.add(labels, "first", { title: "First" });
@@ -283,8 +279,7 @@ it.each(["dispose", "publish", "select"] as const)(
           publish = () => first.update({ title: "Changed" });
         },
       }),
-      { id: "producer" },
-    );
+    });
     await host.apply(await host.plan(initial));
     await host.start();
     const source = host.contributions(labels);
@@ -344,15 +339,14 @@ it("reports a change callback that escapes the notification instead of dropping 
   const failure = new Error("asynchronous change callback");
   const host = createHost({ onError });
   const initial = host.change();
-  initial.install(
-    definePlugin({
+  initial.install("producer", {
+    plugin: definePlugin({
       name: "lease.reported-producer",
       setup({ contributions }) {
         contributions.add(labels, "title", { title: "Ready" });
       },
     }),
-    { id: "producer" },
-  );
+  });
   await host.apply(await host.plan(initial));
   await host.start();
   const asynchronous = (async () => {
@@ -365,15 +359,14 @@ it("reports a change callback that escapes the notification instead of dropping 
   );
   retained.get();
   const change = host.change();
-  change.install(
-    definePlugin({
+  change.install("second", {
+    plugin: definePlugin({
       name: "lease.second-producer",
       setup({ contributions }) {
         contributions.add(labels, "second", { title: "Second" });
       },
     }),
-    { id: "second" },
-  );
+  });
   await host.apply(await host.plan(change));
   expect(onError).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ message: "Snapshot subscribers must be synchronous" }),
@@ -440,15 +433,14 @@ it("invokes selection callbacks without exposing the binding as their receiver",
     );
     expect(retained.get()).toEqual([{ title: "Ready" }]);
     const change = host.change();
-    change.install(
-      definePlugin({
+    change.install("additional", {
+      plugin: definePlugin({
         name: "additional",
         setup({ contributions }) {
           contributions.add(labels, "second", { title: "Second" });
         },
       }),
-      { id: "additional" },
-    );
+    });
     await host.apply(await host.plan(change));
     expect(receivers).toEqual([undefined, undefined]);
   } finally {
