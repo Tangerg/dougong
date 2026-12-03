@@ -497,3 +497,29 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 - 在干净检出安装锁定依赖并执行 `pnpm check`。该命令覆盖生成一致性、类型、lint、格式、测试与覆盖率、Knip、依赖方向、示例、发行声明、打包消费者及双语站点。原工作树的同一命令在 `examples/dist/` 的旧生成文件上被 lint 拦下，单独运行 `pnpm format:check` 也列出该目录中的 27 个文件。
 - 在 Node 24.22.0 与 26.10.0 分别执行 13 个受影响测试文件的 152 项用例。可按入口复跑 `pnpm test --coverage.enabled=false packages/dougong/test/serial-queue.test.ts packages/platform/test/selection.test.ts packages/reactive/test/observation-settlement.test.ts`。独立检查 Reactive 覆盖率可用 `pnpm test packages/reactive examples/test/reactive-observation.test.ts --coverage.include='packages/reactive/src/**'`。
 - `pnpm examples` 运行 12 个构建后示例，`pnpm examples:benchmark` 运行 20 个插件的两种依赖拓扑。`pnpm check:api` 核对四个入口、137 个导出标识和 45 个错误码。`pnpm check:consumer` 用 Node、Chromium、Firefox 和 WebKit 消费真实 tarball，浏览器分别验证原生和注册表中的释放符号。架构检查得到零依赖环。
+
+## 第十八轮
+
+本轮沿用原工作树 `/Users/tangerg/Desktop/dougong`，从 `main` 的 `2b6192b8acdf6ba7f4a6007ca4dba98bcd548212` 开始。调查、实现与复审均由同一 agent 完成。
+
+| 提交 | 减少的维护点 | 真实入口和回归证据 |
+| --- | --- | --- |
+| `488ce34` | Catalog 创建 Artifact 的唯一 `origin`。删除描述符类型、投影缓存及各入口的重新组装。 | 预览、两次准入、Core 提交和 Registration 快照使用同一个对象。准入请求不含加载引用或私有配置。 |
+| `771aeb3` | `change.configure` 只改变输入。`change.replace` 和首次安装共用声明捕获，提交图只保存验证后的配置。删除按字段猜测意图和继承原始输入的路径。 | 旧入口会把前一个输入交给新插件。新入口在省略配置时使用新 schema 的默认值。Host 停止再启动继续使用验证结果，原始输入可以在 Host 活跃时回收。 |
+| `4880315` | 草稿以目标为键保存有序命令，替代操作数组和目标集合的双写。 | 同一 Installation 或 Group 的第二条命令被拒绝，Plan 按首条命令的顺序执行。跨 Host、已消费和已隔离的草稿继续被拒绝。 |
+| `da96ac1` | Platform 直接捕获 `load`、`authorize`。删除三个单方法类、接收者绑定和重复的选项类型。 | 真实 ESM 默认导出可激活。撤销、默认拒绝、最终授权拒绝和构造后修改回调的用例均覆盖。Node 及三个浏览器消费打包产物。 |
+| `5230483` | 恢复旧示例构建目录的精确忽略规则，使原工作树可以直接运行仓库门禁。 | Git 历史确认旧编译器输出到 `examples/dist/`。Oxlint 的 255 个受控文件与 Prettier 遍历的 290 个受控文件逐项相同。在临时检出的示例源码植入违反规则的导入和格式，两道门禁都拒绝。 |
+| `45c8290` | Core 和 Platform 签发的六种命令句柄在类型上也要求原始身份。Registration 直接从实际只读句柄导出，删除手工维护的第二份接口。 | 旧源码对六个对象展开的反例均报告“未使用预期错误”。新源码与构建后的声明均拒绝它们。用原句柄提交成功，原生 JS 形态的仿造对象仍被运行时拒绝。 |
+
+### 迁移与边界复查
+
+- 使用 `artifact.origin.manifest` 和 `artifact.origin.revision`。授权读取 `request.origin`，快照读取 `selectedOrigin`。既有 Core 来源的序列化形状保持一致。加载器改为 `load: memoryLoader(entries)` 或 `load: importPlugin`，固定权限策略使用 `authorize: allowPermissions(grants)`。
+- 原配置更新改成 `change.configure(installation, input)`。原插件替换改成 `change.replace(installation, { plugin, configuration, origin })`。需要沿用输入或来源的调用方显式传入。Plan 操作按命令区分 `configure` 与 `replace`，影响原因仍使用 `updated`。迁移示例见[升级指南](../docs/guide/migrating-to-0.16.md)。
+- 复核了三个包和四个发行入口，以及共享运行时原语、示例 CLI、打包、发布、错误记录与 VitePress 文档。Catalog 的句柄归属检查在访问外来对象属性前执行，修订索引还须记住已撤回的修订。Core 的 Plan 签发记录用于辨别外来、过期、已消费，按修订丢弃的执行图负责释放旧资源。Reactive 的依赖失效必须先于对应用订阅者的通知。各自保留这些有独立职责的边界。
+- 对桌面相邻的 Flame 和 Planet 共 1,187 个 TypeScript 源文件检查了 Platform 引用、变更类型和草稿命令。Flame 的 `apps/web` 固定 Core/Reactive 0.15.0，仅在测试内创建草稿并安装插件。Planet 的 `frontend` 固定 Core 0.5.0。两处都没有本轮移除的调用。仓内没有需要转换的个人数据库。
+
+### 验证与复跑
+
+- 在原工作树以 Node 24.22.2、pnpm 10.14.0 运行 `pnpm check`，涵盖生成一致性、类型、lint、格式、测试覆盖率、Knip、架构、示例、公开声明、打包消费者与双语站点。
+- Node 24.22.0 和 26.10.0 分别通过 12 个受影响文件中的 200 项测试。可复跑 `pnpm test --coverage.enabled=false packages/dougong/test/{activation-plan,configuration,declaration-capture,group,staging-boundaries}.test.ts packages/platform/test/{catalog,authority-boundaries,selection,manifest,import-loader,retention,lifecycle}.test.ts`。
+- `pnpm build && pnpm check:api && pnpm check:consumer` 核验 4 个入口、136 个导出标识和 45 个错误码，并在 Node、Chromium、Firefox、WebKit 安装或加载实际发行包。两种释放符号环境均在打包消费者中运行。
