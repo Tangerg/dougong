@@ -4,12 +4,7 @@ import {
   lifetimeDisposedCode,
 } from "../contracts/errors.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import {
-  disposeSymbol,
-  type Disposable,
-  type Publication,
-  type Awaitable,
-} from "../contracts/resource.js";
+import { disposeSymbol, type Disposable, type Awaitable } from "../contracts/resource.js";
 import { SnapshotPublisher } from "../observation/snapshot-view.js";
 import {
   ContributionViewHandle,
@@ -33,32 +28,21 @@ interface StoreCallbacks {
   readonly release: (store: SnapshotBatchMember) => void;
 }
 
-class ContributionRecord<T> implements Publication {
-  #store: ContributionStore<T> | undefined;
-  readonly #id: string;
-  readonly handle: Contribution<T>;
-
-  constructor(store: ContributionStore<T>, id: string, withdraw: () => void) {
-    this.#id = id;
-    this.#store = store;
-    this.handle = Object.freeze({ update: this.#update.bind(this), [disposeSymbol]: withdraw });
-  }
-
-  publish() {
-    this.#store?.publishClaim(this.#id, this);
-  }
-
-  #update(value: T) {
-    const store = this.#store;
-    if (!store) throw new TypeError(`Contribution '${this.#id}' has been disposed`);
-    store.updateClaim(this.#id, this, value);
-  }
-
-  [disposeSymbol]() {
-    const store = this.#store;
-    this.#store = undefined;
-    store?.removeContribution(this.#id, this);
-  }
+// A retained handle releases its claim and store when withdrawal revokes the writer.
+function contributionWriter<T>(id: string, withdraw: () => void, write: (value: T) => void) {
+  let update: typeof write | undefined = write;
+  return {
+    handle: Object.freeze({
+      update(value: T) {
+        if (!update) throw new TypeError(`Contribution '${id}' has been disposed`);
+        update(value);
+      },
+      [disposeSymbol]: withdraw,
+    }) satisfies Contribution<T>,
+    revoke() {
+      update = undefined;
+    },
+  };
 }
 
 interface ContributionValue<T> {
@@ -66,7 +50,6 @@ interface ContributionValue<T> {
 }
 
 interface Claim<T> {
-  readonly contribution: ContributionRecord<T>;
   readonly owner: Lifetime;
   current: ContributionValue<T>;
   // An update replaces current. Readers keep borrowing publication until the snapshot commits.
@@ -94,9 +77,19 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
       if (this.#claims.has(id)) throw new TypeError(`Duplicate contribution '${id}'`);
       return owner.stage((withdraw) => {
         remember();
-        const contribution = new ContributionRecord<T>(this, id, withdraw);
-        this.#claims.set(id, { contribution, owner, current: { value }, publication: "staged" });
-        return contribution;
+        const claim: Claim<T> = { owner, current: { value }, publication: "staged" };
+        this.#claims.set(id, claim);
+        const writer = contributionWriter<T>(id, withdraw, (next) =>
+          this.#updateClaim(claim, next),
+        );
+        return {
+          handle: writer.handle,
+          publish: () => this.#publishClaim(id, claim),
+          [disposeSymbol]: () => {
+            writer.revoke();
+            this.#removeClaim(id, claim);
+          },
+        };
       });
     } catch (error) {
       this.#releaseIfUnused();
@@ -157,8 +150,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     return this.#publisher.view;
   }
 
-  publishClaim(id: string, contribution: ContributionRecord<T>) {
-    const claim = this.#requireClaim(id, contribution);
+  #publishClaim(id: string, claim: Claim<T>) {
     if (claim.publication !== "staged") return;
     claim.publication = "queued";
     // Publication order is snapshot order, so a newly published claim moves behind earlier ones.
@@ -167,8 +159,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     this.#callbacks.invalidate(this);
   }
 
-  updateClaim(id: string, contribution: ContributionRecord<T>, value: T) {
-    const claim = this.#requireClaim(id, contribution);
+  #updateClaim(claim: Claim<T>, value: T) {
     if (!claim.owner.acceptsWork)
       throw new DougongError(lifetimeDisposedCode, "Contribution owner is closed");
     if (Object.is(claim.current.value, value)) return;
@@ -176,8 +167,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     if (claim.publication !== "staged") this.#callbacks.invalidate(this);
   }
 
-  removeContribution(id: string, contribution: ContributionRecord<T>) {
-    const claim = this.#requireClaim(id, contribution);
+  #removeClaim(id: string, claim: Claim<T>) {
     try {
       this.#claims.delete(id);
       if (claim.publication !== "staged") this.#callbacks.invalidate(this);
@@ -199,14 +189,6 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     // A snapshot may outlive the generation. Only the store lends its executable values.
     this.#snapshot = Object.freeze(ids);
     this.#publisher.invalidate();
-  }
-
-  #requireClaim(id: string, contribution: ContributionRecord<T>) {
-    const claim = this.#claims.get(id);
-    if (claim?.contribution !== contribution) {
-      throw new Error(`Contribution '${id}' is not the current claim`);
-    }
-    return claim;
   }
 
   // Owned subscriptions close before their view's Lifetime releases the store.

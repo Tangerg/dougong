@@ -25,25 +25,21 @@ function captureFailure(callback: () => void): unknown {
 }
 
 describe("ContributionStore invariants", () => {
-  it("rejects duplicate and foreign claims without disturbing the owner", async () => {
+  it("rejects duplicate claims and keeps a withdrawn handle from mutating its successor", async () => {
     const store = createStore<number>();
     const lifetime = owner();
-    store.stage("owner/item", 1, lifetime, () => undefined);
+    const view = store.view(lifetime);
+    const first = store.stage("owner/item", 1, lifetime, () => undefined);
     expect(() => store.stage("owner/item", 2, lifetime, () => undefined)).toThrow(
       "Duplicate contribution 'owner/item'",
     );
-    const foreign = createStore<number>().stage("other/item", 2, lifetime, () => undefined);
-    expect(() => store.publishClaim("owner/item", foreign as never)).toThrow(
-      "not the current claim",
-    );
     lifetime.publish();
-    expect(() => store.updateClaim("owner/item", foreign as never, 3)).toThrow(
-      "not the current claim",
-    );
-    expect(() => store.removeContribution("owner/item", foreign as never)).toThrow(
-      "not the current claim",
-    );
-    expect(await store.use("owner/item", (value) => value)).toBe(1);
+    expect(await view.use("owner/item", (value) => value)).toBe(1);
+    first[Symbol.dispose]();
+    store.stage("owner/item", 2, lifetime, () => undefined);
+    expect(() => first.update(3)).toThrow("Contribution 'owner/item' has been disposed");
+    first[Symbol.dispose]();
+    expect(await view.use("owner/item", (value) => value)).toBe(2);
     await lifetime.stop();
   });
 
