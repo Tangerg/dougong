@@ -53,16 +53,8 @@ export type ChangeOperation =
   | { readonly kind: "group"; readonly group: Group; readonly parent: Group | undefined }
   | { readonly kind: "removeGroup"; readonly group: Group };
 
-// A planned draft keeps only its marker so reuse is distinguishable from a foreign ChangeSet.
-type DraftState =
-  | {
-      readonly phase: "open";
-      readonly operations: ChangeOperation[];
-      readonly targets: Set<InstallationRecord | Group>;
-    }
-  | { readonly phase: "planned" };
-
-const plannedDraft: DraftState = Object.freeze({ phase: "planned" });
+// A consumed draft releases its operations but remains distinguishable from a foreign ChangeSet.
+type DraftState = Map<InstallationRecord | Group, ChangeOperation> | null;
 
 type ChangeSetsState =
   | { readonly phase: "open"; readonly drafts: WeakMap<ChangeSet, DraftState> }
@@ -76,26 +68,23 @@ export class ChangeSets {
 
   create(): ChangeSet {
     const draft = new ChangeSetDraft(this);
-    this.#drafts().set(draft.handle, {
-      phase: "open",
-      operations: [],
-      targets: new Set(),
-    });
+    this.#drafts().set(draft.handle, new Map());
     return draft.handle;
   }
 
   take(change: ChangeSet): ReadonlyArray<ChangeOperation> {
     const drafts = this.#drafts();
     const state = drafts.get(change);
-    if (!state) throw new DougongError(changeForeignCode, "ChangeSet belongs to another Host");
-    if (state.phase === "planned") throw changeSetPlanned();
-    drafts.set(change, plannedDraft);
-    return Object.freeze(state.operations);
+    if (state === undefined)
+      throw new DougongError(changeForeignCode, "ChangeSet belongs to another Host");
+    if (state === null) throw changeSetPlanned();
+    drafts.set(change, null);
+    return Object.freeze([...state.values()]);
   }
 
   requireOpen(change: ChangeSet) {
     const state = this.#drafts().get(change);
-    if (state?.phase !== "open") throw changeSetPlanned();
+    if (!state) throw changeSetPlanned();
     return state;
   }
 
@@ -222,11 +211,10 @@ class ChangeSetDraft {
   }
 
   #stage(operation: ChangeOperation) {
-    const { targets, operations } = this.#requireOpen();
+    const operations = this.#requireOpen();
     const target = "group" in operation ? operation.group : operation.installation;
-    if (targets.has(target)) throw new TypeError("A target can appear only once in a ChangeSet");
-    targets.add(target);
-    operations.push(Object.freeze(operation));
+    if (operations.has(target)) throw new TypeError("A target can appear only once in a ChangeSet");
+    operations.set(target, Object.freeze(operation));
   }
 
   #requireOpen() {
