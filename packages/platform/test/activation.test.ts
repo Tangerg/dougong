@@ -643,7 +643,7 @@ describe("activation compilation", () => {
 
 it("plans deep delivery closures without consuming the JS call stack or copying every ancestor path", () => {
   const records = new Map<string, RegistrationRecord<string>>();
-  const catalog = new ArtifactCatalog<string>("1.0.0");
+  const catalog = new ArtifactCatalog<string>("1.0.0").facade;
   const count = 9000;
   for (let index = 0; index < count; index++) {
     const name = String(index);
