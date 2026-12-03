@@ -99,6 +99,6 @@ Apply Rob Pike's five rules of programming:
 - Implement proven needs as complete vertical slices. Start with the smallest end-to-end version that works, finish it completely, and leave speculative features unimplemented.
 - Prefer established, maintained libraries when they reduce total complexity or improve reliability. Check existing dependencies, documentation, and types before reimplementing functionality or adding another package.
 - Let practical evidence from real applications correct theory without weakening the invariants that keep the system understandable.
-- Tests should protect semantics and architectural boundaries rather than implementation trivia. For important regressions, verify that the test fails when the protected behavior is removed.
+- Use the [Dougong test guidelines](engineering/testing.md) when adding, reviewing, or removing coverage.
 - Keep documentation, public types, execution behavior, and architecture guards consistent in the same change.
 - Treat repository-local usage as no evidence for or against a public API. This is a framework: judge exports and extension points by responsibility, abstraction quality, and downstream utility, not merely by whether this repository calls them.
