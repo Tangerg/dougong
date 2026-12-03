@@ -23,18 +23,14 @@ export class PermissionDeniedError extends PlatformError {
     if (!isTrimmedText(manifestName)) {
       throw new TypeError("PermissionDeniedError manifestName must be a non-empty trimmed string");
     }
-    const immutableDenied = Object.freeze(
-      captureDataArray(denied, "PermissionDeniedError denied permissions").map(
-        (permission, index) => {
-          if (!isTrimmedText(permission)) {
-            throw new TypeError(
-              `PermissionDeniedError denied permission at index ${index} must be a non-empty trimmed string`,
-            );
-          }
-          return permission;
-        },
-      ),
-    );
+    const immutableDenied = captureDataArray(denied, "PermissionDeniedError denied permissions");
+    for (const [index, permission] of immutableDenied.entries()) {
+      if (!isTrimmedText(permission)) {
+        throw new TypeError(
+          `PermissionDeniedError denied permission at index ${index} must be a non-empty trimmed string`,
+        );
+      }
+    }
     super(
       permissionDeniedCode,
       `Manifest '${manifestName}' was denied permissions: ${immutableDenied.join(", ")}`,
