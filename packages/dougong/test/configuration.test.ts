@@ -230,6 +230,40 @@ describe("Plugin configuration validation", () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
+  it("reuses captured subtrees while taking a fresh snapshot of external frozen records", () => {
+    let revision = 1;
+    const source = Object.freeze({
+      get revision() {
+        return revision;
+      },
+    });
+    const first = captureConfiguration({ source }) as {
+      readonly source: { readonly revision: number };
+    };
+    revision++;
+    const second = captureConfiguration({ source, prior: first.source }) as {
+      readonly source: { readonly revision: number };
+      readonly prior: object;
+    };
+    expect(first.source.revision).toBe(1);
+    expect(second.source.revision).toBe(2);
+    expect(second.prior).toBe(first.source);
+    expect(captureConfiguration(first)).toBe(first);
+  });
+
+  it("captures deeply nested records and arrays without the JavaScript call stack", () => {
+    let value: unknown = "leaf";
+    for (let index = 0; index < 6000; index++) value = { child: [value] };
+    let copy = captureConfiguration(value);
+    for (let index = 0; index < 6000; index++) {
+      const record = copy as { child: readonly [typeof copy] };
+      if (!Object.isFrozen(record) || !Object.isFrozen(record.child))
+        throw new Error("Mutable configuration");
+      [copy] = record.child;
+    }
+    expect(copy).toBe("leaf");
+  });
+
   it("rejects unsupported input before planning can execute setup", () => {
     const setup = vi.fn<() => undefined>(() => undefined);
     const plugin = definePlugin<unknown>({ name: "configuration", setup });

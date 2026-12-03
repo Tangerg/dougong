@@ -19,34 +19,53 @@ export type ReadonlyConfiguration<Value> =
       ? { readonly [Key in keyof Value]: ReadonlyConfiguration<Value[Key]> }
       : Value;
 
+type ConfigurationContainer = ConfigurationValue[] | Record<string, ConfigurationValue>;
+interface CaptureFrame {
+  readonly target: ConfigurationContainer;
+  readonly fields: Iterator<readonly [string | number, unknown]>;
+  readonly path: string;
+}
+
+// Trust only completed copies from this Core. A frozen application object can still contain getters.
+const capturedContainers = new WeakSet<object>();
+
 export function captureConfiguration(input: unknown): ConfigurationValue | undefined {
-  const visiting = Symbol("visiting");
-  const captured = new Map<object, ConfigurationValue | typeof visiting>();
-  const visit = (value: unknown, path: string): ConfigurationValue => {
+  if (input === undefined) return undefined;
+  const copies = new Map<object, ConfigurationContainer>();
+  const stack: CaptureFrame[] = [];
+  const capture = (value: unknown, path: string): ConfigurationValue => {
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
     if (typeof value !== "object")
       throw new TypeError(`Unsupported configuration value at ${path}`);
-    const previous = captured.get(value);
-    if (previous === visiting) throw new TypeError(`Circular configuration at ${path}`);
-    if (previous !== undefined) return previous;
-
-    captured.set(value, visiting);
-    let copy: ConfigurationValue;
-    if (Array.isArray(value)) {
-      copy = Object.freeze(
-        captureDataArray(value, path).map((item, index) => visit(item, `${path}[${index}]`)),
-      );
-    } else {
-      const record: Record<string, ConfigurationValue> = Object.create(null);
-      for (const [key, field] of plainRecordEntries(value, path))
-        if (field !== undefined) record[key] = visit(field, `${path}.${key}`);
-      copy = Object.freeze(record);
+    if (capturedContainers.has(value)) return value as ConfigurationValue;
+    const previous = copies.get(value);
+    if (previous) {
+      if (!capturedContainers.has(previous))
+        throw new TypeError(`Circular configuration at ${path}`);
+      return previous;
     }
-    captured.set(value, copy);
-    return copy;
+    const frame: CaptureFrame = Array.isArray(value)
+      ? { target: [], fields: captureDataArray(value, path).entries(), path }
+      : { target: Object.create(null), fields: plainRecordEntries(value, path).values(), path };
+    copies.set(value, frame.target);
+    stack.push(frame);
+    return frame.target;
   };
-  return input === undefined ? undefined : visit(input, "configuration");
+  const root = capture(input, "configuration");
+  while (stack.length) {
+    const frame = stack[stack.length - 1]!;
+    const field = frame.fields.next();
+    if (field.done) {
+      capturedContainers.add(Object.freeze(frame.target));
+      stack.pop();
+      continue;
+    }
+    const [key, value] = field.value;
+    if (Array.isArray(frame.target)) frame.target.push(capture(value, `${frame.path}[${key}]`));
+    else if (value !== undefined) frame.target[key] = capture(value, `${frame.path}.${key}`);
+  }
+  return root;
 }
 
 export function captureConfigurationRecord(
@@ -77,5 +96,5 @@ export async function resolvePluginConfiguration(
     });
   }
   const output = (result as StandardSchemaV1.SuccessResult<unknown>).value;
-  return Object.is(output, input) ? input : captureConfiguration(output);
+  return captureConfiguration(output);
 }

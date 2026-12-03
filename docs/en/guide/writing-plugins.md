@@ -10,7 +10,7 @@ An independently selected `provides` union and setup result can choose different
 
 Without a schema, configuration input passes directly to `setup`, so its type must be assignable to the output type. A typical schema-free Plugin declares one configuration type, such as `definePlugin<{ port: number }>(...)`. A transformation such as string input to number output requires an actual Standard Schema; type parameters cannot create that transformation. The schema input determines installation configuration, and its output determines the second `setup` parameter.
 
-Validation results follow Standard Schema: present `issues` rejects configuration; a successful `value` then passes through immutable data capture and must still satisfy the plain-data constraints. Within one input, repeated references to a record or array share the same frozen copy.
+Validation results follow Standard Schema: present `issues` rejects configuration; a successful `value` then passes through immutable data capture and must still satisfy the plain-data constraints. Within one input, repeated references to a record or array share the same frozen copy. Core reuses its own captured records and arrays across the Catalog, installation and schema output. Returning a new object that contains an input subtree preserves that subtree’s identity. Each capture reads external data anew.
 
 ```ts
 const COMMANDS = extensionPoint<{ title: string; run(): Promise<string> }>("editor/commands");
