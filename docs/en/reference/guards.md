@@ -34,11 +34,7 @@ The vocabulary rule preserves original external API import names and tool protoc
 
 ## Coverage floors
 
-| Package | Statements | Branches | Functions | Lines |
-| --- | --- | --- | --- | --- |
-| dougong | 93 | 86 | 96 | 96 |
-| platform | 97 | 92 | 100 | 99 |
-| reactive | 96 | 89 | 100 | 99 |
+<<< ../../../vitest.config.ts#coverage-floors
 
 Behavioral tests cover atomic publication, planning authority, rollback and quarantine, lifetime obligations, cancellation, cross-copy signals and isolated packed consumers. Guard mutation tests prove prohibited dependency directions fail. API guards inspect emitted declarations including type-only exports, require both languages to document exports and error codes, and validate navigation against real Markdown pages. Generated protocol files have one owner under `tooling/internal`; edit that source and regenerate.
 
@@ -52,7 +48,7 @@ Core and Platform built-in error protocol values are named constants in their ow
 
 `tooling/runtime-baseline.mjs` owns the runtime range. After changing that policy, run `pnpm generate:runtime` to derive manifest constraints and the marked Node and browser version regions in documentation. `pnpm check:generated` and the API guard share that projection implementation when detecting drift. Explanatory prose remains handwritten; missing or repeated markers fail explicitly. CI reads its minimum and current release-line matrix directly. Node and browsers use the same public cancellation composition, without private Node listener options.
 
-The documentation guard resolves effective navigation and Markdown through VitePress, and actual coverage configuration through Vitest. Error codes, retired vocabulary, public exports and tables consume one parsed representation per document. Reference links, valid longer closing fences and decimal thresholds retain their rendered or evaluated meaning. Unused navigation helpers cannot stand in for an active sidebar, and equivalent threshold expressions do not cause false drift reports.
+The documentation guard reads the active navigation and Markdown through VitePress. Error codes, vocabulary, exports and table checks share each page’s parsed document.
 
 `tooling/architecture/public-api.json` records the expected exports and documentation paths for each public entrypoint. Paths are relative to each locale's documentation root. The guard checks every built entrypoint for assigned pages and verifies its exports in both languages.
 

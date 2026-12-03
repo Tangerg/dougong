@@ -37,6 +37,7 @@ export default defineConfig({
       provider: "v8",
       include: ["packages/*/src/**"],
       // Package floors prevent one layer from masking another layer's coverage regression.
+      // #region coverage-floors
       thresholds: {
         "packages/dougong/src/**": { statements: 93, functions: 96, branches: 86, lines: 96 },
         "packages/platform/src/**": {
@@ -47,6 +48,7 @@ export default defineConfig({
         },
         "packages/reactive/src/**": { statements: 96, functions: 100, branches: 89, lines: 99 },
       },
+      // #endregion coverage-floors
     },
   },
 });

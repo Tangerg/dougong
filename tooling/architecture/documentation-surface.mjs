@@ -6,9 +6,8 @@ import {
   disposeMdItInstance,
   resolveConfig as resolveDocumentationConfiguration,
 } from "vitepress";
-import { resolveConfig as resolveTestConfiguration } from "vitest/node";
 import { compilerOptions } from "./compiler-options.mjs";
-import { coverageDocumentationFailures, sidebarRoutes } from "./configuration-surface.mjs";
+import { sidebarRoutes } from "./configuration-surface.mjs";
 import { errorDocumentationFailures, sourceErrorCodes } from "./error-code-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "./markdown-document.mjs";
 import { architectureRules, sourceExtensions } from "./rules.mjs";
@@ -28,7 +27,7 @@ function escapeRegExp(value) {
 }
 
 // Documentation must agree with the source error codes, its own navigation, the architecture
-// rules, the coverage floors and every public export of the built packages.
+// rules and every public export of the built packages.
 export async function inspectDocumentation(surfaces) {
   const failures = [];
   const sourceProgram = typescript.createProgram(
@@ -145,17 +144,6 @@ export async function inspectDocumentation(surfaces) {
       if (!architectureRules.has(id)) failures.push(`${page}: obsolete architecture rule '${id}'`);
   }
 
-  const testConfiguration = await resolveTestConfiguration();
-  for (const directory of publishedDirectories) {
-    for (const page of guardPages) {
-      for (const failure of coverageDocumentationFailures(
-        testConfiguration.test.coverage.thresholds,
-        directory,
-        documents.get(page),
-      ))
-        failures.push(`${page}: ${failure}`);
-    }
-  }
   failures.push(...publicDocumentationFailures(surfaces, documents));
   disposeMdItInstance();
   return { failures, errorCodes: sourceCodes.size };

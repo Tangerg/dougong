@@ -7,11 +7,7 @@ import {
   disposeMdItInstance,
   resolveConfig as resolveDocumentationConfiguration,
 } from "vitepress";
-import { resolveConfig as resolveTestConfiguration } from "vitest/node";
-import {
-  sidebarRoutes,
-  coverageDocumentationFailures,
-} from "../architecture/configuration-surface.mjs";
+import { sidebarRoutes } from "../architecture/configuration-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "../architecture/markdown-document.mjs";
 import { publicDocumentationFailures } from "../architecture/documentation-surface.mjs";
 
@@ -90,39 +86,3 @@ it("selects the applicable sidebar and honors nested link bases", () => {
   ]);
   expect([...sidebarRoutes(sidebar, "/reference/core")]).toEqual([]);
 });
-
-it.each([
-  ["93.5", 93.5, true],
-  ["90 + 3", 93, false],
-])(
-  "compares the resolved coverage expression %s without lexical guesses",
-  async (expression, value, differs) => {
-    const root = mkdtempSync(join(tmpdir(), "dougong-coverage-"));
-    try {
-      const configFile = join(root, "vitest.config.mjs");
-      writeFileSync(
-        configFile,
-        `export default { test: { coverage: { thresholds: {
-      "packages/dougong/src/**": { statements: ${expression}, branches: 86, functions: 96, lines: 96 }
-    } } } };`,
-      );
-      const configuration = await resolveTestConfiguration({ root, configFile });
-      const thresholds = configuration.test.coverage.thresholds;
-      expect(thresholds["packages/dougong/src/**"].statements).toBe(value);
-      const document = new MarkdownDocument(
-        renderer,
-        [
-          "| Package | Statements | Branches | Functions | Lines |",
-          "| --- | --- | --- | --- | --- |",
-          "| dougong | 93 | 86 | 96 | 96 |",
-        ].join("\n"),
-        {},
-      );
-      expect(coverageDocumentationFailures(thresholds, "packages/dougong", document)).toEqual(
-        differs ? ["coverage row for dougong differs from vitest.config.ts"] : [],
-      );
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  },
-);

@@ -24,22 +24,3 @@ export function sidebarRoutes(sidebar, page) {
   else if (selected) visit(selected.items, selected.base);
   return routes;
 }
-
-const coverageMetrics = ["statements", "branches", "functions", "lines"];
-
-export function coverageDocumentationFailures(thresholds, directory, document) {
-  const values = thresholds?.[`${directory}/src/**`];
-  const packageName = posix.basename(directory);
-  if (!values || coverageMetrics.some((metric) => !Number.isFinite(values[metric]))) {
-    return [`vitest.config.ts: cannot derive ${packageName} coverage thresholds`];
-  }
-  const expected = [packageName, ...coverageMetrics.map((metric) => String(values[metric]))];
-  const matches = document
-    .tableRows()
-    .some(
-      (row) =>
-        row.length === expected.length &&
-        row.every((cell, index) => cell.text.trim() === expected[index]),
-    );
-  return matches ? [] : [`coverage row for ${packageName} differs from vitest.config.ts`];
-}

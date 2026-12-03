@@ -34,11 +34,7 @@
 
 ## 覆盖率下限
 
-| Package | Statements | Branches | Functions | Lines |
-| --- | --- | --- | --- | --- |
-| dougong | 93 | 86 | 96 | 96 |
-| platform | 97 | 92 | 100 | 99 |
-| reactive | 96 | 89 | 100 | 99 |
+<<< ../../vitest.config.ts#coverage-floors
 
 行为测试覆盖原子发布、计划权限、恢复与隔离、生命周期义务、取消、跨副本信号与隔离的打包消费者。门禁变异测试证明非法依赖方向确实失败。API 守卫检查包含纯类型导出的发行声明面，要求中英文记录所有导出和错误码，并按真实 Markdown 文件校验导航。协议生成文件只有 `tooling/internal` 中一个源所有者，修改源后重新生成。
 
@@ -50,7 +46,7 @@ Core 与 Platform 的内建错误协议值分别只在所属的 `contracts/error
 
 运行版本范围由 `tooling/runtime-baseline.mjs` 定义。修改策略后运行 `pnpm generate:runtime`，统一生成包清单的运行约束和文档中标记的 Node、浏览器版本片段；`pnpm check:generated` 与 API 守卫使用同一个派生实现检查漂移。文档其余解释保持手写，标记缺失或重复会明确失败。CI 直接从该策略读取最低版本和当前分支矩阵。Node 与浏览器使用同一份公开取消组合实现，不再依赖 Node 内部监听选项。
 
-文档守卫通过 VitePress 解析生效的导航配置和 Markdown，通过 Vitest 解析实际覆盖率配置。错误码、退休词汇、公开导出和表格检查共享每份文档的一次解析结果；引用式链接、较长的合法闭合围栏和小数阈值都按实际语义处理。未使用的导航 helper 不能冒充生效的 sidebar，等价的阈值表达式不会被当成漂移。
+文档守卫通过 VitePress 读取生效的导航配置与 Markdown。错误码、词汇、导出和表格检查共用每页的解析结果。
 
 `tooling/architecture/public-api.json` 为每个公开入口记录预期导出与其文档路径。文档路径相对于各语言的站点根目录。门禁逐个检查实际构建的入口，要求配置文档页，并核对两种语言的导出条目。
 
