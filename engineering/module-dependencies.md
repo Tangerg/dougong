@@ -20,7 +20,7 @@
 | `platform/artifacts` | `dougong/public`、`platform/errors` |
 | `platform/catalog` | `dougong/public`、`platform/artifacts`、`platform/errors` |
 | `platform/errors` | `dougong/public` |
-| `platform/loaders` | — |
+| `platform/loaders` | `dougong/public` |
 | `platform/public` | `platform/activation`、`platform/admission`、`platform/artifacts`、`platform/catalog`、`platform/errors`、`platform/loaders` |
 | `reactive/abort` | `reactive/async-result` |
 | `reactive/async-result` | — |
