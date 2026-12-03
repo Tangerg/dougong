@@ -4,7 +4,10 @@ export function isTrimmedText(value: unknown): value is string {
 }
 
 export function assertTrimmedText(value: unknown, label: string): asserts value is string {
-  if (typeof value !== "string" || !value.trim())
-    throw new TypeError(`${label} must be a non-empty string`);
-  if (value !== value.trim()) throw new TypeError(`${label} cannot start or end with whitespace`);
+  if (isTrimmedText(value)) return;
+  throw new TypeError(
+    typeof value === "string" && value.trim()
+      ? `${label} cannot start or end with whitespace`
+      : `${label} must be a non-empty string`,
+  );
 }

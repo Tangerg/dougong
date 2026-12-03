@@ -236,10 +236,7 @@ function providerChange(
       ...(previousProvider && { previousProvider: previousProvider.id }),
     };
   if (previousProvider && affected.has(previousProvider))
-    return {
-      previousProvider: previousProvider.id,
-      ...(provider && { provider: provider.id }),
-    };
+    return { previousProvider: previousProvider.id };
   return undefined;
 }
 

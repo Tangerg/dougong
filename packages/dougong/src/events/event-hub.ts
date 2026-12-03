@@ -87,8 +87,8 @@ class EventScope implements EventOperations {
   };
 
   readonly emit = async <T>(token: Event<T>, ...payload: EventArguments<T>) => {
-    this.#requireBinding();
     const identity = captureContract(token, "event");
+    // Capturing the token can run its getters, so the scope is checked after them.
     const binding = this.#requireBinding();
     if (!binding.owner.published) {
       throw new DougongError(
@@ -137,15 +137,7 @@ export class EventHub {
 
   async emit<T>(eventId: string, payload: T): Promise<void> {
     const listeners = [...(this.#listeners.get(eventId) ?? [])];
-    const results = await Promise.allSettled(
-      listeners.map((listener) => {
-        try {
-          return listener.invoke(payload);
-        } catch (error) {
-          return Promise.reject(error);
-        }
-      }),
-    );
+    const results = await Promise.allSettled(listeners.map((listener) => listener.invoke(payload)));
     const errors = results.flatMap((result) =>
       result.status === "rejected" ? [result.reason] : [],
     );

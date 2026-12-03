@@ -1,5 +1,5 @@
 import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
-import { DougongError, providesInvalidCode, serviceUnavailableCode } from "../contracts/errors.js";
+import { DougongError, providesInvalidCode } from "../contracts/errors.js";
 import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
@@ -38,7 +38,7 @@ export interface InstanceStartup {
 
 export class Instance {
   readonly installation: InstallationRecord;
-  readonly declaration: InstallationDeclaration;
+  readonly #declaration: InstallationDeclaration;
   readonly generation: number;
   readonly lifetime: Lifetime;
   readonly settled: Promise<void>;
@@ -53,7 +53,7 @@ export class Instance {
     startup: InstanceStartup,
   ) {
     this.installation = installation;
-    this.declaration = declaration;
+    this.#declaration = declaration;
     this.generation = startup.generation;
     this.#environment = environment;
     this.#contracts = startup.contracts;
@@ -83,7 +83,7 @@ export class Instance {
     const metadata = Object.freeze({
       hostName: environment.hostName,
       installationId: this.installation.id,
-      pluginName: this.declaration.plugin.name,
+      pluginName: this.#declaration.plugin.name,
       generation: this.generation,
       groupId: this.installation.groupId,
     });
@@ -96,7 +96,7 @@ export class Instance {
       metadata,
       logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });
-    const { setup } = this.declaration.plugin;
+    const { setup } = this.#declaration.plugin;
     const output = await this.lifetime.run(() => setup(context, configuration));
     signal.throwIfAborted();
     this.#provide(output, signal);
@@ -111,7 +111,7 @@ export class Instance {
         dependencies[alias] = this.#environment.contributions.view(binding.point, this.lifetime);
       } else {
         const { contract, provider } = binding;
-        dependencies[alias] = provider ? instances.get(provider)?.read(contract) : undefined;
+        dependencies[alias] = provider ? instances.get(provider)!.read(contract) : undefined;
       }
     }
     return Object.freeze(dependencies);
@@ -119,7 +119,7 @@ export class Instance {
 
   // Setup output is plugin data: capture the declared aliases once, then publish them together.
   #provide(output: unknown, signal: AbortSignal) {
-    const entries = Object.entries(this.declaration.plugin.provides);
+    const entries = Object.entries(this.#declaration.plugin.provides);
     const invalidOutput = (message: string, options?: ErrorOptions) =>
       new DougongError(providesInvalidCode, message, {
         ...options,
@@ -146,8 +146,6 @@ export class Instance {
   }
 
   read(serviceId: string): unknown {
-    if (!this.#services.has(serviceId))
-      throw new DougongError(serviceUnavailableCode, "Service has not been prepared: " + serviceId);
     return this.#services.get(serviceId);
   }
 

@@ -217,10 +217,7 @@ export class Engine {
       }
       if (this.#transition?.affected.has(provider))
         throw new DougongError(serviceUnavailableCode, "Service is changing: " + token.id);
-      const instance = this.#state.instances.get(provider);
-      if (!instance)
-        throw new DougongError(serviceUnavailableCode, "Service is not running: " + token.id);
-      return instance.use<T, Result>(token.id, callback);
+      return this.#state.instances.get(provider)!.use<T, Result>(token.id, callback);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -332,7 +329,7 @@ export class Engine {
     if (previous.phase !== "running" || !prepared.affected.size) return [];
     const instances = previous.graph.order
       .filter((record) => prepared.affected.has(record))
-      .flatMap((record) => previous.instances.get(record) ?? []);
+      .map((record) => previous.instances.get(record)!);
     const busy = instances.find((instance) => instance.lifetime.busy);
     if (busy) {
       throw new DougongError(hostBusyCode, "Affected work is still in flight", {

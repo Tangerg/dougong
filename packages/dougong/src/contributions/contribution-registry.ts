@@ -41,7 +41,6 @@ export class ContributionRegistry {
       {
         invalidate: (item) => this.#invalidate(item),
         release: (item) => {
-          if (this.#stores.get(id) !== item) return;
           this.#pending?.delete(item);
           this.#stores.delete(id);
         },

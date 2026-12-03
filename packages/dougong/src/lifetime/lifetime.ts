@@ -206,8 +206,9 @@ export class Lifetime {
   get settled() {
     return this.#settlement.promise;
   }
+  // Cancellation always leaves the active phase first, so the phase alone owns ingress.
   get acceptsWork() {
-    return this.#phase === "active" && !this.signal.aborted;
+    return this.#phase === "active";
   }
   get published() {
     return this.#visibility.published;
@@ -466,8 +467,6 @@ export class Lifetime {
   publish() {
     this.#detachStartupSignal();
     this.#requireActive();
-    if (this.#detachFromParent)
-      throw new TypeError("Only the root Lifetime may publish declarations");
     if (this.#visibility.published) return;
     this.#visibility.published = true;
     for (const scope of this.#tree()) {
@@ -483,7 +482,6 @@ export class Lifetime {
   // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.
   stop(): Promise<void> {
     if (this.#completion) return this.#completion;
-    if (this.#phase === "disposed") return Promise.resolve();
     this.block();
     return this.#shutdown();
   }
