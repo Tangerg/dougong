@@ -258,7 +258,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       }, signal);
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
       for (const selection of operation.plan.selections.values()) {
-        operation.checkpoint();
+        operation.signal.throwIfAborted();
         selection.registration.assertCurrent(selection.revision);
         if (selection.registration.actionFor(selection.artifact) !== "reuse") {
           loaded.set(
@@ -322,7 +322,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     try {
       // Disposal must own the operation before a notification can reenter it.
       this.#publish();
-      operation.checkpoint();
+      operation.signal.throwIfAborted();
       return operation;
     } catch (error) {
       this.#finishActivation(operation);
@@ -343,7 +343,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const activation = operation.plan;
     this.#assertActive();
     if (activation.selections.size) this.#assertPlacement();
-    operation.checkpoint();
+    operation.signal.throwIfAborted();
     activation.assertCurrent();
     activation.assertValid(this.#registrations);
     const { host, group, authorize } = this.#ports();

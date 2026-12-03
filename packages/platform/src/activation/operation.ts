@@ -6,7 +6,7 @@ import type { ActivationPlan } from "./plan.js";
 export class ActivationOperation<Reference> {
   readonly signal: AbortSignal;
   readonly #controller = new AbortController();
-  #phase: "preparing" | "executing" | "settled" = "preparing";
+  #handedOff = false;
   readonly #completion = Promise.withResolvers<void>();
   readonly plan: ActivationPlan<Reference>;
 
@@ -17,20 +17,15 @@ export class ActivationOperation<Reference> {
   }
 
   get handedOff() {
-    return this.#phase === "executing";
+    return this.#handedOff;
   }
   get settled() {
     return this.#completion.promise;
   }
 
-  checkpoint() {
-    this.signal.throwIfAborted();
-  }
-
   handoff() {
-    if (this.#phase !== "preparing") throw new Error("Activation operation is not preparing");
-    this.checkpoint();
-    this.#phase = "executing";
+    this.signal.throwIfAborted();
+    this.#handedOff = true;
   }
 
   statusFor(registration: RegistrationRecord<Reference>, revision: number) {
@@ -41,7 +36,7 @@ export class ActivationOperation<Reference> {
 
   supersede(registration: RegistrationRecord<Reference>) {
     if (
-      this.#phase === "preparing" &&
+      !this.#handedOff &&
       (this.plan.selections.has(registration) || this.plan.removals.has(registration))
     ) {
       this.#controller.abort(
@@ -54,11 +49,10 @@ export class ActivationOperation<Reference> {
   }
 
   cancel() {
-    if (this.#phase !== "settled") this.#controller.abort();
+    this.#controller.abort();
   }
 
   finish() {
-    this.#phase = "settled";
     this.#completion.resolve();
   }
 }
