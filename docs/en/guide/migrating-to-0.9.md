@@ -87,7 +87,7 @@ Dependency declarations are still named `requires`; their resolved values live u
 
 Resource operations belong to `context.lifetime`. Register standard resources with `use(resource)`, asynchronous acquisition with `acquire(factory)` and final cleanup with `defer(cleanup)`. Acquisition resolves to a frozen `{ resource }` receipt; destructure it to obtain the resource. Use `interrupt(interruptWork)` to unblock work before joining tasks and releasing resources.
 
-The root `LifetimeContext` grants resource and work registration; Engine alone stops the Instance. Create a `ChildLifetime` when early disposal is needed and close it through the standard asynchronous disposal protocol. Events and contributions belong to the root by default; pass `child` directly to assign a child owner.
+The root `LifetimeContext` grants resource and work registration. Engine alone stops the Instance. Create a `ChildLifetime` when early disposal is needed and close it through the standard asynchronous disposal protocol. Events and contributions belong to the root by default. To assign a child owner, 0.9 takes `{ lifetime: child }` and 0.16 takes `child` directly.
 
 Configuration inputs and schema outputs must contain finite numbers, strings, booleans, null, dense arrays or plain data records. Move connections, functions, Promises, class instances and getters out of configuration into declared services or Lifetime acquisition. Dougong captures and freezes configuration; rollback reuses validated committed values without rerunning the old validator.
 

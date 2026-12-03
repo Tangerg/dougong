@@ -87,7 +87,7 @@ Plan 绑定签发它的 Host 和状态修订，只能应用一次。不要持久
 
 资源操作属于 `context.lifetime`。标准资源交给 `use(resource)`，异步获取使用 `acquire(factory)`，释放函数使用 `defer(cleanup)`。`acquire` 返回冻结的 `{ resource }` 回执，需解构后使用资源。阻塞工作先用 `interrupt(interruptWork)` 中断，再等待任务和最终释放。
 
-根 `LifetimeContext` 只授予登记工作和资源的能力；整个 Instance 由 Engine 停止。需要提前释放时创建 `ChildLifetime`，通过其标准异步释放协议关闭子树。事件与贡献默认属于根；归属子树时直接传入 `child`。
+根 `LifetimeContext` 授予登记工作和资源的能力，整个 Instance 由 Engine 停止。需要提前释放时创建 `ChildLifetime`，通过其标准异步释放协议关闭子树。事件与贡献默认属于根。指定子所有者时，0.9 使用 `{ lifetime: child }`，0.16 起直接传入 `child`。
 
 配置输入和 schema 输出必须是有限数字、字符串、布尔值、null、稠密数组或普通数据记录。把连接、函数、Promise、类实例和 getter 移出配置，改由声明的服务依赖或 Lifetime 获取。框架捕获并冻结配置；回滚复用已经验证的结果，不重新验证旧配置。
 

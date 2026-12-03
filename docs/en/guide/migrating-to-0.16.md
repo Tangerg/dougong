@@ -4,7 +4,7 @@ Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages 
 
 ## Pass the publication owner directly
 
-Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Use `LifetimeContext` when typing this parameter. Omitting it registers the publication on the current Instance.
+Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Replace any `LifetimeOwnership` type import with `LifetimeContext`. Omitting the argument registers the publication on the current Instance.
 
 ## Release subscriptions and contribution leases synchronously
 

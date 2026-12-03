@@ -4,7 +4,7 @@
 
 ## 直接传入监听与贡献的所有者
 
-把 `events.on` 和 `contributions.add` 的最后一个参数从 `{ lifetime: child }` 改为 `child`。为这个参数标注类型时使用 `LifetimeContext`。省略该参数时，监听或贡献归当前 Instance 的 Lifetime。
+把 `events.on` 和 `contributions.add` 的最后一个参数从 `{ lifetime: child }` 改为 `child`，把导入的 `LifetimeOwnership` 类型换为 `LifetimeContext`。省略该参数时，监听或贡献归当前 Instance 的 Lifetime。
 
 ## 同步撤销订阅和贡献租约
 

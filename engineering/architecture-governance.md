@@ -469,3 +469,31 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 - Registration 句柄隔离可变记录，其选择修订保证旧准备结果不能提交，即使两次选择最终指向同一 Artifact。可用性、选择与已提交来源有不同的变更时刻。外来 origin 仍按名称、修订、清单内容和版本范围参与匹配与准入。
 - 搜索了旧关闭状态、通用加载路径的 default 包装、递归错误记录器和字段选择器。旧包装仅保留于拒绝测试与迁移说明。Flame 两个工作树使用 Core/Reactive 0.15.0，Planet 的 frontend 使用 Core 0.5.0；三者均未引用 Platform 或本轮改变的异常记录入口。
 - 在支持的 Node 环境执行 `pnpm install --frozen-lockfile`、`pnpm check`。按入口复跑可用 `pnpm examples`、`pnpm examples:benchmark`、`pnpm check:consumer` 和 `pnpm docs:build`。清单及权限回归在 `packages/platform/test/manifest.test.ts`，外部加载错误在 `packages/platform/test/activation.test.ts`，配置与错误图回归在 Core 对应测试。
+
+## 第十七轮
+
+在原工作树 `/Users/tangerg/Desktop/dougong` 的 `main` 上直接实施和提交。基线为 `3d460771dad27beecb4941cbf12b877cb26b1174`。全部调查、迁移和复审由同一 agent 完成。开始时已有未跟踪的 `diagrams/` 和 `examples/dist/`。
+
+| 提交 | 归属与删除 | 入口验证 |
+| --- | --- | --- |
+| `0dfeedf` | 取消交付归共享的 `onAbort`。删除 `waitForResult` 独自创建派生 signal 的补救路径。 | 旧 SerialQueue 会执行已取消的排队命令。让前一个监听器阻断传播，队列和 `Lifetime.run` 都收到原取消原因。53 项相关测试与打包浏览器消费者通过。 |
+| `7aac28f` | 每次激活持有选中修订、会话和调用方的 signal。删除按 Registration 扫描操作、广播取消及按修订号回写失败的路径。激活移除和 Platform 退出共用一个 Core 移除入口。 | Platform 的 218 项测试覆盖改选回原 Artifact、共享加载及 Service 借用阻止退出后继续激活。12 个构建后示例通过。 |
+| `fd6c9ef` | 事件监听与贡献发布直接接收子 Lifetime。删除所有权包装类型、包装解析及全局句柄登记表，Instance 通过已有子树验证签发的句柄。 | 718 项 Core、Reactive 和示例测试通过。打包消费者在子 Lifetime 退出后读到撤销后的贡献视图。 |
+| `b075c3b` | Lifetime 的资源认领同时负责排他性、释放方法捕获和成功后的解占。通用清理记录不再保存另一条解占回调。 | 通过 `Host.start` 复现释放方法 getter 重入时子 Lifetime 抢占资源。修复后原所有者只释放一次，捕获抛错允许重新认领，释放失败继续保留占用。82 项相关测试通过。 |
+| `4dbb4c9` | Core 与 Reactive 共用同步释放方法的捕获。订阅、贡献租约和 Host 诊断订阅在各自释放边界检查返回值。 | 旧版在四个回归场景均报告成功。改后 `bridge` 的 owner、保留贡献的调用方和 `Platform[Symbol.asyncDispose]()` 都能收到协议错误。143 项相关测试通过。 |
+| `8817fb7` | Plan 保存旧图和候选图受影响的依赖层。报告、Platform 最终准入、Engine 准备和恢复复用这些层，删除执行时的再次筛选。 | 766 项 Core 和 Platform 测试及 12 个示例通过。热更新示例只重启受影响的两个插件，观察者收到一次完整提交。 |
+| `64ce227` | Oxlint 配置持有文件范围。删除钩子的目录正则、文件名拼接和脚本中的重复目录清单。 | 在临时 Git 仓库暂存含无效导入的共享原语。旧钩子放行，新钩子报错。修改前后的全库检查和修复命令选择相同的 282 个工作区文件。 |
+| `f01cd69` | 从独立 Reactive 包的 `observe` 入口验证相同的取消交付。 | 把取消原语切回基线时，空闲观察没有撤销订阅。当前实现只撤销一次，并释放对应子代次。Reactive 与真实观察示例合计 123 项通过，Reactive 函数覆盖率为 100%。 |
+
+### 迁移和保留的边界
+
+- 插件现在使用 `events.on(token, listener, child)` 和 `contributions.add(point, key, value, child)`。自定义订阅和贡献租约的 `[Symbol.dispose]()` 必须同步完成，需要等待的独立资源交给 Lifetime 的异步释放协议。签名与例子见[迁移指南](../docs/guide/migrating-to-0.16.md)。
+- 此前修改“哪些安装需要准备”要同时核对 Plan 报告和 Engine 的启动、恢复循环。现在修改 `InstallationGraph.layersFor` 对依赖层的筛选即可，Platform 通过 `prepareOrder` 授权。退出仍按实际代次的绑定等待消费者，在失败或超时时独立判断哪一支可以安全释放。
+- 核对了三个包的四个发行入口、Service 与事件、插件配置与错误、目录与授权、Reactive 通知、示例 CLI、构建生成、双语文档和发布工具。Core 提交执行状态，Platform 持有交付选择。共享协议生成到两个可独立发行的包。发布脚本单列允许发布的包，保留发行边界。本轮数据边界是内存快照、清单和发行包，无个人数据转换。
+- 桌面相邻消费者中，Flame 的 `apps/web` 固定 Core 和 Reactive 0.15.0，Planet 的 `frontend` 固定 Core 0.5.0。按 TypeScript 语法树检查两个 `src` 下共 1,187 个源文件，未找到此次移除的所有权类型或直接传入的所有权包装。两个消费者仍沿用各自锁定版本。
+
+### 集成验证与复跑
+
+- 在干净检出安装锁定依赖并执行 `pnpm check`。该命令覆盖生成一致性、类型、lint、格式、测试与覆盖率、Knip、依赖方向、示例、发行声明、打包消费者及双语站点。原工作树的同一命令在 `examples/dist/` 的旧生成文件上被 lint 拦下，单独运行 `pnpm format:check` 也列出该目录中的 27 个文件。
+- 在 Node 24.22.0 与 26.10.0 分别执行 13 个受影响测试文件的 152 项用例。可按入口复跑 `pnpm test --coverage.enabled=false packages/dougong/test/serial-queue.test.ts packages/platform/test/selection.test.ts packages/reactive/test/observation-settlement.test.ts`。独立检查 Reactive 覆盖率可用 `pnpm test packages/reactive examples/test/reactive-observation.test.ts --coverage.include='packages/reactive/src/**'`。
+- `pnpm examples` 运行 12 个构建后示例，`pnpm examples:benchmark` 运行 20 个插件的两种依赖拓扑。`pnpm check:api` 核对四个入口、137 个导出标识和 45 个错误码。`pnpm check:consumer` 用 Node、Chromium、Firefox 和 WebKit 消费真实 tarball，浏览器分别验证原生和注册表中的释放符号。架构检查得到零依赖环。
