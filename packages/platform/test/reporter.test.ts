@@ -52,6 +52,29 @@ it("observes a Platform error reporter rejection without changing its commit", a
   }
 });
 
+it("reports observer failures to the console without an onError option", async () => {
+  const observerFailure = new Error("Platform observer failed");
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const host = createHost();
+  const platform = createPlatform({
+    id: "default-reporter",
+    host,
+    apiVersion: "1.0.0",
+    loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
+  });
+  const subscription = platform.diagnostics.subscribe(() => {
+    throw observerFailure;
+  });
+  try {
+    await select(platform, "sample", "sample");
+    expect(consoleError).toHaveBeenCalledWith(observerFailure);
+  } finally {
+    subscription[Symbol.dispose]();
+    consoleError.mockRestore();
+    await platform[Symbol.asyncDispose]();
+  }
+});
+
 it("observes Core reporter and terminal logger rejections after a Platform commit", async () => {
   const reporting = Promise.withResolvers<void>();
   const logging = Promise.withResolvers<void>();

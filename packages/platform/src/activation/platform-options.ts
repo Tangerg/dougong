@@ -70,7 +70,8 @@ export function capturePlatformOptions<Reference>(
     group,
     load: (reference, signal) => Reflect.apply(load, loader, [reference, signal]),
     authorize: (request, signal) => Reflect.apply(authorize, policy, [request, signal]),
-    report: createReporter(onError ?? ((error) => console.error(error))),
+    // Console methods are namespace operations, so the default sink needs no receiver.
+    report: createReporter(onError ?? console.error),
   });
 }
 
