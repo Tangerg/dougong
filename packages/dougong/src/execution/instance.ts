@@ -63,9 +63,7 @@ export class Instance {
       releaseFailed: (failure) => environment.releaseFailed(this, failure),
       changed: () => environment.changed(this),
       startupSignal: startup.signal,
-      ...(environment.shutdownTimeoutMilliseconds === undefined
-        ? {}
-        : { shutdownTimeoutMilliseconds: environment.shutdownTimeoutMilliseconds }),
+      shutdownTimeoutMilliseconds: environment.shutdownTimeoutMilliseconds,
     });
     this.settled = Object.freeze(this.lifetime.settled.then(() => this.#services.clear()));
     void this.settled.catch(() => undefined);

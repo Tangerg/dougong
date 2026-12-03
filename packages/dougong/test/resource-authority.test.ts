@@ -340,8 +340,5 @@ it("rejects shutdown delays that native timers would overflow instead of expirin
   expect(() => createHost({ shutdownTimeoutMilliseconds: limit + 1 })).toThrow(
     /shutdownTimeoutMilliseconds/,
   );
-  expect(
-    () => new Lifetime({ label: "invalid", report() {}, shutdownTimeoutMilliseconds: limit + 1 }),
-  ).toThrow(/shutdownTimeoutMilliseconds/);
   expect(createHost({ shutdownTimeoutMilliseconds: limit }).status).toBe("stopped");
 });

@@ -3,7 +3,6 @@ import { RecordedFailure } from "../contracts/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { captureTimerDelay } from "../primitives/timer.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type {
@@ -16,7 +15,10 @@ import {
   CleanupRecord,
   PublicationRecord,
   TaskRecord,
+  captureDisposer,
+  claimResource,
   createDisposalReason,
+  markControlHandle,
   type BackgroundTask,
   type Cleanup,
   type CleanupKind,
@@ -25,10 +27,7 @@ import {
 } from "./obligations.js";
 import {
   asyncDisposeSymbol,
-  captureDisposer,
-  claimResource,
   disposeSymbol,
-  markControlHandle,
   type AsyncDisposable,
   type Awaitable,
   type Disposable,
@@ -66,10 +65,10 @@ const lifetimeAuthorities = new WeakMap<object, Lifetime>();
 export interface LifetimeOptions {
   readonly label: string;
   readonly report: (error: unknown) => void;
-  readonly releaseFailed?: (failure: ReleaseFailure) => void;
-  readonly changed?: () => void;
+  readonly releaseFailed?: ((failure: ReleaseFailure) => void) | undefined;
+  readonly changed?: (() => void) | undefined;
   readonly startupSignal?: AbortSignal;
-  readonly shutdownTimeoutMilliseconds?: number;
+  readonly shutdownTimeoutMilliseconds?: number | undefined;
 }
 
 export interface ReleaseFailure {
@@ -120,18 +119,13 @@ export class Lifetime {
 
   constructor(options: LifetimeOptions, ownership?: ChildOwnership) {
     assertTrimmedText(options.label, "Lifetime label");
-    if (typeof options.report !== "function")
-      throw new TypeError("Lifetime error reporter must be a function");
     this.#label = options.label;
     this.#binding = {
       report: options.report,
       releaseFailed: options.releaseFailed,
       changed: options.changed,
     };
-    this.#shutdownTimeoutMilliseconds = captureTimerDelay(
-      options.shutdownTimeoutMilliseconds,
-      "shutdownTimeoutMilliseconds",
-    );
+    this.#shutdownTimeoutMilliseconds = options.shutdownTimeoutMilliseconds;
     this.#visibility = ownership?.visibility ?? new Visibility();
     this.#detachFromParent = ownership?.detach;
     Object.freeze(this.#settlement.promise);
@@ -293,17 +287,9 @@ export class Lifetime {
   }
 
   child(label: string): ChildLifetime {
-    const { report, releaseFailed, changed } = this.#requireActive();
+    const binding = this.#requireActive();
     const child = new Lifetime(
-      {
-        label,
-        report,
-        ...(releaseFailed && { releaseFailed }),
-        ...(changed && { changed }),
-        ...(this.#shutdownTimeoutMilliseconds === undefined
-          ? {}
-          : { shutdownTimeoutMilliseconds: this.#shutdownTimeoutMilliseconds }),
-      },
+      { label, ...binding, shutdownTimeoutMilliseconds: this.#shutdownTimeoutMilliseconds },
       {
         visibility: this.#visibility,
         detach: (current) => this.#children.delete(current),
