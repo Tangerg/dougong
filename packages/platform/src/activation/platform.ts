@@ -49,7 +49,6 @@ import { authorizeArtifact } from "./authorization.js";
 import { LoadedModules } from "./loading.js";
 import { HostObservation } from "./host-observation.js";
 import { ActivationOperation } from "./operation.js";
-import { Preparation } from "./preparation.js";
 import {
   ActivationPlan,
   type ActivationOptions,
@@ -155,11 +154,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#state = { phase: "active", ports };
     this.#catalog = new ArtifactCatalog(apiVersion);
     this.catalog = this.#catalog.facade;
-    this.#modules = new LoadedModules({
-      load,
-      authorize,
-      assertPlacement: () => this.#assertPlacement(),
-    });
+    this.#modules = new LoadedModules({ load, authorize });
     this.#hostSnapshot = host.diagnostics.get();
     let previous: PlatformSnapshot | undefined;
     this.#publisher = new SnapshotPublisher(() => (previous = this.#snapshot(previous)), report);
@@ -211,7 +206,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#registrations,
       this.#resolveAll(registrations),
       this.#resolveRemoval(declaration.remove),
-    ).preview(this.#registrations);
+    ).preview();
   };
 
   readonly activate: Platform<Reference>["activate"] = async (registrations, options = {}) => {
@@ -252,7 +247,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
       for (const selection of operation.plan.selections.values()) {
         operation.signal.throwIfAborted();
-        selection.registration.assertCurrent(selection.revision);
         if (selection.registration.actionFor(selection.artifact) !== "reuse") {
           loaded.set(
             selection.artifact,
@@ -303,13 +297,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
       if (roots.length) this.#assertPlacement();
-      plan.assertValid(this.#registrations);
+      plan.assertValid();
     } catch (error) {
       const failure = recordActivationFailure(plan, error);
       this.#publish();
       throw failure;
     }
-    this.#assertActive();
     const operation = new ActivationOperation(plan, signal);
     this.#operations.add(operation);
     try {
@@ -334,11 +327,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
   ): Promise<ApplyResult | undefined> {
     const activation = operation.plan;
-    this.#assertActive();
     if (activation.selections.size) this.#assertPlacement();
+    // Disposal and superseding selections both cancel this signal before the commit can proceed.
     operation.signal.throwIfAborted();
-    activation.assertCurrent();
-    activation.assertValid(this.#registrations);
+    activation.assertValid();
     const { host, group, authorize } = this.#ports();
     const pending = [...activation.selections.values()].filter(
       (selection) => selection.registration.actionFor(selection.artifact) !== "reuse",
@@ -349,10 +341,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       return undefined;
     }
     const change = this.#compileChange(pending, removedInstallations, loaded, group);
-    const corePlan = await Preparation.waitFor(
-      (signal) => host.plan(change, signal),
-      operation.signal,
-    );
+    const corePlan = await host.plan(change, operation.signal);
     const admission = this.#admission(pending, corePlan);
     await this.#whileDestinationValid(
       operation.signal,
@@ -362,7 +351,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       },
       corePlan,
     );
-    activation.assertCurrent();
     operation.handoff();
     const result = await host.apply(corePlan, operation.signal);
     this.#commitSelections(activation);

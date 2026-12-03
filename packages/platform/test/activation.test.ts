@@ -671,7 +671,7 @@ it("plans deep delivery closures without consuming the JS call stack or copying 
     );
   }
   const root = records.get("0")!;
-  const preview = new ActivationPlan(records, [root]).preview(records);
+  const preview = new ActivationPlan(records, [root]).preview();
   expect(preview.blockers).toEqual([]);
   expect(preview.selections).toHaveLength(count);
   expect(preview.selections[0]?.registrationId).toBe(records.get(String(count - 1))!.id);
@@ -685,7 +685,7 @@ it("plans deep delivery closures without consuming the JS call stack or copying 
       manifest: { ...artifact.manifest, dependencies: { [String(count - 2)]: "*" } },
     }),
   );
-  expect(new ActivationPlan(records, [root]).preview(records).blockers[0]?.dependencyPath).toEqual(
+  expect(new ActivationPlan(records, [root]).preview().blockers[0]?.dependencyPath).toEqual(
     [count - 1, count - 2, count - 1].map(String),
   );
 });

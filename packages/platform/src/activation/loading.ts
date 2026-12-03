@@ -15,7 +15,6 @@ import { Preparation } from "./preparation.js";
 
 interface LoadingPorts<Reference> {
   readonly load: Loader<Reference>["load"];
-  readonly assertPlacement: () => void;
   readonly authorize: Authorizer["authorize"];
 }
 
@@ -50,15 +49,11 @@ export class LoadedModules<Reference> {
     return this.#state;
   }
 
+  // Every waiter observes its destination; when the last one leaves, this load's signal aborts.
   async #load(artifact: Artifact<Reference>, signal: AbortSignal) {
-    signal.throwIfAborted();
-    this.#ports().assertPlacement();
     await authorizeArtifact(this.#ports().authorize, artifact, "load", signal);
     signal.throwIfAborted();
-    const ports = this.#ports();
-    // An admission decision does not keep the destination Host or Group alive across the await.
-    ports.assertPlacement();
-    return loadPlugin(ports.load, artifact, signal);
+    return loadPlugin(this.#ports().load, artifact, signal);
   }
 
   close() {

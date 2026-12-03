@@ -8,7 +8,7 @@ import {
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
-import { registrationUnavailableCode, selectionSupersededCode } from "../errors/error-codes.js";
+import { registrationUnavailableCode } from "../errors/error-codes.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
 
@@ -205,16 +205,6 @@ export class RegistrationRecord<Reference> {
       revision: state.revision,
       artifact: state.artifact,
     });
-  }
-
-  assertCurrent(revision: number) {
-    const state = this.#state;
-    if (state.phase !== "selected" || state.revision !== revision) {
-      throw new PlatformError(
-        selectionSupersededCode,
-        `Selection for '${this.name}' changed during activation`,
-      );
-    }
   }
 
   clearFailure(revision: number) {

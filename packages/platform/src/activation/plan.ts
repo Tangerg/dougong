@@ -48,6 +48,7 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
 export class ActivationPlan<Reference> {
   readonly selections: ReadonlyMap<RegistrationRecord<Reference>, Selection<Reference>>;
   readonly removals: ReadonlyMap<RegistrationRecord<Reference>, number>;
+  readonly #registrations: ReadonlyMap<string, RegistrationRecord<Reference>>;
   readonly #parents: ReadonlyMap<string, string | undefined>;
   readonly #rootBlockers: ReadonlyArray<ActivationBlocker>;
 
@@ -86,12 +87,13 @@ export class ActivationPlan<Reference> {
     );
     this.selections = selections;
     this.removals = removals;
+    this.#registrations = registrations;
     this.#parents = parents;
     this.#rootBlockers = Object.freeze(blockers);
     Object.freeze(this);
   }
 
-  preview(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>): ActivationPreview {
+  preview(): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(
         Array.from(this.removals, ([registration, revision]) =>
@@ -111,24 +113,18 @@ export class ActivationPlan<Reference> {
           }),
         ),
       ),
-      blockers: Object.freeze(this.#blockers(registrations)),
+      blockers: Object.freeze(this.#blockers()),
     });
   }
 
-  assertValid(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>) {
-    assertNoBlockers(this.#blockers(registrations));
-  }
-
-  assertCurrent() {
-    for (const selection of this.selections.values())
-      selection.registration.assertCurrent(selection.revision);
-    for (const [registration, revision] of this.removals) registration.assertCurrent(revision);
+  assertValid() {
+    assertNoBlockers(this.#blockers());
   }
 
   // Selection revisions are fixed for this activation. Committed origins can change while it loads.
-  #blockers(registrations: ReadonlyMap<string, RegistrationRecord<Reference>>) {
+  #blockers() {
     const candidate = new Map<string, ArtifactDescriptor>();
-    for (const registration of registrations.values()) {
+    for (const registration of this.#registrations.values()) {
       if (this.removals.has(registration)) continue;
       const origin = registration.activeOrigin;
       if (origin) candidate.set(registration.name, origin);
