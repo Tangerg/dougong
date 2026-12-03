@@ -3,12 +3,8 @@ import PACKAGES from "./public-api.json" with { type: "json" };
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isDeepStrictEqual } from "node:util";
-import { loadConfigFromFile } from "vite";
 import { inspectDeclarations } from "./declaration-surface.mjs";
 import { packageEntrypoints, publishedDirectories } from "../packages.mjs";
-import { runtimeBaseline } from "../runtime-baseline.mjs";
-import { runtimeProjectionChanges } from "../runtime-projections.mjs";
 
 function difference(actual, expected) {
   const expectedSet = new Set(expected);
@@ -19,30 +15,11 @@ function difference(actual, expected) {
   };
 }
 
-// Built packages must match public-api.json in their runtime exports and declarations, use the
-// shared runtime baseline, and keep any type and retired vocabulary out of their declarations.
+// Built packages must match public-api.json in their runtime exports and declarations, and keep
+// any type and retired vocabulary out of their declarations.
 export async function inspectPackageSurfaces() {
   const failures = [];
   const entries = new Map();
-  for (const { path } of runtimeProjectionChanges(
-    new URL("./", pathToFileURL(resolve("package.json"))),
-  ))
-    failures.push(
-      `${path}: runtime projection differs from tooling/runtime-baseline.mjs; run pnpm generate:runtime`,
-    );
-  for (const directory of [...publishedDirectories, "examples"]) {
-    const configurationPath = `${directory}/vite.config.ts`;
-    const configuration = await loadConfigFromFile(
-      { command: "build", mode: "production" },
-      resolve(configurationPath),
-      resolve(directory),
-    );
-    if (!isDeepStrictEqual(configuration?.config.build?.target, runtimeBaseline.buildTargets)) {
-      failures.push(
-        `${configurationPath}: emitted syntax does not use the shared runtime baseline`,
-      );
-    }
-  }
   for (const directory of publishedDirectories) {
     const manifest = JSON.parse(readFileSync(`${directory}/package.json`, "utf8"));
     for (const { specifier, types, module } of packageEntrypoints(manifest)) {

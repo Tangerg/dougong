@@ -44,7 +44,7 @@
 
 Core 与 Platform 的内建错误协议值分别只在所属的 `contracts/errors.ts`、`errors/error-codes.ts` 中通过具名常量定义。`PlatformErrorCode` 从这些常量推导，各调用点引用同一份定义。守卫解析真实错误构造符号与错误码类型，核对错误参考页表格的目录投影；导入别名、条件表达式和派生错误仍指向同一协议定义。其他页面用指向该参考页的 Markdown 链接标明错误引用，例如 [`HOST_BUSY`](./errors.md)。守卫检查这些链接、代码示例中的框架错误构造，以及目录完整性。普通 `HTTP`、`HEAD` 等技术术语和应用自己的 code 字段不属于错误码域。
 
-运行版本范围由 `tooling/runtime-baseline.mjs` 定义。修改策略后运行 `pnpm generate:runtime`，统一生成包清单的运行约束和文档中标记的 Node、浏览器版本片段；`pnpm check:generated` 与 API 守卫使用同一个派生实现检查漂移。文档其余解释保持手写，标记缺失或重复会明确失败。CI 直接从该策略读取最低版本和当前分支矩阵。Node 与浏览器使用同一份公开取消组合实现，不再依赖 Node 内部监听选项。
+运行版本范围由 `tooling/runtime-baseline.mjs` 定义。修改策略后运行 `pnpm generate:runtime`，统一生成包清单的运行约束和文档中标记的 Node、浏览器版本片段。带标记的 Markdown 自动纳入投影，`pnpm check:generated` 使用同一个派生实现检查漂移。文档其余解释保持手写，标记缺失或重复会明确失败。CI 直接从该策略读取最低版本和当前分支矩阵。Node 与浏览器使用同一份公开取消组合实现，不再依赖 Node 内部监听选项。
 
 文档守卫通过 VitePress 读取生效的导航配置与 Markdown。错误码、词汇、导出和表格检查共用每页的解析结果。
 

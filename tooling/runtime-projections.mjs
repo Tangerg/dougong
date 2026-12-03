@@ -1,20 +1,9 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { publishedDirectories } from "./packages.mjs";
 import { runtimeBaseline } from "./runtime-baseline.mjs";
 
-const runtimeDocumentPaths = [
-  "README.md",
-  "README.en.md",
-  "docs/guide/getting-started.md",
-  "docs/en/guide/getting-started.md",
-  "docs/guide/migrating-to-0.9.md",
-  "docs/en/guide/migrating-to-0.9.md",
-  "docs/guide/migrating-to-0.10.md",
-  "docs/en/guide/migrating-to-0.10.md",
-  "packages/dougong/README.md",
-  "packages/reactive/README.md",
-];
+const documentPatterns = ["README*.md", "docs/**/*.md", "packages/*/README.md"];
 const projectionName = "runtime-baseline";
 const openingMarker = `<!-- ${projectionName}:start -->`;
 const closingMarker = `<!-- ${projectionName}:end -->`;
@@ -39,7 +28,12 @@ export function runtimeProjectionChanges(root) {
       return `${JSON.stringify(manifest, null, 2)}\n`;
     });
   }
-  for (const path of runtimeDocumentPaths) {
+  // A marker is the only declaration that a document projects the policy; a lone marker still fails below.
+  const documents = globSync(documentPatterns, { cwd: fileURLToPath(root) }).filter((path) => {
+    const source = readFileSync(new URL(path, root), "utf8");
+    return source.includes(openingMarker) || source.includes(closingMarker);
+  });
+  for (const path of documents.sort()) {
     capture(path, (source) => {
       const opening = source.indexOf(openingMarker);
       const closing = source.indexOf(closingMarker);
