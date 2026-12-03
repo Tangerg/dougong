@@ -209,7 +209,7 @@ describe("loaders and permission policy", () => {
     const { platform } = fixture();
     const registration = await select(platform, "reader", "reader", { permissions: ["disk:read"] });
     await expect(platform.activate([registration])).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(registration.error?.snapshot.fields).toEqual({
+    expect(registration.error?.fields).toEqual({
       manifestName: "reader",
       denied: ["disk:read"],
     });

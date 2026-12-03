@@ -6,7 +6,7 @@ import {
   type HostOptions,
   type InstallationOptions,
   type InstallationSnapshot,
-  type RecordedFailure,
+  type ErrorSnapshot,
 } from "dougong";
 import {
   createPlatform,
@@ -221,7 +221,7 @@ change.install(transformed, { id: "missing-transform" });
 
 function inspectRegistrationSnapshot(
   snapshot: RegistrationSnapshot,
-  failure: RecordedFailure,
+  failure: ErrorSnapshot,
   registration: Registration<string>,
 ) {
   expectTypeOf(snapshot.execution).toEqualTypeOf<InstallationSnapshot["status"] | undefined>();
@@ -232,15 +232,15 @@ function inspectRegistrationSnapshot(
       Exclude<InstallationSnapshot["status"], "quarantined">
     >();
   } else if (snapshot.status === "failed") {
-    expectTypeOf(snapshot.error).toEqualTypeOf<RecordedFailure>();
+    expectTypeOf(snapshot.error).toEqualTypeOf<ErrorSnapshot>();
   } else if (snapshot.status === "selected") {
     expectTypeOf(snapshot.error).toEqualTypeOf<undefined>();
   } else if (snapshot.status === "quarantined") {
     expectTypeOf(snapshot.execution).toEqualTypeOf<"quarantined">();
     expectTypeOf(snapshot.activeOrigin).toEqualTypeOf<ArtifactOrigin | undefined>();
-    expectTypeOf(snapshot.error).toEqualTypeOf<RecordedFailure | undefined>();
+    expectTypeOf(snapshot.error).toEqualTypeOf<ErrorSnapshot | undefined>();
   } else {
-    expectTypeOf(snapshot.error).toEqualTypeOf<RecordedFailure | undefined>();
+    expectTypeOf(snapshot.error).toEqualTypeOf<ErrorSnapshot | undefined>();
   }
   if (snapshot.execution === "quarantined") {
     expectTypeOf(snapshot.status).toEqualTypeOf<"quarantined">();
@@ -249,7 +249,7 @@ function inspectRegistrationSnapshot(
     expectTypeOf(snapshot.activeOrigin).toEqualTypeOf<undefined>();
   }
   if (registration.status === "failed") {
-    expectTypeOf(registration.error).toEqualTypeOf<RecordedFailure | undefined>();
+    expectTypeOf(registration.error).toEqualTypeOf<ErrorSnapshot | undefined>();
   }
   for (const status of ["activating", "removing"] as const) {
     const retained: RegistrationSnapshot = {

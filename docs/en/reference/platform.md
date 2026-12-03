@@ -40,6 +40,8 @@ Platform states are `active/disposing/disposed`. Registration states are `select
 
 Platform composes the caller and operation signals when it registers an activation, then publishes the activation snapshot. An observer can withdraw the request or dispose of Platform during publication. The first cancellation supplies the rejection reason. The operation ends before loading and settles the receipt awaited by disposal.
 
+A failed Registration and its snapshot share one frozen `ErrorSnapshot`. JSON preserves its message, code and causes. The activation Promise rejects with the operation’s error.
+
 The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`.
 
 `RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Independent live-handle getters do not support narrowing across reads; use one captured snapshot for correlated decisions.

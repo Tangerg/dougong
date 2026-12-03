@@ -40,10 +40,12 @@ export class RecordedFailure extends Error {
   }
 
   // Fields name a domain error's own data, such as a denied permission list, to keep as text.
+  static capture(error: unknown, fields: ReadonlyArray<string> = []): ErrorSnapshot {
+    return new FailureRecorder(RecordedFailure.#recorded, fields).record(error);
+  }
+
   constructor(error: unknown, fields: ReadonlyArray<string> = []) {
-    const snapshot =
-      RecordedFailure.#recorded(error) ??
-      new FailureRecorder(RecordedFailure.#recorded, fields).record(error);
+    const snapshot = RecordedFailure.capture(error, fields);
     super(snapshot.message);
     this.code = snapshot.code;
     this.#snapshot = snapshot;

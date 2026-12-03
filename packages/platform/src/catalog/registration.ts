@@ -1,4 +1,4 @@
-import type { RecordedFailure, Installation, InstallationSnapshot } from "dougong";
+import type { ErrorSnapshot, Installation, InstallationSnapshot } from "dougong";
 import {
   describeArtifact,
   matchesArtifact,
@@ -25,8 +25,8 @@ type ExecutionProjection =
 // Independently of the execution, the Platform status determines which failure it reports.
 type SelectionProgress =
   | { readonly status: "selected"; readonly error: undefined }
-  | { readonly status: "failed"; readonly error: RecordedFailure }
-  | { readonly status: "activating" | "removing"; readonly error: RecordedFailure | undefined };
+  | { readonly status: "failed"; readonly error: ErrorSnapshot }
+  | { readonly status: "activating" | "removing"; readonly error: ErrorSnapshot | undefined };
 
 type RegistrationStateSnapshot =
   | {
@@ -39,7 +39,7 @@ type RegistrationStateSnapshot =
       readonly status: "quarantined";
       readonly activeOrigin: ArtifactOrigin | undefined;
       readonly execution: "quarantined";
-      readonly error: RecordedFailure | undefined;
+      readonly error: ErrorSnapshot | undefined;
     }
   | (ExecutionProjection & SelectionProgress);
 
@@ -56,7 +56,7 @@ export interface Registration<Reference> {
   readonly activeOrigin: ArtifactOrigin | undefined;
   readonly installation: Installation | undefined;
   readonly status: RegistrationStatus;
-  readonly error: RecordedFailure | undefined;
+  readonly error: ErrorSnapshot | undefined;
 }
 
 export type RegistrationSnapshot = {
@@ -86,7 +86,7 @@ type RegistrationState<Reference> =
       readonly artifact: Artifact<Reference>;
       readonly installation: Installation | undefined;
       readonly revision: number;
-      readonly error: RecordedFailure | undefined;
+      readonly error: ErrorSnapshot | undefined;
     }
   | {
       readonly phase: "removed";
@@ -217,7 +217,7 @@ export class RegistrationRecord<Reference> {
     }
   }
 
-  fail(revision: number, error: RecordedFailure) {
+  fail(revision: number, error: ErrorSnapshot) {
     const state = this.#state;
     if (state.phase === "selected" && state.revision === revision) {
       this.#state = { ...state, error };

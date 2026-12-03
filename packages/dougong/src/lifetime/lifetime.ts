@@ -1,5 +1,5 @@
 import { DougongError, lifetimeDisposedCode, shutdownTimeoutCode } from "../contracts/errors.js";
-import { RecordedFailure } from "../contracts/recorded-failure.js";
+import { RecordedFailure, type ErrorSnapshot } from "../contracts/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
@@ -112,7 +112,7 @@ export class Lifetime {
   #detachStartupAbort: (() => void) | undefined;
   #detachFromParent: ((child: Lifetime) => void) | undefined;
   #completion: Promise<void> | undefined;
-  #timeoutFailure: RecordedFailure | undefined;
+  #timeoutFailure: ErrorSnapshot | undefined;
   #handle: LifetimeContext | undefined;
 
   constructor(options: LifetimeOptions, ownership?: ChildOwnership) {
@@ -223,16 +223,16 @@ export class Lifetime {
     const add = (
       id: number,
       kind: Exclude<ObligationKind, "shutdown">,
-      error: RecordedFailure | undefined,
+      error: ErrorSnapshot | undefined,
     ) => {
-      if (error) unresolved.push(Object.freeze({ id, kind, error: error.snapshot }));
+      if (error) unresolved.push(Object.freeze({ id, kind, error }));
     };
-    for (const record of this.#cleanups) add(record.id, record.kind, record.failure?.recorded);
-    for (const record of this.#interrupts) add(record.id, record.kind, record.failure?.recorded);
+    for (const record of this.#cleanups) add(record.id, record.kind, record.failure?.snapshot);
+    for (const record of this.#interrupts) add(record.id, record.kind, record.failure?.snapshot);
     for (const record of this.#publications)
-      add(record.id, "publication", record.failure?.recorded);
+      add(record.id, "publication", record.failure?.snapshot);
     if (this.#timeoutFailure) {
-      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#timeoutFailure.snapshot }));
+      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#timeoutFailure }));
     }
     return Object.freeze({
       label: this.#label,
@@ -509,7 +509,7 @@ export class Lifetime {
         "Lifetime shutdown did not complete before its deadline",
       );
       this.#phase = "quarantined";
-      this.#timeoutFailure = new RecordedFailure(failure);
+      this.#timeoutFailure = RecordedFailure.capture(failure);
       batchSnapshotNotifications(() => {
         this.#notifyReleaseFailure(failure, "shutdown");
         this.#changed();

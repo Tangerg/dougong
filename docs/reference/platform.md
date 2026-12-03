@@ -40,6 +40,8 @@ Platform 状态为 `active/disposing/disposed`。Registration 状态为 `selecte
 
 Platform 在登记激活操作时组合调用方信号与操作自己的信号，然后发布激活快照。观察者可以在发布期间撤回请求或关闭 Platform。首个取消来源提供拒绝原因，操作在加载前结束，并完成关闭流程等待的回执。
 
+失败的 Registration 与其诊断快照共享同一份冻结的 `ErrorSnapshot`，JSON 保留消息、错误码和原因链。激活 Promise 向命令调用方传播本次操作的异常。
+
 诊断的 `registrations` 是按名称索引的冻结记录。通过 `snapshot.registrations[name]` 读取，通过 `Object.values(snapshot.registrations)` 枚举。该记录没有原型，允许名称 `__proto__`。
 
 `RegistrationSnapshot` 的 `status` 与 `error` 保持关联：`failed` 必有错误，`selected/installed` 没有错误，`activating/removing/quarantined` 可以保留上次失败。当前快照不包含已移除的 Registration；`execution` 复用 Core `InstallationSnapshot` 的已提交状态范围，或在没有本 Registration 拥有的已提交 Installation 时为 `undefined`。活句柄的独立 getter 不保证跨读取的类型收窄；需要关联判断时，读取并使用同一份快照。

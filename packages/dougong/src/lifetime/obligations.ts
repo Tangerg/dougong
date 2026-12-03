@@ -1,5 +1,5 @@
 import { isCancellationReason } from "../contracts/errors.js";
-import { RecordedFailure } from "../contracts/recorded-failure.js";
+import { RecordedFailure, type ErrorSnapshot } from "../contracts/recorded-failure.js";
 import {
   asyncDisposeSymbol,
   disposeSymbol,
@@ -78,7 +78,7 @@ interface CleanupBinding extends ReleaseObserver {
 // The original reason is rethrown to callers; its recorded projection feeds diagnostics.
 interface ReleaseFailureRecord {
   readonly reason: unknown;
-  readonly recorded: RecordedFailure;
+  readonly snapshot: ErrorSnapshot;
 }
 
 function recordReleaseFailure(
@@ -86,7 +86,7 @@ function recordReleaseFailure(
   observer: ReleaseObserver,
   retain: (failure: ReleaseFailureRecord) => void,
 ) {
-  retain(Object.freeze({ reason: error, recorded: new RecordedFailure(error) }));
+  retain(Object.freeze({ reason: error, snapshot: RecordedFailure.capture(error) }));
   observer.releaseFailed(error);
   observer.changed();
 }

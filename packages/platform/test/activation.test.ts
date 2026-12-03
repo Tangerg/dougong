@@ -362,7 +362,7 @@ describe("activation compilation", () => {
       code: "REGISTRATION_DEPENDENCY_MISSING",
     });
     expect(root.status).toBe("failed");
-    expect(root.error?.snapshot.details?.dependencyPath).toEqual(["root", "dependency"]);
+    expect(root.error?.details?.dependencyPath).toEqual(["root", "dependency"]);
     expect(platform.diagnostics.get().registrations.root?.error).toBe(root.error);
     await select(platform, "dependency", "dependency");
     await platform.activate([root]);
@@ -637,8 +637,16 @@ describe("activation compilation", () => {
       code: "MODULE_LOAD_FAILED",
       cause: reason,
     });
-    expect(registration.error?.snapshot).not.toHaveProperty("privateResource");
-    expect(JSON.stringify(registration.error?.snapshot)).not.toContain("privateResource");
+    const json = JSON.stringify(platform.diagnostics.get());
+    expect(json).not.toContain("privateResource");
+    const stored = JSON.parse(json).registrations.sample.error;
+    expect(stored).toEqual(registration.error);
+    expect(stored).toMatchObject({
+      name: "PlatformError",
+      code: "MODULE_LOAD_FAILED",
+      message: "Failed to load Artifact 'sample'",
+      cause: { name: "NonError", message: "Non-Error object omitted" },
+    });
     await platform[Symbol.asyncDispose]();
   });
 });

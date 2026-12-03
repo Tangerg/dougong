@@ -1,4 +1,4 @@
-import { isError, RecordedFailure } from "dougong";
+import { isError, RecordedFailure, type ErrorSnapshot } from "dougong";
 import type { PermissionDeniedError } from "../admission/permissions.js";
 import { PlatformError } from "../errors/platform-error.js";
 import { activationFailedCode } from "../errors/error-codes.js";
@@ -19,12 +19,12 @@ export function recordActivationFailure<Reference>(
     : new PlatformError(activationFailedCode, "Activation failed with a non-Error value", {
         cause: error,
       });
-  let recorded: RecordedFailure | undefined;
+  let recorded: ErrorSnapshot | undefined;
   for (const selection of plan.selections.values()) {
     if (selection.registration.actionFor(selection.artifact) !== "reuse") {
       selection.registration.fail(
         selection.revision,
-        (recorded ??= new RecordedFailure(failure, diagnosticFields)),
+        (recorded ??= RecordedFailure.capture(failure, diagnosticFields)),
       );
     }
   }
