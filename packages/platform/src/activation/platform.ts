@@ -22,10 +22,9 @@ import {
 } from "dougong/advanced";
 import type { Authorizer } from "../admission/permissions.js";
 import {
-  artifactOrigin,
   assertCompatibleManifest,
   type Artifact,
-  type ArtifactDescriptor,
+  type ArtifactOrigin,
 } from "../artifacts/artifact.js";
 import { ArtifactCatalog, type Catalog } from "../catalog/catalog.js";
 import {
@@ -185,7 +184,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       loadModule: createModuleLoader(load, authorize),
     });
     this.#session = new PlatformSession(ports);
-    this.#catalog = new ArtifactCatalog(apiVersion, this.#session.requireActive);
+    this.#catalog = new ArtifactCatalog(id, apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
     this.#hostSnapshot = host.diagnostics.get();
     let previous: PlatformSnapshot | undefined;
@@ -212,7 +211,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const previousSize = this.#registrations.size;
       const retired: Selection<Reference>[] = [];
       const selected = captured.map((artifact) => {
-        let registration = this.#registrations.get(artifact.manifest.name);
+        let registration = this.#registrations.get(artifact.origin.manifest.name);
         if (registration) {
           const previous = registration.select(artifact);
           if (previous) retired.push(previous);
@@ -272,7 +271,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         const roots =
           typeof target === "string"
             ? [...this.#registrations.values()].filter((registration) =>
-                registration.selectedArtifact.manifest.activation.includes(target),
+                registration.selectedArtifact.origin.manifest.activation.includes(target),
               )
             : target;
         admittedOperation = this.#beginActivation(roots, removing, signal);
@@ -375,8 +374,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     await this.#whileDestinationValid(
       operation.signal,
       async (signal) => {
-        for (const artifact of admission)
-          await authorizeArtifact(authorize, artifact, "activate", signal);
+        for (const origin of admission)
+          await authorizeArtifact(authorize, origin, "activate", signal);
       },
       corePlan,
     );
@@ -400,7 +399,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         );
       const declaration = {
         configuration: selection.artifact.configuration,
-        origin: artifactOrigin(this.id, selection.artifact),
+        origin: selection.artifact.origin,
       };
       const installation = selection.registration.installation;
       if (installation) change.update(installation, { plugin, ...declaration });
@@ -420,9 +419,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #admission(
     pending: ReadonlyArray<Selection<Reference>>,
     plan: Plan,
-  ): ReadonlyArray<ArtifactDescriptor> {
-    const admission = new Map<string, ArtifactDescriptor>(
-      pending.map(({ registration, artifact }) => [registration.id, artifact]),
+  ): ReadonlyArray<ArtifactOrigin> {
+    const admission = new Map<string, ArtifactOrigin>(
+      pending.map(({ registration, artifact }) => [registration.id, artifact.origin]),
     );
     const preparing = new Set(plan.report.prepareOrder);
     for (const registration of this.#registrations.values()) {
@@ -545,7 +544,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const names = new Set<string>();
     for (const artifact of captured) {
       this.#catalog.assertAvailable(artifact);
-      const name = artifact.manifest.name;
+      const name = artifact.origin.manifest.name;
       if (names.has(name)) throw new TypeError(`Duplicate selected Registration '${name}'`);
       names.add(name);
     }

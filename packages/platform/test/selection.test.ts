@@ -18,7 +18,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
           cancelled.push(
             Object.values(platform.diagnostics.get().registrations).map((registration) => {
               assert.isDefined(registration);
-              return registration.name + "@" + registration.selectedArtifact.revision;
+              return registration.name + "@" + registration.selectedOrigin.revision;
             }),
           );
         });
@@ -40,10 +40,10 @@ it("accepts a whole selection before notifying observers or cancelling supersede
     observed.push(
       Object.values(platform.diagnostics.get().registrations).map((registration) => {
         assert.isDefined(registration);
-        return registration.name + "@" + registration.selectedArtifact.revision;
+        return registration.name + "@" + registration.selectedOrigin.revision;
       }),
     );
-    if (platform.catalog.get("right", right.revision)) platform.catalog.remove(right);
+    if (platform.catalog.get("right", right.origin.revision)) platform.catalog.remove(right);
   });
   try {
     const selected = await platform.select([left, right]);
@@ -53,7 +53,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
     expect(selected.map((registration) => registration.selectionRevision)).toEqual([2, 2]);
     expect(observed).toEqual([["left@2.0.0", "right@2.0.0"]]);
     expect(cancelled).toEqual(observed);
-    expect(platform.catalog.get("right", right.revision)).toBeUndefined();
+    expect(platform.catalog.get("right", right.origin.revision)).toBeUndefined();
     expect(await loading).toMatchObject({ code: "SELECTION_SUPERSEDED" });
   } finally {
     subscription[disposeSymbol]();
@@ -190,8 +190,8 @@ it("rejects duplicate names before any selection", async () => {
 it("rejects unowned Artifact identities without reading their fields", async () => {
   const { platform } = fixture();
   const first = add(platform, "first", "one");
-  const getter = vi.fn<() => typeof first.manifest>(() => first.manifest);
-  const forged = Object.defineProperty({}, "manifest", { get: getter }) as Artifact<string>;
+  const getter = vi.fn<() => typeof first.origin>(() => first.origin);
+  const forged = Object.defineProperty({}, "origin", { get: getter }) as Artifact<string>;
   try {
     await expect(platform.select([first, forged])).rejects.toMatchObject({
       code: "ARTIFACT_UNAVAILABLE",
@@ -240,7 +240,7 @@ it("starts subscription comparisons at the current snapshot and ignores unrelate
     await platform.select([add(platform, "sample", "two", "2.0.0")]);
     expect(changed).toHaveBeenCalledOnce();
     expect(platform.diagnostics.get()).not.toBe(before);
-    expect(before.registrations.sample?.selectedArtifact).toMatchObject({
+    expect(before.registrations.sample?.selectedOrigin).toMatchObject({
       revision: "1.0.0",
     });
   } finally {

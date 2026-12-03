@@ -67,7 +67,7 @@ describe("deployment requests", () => {
       commits.map((commit) => commit.stateRevision),
     );
     expect(deployment.diagnostics.get().registrations.shared?.activeOrigin?.revision).toBe(
-      second.revision,
+      second.origin.revision,
     );
   });
 
@@ -92,8 +92,8 @@ describe("deployment requests", () => {
       commits.map((commit) => commit.stateRevision),
     );
     expect(Object.keys(deployment.diagnostics.get().registrations).sort()).toEqual([
-      second.manifest.name,
-      right.manifest.name,
+      second.origin.manifest.name,
+      right.origin.manifest.name,
     ]);
   });
 
@@ -157,7 +157,7 @@ describe("deployment requests", () => {
       ["replacement@one"],
     ]);
     expect(Object.keys(deployment.diagnostics.get().registrations)).toEqual([
-      replacement.manifest.name,
+      replacement.origin.manifest.name,
     ]);
   });
 
@@ -207,7 +207,7 @@ describe("deployment requests", () => {
     await using fixture = await createFixture();
     const { deployment, artifact, commits } = fixture;
     const first = artifact("first", "one");
-    const getter = vi.fn<() => typeof first.manifest>(() => first.manifest);
+    const getter = vi.fn<() => typeof first.origin>(() => first.origin);
     const forged = Object.defineProperty({}, "manifest", {
       get: getter,
     }) as Artifact<AnyPlugin>;
@@ -232,14 +232,14 @@ describe("deployment requests", () => {
     const observed: string[][] = [];
     const subscription = deployment.diagnostics.subscribe(() => {
       const snapshot = deployment.diagnostics.get();
-      if (snapshot.registrations.left?.selectedArtifact.revision !== nextLeft.revision) return;
+      if (snapshot.registrations.left?.selectedOrigin.revision !== nextLeft.origin.revision) return;
       observed.push(
         Object.values(snapshot.registrations).map((registration) => {
           assert.isDefined(registration);
-          return `${registration.name}@${registration.selectedArtifact.revision}`;
+          return `${registration.name}@${registration.selectedOrigin.revision}`;
         }),
       );
-      if (deployment.catalog.get(nextRight.manifest.name, nextRight.revision))
+      if (deployment.catalog.get(nextRight.origin.manifest.name, nextRight.origin.revision))
         deployment.catalog.remove(nextRight);
     });
     try {
@@ -247,7 +247,9 @@ describe("deployment requests", () => {
 
       expect(observed.length).toBeGreaterThan(0);
       for (const selection of observed) expect(selection).toEqual(["left@B", "right@B"]);
-      expect(deployment.catalog.get(nextRight.manifest.name, nextRight.revision)).toBeUndefined();
+      expect(
+        deployment.catalog.get(nextRight.origin.manifest.name, nextRight.origin.revision),
+      ).toBeUndefined();
       expect(commits.map((commit) => commit.artifacts)).toEqual([
         ["left@A", "right@A"],
         ["left@B", "right@B"],
@@ -279,7 +281,7 @@ describe("deployment requests", () => {
         { status: "rejected", reason: { name: "AbortError" } },
         { status: "rejected", reason: { code: "PLATFORM_UNAVAILABLE" } },
       ]);
-      expect(loadedNames).toEqual([first.manifest.name]);
+      expect(loadedNames).toEqual([first.origin.manifest.name]);
       expect(commits).toEqual([]);
       expect(deployment.diagnostics.get().status).toBe("disposed");
       expect(fixture.host.status).toBe("running");

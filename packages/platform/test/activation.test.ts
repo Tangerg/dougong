@@ -189,10 +189,10 @@ describe("activation compilation", () => {
         ["two", broken],
       ]),
       authorizer: {
-        authorize({ operation, artifact }) {
+        authorize({ operation, origin }) {
           if (operation !== "activate") return;
-          admitted.push(artifact.revision);
-          if (artifact.revision !== permitted) throw new Error("denied");
+          admitted.push(origin.revision);
+          if (origin.revision !== permitted) throw new Error("denied");
         },
       },
     });
@@ -201,13 +201,13 @@ describe("activation compilation", () => {
     await platform.activate([registration]);
     const installation = registration.installation;
     const next = add(platform, "sample", "two", "2.0.0");
-    permitted = next.revision;
+    permitted = next.origin.revision;
     await platform.select([next]);
     await expect(platform.activate([registration])).rejects.toMatchObject({
       code: "TRANSITION_FAILED",
     });
     expect(admitted).toEqual(["1.0.0", "2.0.0"]);
-    expect(registration.selectedArtifact.manifest.version).toBe("2.0.0");
+    expect(registration.selectedArtifact.origin.manifest.version).toBe("2.0.0");
     expect(registration.activeOrigin?.manifest.version).toBe("1.0.0");
     expect(registration.installation).toBe(installation);
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
@@ -415,8 +415,8 @@ describe("activation compilation", () => {
       host,
       apiVersion: "1.0.0",
       authorizer: {
-        authorize({ artifact }) {
-          if (artifact.manifest.name === "root" && !allowed) throw new Error("revoked");
+        authorize({ origin }) {
+          if (origin.manifest.name === "root" && !allowed) throw new Error("revoked");
         },
       },
       loader: {
@@ -495,10 +495,10 @@ describe("activation compilation", () => {
         apiVersion: "1.0.0",
         loader: new MemoryLoader(modules),
         authorizer: {
-          authorize({ operation, artifact }) {
+          authorize({ operation, origin }) {
             if (operation !== "activate") return;
-            admitted.push(artifact.manifest.name + "/" + artifact.revision);
-            if (deny && artifact.manifest.name === "consumer") throw new Error("consumer denied");
+            admitted.push(origin.manifest.name + "/" + origin.revision);
+            if (deny && origin.manifest.name === "consumer") throw new Error("consumer denied");
           },
         },
       });
@@ -712,9 +712,9 @@ it("plans deep delivery closures without consuming the JS call stack or copying 
   const artifact = last.selectedArtifact;
   last.select(
     catalog.add({
-      ...artifact,
+      reference: artifact.reference,
       revision: "two",
-      manifest: { ...artifact.manifest, dependencies: { [String(count - 2)]: "*" } },
+      manifest: { ...artifact.origin.manifest, dependencies: { [String(count - 2)]: "*" } },
     }),
   );
   expect(new ActivationPlan(records, [root]).preview().blockers[0]?.dependencyPath).toEqual(

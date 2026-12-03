@@ -100,8 +100,8 @@ function importFixture(initialRevision: string) {
     apiVersion: "1.0.0",
     loader: new ImportLoader(),
     authorizer: {
-      async authorize({ artifact, operation }) {
-        if (operation === "load" && artifact.revision === initialRevision) {
+      async authorize({ origin, operation }) {
+        if (operation === "load" && origin.revision === initialRevision) {
           entered.resolve();
           await resume.promise;
         }

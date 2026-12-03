@@ -223,7 +223,10 @@ it("cannot hide a denied permission by replacing the request array's filter", ()
   const manifest = { ...defineManifest({ name: "policy", version: "1.0.0" }), permissions };
   expect(() =>
     new PermissionSet().authorize(
-      { artifact: { revision: "r", manifest }, operation: "activate" },
+      {
+        origin: { kind: "artifact", platformId: "policy", revision: "r", manifest },
+        operation: "activate",
+      },
       new AbortController().signal,
     ),
   ).toThrow(
@@ -266,11 +269,11 @@ it.each(["validation", "admission"] as const)(
         load: (reference: string) => (reference === "pending" ? plugin : emptyPlugin(reference)),
       },
       authorizer: {
-        authorize({ artifact, operation }) {
+        authorize({ origin, operation }) {
           if (
             phase === "admission" &&
             operation === "activate" &&
-            artifact.manifest.name === "pending"
+            origin.manifest.name === "pending"
           )
             return pause();
           return undefined;
@@ -340,7 +343,7 @@ it("allows another activation while retired admission is still pending", async (
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it("uses the adapter receivers and supplies the Artifact descriptor in both admission phases", async () => {
+it("uses the adapter receivers and shares the Catalog origin through preview, admission and commit", async () => {
   const platformOptions = {
     loader: {
       load: vi.fn<(name: string) => unknown>(function (this: unknown, name) {
@@ -361,21 +364,28 @@ it("uses the adapter receivers and supplies the Artifact descriptor in both admi
     ...platformOptions,
   });
   const record = await select(platform, "sample", "sample");
+  const origin = record.selectedArtifact.origin;
+  expect(platform.preview([record]).selections[0]?.origin).toBe(origin);
+  expect(platform.diagnostics.get().registrations.sample?.selectedOrigin).toBe(origin);
   await platform.activate([record]);
+  expect(record.activeOrigin).toBe(origin);
+  expect(record.installation?.origin).toBe(origin);
   const requests = platformOptions.authorizer.authorize.mock.calls.map(([request]) => request);
   expect(requests).toEqual([
     {
-      artifact: expect.objectContaining({ revision: record.selectedArtifact.revision }),
+      origin,
       operation: "load",
     },
     {
-      artifact: expect.objectContaining({ revision: record.selectedArtifact.revision }),
+      origin,
       operation: "activate",
     },
   ]);
   for (const request of requests) {
     expect(Object.isFrozen(request)).toBe(true);
-    expect(request.artifact).not.toHaveProperty("reference");
+    expect(request.origin).toBe(origin);
+    expect(request.origin).not.toHaveProperty("reference");
+    expect(request.origin).not.toHaveProperty("configuration");
   }
   expect(platformOptions.loader.load).toHaveBeenCalledOnce();
   await platform[Symbol.asyncDispose]();

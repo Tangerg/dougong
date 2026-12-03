@@ -188,11 +188,11 @@ describe("selection and activation races", () => {
     await entered.promise;
     const next = add(platform, "sample", "new", "2.0.0");
     await expect(platform.select([next])).rejects.toMatchObject({ code: "PLATFORM_BUSY" });
-    expect(registration.selectedArtifact.revision).toBe("1.0.0");
+    expect(registration.selectedArtifact.origin.revision).toBe("1.0.0");
     release.resolve();
     await activation;
     await platform.select([next]);
-    expect(registration.selectedArtifact.revision).toBe("2.0.0");
+    expect(registration.selectedArtifact.origin.revision).toBe("2.0.0");
     expect(registration.activeOrigin?.revision).toBe("1.0.0");
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform.activate([registration]);
@@ -437,8 +437,8 @@ it("withdraws a loaded activation while another activation owns the Core handoff
       },
     },
     authorizer: {
-      async authorize({ operation, artifact }) {
-        if (operation === "activate" && artifact.manifest.name === "first") {
+      async authorize({ operation, origin }) {
+        if (operation === "activate" && origin.manifest.name === "first") {
           admissionEntered.resolve();
           await releaseAdmission.promise;
         }
@@ -487,10 +487,10 @@ it.each(["select", "remove", "dispose"] as const)(
               status: snapshot.status,
               live: platform
                 .registrations()
-                .map((registration) => registration.selectedArtifact.revision),
+                .map((registration) => registration.selectedArtifact.origin.revision),
               projected: Object.values(snapshot.registrations).map((registration) => {
                 assert.isDefined(registration);
-                return registration.selectedArtifact.revision;
+                return registration.selectedOrigin.revision;
               }),
             });
           });

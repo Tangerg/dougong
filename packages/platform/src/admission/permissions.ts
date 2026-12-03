@@ -1,11 +1,11 @@
 import { RecordedFailure, type Awaitable } from "dougong";
 import { captureDataArray, isTrimmedText } from "dougong/advanced";
-import type { ArtifactDescriptor } from "../artifacts/artifact.js";
+import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import { PlatformError, admissionPhase } from "../errors/platform-error.js";
 import { permissionDeniedCode } from "../errors/error-codes.js";
 
 export interface AdmissionRequest {
-  readonly artifact: ArtifactDescriptor;
+  readonly origin: ArtifactOrigin;
   readonly operation: "load" | "activate";
 }
 
@@ -63,10 +63,10 @@ export class PermissionSet implements Authorizer {
     Object.freeze(this);
   }
 
-  readonly authorize = ({ artifact }: AdmissionRequest, signal: AbortSignal) => {
+  readonly authorize = ({ origin }: AdmissionRequest, signal: AbortSignal) => {
     signal.throwIfAborted();
-    const requested = captureDataArray(artifact.manifest.permissions, "Manifest permissions");
+    const requested = captureDataArray(origin.manifest.permissions, "Manifest permissions");
     const denied = requested.filter((permission) => !this.#allowed.has(permission));
-    if (denied.length) throw new PermissionDeniedError(artifact.manifest.name, denied);
+    if (denied.length) throw new PermissionDeniedError(origin.manifest.name, denied);
   };
 }

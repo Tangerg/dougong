@@ -142,7 +142,7 @@ await deliveryHost[asyncDisposeSymbol]();
 
 删除可执行 placeholder。懒激活前根据 Manifest 展示发现信息，激活后借用真实能力。`selectedArtifact` 表示选择意图，`activeOrigin` 表示 Core 实际提交的来源，两者可以暂时不同。
 
-自定义 Loader 实现 `load(reference, signal)`；Authorizer 接收 `{ artifact, operation }` 和取消信号，operation 区分 load 与 activate。激活授权还覆盖计划会重启的本 Platform 已提交 Artifact。直接捕获的 `PermissionDeniedError` 保留类型化属性；诊断中的权限数据改从 `error.snapshot.fields` 下的 manifestName 和 denied 读取。
+自定义 Loader 实现 `load(reference, signal)`；0.9 的 Authorizer 接收 `{ artifact, operation }` 和取消信号，0.16 起使用 `{ origin, operation }`，operation 区分 load 与 activate。激活授权还覆盖计划会重启的本 Platform 已提交 Artifact。直接捕获的 `PermissionDeniedError` 保留类型化属性；诊断中的权限数据改从 `error.snapshot.fields` 下的 manifestName 和 denied 读取。
 
 ## 处理失败与完成迁移
 

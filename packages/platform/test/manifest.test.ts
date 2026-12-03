@@ -137,7 +137,7 @@ describe("manifest declarations", () => {
     );
     const { platform, host } = fixture(modules);
     const artifact = platform.catalog.add({ reference: "consumer", revision: "r1", manifest });
-    expect(artifact.manifest).toBe(manifest);
+    expect(artifact.origin.manifest).toBe(manifest);
     const [root] = await platform.select([artifact]);
     expect(
       platform.preview([root]).blockers.map((blocker) => blocker.dependencyPath.at(-1)),
@@ -244,7 +244,10 @@ describe("loaders and permission policy", () => {
     });
     expect(() =>
       policy.authorize(
-        { artifact: { revision: "r1", manifest }, operation: "load" },
+        {
+          origin: { kind: "artifact", platformId: "policy", revision: "r1", manifest },
+          operation: "load",
+        },
         new AbortController().signal,
       ),
     ).toThrow(
@@ -277,7 +280,9 @@ describe("loaders and permission policy", () => {
     expect(() =>
       new PermissionSet().authorize(
         {
-          artifact: {
+          origin: {
+            kind: "artifact",
+            platformId: "policy",
             revision: "1",
             manifest: defineManifest({ name: "permission", version: "1.0.0" }),
           },

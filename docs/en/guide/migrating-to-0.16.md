@@ -2,6 +2,10 @@
 
 Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
 
+## Read one Artifact origin
+
+Read the manifest and revision from `artifact.origin`. Use `request.origin` in an Authorizer, `selection.origin` in an activation preview and `selectedOrigin` in a Registration snapshot. Replace `ArtifactDescriptor` type imports with `ArtifactOrigin`. After a successful installation, `registration.activeOrigin === artifact.origin`. The serialized Core origin keeps its existing fields.
+
 ## Pass the publication owner directly
 
 Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Replace any `LifetimeOwnership` type import with `LifetimeContext`. Omitting the argument registers the publication on the current Instance.

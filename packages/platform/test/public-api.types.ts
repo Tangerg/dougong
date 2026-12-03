@@ -104,7 +104,7 @@ platform.select([fabricatedArtifact]);
 
 const fabricatedRegistration = {
   id: "fabricated",
-  name: artifact.manifest.name,
+  name: artifact.origin.manifest.name,
   selectedArtifact: artifact,
   selectionRevision: 1,
   activeOrigin: undefined,
@@ -276,8 +276,8 @@ function inspectRegistrationSnapshot(
   const activeOrigin: ArtifactOrigin = {
     kind: "artifact",
     platformId: "types",
-    revision: artifact.revision,
-    manifest: artifact.manifest,
+    revision: artifact.origin.revision,
+    manifest: artifact.origin.manifest,
   };
   const installed = {
     ...snapshot,

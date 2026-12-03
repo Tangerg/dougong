@@ -180,13 +180,20 @@ assert(
   selection[0] === selected && Object.isFrozen(selection),
   "Data snapshot changed handle identity",
 );
-assert(platform.preview(selection).selections.length === 1, "Packed Platform preview differs");
+const selectedOrigin = selected.selectedArtifact.origin;
+assert(
+  platform.preview(selection).selections[0]?.origin === selectedOrigin,
+  "Packed preview lost the Catalog origin",
+);
 await platform.activate([selected]);
 assert(
   (await host.use(REMOTE, (value) => value.value)) === "Hello, remote",
   "Packed Platform activation did not use the packed core",
 );
-assert(selected.activeOrigin?.revision === "remote-content-1", "Execution origin did not commit");
+assert(
+  selected.activeOrigin === selectedOrigin && selected.installation?.origin === selectedOrigin,
+  "Execution origin did not commit",
+);
 
 assert(
   JSON.parse(JSON.stringify(platform.diagnostics.get())).registrations[selected.name]?.name ===
@@ -234,7 +241,7 @@ assert((await using) === "Hello, remote", "Rejected replacement changed a borrow
 await platform.activate([selected]);
 const currentOrigin = () => selected.activeOrigin?.revision;
 assert(
-  currentOrigin() === next.revision &&
+  currentOrigin() === next.origin.revision &&
     (await host.use(REMOTE, (value) => value.value)) === "replacement",
   "Committed service and delivery origin diverged",
 );

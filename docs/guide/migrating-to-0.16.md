@@ -2,6 +2,10 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 读取 Artifact 的来源
+
+通过 `artifact.origin` 读取清单和修订。Authorizer 读取 `request.origin`，激活预览读取 `selection.origin`，Registration 快照读取 `selectedOrigin`。把 `ArtifactDescriptor` 类型导入改为 `ArtifactOrigin`。成功安装后，`registration.activeOrigin === artifact.origin`。已有 Core 来源数据可直接读取。
+
 ## 直接传入监听与贡献的所有者
 
 把 `events.on` 和 `contributions.add` 的最后一个参数从 `{ lifetime: child }` 改为 `child`，把导入的 `LifetimeOwnership` 类型换为 `LifetimeContext`。省略该参数时，监听或贡献归当前 Instance 的 Lifetime。

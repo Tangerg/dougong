@@ -153,7 +153,7 @@ async function verifyResources() {
       const [registration] = await platform.select([artifact]);
       await platform.activate([registration]);
       assert(
-        registration.activeOrigin?.revision === artifact.revision &&
+        registration.activeOrigin?.revision === artifact.origin.revision &&
           (await host.use(counterService, (counter) => counter.value)) === 7,
         "Browser activation separated the committed service from its artifact origin",
       );

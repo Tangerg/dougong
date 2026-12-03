@@ -63,7 +63,7 @@ it("does not accept a different artifact name as the selected revision's active 
     origin: {
       kind: "artifact",
       platformId: platform.id,
-      revision: sample.selectedArtifact.revision,
+      revision: sample.selectedArtifact.origin.revision,
       manifest: { name: "different", version: "1.0.0" },
     },
   });

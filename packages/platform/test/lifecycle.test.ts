@@ -191,7 +191,7 @@ describe("Platform lifecycle", () => {
     expect(platform.status).toBe("active");
     expect(host.status).toBe("quarantined");
     expect(registration.status).toBe("quarantined");
-    expect(registration.selectedArtifact.manifest.name).toBe("sample");
+    expect(registration.selectedArtifact.origin.manifest.name).toBe("sample");
     const available = platform.catalog.add({
       revision: "new",
       reference: "new",

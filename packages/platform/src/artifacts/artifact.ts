@@ -12,15 +12,11 @@ export interface ArtifactInput<Reference> {
   readonly configuration?: unknown;
 }
 
-export interface ArtifactDescriptor {
-  readonly revision: string;
-  readonly manifest: Manifest;
-}
-
 declare const artifactBrand: unique symbol;
 
-export interface Artifact<Reference> extends ArtifactDescriptor {
+export interface Artifact<Reference> {
   readonly [artifactBrand]: true;
+  readonly origin: ArtifactOrigin;
   readonly reference: Reference;
   readonly configuration: ConfigurationValue | undefined;
 }
@@ -32,18 +28,13 @@ export interface ArtifactOrigin extends Readonly<Record<string, ConfigurationVal
   readonly manifest: Manifest;
 }
 
-const descriptors = new WeakMap<ArtifactDescriptor, ArtifactDescriptor>();
-
-export function describeArtifact(artifact: ArtifactDescriptor): ArtifactDescriptor {
-  const existing = descriptors.get(artifact);
-  if (existing) return existing;
-  const descriptor = Object.freeze({ revision: artifact.revision, manifest: artifact.manifest });
-  descriptors.set(artifact, descriptor);
-  return descriptor;
-}
-
-export function matchesArtifact(origin: ArtifactOrigin | undefined, artifact: ArtifactDescriptor) {
-  return origin?.revision === artifact.revision && sameManifest(origin.manifest, artifact.manifest);
+export function matchesArtifact(committed: ArtifactOrigin | undefined, selected: ArtifactOrigin) {
+  return (
+    committed === selected ||
+    (committed?.platformId === selected.platformId &&
+      committed.revision === selected.revision &&
+      sameManifest(committed.manifest, selected.manifest))
+  );
 }
 
 const originProjections = new WeakMap<object, ArtifactOrigin>();
@@ -56,6 +47,7 @@ const artifactFields = recordFields<ArtifactInput<unknown>>()(
 );
 
 export function captureArtifact<Reference>(
+  platformId: string,
   apiVersion: string,
   input: ArtifactInput<Reference>,
 ): Artifact<Reference> {
@@ -71,8 +63,7 @@ export function captureArtifact<Reference>(
   const manifest = captureManifest(declaration.manifest);
   assertCompatibleManifest(apiVersion, manifest);
   return Object.freeze({
-    revision,
-    manifest,
+    origin: artifactOrigin(platformId, revision, manifest),
     reference: declaration.reference,
     configuration: captureConfiguration(declaration.configuration),
   } satisfies Omit<Artifact<Reference>, typeof artifactBrand>) as Artifact<Reference>;
@@ -87,12 +78,12 @@ export function assertCompatibleManifest(apiVersion: string, manifest: Manifest)
   }
 }
 
-export function artifactOrigin(platformId: string, artifact: ArtifactDescriptor): ArtifactOrigin {
+function artifactOrigin(platformId: string, revision: string, manifest: Manifest): ArtifactOrigin {
   const origin = captureConfiguration({
     kind: "artifact",
     platformId,
-    revision: artifact.revision,
-    manifest: artifact.manifest,
+    revision,
+    manifest,
   } satisfies ArtifactOrigin) as ArtifactOrigin;
   originProjections.set(origin, origin);
   return origin;
@@ -111,7 +102,7 @@ export function readArtifactOrigin(
   try {
     const manifest = captureManifest(value.manifest);
     if (manifest.name !== name) return undefined;
-    const origin = artifactOrigin(platformId, { revision: value.revision, manifest });
+    const origin = artifactOrigin(platformId, value.revision, manifest);
     originProjections.set(value, origin);
     return origin;
   } catch (error) {

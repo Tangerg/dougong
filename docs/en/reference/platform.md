@@ -2,7 +2,9 @@
 
 `@dougongjs/platform` depends only on formal `dougong` public entrypoints. Runtime exports are `createPlatform`, `defineManifest`, `MemoryLoader`, `ImportLoader`, `PermissionSet`, `PlatformError` and `PermissionDeniedError`.
 
-Type exports: `Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationStatus`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactDescriptor`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
+Type exports: `Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationStatus`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
+
+Catalog creates one immutable `artifact.origin` with `kind`, `platformId`, `revision` and `manifest`. The preview selection, admission request and Core Installation publish this object through `origin`. The Registration snapshot exposes the selected identity as `selectedOrigin`. Loader references and configuration stay on the Artifact handle.
 
 ## Catalog, selection and execution
 
@@ -24,7 +26,7 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 
 Platform captures `Loader.load` and `Authorizer.authorize` at construction and invokes each with its original object as `this`. Load and activation admission use the same captured method. Application code can update policy through state owned by the Authorizer.
 
-An Artifact's `revision` is a caller-supplied content or release identity, never a clock-generated version. Reuse requires the revision and validated Manifest of the same committed Installation to match the selection. The order of dependencies, activation events and permissions does not affect that match. Registration's `selectionRevision` rejects stale activation. `activeOrigin` derives from Installation origin, which is already correct inside Core commit notifications.
+An Artifact's `origin.revision` is a caller-supplied content or release identity, never a clock-generated version. Reuse requires the revision and validated Manifest of the same committed Installation to match the selection. The order of dependencies, activation events and permissions does not affect that match. Registration's `selectionRevision` rejects stale activation. `activeOrigin` derives from Installation origin, which is already correct inside Core commit notifications.
 
 Artifact configuration is input for installing or updating that release, not desired state that continually overrides Core. If application code updates configuration directly through Core while the origin still matches, later activation reuses the Installation and preserves its current configuration. Deliver a new configuration by adding and selecting a new Artifact revision. Platform does not maintain another independently mutable runtime configuration.
 

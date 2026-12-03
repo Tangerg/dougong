@@ -22,7 +22,7 @@ export function createModuleLoader<Reference>(
     let operation = loads.get(artifact);
     if (!operation || operation.cancelled) {
       const current = new SharedLoad(async (loadSignal) => {
-        await authorizeArtifact(authorize, artifact, "load", loadSignal);
+        await authorizeArtifact(authorize, artifact.origin, "load", loadSignal);
         loadSignal.throwIfAborted();
         return loadPlugin(load, artifact, loadSignal);
       });
@@ -48,7 +48,7 @@ async function loadPlugin<Reference>(
     signal.throwIfAborted();
     throw new PlatformError(
       moduleLoadFailedCode,
-      `Failed to load Artifact '${artifact.manifest.name}'`,
+      `Failed to load Artifact '${artifact.origin.manifest.name}'`,
       { cause: error },
     );
   }
@@ -59,14 +59,14 @@ async function loadPlugin<Reference>(
   } catch (error) {
     throw new PlatformError(
       moduleInvalidCode,
-      `Loader for Artifact '${artifact.manifest.name}' returned an invalid Plugin declaration`,
+      `Loader for Artifact '${artifact.origin.manifest.name}' returned an invalid Plugin declaration`,
       { cause: error },
     );
   }
-  if (plugin.name !== artifact.manifest.name) {
+  if (plugin.name !== artifact.origin.manifest.name) {
     throw new PlatformError(
       artifactIdentityCode,
-      `Artifact '${artifact.manifest.name}' loaded Plugin '${plugin.name}'`,
+      `Artifact '${artifact.origin.manifest.name}' loaded Plugin '${plugin.name}'`,
     );
   }
   return plugin;

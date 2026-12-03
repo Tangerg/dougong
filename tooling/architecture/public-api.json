@@ -141,7 +141,6 @@
     "types": [
       "Artifact",
       "ArtifactInput",
-      "ArtifactDescriptor",
       "ArtifactOrigin",
       "Catalog",
       "Authorizer",

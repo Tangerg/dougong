@@ -1,10 +1,8 @@
 import type { ErrorSnapshot, Installation, InstallationSnapshot } from "dougong";
 import {
-  describeArtifact,
   matchesArtifact,
   readArtifactOrigin,
   type Artifact,
-  type ArtifactDescriptor,
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
@@ -62,7 +60,7 @@ export interface Registration<Reference> {
 export type RegistrationSnapshot = {
   readonly id: string;
   readonly name: string;
-  readonly selectedArtifact: ArtifactDescriptor;
+  readonly selectedOrigin: ArtifactOrigin;
   readonly selectionRevision: number;
 } & RegistrationStateSnapshot;
 
@@ -89,7 +87,7 @@ export class Selection<Reference> {
   }
 
   get action(): "install" | "update" | "reuse" {
-    if (matchesArtifact(this.registration.activeOrigin, this.artifact)) return "reuse";
+    if (matchesArtifact(this.registration.activeOrigin, this.artifact.origin)) return "reuse";
     return this.registration.installation ? "update" : "install";
   }
 
@@ -169,7 +167,7 @@ export class RegistrationRecord<Reference> {
     port: RegistrationPort<Reference>,
   ) {
     this.#platformId = platformId;
-    this.name = artifact.manifest.name;
+    this.name = artifact.origin.manifest.name;
     this.id = `platform:${encodeURIComponent(platformId)}/${encodeURIComponent(this.name)}`;
     this.#state = {
       phase: "selected",
@@ -241,11 +239,11 @@ export class RegistrationRecord<Reference> {
 
   snapshot(previous?: RegistrationSnapshot): RegistrationSnapshot {
     const state = this.#requireSelected();
-    const selectedArtifact = describeArtifact(state.selection.artifact);
+    const selectedOrigin = state.selection.artifact.origin;
     const projection = this.#projectState(state);
     if (
       previous &&
-      previous.selectedArtifact === selectedArtifact &&
+      previous.selectedOrigin === selectedOrigin &&
       previous.selectionRevision === state.selection.revision &&
       previous.activeOrigin === projection.activeOrigin &&
       previous.status === projection.status &&
@@ -256,7 +254,7 @@ export class RegistrationRecord<Reference> {
     return Object.freeze({
       id: this.id,
       name: this.name,
-      selectedArtifact,
+      selectedOrigin,
       selectionRevision: state.selection.revision,
       ...projection,
     });
@@ -281,7 +279,7 @@ export class RegistrationRecord<Reference> {
     if (
       activeOrigin &&
       execution !== undefined &&
-      matchesArtifact(activeOrigin, selection.artifact)
+      matchesArtifact(activeOrigin, selection.artifact.origin)
     )
       return { activeOrigin, execution, status: "installed", error: undefined };
     return { ...projection, status: "selected", error: undefined };

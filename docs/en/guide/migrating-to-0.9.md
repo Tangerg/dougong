@@ -142,7 +142,7 @@ This example reuses the core imports, plugin and service contract above. Select 
 
 Remove executable placeholders. Before lazy activation, use Manifest data for discovery; borrow real capabilities after activation. `selectedArtifact` describes intent and `activeOrigin` describes the revision actually committed by Core. They can differ temporarily.
 
-Custom Loaders implement `load(reference, signal)`. Authorizers receive `{ artifact, operation }` and a cancellation signal; operation distinguishes load from activate. Activation admission also covers this Platform's committed Artifacts that the Plan restarts. A directly caught `PermissionDeniedError` retains its typed properties; recorded permission data moves to manifestName and denied under `error.snapshot.fields`.
+Custom Loaders implement `load(reference, signal)`. In 0.9 Authorizers receive `{ artifact, operation }` and a cancellation signal. In 0.16 they receive `{ origin, operation }`. The operation distinguishes load from activate. Activation admission also covers this Platform's committed Artifacts that the Plan restarts. A directly caught `PermissionDeniedError` retains its typed properties; recorded permission data moves to manifestName and denied under `error.snapshot.fields`.
 
 ## Handle failure and finish the migration
 

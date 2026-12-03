@@ -1,11 +1,6 @@
 export { PlatformError, type PlatformErrorCode } from "./errors/platform-error.js";
 export { defineManifest, type Manifest, type ManifestInput } from "./artifacts/manifest.js";
-export type {
-  Artifact,
-  ArtifactInput,
-  ArtifactDescriptor,
-  ArtifactOrigin,
-} from "./artifacts/artifact.js";
+export type { Artifact, ArtifactInput, ArtifactOrigin } from "./artifacts/artifact.js";
 export type { Catalog } from "./catalog/catalog.js";
 export type {
   Registration,

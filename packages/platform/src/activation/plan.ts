@@ -1,5 +1,5 @@
 import { satisfies } from "semver";
-import { describeArtifact, type ArtifactDescriptor } from "../artifacts/artifact.js";
+import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import type { Registration, RegistrationRecord, Selection } from "./registration.js";
 import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";
 import {
@@ -31,7 +31,7 @@ export interface ActivationPreview {
   readonly selections: ReadonlyArray<{
     readonly registrationId: string;
     readonly selectionRevision: number;
-    readonly artifact: ArtifactDescriptor;
+    readonly origin: ArtifactOrigin;
     readonly action: "install" | "update" | "reuse";
   }>;
   readonly blockers: ReadonlyArray<ActivationBlocker>;
@@ -75,7 +75,9 @@ export class ActivationPlan<Reference> {
     walk(
       admitted,
       function* (registration) {
-        for (const name of Object.keys(registration.selectedArtifact.manifest.dependencies)) {
+        for (const name of Object.keys(
+          registration.selectedArtifact.origin.manifest.dependencies,
+        )) {
           const dependency = registrations.get(name);
           if (dependency && !removals.has(dependency.selection)) yield dependency;
         }
@@ -108,7 +110,7 @@ export class ActivationPlan<Reference> {
           Object.freeze({
             registrationId: selection.registration.id,
             selectionRevision: selection.revision,
-            artifact: describeArtifact(selection.artifact),
+            origin: selection.artifact.origin,
             action: selection.action,
           }),
         ),
@@ -123,14 +125,14 @@ export class ActivationPlan<Reference> {
 
   // Selection revisions are fixed for this activation. Committed origins can change while it loads.
   #blockers() {
-    const candidate = new Map<string, ArtifactDescriptor>();
+    const candidate = new Map<string, ArtifactOrigin>();
     for (const registration of this.#registrations.values()) {
       if (this.removals.has(registration.selection)) continue;
       const origin = registration.activeOrigin;
       if (origin) candidate.set(registration.name, origin);
     }
     for (const selection of this.selections)
-      candidate.set(selection.registration.name, selection.artifact);
+      candidate.set(selection.registration.name, selection.artifact.origin);
     const blockers = [...this.#rootBlockers];
     validateArtifacts(candidate, this.#parents, blockers);
     return blockers;
@@ -178,7 +180,7 @@ function walk<T>(
 }
 
 function validateArtifacts(
-  candidate: ReadonlyMap<string, ArtifactDescriptor>,
+  candidate: ReadonlyMap<string, ArtifactOrigin>,
   parents: ReadonlyMap<string, string | undefined>,
   blockers: ActivationBlocker[],
 ) {

@@ -92,7 +92,7 @@ describe("Catalog and selection ownership", () => {
       throw new Error("must not run");
     });
     const forged = {
-      get manifest() {
+      get origin() {
         return getter();
       },
     };
@@ -216,7 +216,7 @@ describe("Catalog and selection ownership", () => {
     expect(
       add(platform, "sample", "one", "1.0.0", {
         manifest: { name: "sample", version: "1.0.0", apiVersion: ">=1.2.3-beta.0 <2" },
-      }).revision,
+      }).origin.revision,
     ).toBe("1.0.0");
   });
 
