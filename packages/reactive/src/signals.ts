@@ -23,9 +23,10 @@ export interface Signal<T> extends ReadonlySignal<T> {
 }
 
 type Listener = () => void;
+type ListenerKind = "dependency" | "observer";
 interface ListenerSlot {
-  readonly kind: "dependency" | "observer";
-  listener: Listener | undefined;
+  readonly queue: Set<ListenerSlot>;
+  readonly listener: Listener;
 }
 type ReactiveNode = {
   readonly version: number;
@@ -72,8 +73,7 @@ function flushPendingListeners() {
     // Set iteration also visits slots enqueued by a nested write.
     for (const slot of pendingSlots) {
       pendingSlots.delete(slot);
-      const listener = slot.listener;
-      if (!listener) continue;
+      const { listener } = slot;
       try {
         assertSynchronous(listener(), "Signal subscribers must be synchronous");
       } catch (error) {
@@ -88,9 +88,7 @@ function flushPendingListeners() {
 
 function publish(slots: ReadonlySet<ListenerSlot>) {
   // Capture membership before delivery so new subscriptions wait for a subsequent publication.
-  for (const slot of slots) {
-    (slot.kind === "dependency" ? pendingInvalidations : pendingSlots).add(slot);
-  }
+  for (const slot of slots) slot.queue.add(slot);
   // Capture downstream membership at the write, including inside batches and reentrant
   // observers. Delaying graph invalidation would deliver old writes to new subscribers.
   if (propagating) return;
@@ -99,7 +97,7 @@ function publish(slots: ReadonlySet<ListenerSlot>) {
     for (const slot of pendingInvalidations) {
       pendingInvalidations.delete(slot);
       const invalidate = slot.listener;
-      invalidate?.();
+      invalidate();
     }
   } finally {
     propagating = false;
@@ -110,16 +108,18 @@ function publish(slots: ReadonlySet<ListenerSlot>) {
 function subscribeSlot(
   listeners: Set<ListenerSlot>,
   listener: Listener,
-  kind: ListenerSlot["kind"],
+  kind: ListenerKind,
+  onEmpty?: () => void,
 ): Disposable {
   assertListener(listener);
   // Each subscription owns a slot and publication queues slots, not callbacks, so one callback
   // subscribed twice is notified twice.
-  const slot: ListenerSlot = { kind, listener };
+  const slot = { listener, queue: kind === "dependency" ? pendingInvalidations : pendingSlots };
   listeners.add(slot);
   return new ReactiveSubscription(() => {
-    slot.listener = undefined;
     listeners.delete(slot);
+    slot.queue.delete(slot);
+    if (!listeners.size) onEmpty?.();
   });
 }
 
@@ -289,11 +289,11 @@ class ComputedNode<T> implements ReactiveNode {
     return this.#subscribe(listener, "dependency");
   }
 
-  #subscribe(listener: Listener, kind: ListenerSlot["kind"] = "observer"): Disposable {
-    assertListener(listener);
-    const slot: ListenerSlot = { kind, listener };
+  #subscribe(listener: Listener, kind: ListenerKind = "observer"): Disposable {
     const wasUnobserved = this.#listeners.size === 0;
-    this.#listeners.add(slot);
+    const subscription = subscribeSlot(this.#listeners, listener, kind, () =>
+      this.#detachDependencies(),
+    );
 
     if (wasUnobserved || kind === "observer") {
       try {
@@ -301,17 +301,12 @@ class ComputedNode<T> implements ReactiveNode {
         if (kind === "observer") this.#readResult();
         if (wasUnobserved) this.#attachDependencies();
       } catch (error) {
-        this.#listeners.delete(slot);
-        if (!this.#listeners.size) this.#detachDependencies();
+        subscription[disposeSymbol]();
         throw error;
       }
     }
 
-    return new ReactiveSubscription(() => {
-      slot.listener = undefined;
-      this.#listeners.delete(slot);
-      if (!this.#listeners.size) this.#detachDependencies();
-    });
+    return subscription;
   }
 
   readonly #invalidate = () => {

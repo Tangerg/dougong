@@ -105,18 +105,26 @@ describe("signal", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
-  it("withdraws a disposed subscription before the batch flush", () => {
-    const count = signal(0);
-    const listener = vi.fn<() => void>();
-    const subscription = count.subscribe(listener);
+  it.each(["signal", "computed"] as const)(
+    "withdraws only the queued %s subscription when a listener resubscribes inside a batch",
+    (kind) => {
+      const count = signal(0);
+      const view = kind === "signal" ? count : computed(() => count.get());
+      const listener = vi.fn<() => void>();
+      using _peer = view.subscribe(listener);
+      let replaced = view.subscribe(listener);
 
-    batch(() => {
-      count.set(1);
-      subscription[Symbol.dispose]();
-    });
-
-    expect(listener).not.toHaveBeenCalled();
-  });
+      batch(() => {
+        count.set(1);
+        replaced[Symbol.dispose]();
+        replaced = view.subscribe(listener);
+      });
+      expect(listener).toHaveBeenCalledOnce();
+      count.set(2);
+      expect(listener).toHaveBeenCalledTimes(3);
+      replaced[Symbol.dispose]();
+    },
+  );
 
   it("withdraws a disposed subscription before its notification turn", () => {
     const immediate = signal(0);
