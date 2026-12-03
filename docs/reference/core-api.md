@@ -8,7 +8,7 @@
 | --- | --- |
 | 契约 / Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
-| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue` |
+| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
@@ -43,6 +43,8 @@
 `change.install(plugin, options)` 从 Plugin 推断输入。如果 schema 输入排除了 `undefined`，`InstallationOptions<typeof plugin>` 要求提供配置。规划时捕获验证后的输出，供 setup、重启和回滚复用。
 
 `setup` 接收配置输出的深只读视图：记录字段、嵌套对象、数组与元组都不能修改。调用方仍可提供普通可变输入；Core 捕获输入和验证后的输出，Plugin 不获得这些数据的写权限。schema 的输入与原始输出类型保持各自含义，无 schema 的显式配置类型也遵守同一只读规则。类型保留普通 interface、联合与可选字段；有限数值、稠密数组和普通数据对象等要求仍由运行时捕获边界校验。
+
+用 `ReadonlyConfiguration<T>` 表达配置捕获后的深只读类型。
 
 `InstallationArguments<First | Second>` 分发完整的 `[plugin, options]` 元组。联合 Plugin 与独立选择的配置会被拒绝，`void` 分支也不能掩盖另一个分支必填的输入。在多个 Plugin 中选择时，应保留完整配对：
 

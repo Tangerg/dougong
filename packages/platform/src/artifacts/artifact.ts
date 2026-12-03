@@ -3,7 +3,7 @@ import { capturePlainRecord, isTrimmedText, recordFields } from "dougong/advance
 import { satisfies } from "semver";
 import { PlatformError } from "../errors/platform-error.js";
 import { apiIncompatibleCode, manifestInvalidCode } from "../errors/error-codes.js";
-import { captureManifest, type Manifest, type ManifestInput } from "./manifest.js";
+import { captureManifest, sameManifest, type Manifest, type ManifestInput } from "./manifest.js";
 
 export interface ArtifactInput<Reference> {
   readonly revision: string;
@@ -42,29 +42,8 @@ export function describeArtifact(artifact: ArtifactDescriptor): ArtifactDescript
   return descriptor;
 }
 
-const manifestKeys = new WeakMap<Manifest, string>();
-
-function manifestKey(manifest: Manifest): string {
-  const existing = manifestKeys.get(manifest);
-  if (existing !== undefined) return existing;
-  // Permissions and activation events express membership; dependency keys express named ranges.
-  const key = JSON.stringify({
-    ...manifest,
-    permissions: [...manifest.permissions].sort(),
-    activation: [...manifest.activation].sort(),
-    dependencies: Object.keys(manifest.dependencies)
-      .sort()
-      .map((name) => [name, manifest.dependencies[name]]),
-  });
-  manifestKeys.set(manifest, key);
-  return key;
-}
-
 export function matchesArtifact(origin: ArtifactOrigin | undefined, artifact: ArtifactDescriptor) {
-  return (
-    origin?.revision === artifact.revision &&
-    manifestKey(origin.manifest) === manifestKey(artifact.manifest)
-  );
+  return origin?.revision === artifact.revision && sameManifest(origin.manifest, artifact.manifest);
 }
 
 const originProjections = new WeakMap<object, ArtifactOrigin>();
@@ -109,12 +88,14 @@ export function assertCompatibleManifest(apiVersion: string, manifest: Manifest)
 }
 
 export function artifactOrigin(platformId: string, artifact: ArtifactDescriptor): ArtifactOrigin {
-  return Object.freeze({
+  const origin = captureConfiguration({
     kind: "artifact",
     platformId,
     revision: artifact.revision,
     manifest: artifact.manifest,
-  });
+  } satisfies ArtifactOrigin) as ArtifactOrigin;
+  originProjections.set(origin, origin);
+  return origin;
 }
 
 export function readArtifactOrigin(

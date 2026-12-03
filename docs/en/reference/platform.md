@@ -68,7 +68,7 @@ Preview does not run admission, module validation, configuration validation, Cor
 
 Manifest dependencies describe delivery relationships; Plugin requires describe actual capability binding. A bundler’s hot module replacement adapter owns the import graph, which cannot be guessed from either of those graphs. Example 12 submits the bundler's affected set as one activation plan.
 
-One validation schema defines Manifest input and output types and their immutable representation. `defineManifest` accepts readonly declarations, and its output can be reused as Manifest input. Every valid Registration name also works as a dependency key, including `__proto__`, `constructor` and `toString`; these names represent ordinary dependency edges.
+One schema validates Manifest declarations and defines their types. A validated Manifest is captured as immutable Core data. The Catalog, committed Installation origin and Registration share it. Platform validates origins that arrive as ordinary data. `defineManifest` accepts readonly declarations, and its output can be reused as Manifest input. Every valid Registration name also works as a dependency key, including `__proto__`, `constructor` and `toString`; these names represent ordinary dependency edges.
 
 Declaration reading, validation and error-formatting failures report [`MANIFEST_INVALID`](errors.md) and preserve their original `cause`. Zod error maps and locales may run only when a failure is first read, so that evaluation belongs to the same validation boundary.
 

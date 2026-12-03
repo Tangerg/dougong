@@ -6,6 +6,10 @@
 
 将已捕获的插件直接放入内存表，例如 `new MemoryLoader([[reference, plugin]])`。自定义 `Loader.load` 直接返回声明或解析为声明的 Promise，删掉原来的 `{ default: plugin }` 包装。使用 `ImportLoader` 的 ES 模块继续默认导出插件。
 
+## 读取 Manifest 数据记录
+
+已验证的 Manifest、其依赖字典和已提交的 Artifact origin 都是原型为 null 的冻结数据记录。用 `Object.hasOwn(manifest.dependencies, name)` 检查依赖名称。JSON 的键、值和数组顺序保持一致。
+
 ## 由错误声明诊断字段
 
 从捕获的 `PermissionDeniedError` 读取 `denial.fields.manifestName` 与 `denial.fields.denied`。`RecordedFailure.capture(error)` 和 `new RecordedFailure(error)` 均删除字段名参数。需要记录自定义字段时，由创建该异常的代码声明。

@@ -80,6 +80,7 @@
       "InstallationState",
       "InstallationUpdate",
       "ConfigurationValue",
+      "ReadonlyConfiguration",
       "Plan",
       "PlanReport",
       "BindingReport",

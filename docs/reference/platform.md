@@ -68,7 +68,7 @@ Platform 创建及加载、最终准入期间都会订阅 Host 诊断。关闭�
 
 Manifest dependencies 负责发行依赖；Plugin requires 负责真实能力绑定。动态导入图属于 打包器的模块热替换适配器，不能从这两个图猜测。示例 12 展示将 bundler 影响集合提交为一笔激活计划。
 
-Manifest 的输入、输出类型和冻结语义由同一验证 schema 定义。`defineManifest` 接受只读声明，返回值可以直接作为新的 Manifest 输入。合法 Registration 名称在依赖记录中同样有效，包括 `__proto__`、`constructor` 和 `toString`；这些名称按普通依赖边处理。
+同一 schema 校验清单声明并定义输入输出类型。校验通过的 Manifest 由 Core 捕获为不可变数据，Catalog、已提交的 Installation origin 和 Registration 共用这一份清单。以普通数据传入的 origin 仍会经过 Platform 校验。`defineManifest` 接受只读声明，返回值可以直接作为新的 Manifest 输入。合法 Registration 名称在依赖记录中同样有效，包括 `__proto__`、`constructor` 和 `toString`；这些名称按普通依赖边处理。
 
 声明读取、校验及错误格式化失败统一报告 [`MANIFEST_INVALID`](errors.md)，并保留原始 `cause`。Zod 的错误映射和 locale 可能在首次读取失败结果时才执行，因此这部分求值同样属于验证边界。
 

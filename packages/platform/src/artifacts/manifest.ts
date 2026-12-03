@@ -1,5 +1,6 @@
 import { valid, validRange } from "semver";
 import { z } from "zod";
+import { captureConfiguration, type ReadonlyConfiguration } from "dougong";
 import { capturePlainRecord, isTrimmedText } from "dougong/advanced";
 import { PlatformError } from "../errors/platform-error.js";
 import { manifestInvalidCode } from "../errors/error-codes.js";
@@ -33,19 +34,40 @@ const dependencyRanges = z
   .transform((dependencies) => Object.fromEntries(dependencies));
 
 // Manifest policy must run before import so denied code cannot execute during admission.
-const manifestSchema = z
-  .strictObject({
-    name: registrationName,
-    version: identifier.refine(isConcreteVersion, { error: "must be a valid semantic version" }),
-    apiVersion: versionRange.default("*"),
-    activation: z.array(identifier).default([startupActivationEvent]).readonly(),
-    permissions: z.array(identifier).default([]).readonly(),
-    dependencies: dependencyRanges.default({}).readonly(),
-  })
-  .readonly();
+const manifestSchema = z.strictObject({
+  name: registrationName,
+  version: identifier.refine(isConcreteVersion, { error: "must be a valid semantic version" }),
+  apiVersion: versionRange.default("*"),
+  activation: z.array(identifier).default([startupActivationEvent]),
+  permissions: z.array(identifier).default([]),
+  dependencies: dependencyRanges.default({}),
+});
 
-export type Manifest = z.output<typeof manifestSchema>;
-export type ManifestInput = z.input<typeof manifestSchema>;
+export type Manifest = ReadonlyConfiguration<z.output<typeof manifestSchema>>;
+export type ManifestInput = ReadonlyConfiguration<z.input<typeof manifestSchema>>;
+
+// Only validated Core data enters this table. Its comparison key is needed for imported origins.
+const capturedManifests = new WeakMap<object, { key?: string }>();
+
+function manifestKey(manifest: Manifest): string {
+  const captured = capturedManifests.get(manifest)!;
+  if (captured.key !== undefined) return captured.key;
+  // Permissions and activation events express membership; dependency keys express named ranges.
+  const key = JSON.stringify({
+    ...manifest,
+    permissions: [...manifest.permissions].sort(),
+    activation: [...manifest.activation].sort(),
+    dependencies: Object.keys(manifest.dependencies)
+      .sort()
+      .map((name) => [name, manifest.dependencies[name]]),
+  });
+  captured.key = key;
+  return key;
+}
+
+export function sameManifest(left: Manifest, right: Manifest) {
+  return left === right || manifestKey(left) === manifestKey(right);
+}
 
 // semver's valid() trims its input, so a concrete version must already be trimmed text.
 export function isConcreteVersion(value: unknown): value is string {
@@ -58,6 +80,8 @@ export function defineManifest(input: ManifestInput): Manifest {
 
 // Persisted origins arrive as data, not authored input, so every invalid manifest fails with one code.
 export function captureManifest(input: unknown): Manifest {
+  if (input !== null && typeof input === "object" && capturedManifests.has(input))
+    return input as Manifest;
   const declaration = captureManifestRecord(input, "Manifest declaration");
   const result = manifestSchema.safeParse(declaration);
   if (!result.success)
@@ -67,7 +91,9 @@ export function captureManifest(input: unknown): Manifest {
   const manifest = result.data;
   assertUnique(manifest.activation, "activation event", manifest.name);
   assertUnique(manifest.permissions, "permission", manifest.name);
-  return manifest;
+  const captured = captureConfiguration(manifest) as Manifest;
+  capturedManifests.set(captured, {});
+  return captured;
 }
 
 function captureManifestRecord(value: unknown, label: string) {

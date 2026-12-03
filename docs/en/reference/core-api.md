@@ -8,7 +8,7 @@ The main `dougong` package is the actual kernel. Its default surface exposes one
 | --- | --- |
 | 契约 / Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
-| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue` |
+| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `LifetimeOwnership`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
@@ -29,6 +29,8 @@ Contract identities use their own data fields. A token from another JavaScript r
 `Plugin<Configuration, Requires, Provides, ConfigurationInput>` pairs the actual `requires` and `provides` declarations with `setup`. Nonempty mappings require their declaration fields, and callbacks cannot infer undeclared dependencies or provisions. Mappings accept only finite, definite, required string keys; an individual Service token in `provides` cannot independently choose a union branch either. Define complete Plugins before selecting between branches. Declare optional Services with `optional(token)` rather than optional alias fields.
 
 Without a `configuration` schema, `ConfigurationInput` must be directly assignable to `Configuration`; ordinary callers declare the same configuration type for both. Incompatible input and output require an actual Standard Schema: installation accepts its input, and `setup` receives a deeply readonly view of its output. Use `PluginAuthoring<...>` when annotating the input to `definePlugin`.
+
+Use `ReadonlyConfiguration<T>` for the deeply readonly view of captured configuration data.
 
 `AnyPlugin` is an erased declaration boundary and proves no particular configuration or Service value type. Loaders use `capturePluginDeclaration` from `dougong/advanced` to accept unknown module data without asserting it to a concrete `Plugin<...>`.
 

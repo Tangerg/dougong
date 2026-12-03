@@ -59,6 +59,21 @@ describe("manifest declarations", () => {
     expect(Object.isFrozen(manifest.dependencies)).toBe(true);
   });
 
+  it("validates a frozen foreign declaration on each submission", () => {
+    let version = "1.0.0";
+    const input = Object.freeze({
+      name: "foreign",
+      get version() {
+        return version;
+      },
+    });
+    expect(defineManifest(input).version).toBe("1.0.0");
+    version = "invalid";
+    expect(() => defineManifest(input)).toThrow(
+      expect.objectContaining({ code: "MANIFEST_INVALID" }),
+    );
+  });
+
   it("normalizes defaults without accepting undeclared fields", () => {
     expect(defineManifest({ name: "defaults", version: "1.0.0" }).activation).toEqual(["startup"]);
     expect(() =>
@@ -112,7 +127,7 @@ describe("manifest declarations", () => {
     const input = { name: "consumer", version: "1.0.0", dependencies };
     const manifest = defineManifest(input);
     expect(Object.keys(manifest.dependencies)).toEqual(Object.keys(dependencies));
-    expect(Object.getPrototypeOf(manifest.dependencies)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(manifest.dependencies)).toBeNull();
     expect(() => defineManifest({ ...input, dependencies: { ["__proto__"]: "broken" } })).toThrow(
       expect.objectContaining({ code: "MANIFEST_INVALID" }),
     );
@@ -120,14 +135,17 @@ describe("manifest declarations", () => {
     const modules = new Map(
       ["consumer", ...Object.keys(dependencies)].map((name) => [name, emptyPlugin(name)]),
     );
-    const { platform } = fixture(modules);
-    const root = await select(platform, "consumer", "consumer", manifest);
+    const { platform, host } = fixture(modules);
+    const artifact = platform.catalog.add({ reference: "consumer", revision: "r1", manifest });
+    expect(artifact.manifest).toBe(manifest);
+    const [root] = await platform.select([artifact]);
     expect(
       platform.preview([root]).blockers.map((blocker) => blocker.dependencyPath.at(-1)),
     ).toEqual(Object.keys(dependencies));
     for (const name of Object.keys(dependencies)) await select(platform, name, name);
     await platform.activate([root]);
-    expect(root.activeOrigin?.manifest.dependencies).toEqual(manifest.dependencies);
+    expect(root.activeOrigin?.manifest).toBe(manifest);
+    expect(host.installation(root.id)?.origin).toBe(root.activeOrigin);
     await platform[Symbol.asyncDispose]();
   });
 

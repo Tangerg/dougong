@@ -6,6 +6,10 @@ Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages 
 
 Pass captured declarations to `MemoryLoader`, for example `new MemoryLoader([[reference, plugin]])`. A custom `Loader.load` returns the declaration or a promise for it. Remove the old `{ default: plugin }` wrapper. With `ImportLoader`, keep publishing the plugin as the ES module’s default export.
 
+## Read Manifest data records
+
+A validated Manifest, its dependency dictionary and its committed Artifact origin are frozen data records with a null prototype. Use `Object.hasOwn(manifest.dependencies, name)` for membership. JSON retains the same keys, values and array order.
+
 ## Declare diagnostic fields on the error
 
 Read `denial.fields.manifestName` and `denial.fields.denied` on a caught `PermissionDeniedError`. Remove the field-name argument from `RecordedFailure.capture(error)` and `new RecordedFailure(error)`. Producers that need custom fields can declare them when constructing the error.

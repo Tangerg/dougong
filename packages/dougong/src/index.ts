@@ -36,7 +36,11 @@ export {
   type ProvidedServices,
   type InstanceMetadata,
 } from "./composition/plugin.js";
-export { captureConfiguration, type ConfigurationValue } from "./composition/configuration.js";
+export {
+  captureConfiguration,
+  type ConfigurationValue,
+  type ReadonlyConfiguration,
+} from "./composition/configuration.js";
 export {
   describePlugin,
   type PluginDescriptor,
