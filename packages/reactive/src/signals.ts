@@ -30,7 +30,6 @@ interface ListenerSlot {
 }
 type ReactiveNode = {
   readonly version: number;
-  refresh(): void;
   subscribeInvalidation(listener: Listener): Disposable;
 };
 
@@ -126,35 +125,25 @@ function subscribeSlot(
 export function batch<T>(callback: () => SynchronousResult<T>): T {
   if (typeof callback !== "function") throw new TypeError("batch() expects a function");
   batchDepth++;
-
-  let outcome:
-    { readonly succeeded: true; readonly value: T } | { readonly succeeded: false; error: unknown };
-
+  let value: T;
   try {
-    const value = callback();
+    value = callback();
     assertSynchronous(value, "Reactive batches must be synchronous");
-    outcome = { succeeded: true, value };
-  } catch (error) {
-    outcome = { succeeded: false, error };
-  } finally {
-    batchDepth--;
-  }
-
-  if (!batchDepth) {
+  } catch (callbackError) {
     try {
-      flushPendingListeners();
-    } catch (error) {
-      outcome = outcome.succeeded
-        ? { succeeded: false, error }
-        : {
-            succeeded: false,
-            error: new AggregateError([outcome.error, error], "Reactive batch failed"),
-          };
+      finishBatch();
+    } catch (publicationError) {
+      throw new AggregateError([callbackError, publicationError], "Reactive batch failed");
     }
+    throw callbackError;
   }
+  finishBatch();
+  return value;
+}
 
-  if (!outcome.succeeded) throw outcome.error;
-  return outcome.value;
+function finishBatch() {
+  batchDepth--;
+  if (!batchDepth) flushPendingListeners();
 }
 
 export function signal<T>(initialValue: T): Signal<T> {
@@ -188,8 +177,6 @@ class SignalNode<T> implements ReactiveNode {
     return this.#version;
   }
 
-  refresh() {}
-
   subscribeInvalidation(listener: Listener) {
     return subscribeSlot(this.#listeners, listener, "dependency");
   }
@@ -200,8 +187,7 @@ class SignalNode<T> implements ReactiveNode {
     }
     if (Object.is(this.#value, value)) return;
     this.#value = value;
-    writeVersion++;
-    this.#version++;
+    this.#version = ++writeVersion;
     publish(this.#listeners);
   }
 }
@@ -353,8 +339,10 @@ class ComputedNode<T> implements ReactiveNode {
   #dependenciesChanged() {
     for (const [node, dependency] of this.#dependencies) {
       // An old edge may now be cyclic. Reevaluate the actual branch before recording a failure.
-      if (node instanceof ComputedNode && node.#evaluationDepth !== undefined) return true;
-      node.refresh();
+      if (node instanceof ComputedNode) {
+        if (node.#evaluationDepth !== undefined) return true;
+        node.refresh();
+      }
       if (dependency.version !== node.version) return true;
     }
     return this.#invalidatedAt > this.#checkedAt;
