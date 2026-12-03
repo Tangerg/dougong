@@ -212,9 +212,9 @@ Platform 提交选择时捕获数组、验证已签发的 Artifact 并检查名�
 
 `platform.remove(...registrations)` 只是 `platform.activate([], { remove })` 的另一种写法，`pnpm docs:check` 只是转发 `pnpm docs:build`。两者都已删除，调用方、文档和 CI 直接使用唯一入口。移除与激活共用一次计划、准入和提交，因此不需要第二个命令名承载相同语义。
 
-## Platform 通过 `onError` 报告观察失败
+## Host 负责投递观察错误
 
-Platform 只报告诊断订阅者的失败。它与 Host 的 `onError` 使用同一形态：一个可以返回 Promise 的普通函数，构造时捕获一次。默认值是 `console.error`；Console 方法是命名空间操作，不依赖接收者，库代码因此不直接调用 `console`。Platform 不再拥有日志端口，`isLogger` 和 `captureLogger` 也随之离开公开 API。
+Host 捕获应用配置的错误与日志接收方。Core 诊断、贡献视图以及同一 Host 上的 Platform 都向这一个出口报告观察失败。Platform 直接把可脱离接收者调用的 `host.reportError` 交给快照发布器。应用配置的接收方抛错或拒绝时，Host 日志同时获得原错误和上报错误。Platform 的选择、激活和释放仍向其调用者返回各自的命令结果。
 
 ## 选择时效由操作信号负责
 

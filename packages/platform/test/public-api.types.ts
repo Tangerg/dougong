@@ -3,7 +3,6 @@ import { expectTypeOf } from "vitest";
 import {
   createHost,
   definePlugin,
-  type HostOptions,
   type InstallationOptions,
   type InstallationSnapshot,
   type ErrorSnapshot,
@@ -69,11 +68,8 @@ const platform = createPlatform({
   host: createHost(),
   apiVersion: "1.0.0",
   load: memoryLoader([["module", plugin]]),
-  async onError() {},
 });
-expectTypeOf<NonNullable<PlatformOptions<unknown>["onError"]>>().toEqualTypeOf<
-  NonNullable<HostOptions["onError"]>
->();
+expectTypeOf<"onError">().not.toExtend<keyof PlatformOptions<unknown>>();
 
 const declaration = {
   name: plugin.name,

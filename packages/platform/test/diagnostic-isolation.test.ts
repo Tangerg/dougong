@@ -43,20 +43,19 @@ it("projects selection changes and keeps earlier snapshots of the bound installa
 });
 
 it("keeps a committed selection independent of a failed diagnostic read", async () => {
-  const host = createHost();
+  const report = vi.fn<(error: unknown) => void>();
+  const host = createHost({ onError: report });
   const failure = new Error("Host diagnostic projection is unavailable");
   let unreadable = false;
   const source = withDiagnosticReader(host, () => {
     if (unreadable) throw failure;
     return host.diagnostics.get();
   });
-  const report = vi.fn<(error: unknown) => void>();
   const platform = createPlatform({
     id: "selection-diagnostic-isolation",
     host: source,
     apiVersion: "1.0.0",
     load: memoryLoader<string>([]),
-    onError: report,
   });
   const artifact = add(platform, "sample", "sample");
   const subscription = platform.diagnostics.subscribe(() => undefined);
@@ -102,7 +101,6 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
     host: source,
     apiVersion: "1.0.0",
     load: memoryLoader([["sample", plugin]]),
-    onError: report,
   });
   const registration = await select(platform, "sample", "sample");
   await host.start();
@@ -128,14 +126,14 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
 });
 
 it("cancels admitted loading and completes disposal while a diagnostic reader is failing", async () => {
-  const host = createHost();
+  const report = vi.fn<(error: unknown) => void>();
+  const host = createHost({ onError: report });
   const failure = new Error("Host diagnostics failed before cancellation");
   let unreadable = false;
   const source = withDiagnosticReader(host, () => {
     if (unreadable) throw failure;
     return host.diagnostics.get();
   });
-  const report = vi.fn<(error: unknown) => void>();
   const entered = deferred();
   const loading = deferred<ReturnType<typeof emptyPlugin>>();
   const platform = createPlatform({
@@ -146,7 +144,6 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
       entered.resolve();
       return loading.promise;
     },
-    onError: report,
   });
   const registration = await select(platform, "sample", "sample");
   await host.start();

@@ -264,13 +264,12 @@ describe("Platform lifecycle", () => {
 
   it("reports observer failures without changing committed results", async () => {
     const onError = vi.fn<(error: unknown) => void>();
-    const host = createHost();
+    const host = createHost({ onError });
     const platform = createPlatform({
       id: "observer",
       host,
       apiVersion: "1.0.0",
       load: memoryLoader([["one", emptyPlugin("sample")]]),
-      onError,
     });
     const registration = await select(platform, "sample", "one");
     platform.diagnostics.subscribe(() => {
@@ -283,23 +282,6 @@ describe("Platform lifecycle", () => {
     expect(registration.status).toBe("installed");
     expect(onError).toHaveBeenCalled();
     await platform[Symbol.asyncDispose]();
-  });
-
-  it("observes rejection from the terminal error reporter", async () => {
-    const onError = vi.fn<() => Promise<never>>(() => Promise.reject(new Error("sink failed")));
-    const platform = createPlatform({
-      id: "sink",
-      host: createHost(),
-      apiVersion: "1.0.0",
-      load: memoryLoader([]),
-      onError,
-    });
-    platform.diagnostics.subscribe(() => {
-      throw new Error("observer failed");
-    });
-    await platform[Symbol.asyncDispose]();
-    await nextTurn();
-    expect(onError).toHaveBeenCalled();
   });
 
   it("captures options instead of following later replacement of the caller's record", async () => {
@@ -379,7 +361,8 @@ describe("Platform lifecycle", () => {
     { host: { ...createHost(), group: undefined } },
     { load: {} },
     { authorize: {} },
-    { onError: {} },
+    { host: { ...createHost(), reportError: undefined } },
+    { onError: () => {} },
   ])("validates Platform constructor capabilities", (override) => {
     const options = {
       id: "validation",

@@ -90,7 +90,7 @@ If a caller aborts during validation or final admission, Platform releases the c
 
 Registrations affected by one failed activation share one detached error snapshot. Withdrawing the last loading waiter detaches Platform’s continuation from the external promise: even if an adapter never settles, successful disposal no longer retains the Artifact or its delivery ports.
 
-Registration status follows the command executing in Core, including removal during Platform disposal, even if an older request is still loading. Manifest dependency traversal uses an explicit stack; a cycle report contains the closed cycle itself. Platform IDs, Manifest names and dependency names must be well-formed Unicode so they can identify an Installation. `onError` is captured at construction and called as a plain function. A throw or rejection from `onError` itself is ignored, because Platform has no lower reporting boundary.
+Registration status follows the command executing in Core, including removal during Platform disposal, even if an older request is still loading. Manifest dependency traversal uses an explicit stack; a cycle report contains the closed cycle itself. Platform IDs, Manifest names and dependency names must be well-formed Unicode so they can identify an Installation. Platform sends diagnostic observer failures to `host.reportError(error)`. Platforms sharing a Host use the same `HostOptions.onError`. If the callback throws or rejects, the Host log receives an `AggregateError` containing both failures.
 
 An activation waiting in the admission or commit queue can be withdrawn through `AbortSignal` while an earlier command is still waiting on application code.
 

@@ -173,7 +173,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #session: PlatformSession<Reference>;
 
   constructor(options: PlatformOptions<Reference>) {
-    const { id, apiVersion, host, group, load, authorize, report } =
+    const { id, apiVersion, host, group, load, authorize, reportError } =
       capturePlatformOptions(options);
     this.id = id;
     this.apiVersion = apiVersion;
@@ -188,7 +188,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.catalog = this.#catalog.facade;
     this.#hostSnapshot = host.diagnostics.get();
     let previous: PlatformSnapshot | undefined;
-    this.#publisher = new SnapshotPublisher(() => (previous = this.#snapshot(previous)), report);
+    this.#publisher = new SnapshotPublisher(
+      () => (previous = this.#snapshot(previous)),
+      reportError,
+    );
     this.#hostObservation = new HostObservation(host.diagnostics, this.#synchronize.bind(this));
     this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
     Object.freeze(this);

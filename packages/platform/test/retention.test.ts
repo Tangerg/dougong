@@ -22,14 +22,12 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
   async function rejectDisposal() {
     const load = () => definePlugin({ name: "sample", setup() {} });
     const authorize = () => {};
-    const onError = () => {};
     const platform = createPlatform({
       id: "failed-withdrawal",
       host: observed,
       apiVersion: "1.0.0",
       load,
       authorize,
-      onError,
     });
     await expect(platform[Symbol.asyncDispose]()).rejects.toBe(failure);
     return {
@@ -38,7 +36,6 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
         platform: new WeakRef(platform),
         load: new WeakRef(load),
         authorize: new WeakRef(authorize),
-        onError: new WeakRef(onError),
         withdrawal,
       },
     };
@@ -182,14 +179,13 @@ it("releases loading, admission and error reporting callbacks while application 
     const load = () => definePlugin({ name: "sample", setup() {} });
     const authorize = () => {};
     const onError = () => {};
-    const host = createHost();
+    const host = createHost({ onError });
     const platform = createPlatform({
       id: "retained",
       host,
       apiVersion: "1.0.0",
       load,
       authorize,
-      onError,
     });
     await platform.activate([await select(platform, "sample", "one")]);
     await platform[Symbol.asyncDispose]();

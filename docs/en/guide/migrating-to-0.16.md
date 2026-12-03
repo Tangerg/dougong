@@ -108,12 +108,13 @@ Members of Host, ChangeSet, snapshot and contribution views, event and contribut
 await platform.activate([], { remove: [obsolete] });
 ```
 
-## Receive Platform error reports through `onError`
+## Configure Platform error reporting on the Host
 
-`PlatformOptions.logger` is replaced by `onError?: (error) => Awaitable<void>`, the same shape as `HostOptions.onError`. Platform only reports observer failures and never needed four log methods. Without the option it still writes to `console.error`. `isLogger` from `dougong` and `captureLogger` from `dougong/advanced` are removed with it; `Logger` describes only the plugin's `context.logger` and no longer takes a type parameter.
+Move the Platform constructor’s `onError` or former `logger` to `createHost`. Configure it once per Host. When `onError` is omitted, observer failures go to the Host log. If a custom callback throws or rejects, the log receives an `AggregateError` with both the observer and callback failures. Custom Host doubles must also supply a detachable `reportError(error)` function. The former `isLogger` and `captureLogger` exports were removed. `Logger` describes the plugin’s `context.logger`.
 
 ```ts
-const platform = createPlatform({ id, host, apiVersion, load, onError: (error) => log.error(error) });
+const host = createHost({ onError: (error) => log.error(error) });
+const platform = createPlatform({ id, host, apiVersion, load });
 ```
 
 ## Install the first declarations through a Plan

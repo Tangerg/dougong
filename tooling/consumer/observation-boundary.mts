@@ -1,3 +1,4 @@
+import { createPlatform, memoryLoader } from "@dougongjs/platform";
 import { asyncDisposeSymbol, createHost, disposeSymbol } from "dougong";
 import { batchSnapshotNotifications, SnapshotPublisher } from "dougong/advanced";
 
@@ -34,8 +35,20 @@ export async function verifyObservationBoundary() {
       throw new Error("Packed observation changed the committed Host outcome");
     }
     batchSnapshotNotifications(() => publisher.invalidate());
+    const platformFailure = new Error("Packed Platform observer failed");
+    const platform = createPlatform({
+      id: "packed-reporting",
+      host,
+      apiVersion: "1.0.0",
+      load: memoryLoader([]),
+    });
+    platform.diagnostics.subscribe(() => {
+      if (platform.status === "disposed") throw platformFailure;
+    });
+    await platform[asyncDisposeSymbol]();
     if (
-      hostFailures.length !== 0 ||
+      hostFailures.length !== 1 ||
+      hostFailures[0] !== platformFailure ||
       foreignFailures.length !== 2 ||
       foreignFailures.some((failure) => failure !== observerFailure)
     ) {

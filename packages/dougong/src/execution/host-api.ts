@@ -34,6 +34,7 @@ export interface Host {
   readonly status: HostStatus;
   readonly stateRevision: number;
   readonly diagnostics: SnapshotView<HostSnapshot>;
+  readonly reportError: (error: unknown) => void;
   readonly change: () => ChangeSet;
   readonly plan: (change: ChangeSet, signal?: AbortSignal) => Promise<Plan>;
   readonly apply: (plan: Plan, signal?: AbortSignal) => Promise<ApplyResult>;

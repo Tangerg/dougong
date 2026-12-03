@@ -15,7 +15,7 @@ const hostOptionFields = recordFields<HostOptions>()(
 export interface CapturedHostOptions {
   readonly name: string;
   readonly log: (record: HostLogRecord) => unknown;
-  readonly report: (error: unknown) => void;
+  readonly reportError: (error: unknown) => void;
   readonly shutdownTimeoutMilliseconds: number | undefined;
   readonly restorationTimeoutMilliseconds: number | undefined;
 }
@@ -41,7 +41,7 @@ export function captureHostOptions(options: HostOptions): CapturedHostOptions {
   return Object.freeze({
     name,
     log,
-    report: createReporter(input.onError, log),
+    reportError: createReporter(input.onError, log),
     shutdownTimeoutMilliseconds,
     restorationTimeoutMilliseconds,
   });

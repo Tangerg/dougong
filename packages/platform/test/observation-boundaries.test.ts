@@ -14,13 +14,12 @@ it.each(["select", "activate", "dispose"] as const)(
       throw observerFailure;
     });
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost();
+    const host = createHost({ onError: report });
     const platform = createPlatform({
       id: "notifications",
       host,
       apiVersion: "1.0.0",
       load: memoryLoader([["sample", emptyPlugin("sample")]]),
-      onError: report,
     });
     const artifact = add(platform, "sample", "sample");
     const registration =
@@ -81,10 +80,9 @@ it.each(["after activation", "during notification"] as const)(
     const report = vi.fn<(error: unknown) => void>();
     const platform = createPlatform({
       id: "notifications",
-      host: createHost(),
+      host: createHost({ onError: report }),
       apiVersion: "1.0.0",
       load: memoryLoader([["sample", emptyPlugin("sample")]]),
-      onError: report,
     });
     const registration = await select(platform, "sample", "sample");
     let observed = false;
@@ -133,14 +131,13 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
   const resume = deferred<ReturnType<typeof emptyPlugin>>();
   const platform = createPlatform({
     id: "cancel-notifications",
-    host: createHost(),
+    host: createHost({ onError: report }),
     apiVersion: "1.0.0",
     load(_reference: string, signal: AbortSignal) {
       signal.addEventListener("abort", () => publisher.invalidate(), { once: true });
       entered.resolve();
       return resume.promise;
     },
-    onError: report,
   });
   const registration = await select(platform, "sample", "initial");
   const activation = platform.activate([registration]).catch((error: unknown) => error);

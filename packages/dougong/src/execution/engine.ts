@@ -59,7 +59,7 @@ const transitionPhase = { start: "starting", stop: "stopping", change: "changing
 
 export class Engine {
   readonly name: string;
-  readonly #report: (error: unknown) => void;
+  readonly reportError: (error: unknown) => void;
   readonly #restorationTimeoutMilliseconds: number | undefined;
   readonly #environment: InstanceEnvironment;
   readonly #contracts = new ContractRegistry();
@@ -82,16 +82,16 @@ export class Engine {
   constructor(options: HostOptions) {
     const captured = captureHostOptions(options);
     this.name = captured.name;
-    this.#report = captured.report;
+    this.reportError = captured.reportError;
     this.#restorationTimeoutMilliseconds = captured.restorationTimeoutMilliseconds;
-    this.#contributions = new ContributionRegistry(this.#report);
+    this.#contributions = new ContributionRegistry(this.reportError);
     this.#environment = Object.freeze({
       hostName: captured.name,
       log: captured.log,
       events: new EventHub(),
       contributions: this.#contributions,
       shutdownTimeoutMilliseconds: captured.shutdownTimeoutMilliseconds,
-      report: this.#report,
+      report: this.reportError,
       releaseFailed: (instance: Instance, failure: ReleaseFailure) =>
         this.#releaseFailed(instance, failure),
       changed: (instance: Instance) => this.#instanceChanged(instance),
@@ -105,7 +105,7 @@ export class Engine {
       graph: InstallationGraph.empty(),
       phase: "stopped",
     });
-    this.#publisher = new SnapshotPublisher(() => this.#snapshot(), this.#report);
+    this.#publisher = new SnapshotPublisher(() => this.#snapshot(), this.reportError);
     Object.freeze(this);
   }
 
@@ -345,7 +345,7 @@ export class Engine {
     for (const record of prepared.affected) retained.delete(record);
     const instances = new Map(retained);
     const scope = { graph: prepared.graph, instances };
-    const failures = new PreparationFailures(this.#report);
+    const failures = new PreparationFailures(this.reportError);
     try {
       await this.#prepare(scope, prepared.candidateLayers, writer, failures, transition);
       transition.checkpoint();
@@ -473,7 +473,7 @@ export class Engine {
     this.#requireHealthy();
     const instances = new Map(retained);
     const scope = { graph: previous.graph, instances };
-    const failures = new PreparationFailures(this.#report);
+    const failures = new PreparationFailures(this.reportError);
     const writer = this.#contracts.writer(previous.graph.contractKinds);
     try {
       transition.beginRestoration(this.#restorationTimeoutMilliseconds);
@@ -632,12 +632,12 @@ export class Engine {
 
   #reportReleaseFailure(instance: Instance, error: unknown) {
     if (!this.#isQuarantined()) {
-      void this.#quarantine([error], undefined, "release").then(this.#report, this.#report);
+      void this.#quarantine([error], undefined, "release").then(this.reportError, this.reportError);
       return;
     }
     this.#appendFailures([error]);
     this.#notify();
-    this.#report(
+    this.reportError(
       this.#transitionError(
         "Instance release failed after Host quarantine",
         error,

@@ -108,12 +108,13 @@ Host、ChangeSet、快照与贡献视图、事件与贡献操作、Platform、Ca
 await platform.activate([], { remove: [obsolete] });
 ```
 
-## 用 `onError` 接收 Platform 的错误报告
+## 在 Host 上配置 Platform 的错误报告
 
-`PlatformOptions.logger` 已由 `onError?: (error) => Awaitable<void>` 取代，形态与 `HostOptions.onError` 相同。Platform 只报告观察者的失败，不需要四个日志方法。缺省时仍写入 `console.error`。`dougong` 的 `isLogger` 与 `dougong/advanced` 的 `captureLogger` 随之移除；`Logger` 只描述插件上下文中的 `context.logger`，不再带类型参数。
+将 Platform 构造参数中的 `onError` 或旧 `logger` 移到 `createHost`。同一 Host 只配置一次。省略 `onError` 时，观察者的错误交给 Host 日志。自定义回调抛错或拒绝时，日志收到包含原错误和回调错误的 `AggregateError`。自定义 Host 测试替身也须提供可独立调用的 `reportError(error)`。原有的 `isLogger` 和 `captureLogger` 已移除。`Logger` 描述插件的 `context.logger`。
 
 ```ts
-const platform = createPlatform({ id, host, apiVersion, load, onError: (error) => log.error(error) });
+const host = createHost({ onError: (error) => log.error(error) });
+const platform = createPlatform({ id, host, apiVersion, load });
 ```
 
 ## 通过 Plan 提交首次安装
