@@ -211,7 +211,7 @@ describe("resource acquisition with explicit waiter retirement", () => {
     });
     const release = Promise.withResolvers<void>();
     const resource = { id: "transferred" };
-    const dispose = vi.fn((_value: object) => release.promise);
+    const dispose = vi.fn<(value: object) => Promise<void>>(() => release.promise);
     const waiter = generation.spawn(() =>
       acquireForLifetime(generation, operations, () => Promise.resolve(resource), dispose),
     );
@@ -580,7 +580,7 @@ describe("acquisition failure ownership", () => {
       });
       const value = { id: "connection" };
       const releaseFailure = new Error("connection close failed");
-      const dispose = vi.fn((_value: object) => {
+      const dispose = vi.fn<(value: object) => void>(() => {
         if (outcome === "release failed") throw releaseFailure;
       });
       await destination.start();
@@ -595,16 +595,15 @@ describe("acquisition failure ownership", () => {
           dispose,
         );
         const refused = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
-        if (outcome === "released") {
-          expect(result).toEqual({ status: "failed", error: refused });
-          await host.stop();
-        } else {
-          expect(result).toMatchObject({
-            status: "failed",
-            error: { errors: [refused, releaseFailure] },
-          });
-          await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
-        }
+        const expectedError =
+          outcome === "released" ? refused : { errors: [refused, releaseFailure] };
+        expect(result).toMatchObject({ status: "failed", error: expectedError });
+        const [shutdown] = await Promise.allSettled([host.stop()]);
+        expect(shutdown).toMatchObject(
+          outcome === "released"
+            ? { status: "fulfilled" }
+            : { status: "rejected", reason: { code: "HOST_QUARANTINED" } },
+        );
         expect(dispose).toHaveBeenCalledExactlyOnceWith(value);
       } finally {
         finish.resolve();
