@@ -72,12 +72,12 @@ it("publishes a changed contribution key even when both values are undefined", a
   const old = store.stage("owner/old", undefined, owner, () => undefined);
   owner.publish();
   const changed = vi.fn<() => void>();
-  using _subscription = store.subscribe(changed, owner);
+  using _subscription = store.view(owner).subscribe(changed);
   registry.beginBatch();
   old[Symbol.dispose]();
   store.stage("owner/new", undefined, owner, () => undefined);
   registry.endBatch();
-  expect(store.snapshot()).toEqual(["owner/new"]);
+  expect(store.snapshot.get()).toEqual(["owner/new"]);
   expect(await store.use("owner/new", (value) => value)).toBeUndefined();
   expect(changed).toHaveBeenCalledOnce();
   await owner.stop();

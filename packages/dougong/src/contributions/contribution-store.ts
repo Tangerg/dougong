@@ -79,7 +79,6 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
   readonly #publisher: SnapshotPublisher<ReadonlyArray<string>>;
   #snapshot: ReadonlyArray<string> = Object.freeze([]);
   #views = 0;
-  #subscriptions = 0;
   #hostView:
     { readonly view: ContributionView<T>; readonly state: ContributionViewState<T> } | undefined;
   #released = false;
@@ -154,24 +153,8 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     return { owner: claim.owner, value: claim.publication.value };
   }
 
-  snapshot() {
-    return this.#publisher.view.get();
-  }
-
-  subscribe(listener: () => void, owner?: Lifetime) {
-    if (!owner) return this.#publisher.view.subscribe(listener);
-    return owner.registerSynchronousCleanup(() => {
-      const subscription = this.#publisher.view.subscribe(listener);
-      this.#subscriptions++;
-      return () => {
-        try {
-          subscription[disposeSymbol]();
-        } finally {
-          this.#subscriptions--;
-          this.#releaseIfUnused();
-        }
-      };
-    });
+  get snapshot() {
+    return this.#publisher.view;
   }
 
   publishClaim(id: string, contribution: ContributionRecord<T>) {
@@ -226,18 +209,9 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     return claim;
   }
 
-  // A store stays reachable while claims, views or subscriptions can still use it. Seal release
-  // before disposing the publisher because disposal can reenter the release check.
+  // Owned subscriptions close before their view's Lifetime releases the store.
   #releaseIfUnused() {
-    if (
-      this.#released ||
-      this.#hostView ||
-      this.#claims.size ||
-      this.#subscriptions ||
-      this.#views
-    ) {
-      return;
-    }
+    if (this.#released || this.#hostView || this.#claims.size || this.#views) return;
     this.#released = true;
     try {
       this.#publisher[disposeSymbol]();

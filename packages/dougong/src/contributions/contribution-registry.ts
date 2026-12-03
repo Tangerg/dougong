@@ -94,10 +94,8 @@ export class ContributionRegistry {
   }
 
   #invalidate(store: SnapshotBatchMember) {
-    this.#invalidated.add(store);
-    if (this.#batchDepth) return;
-    this.#invalidated.delete(store);
-    store.publishSnapshot();
+    if (this.#batchDepth) this.#invalidated.add(store);
+    else store.publishSnapshot();
   }
 }
 

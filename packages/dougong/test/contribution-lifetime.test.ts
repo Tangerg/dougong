@@ -3,7 +3,7 @@ import { ContributionStore } from "../src/contributions/contribution-store";
 import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
 
 it.each(["Error", "undefined"] as const)(
-  "keeps a subscription's failed %s release owned and rethrows its original outcome",
+  "retains the last view's failed %s release after its subscriptions close",
   async (reason) => {
     const failure = reason === "Error" ? new Error("Store release failed") : undefined;
     const releaseFailed = vi.fn<(failure: ReleaseFailure) => void>();
@@ -19,30 +19,22 @@ it.each(["Error", "undefined"] as const)(
       { invalidate: (current) => current.publishSnapshot(), release },
       () => undefined,
     );
-    const subscription = store.subscribe(() => undefined, owner);
-    const dispose = () => {
-      try {
-        subscription[Symbol.dispose]();
-      } catch (error) {
-        return error;
-      }
-      throw new Error("Expected subscription disposal to fail");
-    };
-    try {
-      for (const outcome of Array.from({ length: 2 }, dispose)) {
-        expect(outcome).toBe(failure);
-      }
-      expect(release).toHaveBeenCalledOnce();
-      expect(releaseFailed).toHaveBeenCalledExactlyOnceWith({
-        owner,
-        kind: "cleanup",
-        error: failure,
-      });
-      expect(owner.snapshot().cleanups).toBe(1);
-    } finally {
-      await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
-    }
-    expect(dispose()).toBe(failure);
+    const view = store.view(owner);
+    const first = view.subscribe(() => undefined);
+    const second = view.subscribe(() => undefined);
+    first[Symbol.dispose]();
+    expect(release).not.toHaveBeenCalled();
+
+    const stopped = owner.stop();
+    await expect(stopped).rejects.toMatchObject({ errors: [failure] });
+    expect(owner.stop()).toBe(stopped);
+    expect(releaseFailed).toHaveBeenCalledExactlyOnceWith({
+      owner,
+      kind: "cleanup",
+      error: failure,
+    });
+    expect(owner.snapshot().cleanups).toBe(1);
+    second[Symbol.dispose]();
     expect(release).toHaveBeenCalledOnce();
   },
 );

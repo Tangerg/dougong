@@ -1,6 +1,6 @@
 import { DougongError, lifetimeDisposedCode } from "../contracts/errors.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import type { Awaitable, Disposable } from "../contracts/resource.js";
+import { disposeSymbol, type Awaitable, type Disposable } from "../contracts/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
 
 // A synchronous borrow for readers that hold a value across renders instead of inside a callback.
@@ -17,8 +17,7 @@ export interface ContributionView<T> extends SnapshotView<ReadonlyArray<string>>
 }
 
 export interface ContributionSource<T> extends Pick<ContributionView<T>, "use" | "retain"> {
-  snapshot(): ReadonlyArray<string>;
-  subscribe(listener: () => void, owner?: Lifetime): Disposable;
+  readonly snapshot: SnapshotView<ReadonlyArray<string>>;
 }
 
 interface ActiveViewBinding<T> {
@@ -65,17 +64,20 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
   #read() {
     const current = this.#state.binding;
     if (current?.phase === "sealed") return current.snapshot;
-    return this.#requireBinding().source.snapshot();
+    return this.#requireBinding().source.snapshot.get();
   }
 
   #subscribe(listener: () => void) {
-    const binding = this.#requireBinding();
+    const { source, owner } = this.#requireBinding();
     if (typeof listener !== "function")
       throw new TypeError("Contribution subscriber must be a function");
-    return binding.source.subscribe(() => {
-      if (binding.owner && !binding.owner.acceptsWork) return;
-      return listener();
-    }, binding.owner);
+    if (!owner) return source.snapshot.subscribe(listener);
+    return owner.registerSynchronousCleanup(() => {
+      const subscription = source.snapshot.subscribe(() => {
+        if (owner.acceptsWork) return listener();
+      });
+      return () => subscription[disposeSymbol]();
+    });
   }
 
   #requireBinding() {

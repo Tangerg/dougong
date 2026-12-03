@@ -52,7 +52,7 @@ describe("ContributionStore invariants", () => {
     const lifetime = owner();
     const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
     contribution.update(2);
-    expect(store.snapshot().length).toBe(0);
+    expect(store.snapshot.get().length).toBe(0);
     lifetime.publish();
     expect(await store.use("owner/item", (value) => value)).toBe(2);
     contribution.update(1);
@@ -70,8 +70,9 @@ describe("ContributionStore invariants", () => {
     const listener = () => {
       notifications++;
     };
-    const first = store.subscribe(listener, lifetime);
-    const second = store.subscribe(listener, lifetime);
+    const view = store.view(lifetime);
+    const first = view.subscribe(listener);
+    const second = view.subscribe(listener);
     lifetime.publish();
     expect(notifications).toBe(2);
     first[Symbol.dispose]();
@@ -97,16 +98,16 @@ describe("ContributionStore invariants", () => {
     const lifetime = owner();
     const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
     let subscription!: Disposable;
-    subscription = store.subscribe(() => {
+    subscription = store.view(lifetime).subscribe(() => {
       contribution[Symbol.dispose]();
       subscription[Symbol.dispose]();
-    }, lifetime);
+    });
     lifetime.publish();
-    expect(store.snapshot().length).toBe(0);
-    expect(releases).toBe(1);
+    expect(store.snapshot.get().length).toBe(0);
+    expect(releases).toBe(0);
     subscription[Symbol.dispose]();
-    expect(releases).toBe(1);
     await lifetime.stop();
+    expect(releases).toBe(1);
   });
 
   it("keeps publication committed and surfaces a failing reporter once", async () => {
@@ -125,9 +126,9 @@ describe("ContributionStore invariants", () => {
     );
     const lifetime = owner();
     const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
-    const subscription = store.subscribe(() => {
+    const subscription = store.view(lifetime).subscribe(() => {
       throw subscriberFailure;
-    }, lifetime);
+    });
     lifetime.publish();
     expect(report).toHaveBeenCalledExactlyOnceWith(subscriberFailure);
     expect(terminalReports).toHaveLength(1);
@@ -155,12 +156,12 @@ describe("ContributionStore invariants", () => {
     const firstStore = registry.store<number>(extensionPoint("contribution/batch-first"));
     const secondStore = registry.store<number>(extensionPoint("contribution/batch-second"));
     const lifetime = owner();
-    const firstSubscription = firstStore.subscribe(() => {
+    const firstSubscription = firstStore.view(lifetime).subscribe(() => {
       throw firstFailure;
-    }, lifetime);
-    const secondSubscription = secondStore.subscribe(() => {
+    });
+    const secondSubscription = secondStore.view(lifetime).subscribe(() => {
       throw secondFailure;
-    }, lifetime);
+    });
     firstStore.stage("owner/item", 1, lifetime, () => undefined);
     secondStore.stage("owner/item", 2, lifetime, () => undefined);
     registry.beginBatch();
@@ -237,7 +238,7 @@ describe("ContributionStore invariants", () => {
 
     const retained = createRetainedStore();
     await expectCollected({ reporter: retained.reporter });
-    expect(retained.store.snapshot()).toEqual([]);
+    expect(retained.store.snapshot.get()).toEqual([]);
     expect(retained.view.get()).toEqual([]);
   });
 });

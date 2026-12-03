@@ -480,7 +480,7 @@ describe("structured lifetime", () => {
     registry.scope(owner, "owner:1", () => undefined).add(token, "nested:2/item", 1);
     registry.scope(owner, "owner:1/nested:2", () => undefined).add(token, "item", 2);
     owner.publish();
-    expect([...registry.store<number>(token).snapshot()]).toEqual([
+    expect([...registry.store<number>(token).snapshot.get()]).toEqual([
       "owner:1/nested:2%2Fitem",
       "owner:1%2Fnested:2/item",
     ]);
@@ -494,15 +494,15 @@ describe("structured lifetime", () => {
     const contribution = store.stage("owner/item", undefined, owner, () => undefined);
     owner.publish();
     expect(
-      await Promise.all(store.snapshot().map((id) => store.use(id, (value) => value))),
+      await Promise.all(store.snapshot.get().map((id) => store.use(id, (value) => value))),
     ).toEqual([undefined]);
     contribution.update(1);
     expect(
-      await Promise.all(store.snapshot().map((id) => store.use(id, (value) => value))),
+      await Promise.all(store.snapshot.get().map((id) => store.use(id, (value) => value))),
     ).toEqual([1]);
     contribution.update(undefined);
     expect(
-      await Promise.all(store.snapshot().map((id) => store.use(id, (value) => value))),
+      await Promise.all(store.snapshot.get().map((id) => store.use(id, (value) => value))),
     ).toEqual([undefined]);
     await owner.stop();
   });
