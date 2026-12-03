@@ -28,19 +28,27 @@ interface StoreCallbacks {
   readonly release: (store: SnapshotBatchMember) => void;
 }
 
-// A retained handle releases its claim and store when withdrawal revokes the writer.
-function contributionWriter<T>(id: string, withdraw: () => void, write: (value: T) => void) {
-  let update: typeof write | undefined = write;
+function contributionPublication<T>(
+  id: string,
+  withdraw: () => void,
+  operations: { update(value: T): void; publish(): void; remove(): void },
+) {
+  let active: typeof operations | undefined = operations;
   return {
     handle: Object.freeze({
       update(value: T) {
-        if (!update) throw new TypeError(`Contribution '${id}' has been disposed`);
-        update(value);
+        if (!active) throw new TypeError(`Contribution '${id}' has been disposed`);
+        active.update(value);
       },
       [disposeSymbol]: withdraw,
     }) satisfies Contribution<T>,
-    revoke() {
-      update = undefined;
+    // Lifetime invokes these hooks only while it owns the publication. A failed withdrawal
+    // keeps its receipt, so revoke the whole binding before notifying the store.
+    publish: () => active!.publish(),
+    [disposeSymbol]() {
+      const current = active!;
+      active = undefined;
+      current.remove();
     },
   };
 }
@@ -79,17 +87,11 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
         remember();
         const claim: Claim<T> = { owner, current: { value }, publication: "staged" };
         this.#claims.set(id, claim);
-        const writer = contributionWriter<T>(id, withdraw, (next) =>
-          this.#updateClaim(claim, next),
-        );
-        return {
-          handle: writer.handle,
+        return contributionPublication<T>(id, withdraw, {
+          update: (next) => this.#updateClaim(claim, next),
           publish: () => this.#publishClaim(id, claim),
-          [disposeSymbol]: () => {
-            writer.revoke();
-            this.#removeClaim(id, claim);
-          },
-        };
+          remove: () => this.#removeClaim(id, claim),
+        });
       });
     } catch (error) {
       this.#releaseIfUnused();

@@ -220,6 +220,35 @@ describe("ContributionStore invariants", () => {
     await lifetime.stop();
   });
 
+  it("retains a withdrawal failure without retaining the removed value through its handle", async () => {
+    const failure = new Error("withdrawal failed");
+    function withdraw() {
+      let fail = false;
+      const store = new ContributionStore<object>(
+        {
+          invalidate(current) {
+            if (fail) throw failure;
+            current.publishSnapshot();
+          },
+          release() {},
+        },
+        () => undefined,
+      );
+      const lifetime = owner();
+      const value = {};
+      const handle = store.stage("owner/item", value, lifetime, () => undefined);
+      lifetime.publish();
+      fail = true;
+      expect(() => handle[Symbol.dispose]()).toThrow(failure);
+      return { handle, lifetime, value: new WeakRef(value) };
+    }
+
+    const retained = withdraw();
+    await expectCollected({ value: retained.value });
+    expect(() => retained.handle[Symbol.dispose]()).toThrow(failure);
+    await expect(retained.lifetime.stop()).rejects.toMatchObject({ errors: [failure] });
+  });
+
   it("releases its notification reporter when its last view is sealed", async () => {
     function createRetainedStore() {
       const reporter = { report() {} };
