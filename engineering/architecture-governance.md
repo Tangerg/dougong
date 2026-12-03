@@ -523,3 +523,28 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 - 在原工作树以 Node 24.22.2、pnpm 10.14.0 运行 `pnpm check`，涵盖生成一致性、类型、lint、格式、测试覆盖率、Knip、架构、示例、公开声明、打包消费者与双语站点。
 - Node 24.22.0 和 26.10.0 分别通过 12 个受影响文件中的 200 项测试。可复跑 `pnpm test --coverage.enabled=false packages/dougong/test/{activation-plan,configuration,declaration-capture,group,staging-boundaries}.test.ts packages/platform/test/{catalog,authority-boundaries,selection,manifest,import-loader,retention,lifecycle}.test.ts`。
 - `pnpm build && pnpm check:api && pnpm check:consumer` 核验 4 个入口、136 个导出标识和 45 个错误码，并在 Node、Chromium、Firefox、WebKit 安装或加载实际发行包。两种释放符号环境均在打包消费者中运行。
+
+## 第十九轮
+
+在 `/Users/tangerg/Desktop/dougong` 的本地 `main` 上从 `d39110b3c7ccbc042e13ee3ba41c299240b2cfff` 续做。调查、修改、验证和复审均由当前 agent 完成。开始时为 `diagrams/` 和旧示例产物 `examples/dist/` 建立了文件名和 SHA-256 基线，共 61 个文件。
+
+| 提交 | 移除的维护路径 | 从真实入口观察到的行为 |
+| --- | --- | --- |
+| `c3cec75` | 删除按多张历史安装图重建退出依赖的逻辑。提供方在交出 Service 时记下消费它的实际 Instance，Engine 从尚持有的代次投影隔离义务。 | Host 中的两个 Service 绑定到同一提供方。移除消费者后可以回收其插件，提供方继续服务。替换失败和超时的用例验证了对旧代次的保护。 |
+| `8d78b92` | 删除 Platform 的错误回调选项、独立终端和吞掉上报失败的处理。诊断发布器直接使用 `host.reportError`。 | 修复前的激活产生三次观察错误，Host 接收方收到零次。修复后每项只投递一次，异步上报失败时 Host 日志同时收到原错和上报错误。 |
+| `30fb85e` | 首次安装和替换共用 `InstallationDeclaration<P>` 及同一个字段捕获入口。移除三个旧公开类型，Platform 直接传递同一份声明，示例和打包应用同步迁移。 | TypeScript 拒绝未配对的联合插件与配置。包外泛型函数直接转发声明并返回 `Installation<P>`。发布包的四个入口合计 134 个导出标识、45 个错误码。 |
+| `87f2854` | 删除重建失败后先局部清理、再进入全局清理的路径。回滚复用已清掉失败代次的执行映射。 | 暂停失败代次的清理时，旧版仍能借到独立 Service，返回 `1`。现版立即拒绝并报告 `HOST_QUARANTINED`。ESM 消费者另外验证了替换、重建和清理三项原始错误都在最终回执中，独立分支只释放一次。 |
+
+### 升级和保留的边界
+
+- 安装使用 `change.install(id, { plugin, configuration, origin }, group)`，替换使用 `change.replace(installation, declaration)`。错误接收方移到 `createHost({ onError })`，自定义 Host 替身提供可独立调用的 `reportError`。[迁移示例](../docs/guide/migrating-to-0.16.md)
+- 桌面仓外有两处固定版本的消费方。Flame 的 `apps/web/src/test/kernel.ts` 在升级 0.15.0 时将安装改成 `change.install(crypto.randomUUID(), { plugin })`。Planet 的 `frontend/src/app/composePlanet.ts` 和插件测试仍使用 0.5.0 的 `host.install`，升级时需要先建草案，指定稳定 ID，通过 Plan 提交。两个仓库继续使用各自锁定的版本。本轮未涉及持久化数据迁移。
+- 复查了 Core 的图、资源所有权、配置和错误，Platform 的 Catalog、准入、加载、激活和诊断，Reactive 的计算与资源适配，以及共享原语、示例 CLI、生成、打包、发布和双语文档。声明图的反向依赖决定应重启哪些安装。运行时绑定决定具体哪一代可以释放。加载缓存共用模块求值，激活仍须按本次 Core Plan 再授权。Reactive 的依赖失效先于外部订阅通知，资源观察交接还需等待上一代资源退出。各自保留对应的实现。
+- 发行链路继续从包清单派生入口，实际打包应用覆盖 Node 和浏览器。仓内站点用于文档展示，业务数据留在嵌入 Dougong 的应用。本次检查的受控运行入口不需要数据库转换或服务部署。
+
+### 验证与复跑
+
+- `pnpm test --coverage.enabled=false packages/dougong/test packages/platform/test` 验证 70 个文件中的 769 项测试。`pnpm examples` 运行 12 个示例，覆盖真实加载、热替换和回滚。
+- `pnpm build && pnpm check:api && pnpm check:consumer` 核对发行声明，并通过 Node、Chromium、Firefox、WebKit 运行打包消费者与两种释放符号环境。
+- Node 24.22.0 和 26.10.0 各通过 11 个文件中的 148 项测试。复跑 `pnpm test --coverage.enabled=false packages/dougong/test/{configuration,staging-boundaries,dependency-disposal,lifetime-retention,quarantine-policy,quarantine-operation-failure,execution-cancellation}.test.ts packages/platform/test/{activation,reporter,diagnostic-isolation,retention}.test.ts`。
+- 全库门禁使用 Node 24.22.2 与 pnpm 10.14.0。默认并发的首次运行中，9,000 层依赖图用例耗时 6.51 秒并超时。相同断言在上述两个 Node 最低版本都通过。完整复跑命令为 `VITEST_MAX_WORKERS=2 pnpm check`，沿用仓库的超时和覆盖率门槛。
