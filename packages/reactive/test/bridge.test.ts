@@ -21,6 +21,17 @@ class Owner implements BridgeOwner, AsyncDisposable {
 }
 
 describe("Readable bridge", () => {
+  it("reports a subscription whose synchronous disposer returns a Promise", async () => {
+    const owner = new Owner();
+    bridge(owner, {
+      get: () => 1,
+      subscribe: () => ({ [Symbol.dispose]: () => Promise.reject(new Error("late release")) }),
+    });
+    await expect(owner[Symbol.asyncDispose]()).rejects.toThrow(
+      "Symbol.dispose must be synchronous",
+    );
+  });
+
   it("tracks a signal created by an independently loaded reactive copy", async () => {
     vi.resetModules();
     const foreign = await import("../src/signals");

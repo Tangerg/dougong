@@ -2,7 +2,7 @@ import { onAbort } from "./abort.js";
 import {
   asyncDisposeSymbol,
   asyncDisposerOf,
-  disposerOf,
+  subscribeTo,
   requireReadable,
   type Readable,
 } from "./protocol.js";
@@ -72,7 +72,7 @@ class Observation<T, Child extends AsyncDisposable> {
 
   #attach() {
     const { source } = this.#requireBinding();
-    this.#unsubscribe = disposerOf(source.subscribe(() => this.#invalidate()));
+    this.#unsubscribe = subscribeTo(source, () => this.#invalidate());
 
     this.#createCurrent();
 

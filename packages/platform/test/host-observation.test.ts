@@ -3,6 +3,20 @@ import { expect, it } from "vitest";
 import { createPlatform, MemoryLoader } from "../src";
 import { withDiagnosticsSubscription } from "./fixtures";
 
+it("reports a diagnostics subscription that returns a Promise from synchronous disposal", async () => {
+  const host = createHost();
+  const platform = createPlatform({
+    id: "async-withdrawal",
+    host: withDiagnosticsSubscription(host, () => ({ [Symbol.dispose]: () => Promise.resolve() })),
+    apiVersion: "1.0.0",
+    loader: new MemoryLoader<string>([]),
+  });
+  await expect(platform[Symbol.asyncDispose]()).rejects.toThrow(
+    "Host diagnostics withdrawal must be synchronous",
+  );
+  expect(platform.status).toBe("disposed");
+});
+
 it.each([false, true])(
   "publishes terminal availability before external withdrawal (failure: %s)",
   async (fails) => {

@@ -12,6 +12,25 @@ import {
 } from "../src/index";
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
+it.each([false, true])("reports an asynchronous lease release when selected is %s", (selected) => {
+  const retained = retainContributions(
+    {
+      ...createHost().contributions(labels),
+      get: () => ["item"],
+      retain: () => ({ value: { title: "Item" }, [Symbol.dispose]: () => Promise.resolve() }),
+    },
+    () => (selected ? ["item"] : []),
+    () => undefined,
+  );
+  try {
+    if (selected) retained.get();
+    const release = selected ? () => retained[Symbol.dispose]() : () => retained.get();
+    expect(release).toThrow("Contribution release must be synchronous");
+  } finally {
+    retained[Symbol.dispose]();
+  }
+});
+
 it("withdraws a child's subtree before waiting for its retained leases", async () => {
   let child!: ChildLifetime;
   let grandchild!: ChildLifetime;

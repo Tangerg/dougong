@@ -1,6 +1,6 @@
 import {
   asyncDisposerOf,
-  disposerOf,
+  subscribeTo,
   requireReadable,
   disposeSymbol,
   assertListener,
@@ -60,7 +60,7 @@ class ReadableBridge<T> implements Disposable {
       );
       const state = this.#value?.get();
       if (!state) throw new Error(disposedBridgeMessage);
-      const release = disposerOf(state.source.subscribe(() => this.#refresh()));
+      const release = subscribeTo(state.source, () => this.#refresh());
       if (!this.#value?.get()) {
         try {
           release();

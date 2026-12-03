@@ -6,6 +6,10 @@ Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages 
 
 Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Use `LifetimeContext` when typing this parameter. Omitting it registers the publication on the current Instance.
 
+## Release subscriptions and contribution leases synchronously
+
+Subscriptions returned by custom Readables, Host diagnostics views and contribution views, as well as contribution leases, must finish `[Symbol.dispose]()` synchronously. Returning a Promise or another thenable gives the releasing caller a `TypeError`. Resources that need asynchronous cleanup can register with a Lifetime using `Symbol.asyncDispose`.
+
 ## Return declarations from Loaders
 
 Pass captured declarations to `MemoryLoader`, for example `new MemoryLoader([[reference, plugin]])`. A custom `Loader.load` returns the declaration or a promise for it. Remove the old `{ default: plugin }` wrapper. With `ImportLoader`, keep publishing the plugin as the ES module’s default export.

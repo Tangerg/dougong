@@ -4,7 +4,7 @@ import {
   lifetimeDisposedCode,
 } from "../errors/dougong-error.js";
 import { disposeSymbol } from "../lifetime/resource.js";
-import type { SynchronousResult } from "../primitives/async-result.js";
+import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";
 
@@ -87,7 +87,7 @@ export function retainContributions<T, Result>(
         for (const [id, lease] of candidates) {
           if (selected.has(id)) continue;
           candidates.delete(id);
-          lease[disposeSymbol]();
+          releaseContributionResource(lease);
         }
         if (!binding)
           throw new DougongError(lifetimeDisposedCode, "Retained contributions are closed");
@@ -128,10 +128,14 @@ function releaseFailures(resources: Iterable<Disposable>): unknown[] {
   const errors: unknown[] = [];
   for (const resource of resources) {
     try {
-      resource[disposeSymbol]();
+      releaseContributionResource(resource);
     } catch (error) {
       errors.push(error);
     }
   }
   return errors;
+}
+
+function releaseContributionResource(resource: Disposable) {
+  assertSynchronous(resource[disposeSymbol](), "Contribution release must be synchronous");
 }

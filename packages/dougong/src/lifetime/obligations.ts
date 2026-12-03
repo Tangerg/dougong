@@ -8,6 +8,7 @@ import {
   type Resource,
 } from "./resource.js";
 import { assertSynchronous } from "../primitives/async-result.js";
+import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type { ObligationKind } from "./lifetime-diagnostics.js";
 
@@ -46,11 +47,9 @@ function captureDisposer(resource: Resource): () => Awaitable<void> {
   if (asynchronous !== undefined && asynchronous !== null) {
     if (typeof asynchronous !== "function")
       throw new TypeError("Symbol.asyncDispose must be a function");
-    return () => asynchronous.call(resource);
+    return () => Reflect.apply(asynchronous, resource, []);
   }
-  const synchronous = (resource as Partial<Disposable>)[disposeSymbol];
-  if (typeof synchronous !== "function") throw new TypeError(invalidResourceMessage);
-  return () => assertSynchronous(synchronous.call(resource), "Symbol.dispose must be synchronous");
+  return captureSynchronousDisposer(resource, invalidResourceMessage);
 }
 
 export type Cleanup = () => Awaitable<unknown>;

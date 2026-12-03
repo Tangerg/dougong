@@ -6,6 +6,10 @@
 
 把 `events.on` 和 `contributions.add` 的最后一个参数从 `{ lifetime: child }` 改为 `child`。为这个参数标注类型时使用 `LifetimeContext`。省略该参数时，监听或贡献归当前 Instance 的 Lifetime。
 
+## 同步撤销订阅和贡献租约
+
+自定义 Readable、Host 诊断视图和贡献视图返回的订阅，以及贡献租约，其 `[Symbol.dispose]()` 必须同步完成。返回 Promise 或其他 thenable 会让释放方收到 `TypeError`。需要等待的资源应由 Lifetime 通过 `Symbol.asyncDispose` 接管。
+
 ## 让 Loader 直接返回插件声明
 
 将已捕获的插件直接放入内存表，例如 `new MemoryLoader([[reference, plugin]])`。自定义 `Loader.load` 直接返回声明或解析为声明的 Promise，删掉原来的 `{ default: plugin }` 包装。使用 `ImportLoader` 的 ES 模块继续默认导出插件。

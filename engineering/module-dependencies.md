@@ -26,7 +26,7 @@
 | `reactive/abort` | `reactive/async-result` |
 | `reactive/async-result` | — |
 | `reactive/bridge` | `reactive/failures`、`reactive/protocol`、`reactive/signals` |
-| `reactive/disposal-runtime` | — |
+| `reactive/disposal-runtime` | `reactive/async-result` |
 | `reactive/failures` | — |
 | `reactive/observe` | `reactive/abort`、`reactive/async-result`、`reactive/failures`、`reactive/protocol` |
 | `reactive/protocol` | `reactive/async-result`、`reactive/disposal-runtime` |
