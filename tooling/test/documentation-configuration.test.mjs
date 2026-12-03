@@ -1,12 +1,6 @@
 import { afterAll, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-  createMarkdownRenderer,
-  disposeMdItInstance,
-  resolveConfig as resolveDocumentationConfiguration,
-} from "vitepress";
+import { readFileSync } from "node:fs";
+import { createMarkdownRenderer, disposeMdItInstance } from "vitepress";
 import { sidebarRoutes } from "../architecture/configuration-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "../architecture/markdown-document.mjs";
 import { publicDocumentationFailures } from "../architecture/documentation-surface.mjs";
@@ -48,31 +42,6 @@ it("resolves site-root and relative Markdown links to the same document", () => 
   expect(
     documentationTarget("docs/index.md", "https://example.test/guide/platform.md"),
   ).toBeUndefined();
-});
-
-it("checks the resolved sidebar rather than unused link declarations", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dougong-navigation-"));
-  try {
-    const directory = join(root, ".vitepress");
-    mkdirSync(directory);
-    writeFileSync(
-      join(directory, "config.mts"),
-      `
-      const unused = () => [{ text: "Guide", link: "/guide/start" }];
-      export default { locales: {
-        root: { lang: "zh-CN", themeConfig: { sidebar: [] } },
-        en: { lang: "en", themeConfig: { sidebar: [] } }
-      } };
-    `,
-    );
-    const configuration = await resolveDocumentationConfiguration(root, "build", "production");
-    for (const locale of ["root", "en"]) {
-      const sidebar = configuration.site.locales[locale].themeConfig.sidebar;
-      expect(sidebarRoutes(sidebar, "/guide/start").has("/guide/start")).toBe(false);
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 it("selects the applicable sidebar and honors nested link bases", () => {

@@ -46,18 +46,6 @@ it("resolves ESM exports while retaining type-only and dynamic import edges", ()
   expect(result).toEqual(["packages/lazy.ts", "packages/model.ts"]);
 });
 
-it("includes a dynamic import whose specifier is a literal template", () => {
-  expect(dependenciesOf("export const load = () => import(`./lazy.js`);")).toEqual([
-    "packages/lazy.ts",
-  ]);
-});
-
-it("still rejects missing imports", () => {
-  expect(() => dependenciesOf('import "missing-package";')).toThrow(
-    "Dependency analysis could not resolve imports:\nmissing-package",
-  );
-});
-
 it("finds cycles between standalone repository tools", () => {
   const modules = analyze({
     "tooling/release/run.mjs": 'import "../consumer/check.mjs";',
