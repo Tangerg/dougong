@@ -1,7 +1,8 @@
+import { capturePluginDeclaration } from "../src/advanced";
 import { runInNewContext } from "node:vm";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, optional, type AnyPlugin, service } from "../src/index";
+import { createHost, definePlugin, optional, service } from "../src/index";
 
 it("captures plugin declarations and configuration before external mutation", async () => {
   const token = service<number>("capture/value");
@@ -162,8 +163,9 @@ it("accepts the same cross-realm Contract identity for provisions, requirements 
 
 it("runs a foreign-realm Plugin with its own declarations, configuration and provided values", async () => {
   const token = service<number>("realm/configured");
-  const plugin = runInNewContext(
-    `({
+  const plugin = capturePluginDeclaration(
+    runInNewContext(
+      `({
       name: "provider",
       provides: { value: token },
       configuration: { "~standard": {
@@ -172,8 +174,9 @@ it("runs a foreign-realm Plugin with its own declarations, configuration and pro
       } },
       setup: (_context, configuration) => ({ value: configuration.output }),
     })`,
-    { token },
-  ) as AnyPlugin;
+      { token },
+    ),
+  );
   const host = createHost();
   const change = host.change();
   change.install(plugin, { id: "provider", configuration: { input: 7 } });

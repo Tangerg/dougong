@@ -1,4 +1,4 @@
-import type { AnyPlugin, PluginAuthoringConstraint, PluginConfigurationInput } from "./plugin.js";
+import type { AnyPlugin, PluginConfigurationInput } from "./plugin.js";
 import type { ConfigurationValue } from "./configuration.js";
 
 export type InstallationOrigin = Readonly<Record<string, ConfigurationValue>>;
@@ -38,10 +38,7 @@ export type InstallationOptions<Declaration extends AnyPlugin = AnyPlugin> = {
 
 export type InstallationArguments<Declaration extends AnyPlugin = AnyPlugin> =
   Declaration extends unknown
-    ? [
-        plugin: Declaration & PluginAuthoringConstraint<Declaration>,
-        options: InstallationOptions<Declaration>,
-      ]
+    ? [plugin: Declaration, options: InstallationOptions<Declaration>]
     : never;
 
 // Configuration-only updates must be valid for every possible installed declaration.
@@ -57,7 +54,7 @@ type InstallationReplacement<
   PreviousInput,
 > = Declaration extends unknown
   ? {
-      readonly plugin: Declaration & PluginAuthoringConstraint<Declaration>;
+      readonly plugin: Declaration;
       readonly origin?: InstallationOrigin;
     } & ([PreviousInput] extends [PluginConfigurationInput<Declaration>]
       ? { readonly configuration?: PluginConfigurationInput<Declaration> }
@@ -72,22 +69,14 @@ export type InstallationUpdate<Declaration extends AnyPlugin = AnyPlugin> =
       readonly origin?: never;
     };
 
-export type InstallationUpdateAuthoring<Update> = Update extends {
-  readonly plugin: infer Declaration extends AnyPlugin;
-}
-  ? { readonly plugin: PluginAuthoringConstraint<Declaration> }
-  : { readonly plugin?: never };
-
 export interface ChangeSet {
   // Inferring the complete tuple preserves correlations that separate parameters would lose.
   readonly install: <Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
     ...declaration: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
   ) => Installation<Arguments[0]>;
-  readonly update: <Declaration extends AnyPlugin, const Update extends object>(
+  readonly update: <Declaration extends AnyPlugin>(
     installation: Installation<Declaration>,
-    update: Update &
-      NoInfer<InstallationUpdate<Declaration>> &
-      NoInfer<InstallationUpdateAuthoring<Update>>,
+    update: NoInfer<InstallationUpdate<Declaration>>,
   ) => void;
   readonly remove: <Declaration extends AnyPlugin>(installation: Installation<Declaration>) => void;
   readonly group: (id: string, parent?: Group) => Group;

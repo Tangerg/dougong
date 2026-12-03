@@ -5,7 +5,7 @@ import type {
   InstallationOrigin,
   InstallationState,
 } from "./declarations.js";
-import { capturePlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
+import { requireCapturedPlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
 import {
   captureConfiguration,
   captureConfigurationRecord,
@@ -32,7 +32,7 @@ export function captureInstallationDeclaration(
   origin: unknown,
 ): InstallationDeclaration {
   return Object.freeze({
-    plugin: capturePlugin(plugin),
+    plugin: requireCapturedPlugin(plugin),
     configurationInput: captureConfiguration(configuration),
     origin: captureOrigin(origin),
   });

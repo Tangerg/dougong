@@ -2,6 +2,10 @@
 
 Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
 
+## Install captured Plugin declarations
+
+Annotate a raw declaration with `PluginAuthoring<...>` and pass it to `definePlugin` before installation or replacement. For a spread, pass the new object through `definePlugin` again. Replace an explicit `change.update<Declaration, Update>(...)` with `change.update(installation, update)` or `change.update<Declaration>(...)`. Use the local `capturePluginDeclaration` for unknown modules or declarations issued by another copy of Core. JavaScript callers also pass a captured object to install, replace or describe.
+
 ## Await results directly
 
 The Promises returned by `host.use`, `ContributionView.use`, `Task.result`, `LifetimeContext.run` and `SerialQueue.run` fulfill with the result itself instead of a `{ value }` receipt, and `LifetimeContext.acquire` fulfills with the adopted resource instead of a `{ resource }` receipt. The `ResolvedValue` type and `resolveValue` from `dougong/advanced` are removed; use `await` or `Promise.resolve` to wait for an arbitrary result.

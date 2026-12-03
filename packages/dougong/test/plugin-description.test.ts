@@ -8,6 +8,7 @@ import {
   service,
   ConfigurationValidationError,
 } from "../src/index.js";
+import { capturePluginDeclaration } from "../src/advanced.js";
 import { describePlugin } from "../src/composition/plugin-description.js";
 
 it("derives immutable contract descriptions without running setup", () => {
@@ -234,7 +235,7 @@ it.each([new Date(0), { type: "string", extension() {} }, []])(
       },
       setup() {},
     };
-    expect(() => describePlugin(declaration)).toThrow(TypeError);
+    expect(() => describePlugin(capturePluginDeclaration(declaration))).toThrow(TypeError);
   },
 );
 
@@ -259,7 +260,7 @@ it("observes an invalid asynchronous exporter rejection", async () => {
     },
     setup() {},
   };
-  expect(() => describePlugin(declaration)).toThrow("synchronous");
+  expect(() => describePlugin(capturePluginDeclaration(declaration))).toThrow("synchronous");
   await Promise.resolve();
   expect(observe).toHaveBeenCalledOnce();
 });

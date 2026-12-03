@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, service, type Plugin } from "../src/index.js";
+import { createHost, definePlugin, describePlugin, service } from "../src/index.js";
 import { capturePluginDeclaration } from "../src/advanced.js";
 
 it("publishes the actual schema output through the declared Service", async () => {
@@ -41,8 +41,8 @@ it("captures an unknown module declaration through the same validation owner", (
   expect(() => capturePluginDeclaration({ name: "invalid", setup: 1 })).toThrow(TypeError);
 });
 
-it.each(["defined", "annotated", "captured"] as const)(
-  "runs a %s declaration through the same installation capture",
+it.each(["defined", "captured"] as const)(
+  "installs a %s declaration and publishes its Service",
   async (ingress) => {
     const count = service<number>("authoring/checked-count");
     const declaration = {
@@ -52,13 +52,8 @@ it.each(["defined", "annotated", "captured"] as const)(
         return { count: configuration + 1 };
       },
     };
-    const annotated: Plugin<number, {}, { count: typeof count }> = declaration;
     const plugin =
-      ingress === "defined"
-        ? definePlugin(declaration)
-        : ingress === "annotated"
-          ? annotated
-          : capturePluginDeclaration(declaration);
+      ingress === "defined" ? definePlugin(declaration) : capturePluginDeclaration(declaration);
     const host = createHost();
     const initial = host.change();
     initial.install(plugin, { id: "checked", configuration: 42 });
@@ -71,3 +66,15 @@ it.each(["defined", "annotated", "captured"] as const)(
     }
   },
 );
+
+it("requires capture of a copied declaration at every consumer", () => {
+  const plugin = definePlugin({ name: "original", setup() {} });
+  const change = createHost().change();
+  const installation = change.install(plugin, { id: "original" });
+  // Object.assign preserves the nominal type in TypeScript even though it creates a new object.
+  const copy = Object.assign({}, plugin);
+  expect(() => change.install(copy, { id: "copy" })).toThrow("Expected a Plugin captured");
+  expect(() => change.update(installation, { plugin: copy })).toThrow("Expected a Plugin captured");
+  expect(() => describePlugin(copy)).toThrow("Expected a Plugin captured");
+  expect(describePlugin(definePlugin(copy)).name).toBe("original");
+});

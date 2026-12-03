@@ -3,7 +3,7 @@ import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureConfigurationRecord, type ConfigurationValue } from "./configuration.js";
-import { capturePlugin, type AnyPlugin } from "./plugin.js";
+import { requireCapturedPlugin, type AnyPlugin } from "./plugin.js";
 import { requiredContract } from "../contracts/contracts.js";
 
 export interface PluginDescriptionOptions {
@@ -46,7 +46,7 @@ export function describePlugin(
   const target =
     input.jsonSchemaTarget === undefined ? defaultJSONSchemaTarget : input.jsonSchemaTarget;
   assertTrimmedText(target, "JSON Schema target");
-  const declaration = capturePlugin(plugin);
+  const declaration = requireCapturedPlugin(plugin);
   const schema = declaration.configuration?.["~standard"];
   let configuration: PluginConfigurationDescriptor;
   if (!schema) configuration = Object.freeze({ status: "schemaAbsent" });

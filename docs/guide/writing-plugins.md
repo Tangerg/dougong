@@ -1,10 +1,10 @@
 # 编写插件
 
-`definePlugin` 接受 `name`、可选的 Standard Schema `configuration`、`requires`、`provides` 与 `setup`。setup 的返回值必须准确匹配提供声明。配置通过 `setup(context, configuration)` 的第二个参数传入。同一份 Core 会直接复用 `definePlugin` 产出的不可变声明，供多个 Installation 装配。传入可变声明时，每次仍会重新捕获其字段。
+`definePlugin` 接受 `name`、可选的 Standard Schema `configuration`、`requires`、`provides` 与 `setup`。setup 的返回值必须准确匹配提供声明。配置通过 `setup(context, configuration)` 的第二个参数传入。同一份 Core 会直接复用 `definePlugin` 产出的不可变声明，供多个 Installation 装配。传入可变声明给工厂时，每次都会重新捕获其字段。
 
-`requires` 与 `provides` 是依赖和提供契约的唯一声明来源；`setup` 的参数注解与返回值不能反向补出缺失声明。显式 `Plugin<...>` 类型与 `definePlugin` 遵守相同规则：非空映射必须有对应字段。别名必须是有限、确定、必填的字符串键；可选 Service 依赖写成 `requires: { cache: optional(CACHE) }`，别名 `cache` 本身仍然存在。
+`requires` 与 `provides` 是依赖和提供契约的唯一声明来源；`setup` 的参数注解与返回值不能反向补出缺失声明。显式 `PluginAuthoring<...>` 类型与 `definePlugin` 遵守相同规则：非空映射必须有对应字段。别名必须是有限、确定、必填的字符串键；可选 Service 依赖写成 `requires: { cache: optional(CACHE) }`，别名 `cache` 本身仍然存在。
 
-安装声明必须先通过 `definePlugin` 或明确的 `Plugin<...>` 注解建立作者合同，不能把未检查的原始对象直接传给 `change.install` 或替换操作。展开已有 Plugin 后若修改依赖、提供项、schema 或 setup，重新调用 `definePlugin` 检查组合后的完整声明；旧声明的类型证明不能授权新增别名或移除转换 schema。加载器面对未知模块时使用 `dougong/advanced` 的 `capturePluginDeclaration`，得到明确擦除具体类型的 `AnyPlugin`。
+将 `definePlugin` 的返回值传给 `change.install` 或 `change.update`。展开对象会产生一份新声明。改名时写 `definePlugin({ ...plugin, name: "renamed" })`。加载器从 `dougong/advanced` 导入 `capturePluginDeclaration` 验证未知模块，得到 `AnyPlugin`。
 
 不要把分别选择的 `provides` 联合与 `setup` 返回值组合起来；它们可能落在不同分支。类型边界也拒绝可选别名、开放索引和单个别名内的 Service 令牌联合。动态选择时，先分别定义完整的 Plugin，再在这些 Plugin 之间选择；需要复用代码时，提取共同的业务能力，再由各 Plugin 组合。
 

@@ -28,7 +28,7 @@
 
 `Plugin<Configuration, Requires, Provides, ConfigurationInput>` 将实际 `requires`、`provides` 与 `setup` 配对。非空映射要求对应声明字段存在；回调不能反向推导出未声明依赖或提供项。声明映射只接受有限、确定且必填的字符串键，`provides` 内的单个 Service 令牌也不能独立取联合分支。需要动态选择时先构造完整 Plugin，再选择分支。可选 Service 用 `optional(token)` 声明，不把别名本身写成可选字段。
 
-没有 `configuration` schema 时，`ConfigurationInput` 必须能直接赋给 `Configuration`；常规用法只给出同一个配置类型。输入输出不兼容时，`configuration` 必须是真实的 Standard Schema，安装接受其输入，`setup` 接受其输出的深只读视图。显式 `Plugin<...>` 注解与 `definePlugin` 的检查一致，不能通过结构注解绕过这些关联。
+没有 `configuration` schema 时，`ConfigurationInput` 必须能直接赋给 `Configuration`；常规用法只给出同一个配置类型。输入输出不兼容时，`configuration` 必须是真实的 Standard Schema，安装接受其输入，`setup` 接受其输出的深只读视图。给传入 `definePlugin` 的声明显式标注类型时，使用 `PluginAuthoring<...>`。
 
 `AnyPlugin` 表示类型已擦除的声明边界，不证明配置或 Service 的具体类型。加载器从未知数据进入 Core 时使用 `dougong/advanced` 的 `capturePluginDeclaration`，不会把未知模块断言成一个具体的 `Plugin<...>`。
 
@@ -55,11 +55,11 @@ const installation = change.install(...declaration);
 
 返回的 `Installation<First | Second>` 无法确定实际安装的分支，因此仅更新配置时，输入必须同时满足所有可能分支。替换 Plugin 时，配置与新 Plugin 保持配对；只有新 Plugin 能接受全部可能的旧输入时，才可以省略配置并继承已捕获的输入，否则必须显式提供配置。替换为无配置 Plugin 时，使用 `configuration: undefined` 明确清空可能存在的旧输入。一个 Plugin 自身声明的输入联合类型（例如 `string | number`）仍然接受其声明的每一种输入。
 
-安装边界要求 `definePlugin` 或明确的 `Plugin<...>` 注解建立作者合同；未注解的原始对象不会被自动视为 `AnyPlugin`。完整合同的类型证明同时保留 schema 输入的不变性，防止相同输出使较窄输入自动宽化。展开声明后修改契约，必须重新 `definePlugin`；移除 schema 或扩展 provides 不能继续借用旧证明。证明只存在于类型层，不给 Plugin 增加运行字段。未知模块通过 `capturePluginDeclaration` 进入明确擦除类型的动态边界。
+安装时传入 `definePlugin` 的返回值。TypeScript 保留其配置输入的不变性，展开对象会丢失已捕获声明的类型身份。即使只改名称，也要把新对象交给 `definePlugin`。加载器通过 `capturePluginDeclaration` 验证未知输入，安装得到的 `AnyPlugin`。安装、替换和描述操作在运行时检查捕获的对象身份。接收另一份 Core 创建的 Plugin 时，先用本地工厂捕获。
 
 `install` 的显式类型参数现在描述完整参数元组：`install<InstallationArguments<typeof plugin>>(plugin, options)`；原有 `install<typeof plugin>` 形式已经移除。普通调用继续自动推断类型，无须显式参数。
 
-`update` 分别推断 Installation 的 Plugin 合同与本次完整更新值，实际替换声明也必须通过同一作者检查，不能因目标 Installation 的较宽类型而跳过。显式形式为 `update<Declaration, Update>`；原有单一类型参数形式已移除。普通调用保留自动推断与配置、替换分支的关联。
+`change.update(installation, update)` 从 Installation 推断可用的配置和替换声明。需要显式类型参数时写 `update<Declaration>`。
 
 需要传递安装命令时，直接保存 `const install = change.install`，可保留完整签名与已有绑定。针对已知 Plugin 集合的包装函数可以接收 `InstallationArguments<First | Second>` 并展开调用。TypeScript 5.9.3 无法证明任意泛型 `P` 的 `InstallationArguments<P>` 在再次展开后仍保留关联，因此这种泛型装饰器不能直接转发；将它宽化为 `AnyPlugin` 会丢失输入契约。
 
@@ -127,7 +127,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 | `assertSynchronous(value, message)` | 按同一协议拒绝异步返回值，并观察其完成或拒绝，避免留下未处理的拒绝。供同步协议适配边界使用；不会撤回已经开始的工作。 |
 | `captureDataArray(input, label)` | 按下标浅拷贝数组并冻结副本，元素校验由调用方负责。 |
 | `isTrimmedText(value)` | 接受非空且首尾无空白的字符串。身份按精确字符串比较，各层共用这一条规则，避免出现形似的身份。 |
-| `capturePluginDeclaration(input)` | 从未知输入捕获并验证不可变的 `AnyPlugin` 声明，复用 `definePlugin` 与 Core 安装边界的同一校验实现；不执行 setup 或 schema，不恢复已擦除的配置和 Service 类型。 |
+| `capturePluginDeclaration(input)` | 从未知输入捕获并验证不可变的 `AnyPlugin` 声明，与 `definePlugin` 共用捕获实现；不执行 setup 或 schema，不恢复已擦除的配置和 Service 类型。 |
 | `onAbort(signal, callback)` | 在信号取消时以取消原因调用一次回调；已取消时立即调用。返回的函数解除观察。 |
 | `waitForResult(signal, start)` | 若信号有效，同步调用 `start()`，用 Promise 返回结果。取消时，等待以信号的原始原因被拒绝，并解除对调用方的引用。底层操作的所有者负责清理迟到资源，迟到的拒绝仍会被观察。 |
 

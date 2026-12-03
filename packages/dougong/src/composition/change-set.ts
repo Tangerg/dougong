@@ -7,7 +7,7 @@ import {
   installationForeignCode,
 } from "../contracts/errors.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
-import { capturePlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
+import { requireCapturedPlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import type {
@@ -203,7 +203,7 @@ class ChangeSetDraft {
     const replacement: CapturedInstallationUpdate = hasPlugin
       ? {
           kind: "replace",
-          plugin: capturePlugin(input.plugin),
+          plugin: requireCapturedPlugin(input.plugin),
           origin: captureOrigin(input.origin),
           configuration: hasConfiguration
             ? Object.freeze({ value: captureConfiguration(input.configuration) })

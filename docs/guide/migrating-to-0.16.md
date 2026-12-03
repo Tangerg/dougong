@@ -2,6 +2,10 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 安装已捕获的插件声明
+
+原始对象用 `PluginAuthoring<...>` 标注，交给 `definePlugin` 后再安装或替换。展开已有 Plugin 后也要重新调用 `definePlugin`。显式的 `change.update<Declaration, Update>(...)` 改为 `change.update(installation, update)` 或 `change.update<Declaration>(...)`。未知模块或另一份 Core 创建的声明，用本地 `capturePluginDeclaration` 接收。JavaScript 调用安装、替换或描述操作时也须传入已捕获对象。
+
 ## 直接等待异步结果
 
 `host.use`、`ContributionView.use`、`Task.result`、`LifetimeContext.run` 和 `SerialQueue.run` 的 Promise 直接以结果完成，不再交付 `{ value }` 回执；`LifetimeContext.acquire` 直接以被接管的资源完成，不再交付 `{ resource }` 回执。`ResolvedValue` 类型和 `dougong/advanced` 的 `resolveValue` 已移除，需要等待任意结果时使用 `await` 或 `Promise.resolve`。

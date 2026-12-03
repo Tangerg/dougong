@@ -297,8 +297,8 @@ function verifyCorrelatedInstallation(
 
   // @ts-expect-error The handle does not identify which installed branch accepts this input.
   change.update(installation, { configuration: "text" });
-  change.update<typeof text | typeof number, { configuration: number }>(installation, {
-    // @ts-expect-error Explicit Plugin unions do not identify the installed branch either.
+  // @ts-expect-error Explicit Plugin unions do not identify the installed branch either.
+  change.update<typeof text | typeof number>(installation, {
     configuration: 42,
   });
   // @ts-expect-error Replacement cannot inherit input from an unknown installed branch.
@@ -322,7 +322,7 @@ const explicitInstallation = change.install<core.InstallationArguments<typeof pa
   configuration: "42",
 });
 expectTypeOf(explicitInstallation).toEqualTypeOf<core.Installation<typeof parsed>>();
-change.update<typeof parsed, { configuration: string }>(explicitInstallation, {
+change.update<typeof parsed>(explicitInstallation, {
   configuration: "43",
 });
 // @ts-expect-error Explicit arguments still require schema input, not setup output.
@@ -594,16 +594,16 @@ function verifyReadonlyConfigurationTypes(
   // @ts-expect-error Schema absence does not make a typed configuration input optional.
   change.install(schemaFree, { id: "missing-schema-free-input" });
 
-  const annotated: core.Plugin<ConfigurationOutput, {}, {}, ConfigurationInput> = {
+  const annotated: core.PluginAuthoring<ConfigurationOutput, {}, {}, ConfigurationInput> = {
     name: "configuration.annotated",
     configuration: schema,
     setup(_context, configuration) {
       expectTypeOf(configuration).toEqualTypeOf<ReadonlyOutput>();
-      // @ts-expect-error Direct Plugin annotations expose the same readonly output as core.definePlugin.
+      // @ts-expect-error Authoring annotations expose the same readonly output as core.definePlugin.
       configuration.values.splice(0, 1);
     },
   };
-  change.install(annotated, { id: "annotated", configuration: input });
+  change.install(core.definePlugin(annotated), { id: "annotated", configuration: input });
 
   const inferred = core.definePlugin({
     name: "configuration.inferred",
@@ -1367,18 +1367,22 @@ function verifyPluginAuthoring() {
   void rejectIndependentChoices;
 
   function rejectStructuralBypasses() {
-    // @ts-expect-error Direct Plugin annotations have the same required declaration fields.
-    const missing: core.Plugin<void, { text: typeof text }> = {
+    // @ts-expect-error Authoring annotations have the same required declaration fields.
+    const missing: core.PluginAuthoring<void, { text: typeof text }> = {
       name: "direct.requires",
       setup() {},
     };
     // @ts-expect-error A direct annotation cannot invent a provision absent at runtime.
-    const provider: core.Plugin<void, {}, { text: typeof text }> = {
+    const provider: core.PluginAuthoring<void, {}, { text: typeof text }> = {
       name: "direct.provides",
       setup: () => ({ text: "text" }),
     };
     // @ts-expect-error A direct annotation cannot independently choose declaration and output branches.
-    const uncertain: core.Plugin<void, {}, { text: typeof text } | { count: typeof count }> = {
+    const uncertain: core.PluginAuthoring<
+      void,
+      {},
+      { text: typeof text } | { count: typeof count }
+    > = {
       name: "direct.union",
       provides: { text },
       setup() {},
@@ -1398,8 +1402,11 @@ function verifyPluginAuthoring() {
       provides: { count },
       setup: (_context, value) => ({ count: value + 1 }),
     });
-    // @ts-expect-error Direct Plugin annotations cannot erase the required transformation.
-    const declaration: core.Plugin<number, {}, {}, string> = { name: "direct.schema", setup() {} };
+    // @ts-expect-error Authoring annotations cannot erase the required transformation.
+    const declaration: core.PluginAuthoring<number, {}, {}, string> = {
+      name: "direct.schema",
+      setup() {},
+    };
     void declaration;
   }
   void rejectInventedTransformations;
@@ -1422,12 +1429,13 @@ function verifyPluginAuthoring() {
   });
   expectTypeOf<core.InstallationOptions<typeof parsed>["configuration"]>().toEqualTypeOf<string>();
 
-  const direct: core.Plugin<number, {}, { count: typeof count }, string> = {
+  const authoring: core.PluginAuthoring<number, {}, { count: typeof count }, string> = {
     name: "valid.annotated.schema",
     configuration: parser,
     provides: { count },
     setup: (_context, value) => ({ count: value + 1 }),
   };
+  const direct = core.definePlugin(authoring);
   expectTypeOf<core.InstallationOptions<typeof direct>["configuration"]>().toEqualTypeOf<string>();
 
   const schemaFree = core.definePlugin<number>({ name: "valid.schema-free", setup() {} });
@@ -1487,15 +1495,10 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
       return { count: configuration + 1 };
     },
   };
-  // @ts-expect-error Authoring must pass definePlugin or an explicit Plugin contract before installation.
+  // @ts-expect-error A raw declaration must be captured before installation.
   change.install(raw, { id: "raw", configuration: 42 });
-  function rejectRawHandle(installation: core.Installation<typeof raw>) {
-    // @ts-expect-error An unproved declaration cannot supply an unknown configuration update contract.
-    change.update(installation, { configuration: "42" });
-    // @ts-expect-error Replacement cannot restore a contract the raw declaration never proved.
-    change.update(installation, { plugin: raw, configuration: "42" });
-  }
-  void rejectRawHandle;
+  // @ts-expect-error An Installation cannot be parameterized by an uncaptured declaration.
+  expectTypeOf<core.Installation<typeof raw>>();
 
   const checked = core.definePlugin(raw);
   expectTypeOf<core.InstallationOptions<typeof checked>["configuration"]>().toEqualTypeOf<number>();
@@ -1506,8 +1509,11 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   change.update(installation, { plugin: raw, configuration: "42" });
   // @ts-expect-error A raw replacement still needs authoring proof when its input happens to match.
   change.update(installation, { plugin: raw, configuration: 42 });
-  const annotated: core.Plugin<number, {}, { count: typeof count }> = raw;
-  change.install(annotated, { id: "annotated", configuration: 42 });
+  // @ts-expect-error Only a captured declaration has an installable Plugin type.
+  const uncaptured: core.Plugin<number, {}, { count: typeof count }> = raw;
+  // @ts-expect-error Widening an unchecked literal cannot manufacture a captured declaration.
+  const erased: core.AnyPlugin = raw;
+  void [uncaptured, erased];
 
   const wrongOutput = {
     name: "raw.output",
@@ -1589,7 +1595,9 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   });
   change.install(recomposed, { id: "recomposed" });
   const renamed = { ...base, name: "renamed" };
-  change.install(renamed, { id: "renamed" });
+  // @ts-expect-error A spread constructs a new declaration, including a rename.
+  change.install(renamed, { id: "unchecked-rename" });
+  change.install(core.definePlugin(renamed), { id: "renamed" });
   const captured = capturePluginDeclaration(unknownModule);
   const dynamic = change.install(captured, { id: "dynamic", configuration: { external: true } });
   change.update(dynamic, { plugin: captured, configuration: undefined });

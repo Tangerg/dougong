@@ -71,7 +71,10 @@ export interface PluginContext<T extends Requirements = Requirements> {
   readonly logger: Logger;
 }
 
-declare const pluginContractBrand: unique symbol;
+// TypeScript drops protected members on object spread. A composed declaration goes back through its factory.
+declare abstract class PluginProof<Signature> {
+  protected readonly signature: Signature;
+}
 
 type IsUnion<Value, Whole = Value> = Value extends unknown
   ? [Whole] extends [Value]
@@ -133,16 +136,11 @@ export type Plugin<
   Requires extends Requirements = {},
   Provides extends Provisions = {},
   ConfigurationInput = Configuration,
-> = PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput> & {
-  // Input stays invariant, and spreading a declaration cannot silently replace its checked setup contract.
-  readonly [pluginContractBrand]?: {
-    readonly input: (input: ConfigurationInput) => ConfigurationInput;
-    readonly authoring: PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput>;
-  };
-};
+> = PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput> &
+  PluginProof<(input: ConfigurationInput) => ConfigurationInput>;
 
 // The runtime boundary has no erased authoring guarantees; setup remains uncallable until Core resolves its environment.
-export interface AnyPlugin {
+export interface AnyPlugin extends PluginProof<unknown> {
   readonly name: string;
   readonly configuration?: unknown;
   readonly requires?: Requirements;
@@ -150,27 +148,8 @@ export interface AnyPlugin {
   readonly setup: (context: never, configuration: never) => unknown;
 }
 
-// Installation cannot erase an unchecked author's callback contract; dynamic ingress is explicitly AnyPlugin.
-export type PluginAuthoringConstraint<Declaration extends AnyPlugin> = Declaration extends {
-  readonly [pluginContractBrand]?: { readonly authoring: infer Authoring };
-}
-  ? Authoring extends Omit<Declaration, typeof pluginContractBrand>
-    ? Authoring
-    : never
-  : AnyPlugin extends Declaration
-    ? Parameters<Declaration["setup"]> extends [never, never]
-      ? unknown
-      : never
-    : never;
-
 export type PluginConfigurationInput<Declaration extends AnyPlugin> =
-  Declaration extends PluginAuthoringConstraint<Declaration>
-    ? Declaration extends {
-        readonly [pluginContractBrand]?: { readonly input: (input: infer Input) => unknown };
-      }
-      ? Input
-      : unknown
-    : never;
+  Declaration extends PluginProof<(input: infer Input) => unknown> ? Input : unknown;
 
 export type InstanceContext = Omit<PluginContext<{}>, "dependencies"> & {
   readonly dependencies: Readonly<Record<string, unknown>>;
@@ -210,7 +189,7 @@ export function definePlugin<
 >(
   plugin: PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput>,
 ): NoInfer<Plugin<Configuration, Requires, Provides, ConfigurationInput>> {
-  return capturePlugin(plugin) as unknown as Plugin<
+  return capturePluginDeclaration(plugin) as unknown as Plugin<
     Configuration,
     Requires,
     Provides,
@@ -221,9 +200,17 @@ export function definePlugin<
 // Freezing alone does not prove a declaration was validated by this copy of Core.
 const capturedPlugins = new WeakSet<object>();
 
-export function capturePlugin(plugin: unknown): CapturedPlugin {
-  if (plugin !== null && typeof plugin === "object" && capturedPlugins.has(plugin))
-    return plugin as CapturedPlugin;
+function isCapturedPlugin(plugin: unknown): plugin is CapturedPlugin & AnyPlugin {
+  return plugin !== null && typeof plugin === "object" && capturedPlugins.has(plugin);
+}
+
+export function requireCapturedPlugin(plugin: unknown): CapturedPlugin {
+  if (isCapturedPlugin(plugin)) return plugin;
+  throw new TypeError("Expected a Plugin captured by definePlugin or capturePluginDeclaration");
+}
+
+export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
+  if (isCapturedPlugin(plugin)) return plugin;
   const declaration = capturePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
   const { name, configuration, setup } = declaration;
   assertTrimmedText(name, "Plugin name");
@@ -250,12 +237,7 @@ export function capturePlugin(plugin: unknown): CapturedPlugin {
     setup: setup as CapturedPlugin["setup"],
   });
   capturedPlugins.add(captured);
-  return captured;
-}
-
-// Dynamic ingress receives the same capture with its callback contract explicitly erased.
-export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
-  return capturePlugin(plugin);
+  return captured as CapturedPlugin & AnyPlugin;
 }
 
 function captureSchema(value: unknown, name: string): PluginSchema<unknown, unknown> {

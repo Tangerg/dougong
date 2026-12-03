@@ -1,12 +1,5 @@
 import { expect, it, vi } from "vitest";
-import {
-  createHost,
-  definePlugin,
-  service,
-  type Plan,
-  type Plugin,
-  type ChildLifetime,
-} from "../src";
+import { createHost, definePlugin, service, type Plan, type ChildLifetime } from "../src";
 
 it.each(["install", "update"])(
   "refuses %s staging when input normalization has already consumed the draft",
@@ -20,17 +13,25 @@ it.each(["install", "update"])(
     await host.start();
     const change = host.change();
     let planning: Promise<Plan> | undefined;
-    const definition: Plugin = { name: original.name, setup() {} };
-    const declaration = new Proxy(definition, {
-      getPrototypeOf(target) {
-        planning ??= host.plan(change);
-        return Reflect.getPrototypeOf(target);
-      },
-    });
+    const consumeDraft = () => {
+      planning ??= host.plan(change);
+    };
     expect(() => {
-      if (operation === "install")
-        change.install(declaration, { id: "late", configuration: undefined });
-      else change.update(installation, { plugin: declaration });
+      if (operation === "install") {
+        change.install(original, {
+          get id() {
+            consumeDraft();
+            return "late";
+          },
+        });
+      } else {
+        change.update(installation, {
+          get plugin() {
+            consumeDraft();
+            return original;
+          },
+        });
+      }
     }).toThrow("planned");
     const plan = await planning!;
     expect(plan.report.operations).toEqual([]);
