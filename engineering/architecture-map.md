@@ -1,6 +1,6 @@
 # Dougong 架构地图
 
-基线为 `96db419`，即 `v0.15.0` 后第 20 个提交。应用通过 Core 声明插件依赖和资源生命周期，通过 Platform 选择和交付插件，通过 Reactive 组合响应式值与资源。产品级契约以[架构参考](../docs/reference/architecture.md)和[公开 API 清单](../tooling/architecture/public-api.json)为准。
+本文描述当前主线。应用通过 Core 声明插件依赖和资源生命周期，通过 Platform 选择和交付插件，通过 Reactive 组合响应式值与资源。产品级契约以[架构参考](../docs/reference/architecture.md)和[公开 API 清单](../tooling/architecture/public-api.json)为准。
 
 ## 包依赖
 
@@ -12,6 +12,24 @@ flowchart LR
     Examples --> Platform["@dougongjs/platform"]
     Examples --> Reactive["@dougongjs/reactive"]
     Platform --> Core
+```
+
+## 计划与执行权限
+
+Plan 只携带一个 Host、一个状态修订上的执行权限，且只能消费一次。服务、监听、贡献和 origin 在同一个发布边界可见，无法确认释放完成的义务在隔离后仍归 Lifetime。外部网络或文件副作用不在原子发布的保证内。
+
+```mermaid
+flowchart TD
+    Intent["ChangeSet"] --> Planner["Planner"]
+    State["已提交状态 + stateRevision"] --> Planner
+    Planner --> Plan["不可变 Plan + 报告"]
+    Plan --> Gate{"Host 权限、修订、未消费？"}
+    Gate -->|有效| Engine["Engine 转换"]
+    Gate -->|无效| Rejected["拒绝，不产生执行效果"]
+    Engine -->|提交| State
+    Engine -->|准备失败且清理安全| Restored["恢复原声明"]
+    Restored --> State
+    Engine -->|义务未解除| Quarantined["隔离 + 诊断"]
 ```
 
 ## 模块依赖

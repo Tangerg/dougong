@@ -37,7 +37,7 @@ code, comments, error messages and documentation:
 - **`Host`** — the Dougong execution boundary. A product may run several.
 - **application code** — the code that embeds Dougong and borrows Services through `host.use()`. Never called a host.
 - **runtime** — the JavaScript environment (Node, a browser, a WebView). Never called a host.
-- **`*Port`** — an internal collaborator protocol (`LifetimePort`, `ChangePort`). Never called a host either.
+- **`*Port`** — an internal collaborator protocol (`ChangePort`, `RegistrationPort`). Never called a host either.
 
 Retired names must not return. `tooling/architecture/vocabulary.mjs` holds the banlist;
 `check-architecture.mjs` checks source tokens, while `check-api-surface.mjs` checks
