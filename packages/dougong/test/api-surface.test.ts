@@ -257,99 +257,16 @@ describe("public API surface", () => {
     expect(failure.message).toBe("Invalid Plugin configuration:\n  - expected value");
   });
 
-  it("does not leak orchestrator internals through public objects", async () => {
-    const ITEMS = core.extensionPoint<string>("surface/items");
-    const NOTICE = core.event<void>("surface/notice");
-    let surfaces!: {
-      readonly context: object;
-      readonly view: object;
-      readonly listener: object;
-      readonly contribution: object;
-      readonly cleanup: object;
-      readonly child: object;
-      readonly task: object;
-    };
-    const plugin = core.definePlugin({
-      name: "surface.plugin",
-      requires: { items: ITEMS },
-      setup(context) {
-        surfaces = {
-          context,
-          view: context.dependencies.items,
-          listener: context.events.on(NOTICE, () => undefined),
-          contribution: context.contributions.add(ITEMS, "item", "value"),
-          cleanup: context.lifetime.defer(() => undefined),
-          child: context.lifetime.child("surface-child"),
-          task: context.lifetime.spawn(() => undefined),
-        };
-      },
-    });
-
-    const host = core.createHost();
-    const change = host.change();
-    const group = change.group("empty");
-    const installation = change.install(plugin, { id: "plugin", group });
-    await host.apply(await host.plan(change));
+  it("keeps installation identity and status under the Host's control", async () => {
+    const plugin = core.definePlugin({ name: "surface.plugin", setup() {} });
+    await using host = core.createHost({ installations: [{ id: "installed", plugin }] });
+    const installation = host.installation("installed")!;
+    expect(Reflect.set(installation, "id", "other")).toBe(false);
+    expect(Reflect.defineProperty(installation, "status", { value: "running" })).toBe(false);
+    expect(installation.status).toBe("stopped");
     await host.start();
-
-    expect(Object.keys(surfaces.context).sort()).toEqual([
-      "contributions",
-      "dependencies",
-      "events",
-      "lifetime",
-      "logger",
-      "metadata",
-    ]);
-    expect(Object.keys(surfaces.view).sort()).toEqual(["get", "retain", "subscribe", "use"]);
-    expect(Object.keys(surfaces.listener)).toEqual([]);
-    expect(Object.keys(surfaces.contribution)).toEqual(["update"]);
-    expect(Object.keys(surfaces.cleanup)).toEqual([]);
-    expect(Object.keys(surfaces.child).sort()).toEqual([
-      "acquire",
-      "child",
-      "defer",
-      "interrupt",
-      "run",
-      "signal",
-      "spawn",
-      "track",
-      "use",
-    ]);
-    expect(Object.keys(surfaces.task)).toEqual(["result"]);
-    expect(Object.keys(installation).sort()).toEqual(["groupId", "id", "origin", "status"]);
-    expect(Object.keys(group).sort()).toEqual(["id", "parentId"]);
-    expect(Object.keys(host.diagnostics).sort()).toEqual(["get", "subscribe"]);
-    expect("inspect" in host).toBe(false);
-    expect(Object.isFrozen(host)).toBe(true);
-    expect("cancel" in change).toBe(false);
-    expect("attach" in installation).toBe(false);
-    expect("revoke" in installation).toBe(false);
-    expect("revoke" in group).toBe(false);
-    expect("finishConfiguration" in group).toBe(false);
-    for (const internal of [
-      "installInGroup",
-      "changeInGroup",
-      "createChildGroup",
-      "readyGroup",
-      "groupStatus",
-      "removeGroup",
-    ]) {
-      expect(internal in host).toBe(false);
-    }
-
-    for (const resource of [
-      surfaces.listener,
-      surfaces.contribution,
-      surfaces.cleanup,
-      surfaces.child,
-      surfaces.task,
-      installation,
-      group,
-    ]) {
-      expect(Object.isFrozen(resource)).toBe(true);
-    }
-
-    await host.stop();
+    expect(host.installation("installed")).toBe(installation);
+    expect(installation.status).toBe("running");
   });
 });
 

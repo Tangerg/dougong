@@ -10,11 +10,11 @@ interface ContractValueSlot<T> {
   readonly accept: (value: T) => void;
 }
 
-const contractKinds = Object.freeze({
-  service: Object.freeze({ name: "Service", article: "a" }),
-  extensionPoint: Object.freeze({ name: "ExtensionPoint", article: "an" }),
-  event: Object.freeze({ name: "Event", article: "an" }),
-});
+const contractKinds = {
+  service: { name: "Service", article: "a" },
+  extensionPoint: { name: "ExtensionPoint", article: "an" },
+  event: { name: "Event", article: "an" },
+} as const;
 
 export type ContractKind = keyof typeof contractKinds;
 
