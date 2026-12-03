@@ -164,6 +164,27 @@ async function abandonPreparation(
   };
 }
 
+it("a retained Catalog releases its Platform and delivery ports after disposal", async () => {
+  async function dispose() {
+    const host = createHost();
+    const loader = { load() {} };
+    const platform = createPlatform({ id: "catalog", apiVersion: "1.0.0", host, loader });
+    const { catalog } = platform;
+    await platform[Symbol.asyncDispose]();
+    return {
+      catalog,
+      references: {
+        platform: new WeakRef(platform),
+        host: new WeakRef(host),
+        loader: new WeakRef(loader),
+      },
+    };
+  }
+  const { catalog, references } = await dispose();
+  await expectCollected(references);
+  expect(catalog.list()).toEqual([]);
+});
+
 it("releases admission, loader and error reporting capabilities while application code retains the disposed Platform", async () => {
   async function dispose() {
     const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };

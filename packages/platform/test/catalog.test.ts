@@ -28,6 +28,37 @@ describe("Catalog and selection ownership", () => {
     await host.stop();
   });
 
+  it("uses Platform admission for Catalog writes even if capture starts disposal", async () => {
+    const { platform } = fixture();
+    const { add, get, list, remove } = platform.catalog;
+    const input = {
+      manifest: { name: "sample", version: "1.0.0" },
+      revision: "one",
+      reference: "module",
+    };
+    const first = add(input);
+    const unavailable = expect.objectContaining({ code: "PLATFORM_UNAVAILABLE" });
+    let disposal!: Promise<void>;
+    const permissions = ["read"];
+    Object.defineProperty(permissions, 0, {
+      get() {
+        disposal = platform[Symbol.asyncDispose]();
+        return "read";
+      },
+    });
+    expect(() =>
+      add({ ...input, revision: "two", manifest: { ...input.manifest, permissions } }),
+    ).toThrow(unavailable);
+    expect(platform.status).toBe("disposing");
+    expect(() => remove(first)).toThrow(unavailable);
+    expect(() => add({ ...input, revision: "three" })).toThrow(unavailable);
+    expect(get("sample", "one")).toBe(first);
+    expect(list()).toEqual([first]);
+    await disposal;
+    expect(list()).toEqual([]);
+    expect(() => remove(first)).toThrow(unavailable);
+  });
+
   it("does not reuse a removed Artifact revision for different bytes", () => {
     const { platform } = fixture();
     const artifact = add(platform, "sample", "one");

@@ -38,6 +38,8 @@ Artifact and Registration are nominal handles issued by Catalog and Platform res
 
 Platform states are `active/disposing/disposed`. Registration states are `selected/activating/removing/installed/failed/quarantined/removed`, reflecting selection, active operations and Core execution facts. An aborted caller does not replace the last real failure; a successful activation of the current selection clears it. Platform freezes a copy of each selection, activation root and removal array before checking handle ownership.
 
+Catalog accepts `add` and `remove` while Platform is `active`. During `disposing`, writes throw `PLATFORM_UNAVAILABLE` synchronously and existing Artifacts remain readable. Successful Core removal clears the Catalog. If Core rejects removal, the same entries remain and writes resume when Platform becomes active again.
+
 Platform composes the caller and operation signals when it registers an activation, then publishes the activation snapshot. An observer can withdraw the request or dispose of Platform during publication. The first cancellation supplies the rejection reason. The operation ends before loading and settles the receipt awaited by disposal.
 
 A failed Registration and its snapshot share one frozen `ErrorSnapshot`. JSON preserves its message, code and causes. The activation Promise rejects with the operation’s error.

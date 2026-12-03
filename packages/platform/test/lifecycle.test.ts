@@ -159,6 +159,13 @@ describe("Platform lifecycle", () => {
     expect(host.status).toBe("quarantined");
     expect(registration.status).toBe("quarantined");
     expect(registration.selectedArtifact.manifest.name).toBe("sample");
+    const available = platform.catalog.add({
+      revision: "new",
+      reference: "new",
+      manifest: { name: "sample", version: "2.0.0" },
+    });
+    expect(platform.catalog.get("sample", "new")).toBe(available);
+    platform.catalog.remove(available);
   });
 
   it("refuses to remove a dependency that an installed artifact still requires", async () => {

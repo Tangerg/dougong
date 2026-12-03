@@ -103,6 +103,26 @@ type PlatformState =
     }
   | { readonly phase: "disposed"; readonly completion: Promise<void> };
 
+// Catalog commands share the admission state without retaining the Platform and its observers.
+class PlatformSession {
+  state: PlatformState;
+
+  constructor(ports: PlatformPorts) {
+    this.state = { phase: "active", ports };
+  }
+
+  readonly requireActive = () => {
+    if (this.state.phase !== "active")
+      throw new PlatformError(platformUnavailableCode, `Platform is ${this.state.phase}`);
+  };
+
+  get ports() {
+    if (this.state.phase === "disposed")
+      throw new PlatformError(platformUnavailableCode, "Platform is disposed");
+    return this.state.ports;
+  }
+}
+
 // The one command driving Core; callbacks inside it cannot queue another command behind it.
 type CoreCommand<Reference> =
   | { readonly kind: "activation"; readonly operation: ActivationOperation<Reference> }
@@ -143,7 +163,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #hostObservation: HostObservation;
   #hostSnapshot: HostSnapshot | undefined;
   #executing: CoreCommand<Reference> | undefined;
-  #state: PlatformState;
+  readonly #session: PlatformSession;
 
   constructor(options: PlatformOptions<Reference>) {
     const { id, apiVersion, host, group, load, authorize, report } =
@@ -151,8 +171,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.id = id;
     this.apiVersion = apiVersion;
     const ports = Object.freeze({ host, group, authorize });
-    this.#state = { phase: "active", ports };
-    this.#catalog = new ArtifactCatalog(apiVersion);
+    this.#session = new PlatformSession(ports);
+    this.#catalog = new ArtifactCatalog(apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
     this.#modules = new LoadedModules({ load, authorize });
     this.#hostSnapshot = host.diagnostics.get();
@@ -164,7 +184,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   get status() {
-    return this.#state.phase;
+    return this.#session.state.phase;
   }
 
   // Every operation is a standalone function, like the Host facade, so callers may pass it around.
@@ -172,10 +192,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     Object.freeze([...this.#registrations.values()].map((record) => record.facade));
 
   readonly select: Platform<Reference>["select"] = async (artifacts) => {
-    this.#assertActive();
+    this.#session.requireActive();
     const captured = this.#captureSelection(artifacts);
     return this.#admit(() => {
-      this.#assertActive();
+      this.#session.requireActive();
       for (const artifact of captured) this.#catalog.assertAvailable(artifact);
       const changed: RegistrationRecord<Reference>[] = [];
       const selected = captured.map((artifact) => {
@@ -198,7 +218,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
 
   readonly preview: Platform<Reference>["preview"] = (registrations, options = {}) => {
-    this.#assertActive();
+    this.#session.requireActive();
     const declaration = capturePlainRecord(options, "Activation preview options", {
       fields: previewOptionFields,
     });
@@ -210,12 +230,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
 
   readonly activate: Platform<Reference>["activate"] = async (registrations, options = {}) => {
-    this.#assertActive();
+    this.#session.requireActive();
     return this.#activate(this.#resolveAll(registrations), options);
   };
 
   readonly trigger: Platform<Reference>["trigger"] = async (event, options = {}) => {
-    this.#assertActive();
+    this.#session.requireActive();
     if (!isTrimmedText(event))
       throw new TypeError("Activation event must be a non-empty trimmed string");
     return this.#activate(event, options);
@@ -270,7 +290,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   readonly [asyncDisposeSymbol] = (): Promise<void> => {
-    const state = this.#state;
+    const state = this.#session.state;
     if (state.phase === "disposed") return state.completion;
     const command = this.#executing;
     if (command?.kind === "disposal" || command?.operation.handedOff)
@@ -280,7 +300,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const completion: Promise<void> = Promise.all(
       operations.map((operation) => operation.settled),
     ).then(() => this.#execute(disposalCommand, () => this.#release(completion)));
-    this.#state = { phase: "disposing", ports: state.ports, completion };
+    this.#session.state = { phase: "disposing", ports: state.ports, completion };
     this.#publishBeforeCancellation(() => {
       for (const operation of operations) operation.cancel();
     });
@@ -292,7 +312,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     removing: ReadonlyArray<RegistrationRecord<Reference>>,
     signal: AbortSignal | undefined,
   ) {
-    this.#assertActive();
+    this.#session.requireActive();
     for (const root of [...roots, ...removing]) this.#assertRegistration(root);
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
@@ -330,7 +350,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (activation.selections.size) this.#assertPlacement();
     operation.signal.throwIfAborted();
     activation.assertValid();
-    const { host, group, authorize } = this.#ports();
+    const { host, group, authorize } = this.#session.ports;
     const pending = [...activation.selections.values()].filter(
       (selection) => selection.registration.actionFor(selection.artifact) !== "reuse",
     );
@@ -362,7 +382,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
     group: Group | undefined,
   ): ChangeSet {
-    const change = this.#ports().host.change();
+    const change = this.#session.ports.host.change();
     for (const installation of removedInstallations) change.remove(installation);
     for (const selection of pending) {
       const plugin = loaded.get(selection.artifact);
@@ -423,7 +443,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     prepare: (signal: AbortSignal) => Promise<T>,
     plan?: Plan,
   ) {
-    const { host } = this.#ports();
+    const { host } = this.#session.ports;
     const expectedRevision = plan?.report.baseStateRevision;
     const invalidated = new AbortController();
     const signal = AbortSignal.any([caller, invalidated.signal]);
@@ -464,26 +484,26 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   ): Promise<ApplyResult | undefined> {
     const installations = ownedInstallations(registrations);
     if (!installations.length) return undefined;
-    const host = this.#ports().host;
+    const host = this.#session.ports.host;
     const change = host.change();
     for (const installation of installations) change.remove(installation);
     return host.apply(await host.plan(change));
   }
 
   async #release(completion: Promise<void>) {
-    const ports = this.#ports();
+    const ports = this.#session.ports;
     const registrations = [...this.#registrations.values()];
     try {
       await this.#removeInstallations(registrations);
     } catch (error) {
-      this.#state = { phase: "active", ports };
+      this.#session.state = { phase: "active", ports };
       this.#publish();
       throw error;
     }
     this.#commitRemovals(registrations);
     this.#modules.close();
-    this.#catalog.close();
-    this.#state = { phase: "disposed", completion };
+    this.#catalog.clear();
+    this.#session.state = { phase: "disposed", completion };
     this.#hostSnapshot = undefined;
     try {
       batchSnapshotNotifications(() => {
@@ -575,7 +595,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #placementFailure() {
-    const { host, group } = this.#ports();
+    const { host, group } = this.#session.ports;
     if (host.status === "quarantined")
       return new PlatformError(platformUnavailableCode, "Activation Host is quarantined", {
         details: { outcome: "rejected", phase: admissionPhase, stateRevision: host.stateRevision },
@@ -585,18 +605,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         details: { outcome: "rejected", phase: admissionPhase },
       });
     return undefined;
-  }
-
-  #assertActive() {
-    if (this.#state.phase !== "active")
-      throw new PlatformError(platformUnavailableCode, `Platform is ${this.#state.phase}`);
-  }
-
-  #ports() {
-    const state = this.#state;
-    if (state.phase === "disposed")
-      throw new PlatformError(platformUnavailableCode, "Platform is disposed");
-    return state.ports;
   }
 
   // A callback inside planning, admission, setup or cleanup cannot await a command queued behind itself.
@@ -629,13 +637,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #publish() {
-    if (this.#state.phase === "disposed") return;
+    if (this.#session.state.phase === "disposed") return;
     this.#publisher.invalidate();
   }
 
   #synchronize() {
-    if (this.#state.phase === "disposed") return;
-    const snapshot = this.#ports().host.diagnostics.get();
+    if (this.#session.state.phase === "disposed") return;
+    const snapshot = this.#session.ports.host.diagnostics.get();
     if (snapshot === this.#hostSnapshot) return;
     this.#hostSnapshot = snapshot;
     this.#publish();

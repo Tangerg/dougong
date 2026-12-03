@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, optional, service, type AnyPlugin } from "dougong";
 import { createPlatform, MemoryLoader, type Platform } from "../src";
 import { ActivationPlan } from "../src/activation/plan";
-import { ArtifactCatalog } from "../src/catalog/catalog";
 import { RegistrationRecord } from "../src/catalog/registration";
 import { add, deferred, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
@@ -653,7 +652,7 @@ describe("activation compilation", () => {
 
 it("plans deep delivery closures without consuming the JS call stack or copying every ancestor path", () => {
   const records = new Map<string, RegistrationRecord<string>>();
-  const catalog = new ArtifactCatalog<string>("1.0.0").facade;
+  const { catalog } = fixture().platform;
   const count = 9000;
   for (let index = 0; index < count; index++) {
     const name = String(index);

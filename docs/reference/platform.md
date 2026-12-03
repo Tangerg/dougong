@@ -38,6 +38,8 @@ Artifact 和 Registration 是由 Catalog、Platform 分别签发的名义句柄�
 
 Platform 状态为 `active/disposing/disposed`。Registration 状态为 `selected/activating/removing/installed/failed/quarantined/removed`，反映选择、正在执行的操作及 Core 执行事实。调用方取消不会覆盖上次实际失败；当前选择激活成功后清除该错误。选择、激活目标及移除列表在入口复制为冻结数组，然后检查每个句柄的归属。
 
+Catalog 的 `add`、`remove` 只在 Platform 为 `active` 时接纳。进入 `disposing` 后，写入同步抛出 `PLATFORM_UNAVAILABLE`，已有 Artifact 仍可查询。Core 接受移除后清空 Catalog；若拒绝移除，原有记录保留，写入随 Platform 一起恢复。
+
 Platform 在登记激活操作时组合调用方信号与操作自己的信号，然后发布激活快照。观察者可以在发布期间撤回请求或关闭 Platform。首个取消来源提供拒绝原因，操作在加载前结束，并完成关闭流程等待的回执。
 
 失败的 Registration 与其诊断快照共享同一份冻结的 `ErrorSnapshot`，JSON 保留消息、错误码和原因链。激活 Promise 向命令调用方传播本次操作的异常。

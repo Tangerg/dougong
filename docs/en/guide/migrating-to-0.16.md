@@ -96,3 +96,5 @@ subscription[disposeSymbol]();
 Read registration diagnostics with `snapshot.registrations[name]` and enumerate names with `Object.keys(snapshot.registrations)`. Keys follow JavaScript object enumeration order. Use `platform.registrations()` for command handles in selection order. `platform.catalog.list()` returns a frozen array of available Artifacts. Use `platform.catalog.get(name, revision)` for an exact revision. The `ReadonlyMapSnapshot` export from `dougong/advanced` has been removed.
 
 Read `registration.error?.cause` or `snapshot.error?.details` directly. Replace `registration.error?.snapshot` with `registration.error`. To capture the same data from an application error, use `RecordedFailure.capture(error)`.
+
+Submit Catalog additions and withdrawals before disposing the Platform. During disposal both commands now throw `PLATFORM_UNAVAILABLE`.
