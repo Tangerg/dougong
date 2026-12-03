@@ -58,3 +58,11 @@ Host、ChangeSet、快照与贡献视图、事件与贡献操作、Platform、Ca
 ```ts
 await platform.activate([], { remove: [obsolete] });
 ```
+
+## 用 `onError` 接收 Platform 的错误报告
+
+`PlatformOptions.logger` 已由 `onError?: (error) => Awaitable<void>` 取代，形态与 `HostOptions.onError` 相同。Platform 只报告观察者的失败，不需要四个日志方法。缺省时仍写入 `console.error`。`dougong` 的 `isLogger` 与 `dougong/advanced` 的 `captureLogger` 随之移除；`Logger` 只描述插件上下文中的 `context.logger`，不再带类型参数。
+
+```ts
+const platform = createPlatform({ id, host, apiVersion, loader, onError: (error) => log.error(error) });
+```

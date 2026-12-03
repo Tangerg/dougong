@@ -3,9 +3,9 @@ import { expectTypeOf } from "vitest";
 import {
   createHost,
   definePlugin,
+  type HostOptions,
   type InitialInstallation,
   type InstallationSnapshot,
-  type Logger,
   type RecordedFailure,
 } from "dougong";
 import {
@@ -52,14 +52,11 @@ const platform = createPlatform({
   host: createHost(),
   apiVersion: "1.0.0",
   loader: new MemoryLoader(new Map([["module", { default: plugin }]])),
-  logger: {
-    debug() {},
-    info: () => 1,
-    warn() {},
-    async error() {},
-  },
+  async onError() {},
 });
-expectTypeOf<NonNullable<PlatformOptions<unknown>["logger"]>>().toEqualTypeOf<Logger<unknown>>();
+expectTypeOf<NonNullable<PlatformOptions<unknown>["onError"]>>().toEqualTypeOf<
+  NonNullable<HostOptions["onError"]>
+>();
 
 const declaration = {
   name: plugin.name,

@@ -38,7 +38,6 @@
       "extensionPoint",
       "isCancellationReason",
       "isError",
-      "isLogger",
       "isRestoredCancellation",
       "retainContributions",
       "optional",
@@ -127,7 +126,6 @@
       "assertSynchronous",
       "captureDataArray",
       "isTrimmedText",
-      "captureLogger",
       "capturePluginDeclaration",
       "onAbort",
       "batchSnapshotNotifications"

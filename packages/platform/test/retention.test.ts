@@ -22,14 +22,14 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
   async function rejectDisposal() {
     const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
     const authorizer = { authorize() {} };
-    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const onError = () => {};
     const platform = createPlatform({
       id: "failed-withdrawal",
       host: observed,
       apiVersion: "1.0.0",
       loader,
       authorizer,
-      logger,
+      onError,
     });
     await expect(platform[Symbol.asyncDispose]()).rejects.toBe(failure);
     return {
@@ -38,7 +38,7 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
         platform: new WeakRef(platform),
         loader: new WeakRef(loader),
         authorizer: new WeakRef(authorizer),
-        logger: new WeakRef(logger),
+        onError: new WeakRef(onError),
         withdrawal,
       },
     };
@@ -164,11 +164,11 @@ async function abandonPreparation(
   };
 }
 
-it("releases admission, loader and logger capabilities while application code retains the disposed Platform", async () => {
+it("releases admission, loader and error reporting capabilities while application code retains the disposed Platform", async () => {
   async function dispose() {
     const loader = { load: () => ({ default: definePlugin({ name: "sample", setup() {} }) }) };
     const authorizer = { authorize() {} };
-    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const onError = () => {};
     const host = createHost();
     const platform = createPlatform({
       id: "retained",
@@ -176,7 +176,7 @@ it("releases admission, loader and logger capabilities while application code re
       apiVersion: "1.0.0",
       loader,
       authorizer,
-      logger,
+      onError,
     });
     await platform.activate([await select(platform, "sample", "one")]);
     await platform[Symbol.asyncDispose]();
@@ -186,7 +186,7 @@ it("releases admission, loader and logger capabilities while application code re
         host: new WeakRef(host),
         loader: new WeakRef(loader),
         authorizer: new WeakRef(authorizer),
-        logger: new WeakRef(logger),
+        onError: new WeakRef(onError),
       },
     };
   }

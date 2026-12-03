@@ -67,7 +67,7 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
     host: source,
     apiVersion: "1.0.0",
     loader: new MemoryLoader(new Map<string, unknown>()),
-    logger: { debug() {}, info() {}, warn() {}, error: report },
+    onError: report,
   });
   const artifact = add(platform, "sample", "sample");
   const subscription = platform.diagnostics.subscribe(() => undefined);
@@ -113,7 +113,7 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
     host: source,
     apiVersion: "1.0.0",
     loader: new MemoryLoader(new Map([["sample", { default: plugin }]])),
-    logger: { debug() {}, info() {}, warn() {}, error: report },
+    onError: report,
   });
   const registration = await select(platform, "sample", "sample");
   await host.start();
@@ -159,7 +159,7 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
         return loading.promise;
       },
     },
-    logger: { debug() {}, info() {}, warn() {}, error: report },
+    onError: report,
   });
   const registration = await select(platform, "sample", "sample");
   await host.start();

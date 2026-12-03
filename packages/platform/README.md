@@ -211,7 +211,7 @@ quarantined Host rejects; Platform retains those ownership obligations.
 
 `platform.diagnostics` follows the Core snapshot protocol. Its reads synchronize against the
 current Host snapshot, so an earlier Host observer also sees the current committed source.
-Observer failures go to the logger without changing an already committed result. Terminal
+Observer failures go to `onError` without changing an already committed result. Terminal
 Registration handles and diagnostic views detach from live Host and Loader capabilities.
 
 A failed Core cleanup keeps the Platform's installation ownership and exposes the quarantined

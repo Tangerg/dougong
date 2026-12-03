@@ -3,7 +3,6 @@ import { expectTypeOf } from "vitest";
 import * as core from "dougong";
 import {
   batchSnapshotNotifications,
-  captureLogger,
   capturePluginDeclaration,
   capturePlainRecord,
   onAbort,
@@ -789,7 +788,7 @@ type NarrowLogger = {
 };
 expectTypeOf<NarrowLogger extends core.Logger ? true : false>().toEqualTypeOf<false>();
 
-function verifyLoggerReturns(dynamicLogger: unknown) {
+function verifyLoggerReturns() {
   const synchronousMethod: () => void = () => undefined;
   const asynchronousMethod = async () => undefined;
   core.createHost({ log: synchronousMethod });
@@ -797,30 +796,6 @@ function verifyLoggerReturns(dynamicLogger: unknown) {
     // @ts-expect-error Instance logging must complete synchronously.
     log: asynchronousMethod,
   });
-
-  const captured = captureLogger({
-    debug: synchronousMethod,
-    info: Object.assign(() => "recorded" as const, { backend: true }),
-    warn: synchronousMethod,
-    error: asynchronousMethod,
-  });
-  expectTypeOf<ReturnType<typeof captured.debug>>().toEqualTypeOf<void>();
-  expectTypeOf<ReturnType<typeof captured.info>>().toEqualTypeOf<"recorded">();
-  expectTypeOf<ReturnType<typeof captured.error>>().toEqualTypeOf<Promise<undefined>>();
-  // @ts-expect-error Captured methods do not retain the backend function's own properties.
-  void captured.info.backend;
-  // @ts-expect-error Capturing mixed methods must not erase an asynchronous return to void.
-  core.createHost({ log: captured.error });
-
-  const capturedDynamic = captureLogger(dynamicLogger);
-  expectTypeOf<ReturnType<typeof capturedDynamic.error>>().toEqualTypeOf<unknown>();
-  // @ts-expect-error Capturing method shape cannot prove unknown calls will be synchronous.
-  core.createHost({ log: capturedDynamic.error });
-  if (core.isLogger(dynamicLogger)) {
-    expectTypeOf<ReturnType<typeof dynamicLogger.error>>().toEqualTypeOf<unknown>();
-    // @ts-expect-error A shape guard cannot prove unknown calls will be synchronous.
-    core.createHost({ log: dynamicLogger.error });
-  }
 }
 void verifyLoggerReturns;
 

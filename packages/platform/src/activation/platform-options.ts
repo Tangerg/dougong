@@ -1,5 +1,5 @@
-import { captureLogger, capturePlainRecord, recordFields } from "dougong/advanced";
-import type { Group, Host, Logger } from "dougong";
+import { capturePlainRecord, recordFields } from "dougong/advanced";
+import type { Awaitable, Group, Host } from "dougong";
 import { PermissionSet, type Authorizer } from "../admission/permissions.js";
 import { isConcreteVersion, isRegistrationIdPart } from "../artifacts/manifest.js";
 import type { Loader } from "../loaders/loader.js";
@@ -11,7 +11,7 @@ export interface PlatformOptions<Reference> {
   readonly apiVersion: string;
   readonly loader: Loader<Reference>;
   readonly authorizer?: Authorizer;
-  readonly logger?: Logger<unknown>;
+  readonly onError?: (error: unknown) => Awaitable<void>;
 }
 
 export interface CapturedPlatformOptions<Reference> {
@@ -31,14 +31,14 @@ const optionFields = recordFields<PlatformOptions<unknown>>()(
   "apiVersion",
   "loader",
   "authorizer",
-  "logger",
+  "onError",
 );
 
 export function capturePlatformOptions<Reference>(
   options: PlatformOptions<Reference>,
 ): CapturedPlatformOptions<Reference> {
   const declaration = capturePlainRecord(options, "Platform options", { fields: optionFields });
-  const { id, host, group, apiVersion, loader, authorizer, logger } = declaration;
+  const { id, host, group, apiVersion, loader, authorizer, onError } = declaration;
   if (!isRegistrationIdPart(id))
     throw new TypeError("Platform id must be a non-empty trimmed Unicode identifier");
   if (!isConcreteVersion(apiVersion))
@@ -61,6 +61,8 @@ export function capturePlatformOptions<Reference>(
   const authorize = policy?.authorize;
   if (typeof authorize !== "function")
     throw new TypeError("Platform authorizer must implement authorize()");
+  if (onError !== undefined && typeof onError !== "function")
+    throw new TypeError("Platform onError must be a function");
   return Object.freeze<CapturedPlatformOptions<Reference>>({
     id,
     apiVersion,
@@ -68,16 +70,16 @@ export function capturePlatformOptions<Reference>(
     group,
     load: (reference, signal) => Reflect.apply(load, loader, [reference, signal]),
     authorize: (request, signal) => Reflect.apply(authorize, policy, [request, signal]),
-    report: createReporter(captureLogger(logger === undefined ? console : logger)),
+    report: createReporter(onError ?? ((error) => console.error(error))),
   });
 }
 
-// Platform logging is a terminal sink: its failure is contained because observing a failure must
-// not change the outcome of a committed operation, but its rejection must still be observed.
-function createReporter(logger: Logger<unknown>): (error: unknown) => void {
+// The reporter is a terminal sink: its failure is contained because observing a failure must not
+// change the outcome of a committed operation, but its rejection must still be observed.
+function createReporter(onError: (error: unknown) => unknown): (error: unknown) => void {
   return (error) => {
     try {
-      void Promise.resolve(logger.error(error)).catch(() => undefined);
+      void Promise.resolve(onError(error)).catch(() => undefined);
     } catch {
       // There is no lower reporting boundary.
     }

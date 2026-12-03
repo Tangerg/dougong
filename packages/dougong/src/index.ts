@@ -74,7 +74,7 @@ export {
 export type { ContributionLease, ContributionView } from "./contributions/contribution-view.js";
 export type { ContributionOperations } from "./contributions/contribution-registry.js";
 export type { EventListener, EventOperations, EventArguments } from "./events/event-hub.js";
-export { isLogger, type Logger } from "./contracts/logging.js";
+export type { Logger } from "./contracts/logging.js";
 export {
   DougongError,
   ConfigurationValidationError,

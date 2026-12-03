@@ -20,7 +20,7 @@ it.each(["select", "activate", "dispose"] as const)(
       host,
       apiVersion: "1.0.0",
       loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
-      logger: { debug() {}, info() {}, warn() {}, error: report },
+      onError: report,
     });
     const artifact = add(platform, "sample", "sample");
     const registration =
@@ -84,7 +84,7 @@ it.each(["after activation", "during notification"] as const)(
       host: createHost(),
       apiVersion: "1.0.0",
       loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
-      logger: { debug() {}, info() {}, warn() {}, error: report },
+      onError: report,
     });
     const registration = await select(platform, "sample", "sample");
     let observed = false;
@@ -142,7 +142,7 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
         return resume.promise;
       },
     },
-    logger: { debug() {}, info() {}, warn() {}, error: report },
+    onError: report,
   });
   const registration = await select(platform, "sample", "initial");
   const activation = platform.activate([registration]).catch((error: unknown) => error);

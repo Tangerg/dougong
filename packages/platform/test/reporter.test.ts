@@ -4,10 +4,10 @@ import { createPlatform, MemoryLoader } from "../src";
 import { emptyPlugin, nextTurn, select } from "./fixtures";
 
 // Promise-returning callbacks stay unmocked because Vitest also observes mock Promise results.
-it("observes a Platform logger rejection without changing its commit", async () => {
+it("observes a Platform error reporter rejection without changing its commit", async () => {
   const pending = Promise.withResolvers<void>();
   const observerFailure = new Error("Platform observer failed");
-  const sinkFailure = new Error("Platform logger failed");
+  const sinkFailure = new Error("Platform error reporter failed");
   const logError = vi.fn<(error: unknown) => void>();
   const host = createHost();
   const platform = createPlatform({
@@ -15,14 +15,9 @@ it("observes a Platform logger rejection without changing its commit", async () 
     host,
     apiVersion: "1.0.0",
     loader: new MemoryLoader(new Map([["sample", { default: emptyPlugin("sample") }]])),
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error(error: unknown) {
-        logError(error);
-        return pending.promise;
-      },
+    onError(error) {
+      logError(error);
+      return pending.promise;
     },
   });
   const registration = await select(platform, "sample", "sample");

@@ -58,3 +58,11 @@ Members of Host, ChangeSet, snapshot and contribution views, event and contribut
 ```ts
 await platform.activate([], { remove: [obsolete] });
 ```
+
+## Receive Platform error reports through `onError`
+
+`PlatformOptions.logger` is replaced by `onError?: (error) => Awaitable<void>`, the same shape as `HostOptions.onError`. Platform only reports observer failures and never needed four log methods. Without the option it still writes to `console.error`. `isLogger` from `dougong` and `captureLogger` from `dougong/advanced` are removed with it; `Logger` describes only the plugin's `context.logger` and no longer takes a type parameter.
+
+```ts
+const platform = createPlatform({ id, host, apiVersion, loader, onError: (error) => log.error(error) });
+```

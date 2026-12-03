@@ -224,19 +224,14 @@ describe("Platform lifecycle", () => {
   });
 
   it("reports observer failures without changing committed results", async () => {
-    const logger = {
-      debug: vi.fn<() => void>(),
-      info: vi.fn<() => void>(),
-      warn: vi.fn<() => void>(),
-      error: vi.fn<() => void>(),
-    };
+    const onError = vi.fn<(error: unknown) => void>();
     const host = createHost();
     const platform = createPlatform({
       id: "observer",
       host,
       apiVersion: "1.0.0",
       loader: new MemoryLoader(new Map([["one", { default: emptyPlugin("sample") }]])),
-      logger,
+      onError,
     });
     const registration = await select(platform, "sample", "one");
     platform.diagnostics.subscribe(() => {
@@ -247,30 +242,25 @@ describe("Platform lifecycle", () => {
       affectedInstallations: [registration.installation!.id],
     });
     expect(registration.status).toBe("installed");
-    expect(logger.error).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
     await platform[Symbol.asyncDispose]();
   });
 
-  it("observes rejection from the terminal logger", async () => {
-    const logger = {
-      debug() {},
-      info() {},
-      warn() {},
-      error: vi.fn<() => Promise<never>>(() => Promise.reject(new Error("sink failed"))),
-    };
+  it("observes rejection from the terminal error reporter", async () => {
+    const onError = vi.fn<() => Promise<never>>(() => Promise.reject(new Error("sink failed")));
     const platform = createPlatform({
       id: "sink",
       host: createHost(),
       apiVersion: "1.0.0",
       loader: new MemoryLoader(new Map()),
-      logger,
+      onError,
     });
     platform.diagnostics.subscribe(() => {
       throw new Error("observer failed");
     });
     await platform[Symbol.asyncDispose]();
     await nextTurn();
-    expect(logger.error).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
   });
 
   it("captures options instead of following later replacement of the caller's record", async () => {
@@ -347,7 +337,7 @@ describe("Platform lifecycle", () => {
     { host: { ...createHost(), group: undefined } },
     { loader: {} },
     { authorizer: {} },
-    { logger: {} },
+    { onError: {} },
   ])("validates Platform constructor capabilities", (override) => {
     const options = {
       id: "validation",
@@ -426,43 +416,6 @@ it.each(["remove", "dispose"] as const)(
     }
   },
 );
-
-it("captures the logger's adopted method and original receiver exactly once", async () => {
-  const logs: unknown[] = [];
-  let reads = 0;
-  const logger = {
-    debug() {},
-    info() {},
-    warn() {},
-    get error() {
-      reads++;
-      return function (this: typeof logger, value: unknown) {
-        if (this !== logger) throw new Error("logger receiver changed");
-        logs.push(value);
-      };
-    },
-  };
-  const platform = createPlatform({
-    id: "log",
-    host: createHost(),
-    apiVersion: "1.0.0",
-    loader: new MemoryLoader(new Map()),
-    logger,
-  });
-  Object.defineProperty(logger, "error", {
-    value: () => {
-      throw new Error("unadopted sink");
-    },
-  });
-  const failure = new Error("observe");
-  platform.diagnostics.subscribe(() => {
-    throw failure;
-  });
-  await select(platform, "sample", "one");
-  expect(reads).toBe(1);
-  expect(logs).toContain(failure);
-  await platform[Symbol.asyncDispose]();
-});
 
 it("lets an activation policy await disposal without joining its own callback", async () => {
   const host = createHost();
