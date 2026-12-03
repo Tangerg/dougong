@@ -15,7 +15,12 @@ import {
   type LifetimeContext,
   type PlanReport,
 } from "dougong";
-import { captureDataArray, capturePluginDeclaration, SerialQueue } from "dougong/advanced";
+import {
+  captureDataArray,
+  capturePluginDeclaration,
+  SerialQueue,
+  waitForResult,
+} from "dougong/advanced";
 import { bridge, computed } from "@dougongjs/reactive";
 import type * as Reactive from "@dougongjs/reactive";
 import { createPlatform, MemoryLoader } from "@dougongjs/platform";
@@ -262,6 +267,15 @@ assert(
   "Packed apply result omitted committed revision or affected installations",
 );
 assert(!("outcome" in applied), "Constant success tag escaped the packed API");
+const request = new AbortController();
+const pendingResult = Promise.withResolvers<string>();
+const waiting = waitForResult(request.signal, () => pendingResult.promise);
+request.abort("retired");
+assert(
+  (await waiting.catch((reason: unknown) => reason)) === "retired",
+  "Wait lost its cancellation reason",
+);
+pendingResult.reject(new Error("late result"));
 assert((await new SerialQueue().run(() => 7)) === 7, "Advanced entrypoint is not executable");
 await platform[Symbol.asyncDispose]();
 await host[Symbol.asyncDispose]();

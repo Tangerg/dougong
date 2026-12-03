@@ -22,6 +22,7 @@ import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { onAbort } from "../primitives/abort.js";
+import { waitForResult } from "../primitives/wait-for-result.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
@@ -452,19 +453,18 @@ export class Engine {
             scope.instances.set(record, instance);
             return instance;
           });
-        const preparation = Promise.all(
-          instances.map(async (instance) => {
-            const signal = instance.lifetime.signal;
-            try {
-              await instance.prepare(scope);
-            } catch (error) {
-              if (!isCancellationReason(signal, error)) failures.add(error);
-              layerCancellation.abort(error);
-              throw error;
-            }
-          }),
-        );
-        await transition.waitFor(preparation);
+        const prepare = async (instance: Instance) => {
+          const signal = instance.lifetime.signal;
+          try {
+            await instance.prepare(scope);
+          } catch (error) {
+            if (!isCancellationReason(signal, error)) failures.add(error);
+            layerCancellation.abort(error);
+            throw error;
+          }
+        };
+        // Recovery still joins the actual setup through its Lifetime.
+        await waitForResult(transition.signal, () => Promise.all(instances.map(prepare)));
         this.#requireHealthy();
         for (const instance of instances) instance.lifetime.signal.throwIfAborted();
       } catch (error) {

@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { onAbort } from "../primitives/abort.js";
+import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";
 import { captureDataArray } from "../primitives/data-array.js";
 import { ConfigurationValidationError, configurationPhase } from "../contracts/errors.js";
@@ -68,8 +68,7 @@ export async function resolvePluginConfiguration(
 ): Promise<ConfigurationValue | undefined> {
   validity.throwIfAborted();
   if (!schema) return input;
-  const response = schema["~standard"].validate(input);
-  const result = await readWhileCurrent(response, validity);
+  const result = await waitForResult(validity, () => schema["~standard"].validate(input));
   validity.throwIfAborted();
   const { issues } = result;
   if (issues) {
@@ -79,22 +78,4 @@ export async function resolvePluginConfiguration(
   }
   const output = (result as StandardSchemaV1.SuccessResult<unknown>).value;
   return Object.is(output, input) ? input : captureConfiguration(output);
-}
-
-// Abandoning the wait drops this reaction's resolvers, so a pending validator retains nothing here.
-function readWhileCurrent<T>(response: T | PromiseLike<T>, validity: AbortSignal): Promise<T> {
-  let waiting: PromiseWithResolvers<T> | undefined = Promise.withResolvers<T>();
-  const { promise } = waiting;
-  const detach = onAbort(validity, (reason) => {
-    waiting?.reject(reason);
-    waiting = undefined;
-  });
-  void Promise.resolve(response).then(
-    (result) => waiting?.resolve(result),
-    (error) => waiting?.reject(error),
-  );
-  return promise.finally(() => {
-    waiting = undefined;
-    detach();
-  });
 }

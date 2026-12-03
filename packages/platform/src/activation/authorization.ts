@@ -1,6 +1,6 @@
 import type { AdmissionRequest, Authorizer } from "../admission/permissions.js";
 import { describeArtifact, type ArtifactDescriptor } from "../artifacts/artifact.js";
-import { Preparation } from "./preparation.js";
+import { callAdapter } from "./call-adapter.js";
 
 export function authorizeArtifact(
   authorize: Authorizer["authorize"],
@@ -8,7 +8,7 @@ export function authorizeArtifact(
   operation: AdmissionRequest["operation"],
   signal: AbortSignal,
 ) {
-  return Preparation.waitFor(
+  return callAdapter(
     (admissionSignal) =>
       requireApproval(
         authorize(

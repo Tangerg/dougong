@@ -1,0 +1,193 @@
+import { getEventListeners } from "node:events";
+import { setImmediate } from "node:timers/promises";
+import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../tooling/testing/garbage";
+import { waitForResult } from "../src/advanced";
+
+describe("waiting for an external result", () => {
+  it("does not register listeners or start work on repeated pre-cancelled calls", async () => {
+    const signal = AbortSignal.abort();
+    const start = vi.fn<() => Promise<string>>(() => Promise.resolve("unused"));
+
+    for (let attempt = 0; attempt < 32; attempt++) {
+      await expect(waitForResult(signal, start)).rejects.toBe(signal.reason);
+      expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    }
+
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("starts synchronously and detaches even if another listener suppresses the abort event", async () => {
+    const controller = new AbortController();
+    controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation(), {
+      once: true,
+    });
+    const operation = Promise.withResolvers<number>();
+    const start = vi.fn<() => Promise<number>>(() => operation.promise);
+    const result = waitForResult(controller.signal, start);
+    expect(start).toHaveBeenCalledOnce();
+    controller.abort("cancelled");
+    operation.resolve(42);
+    await expect(result).rejects.toBe("cancelled");
+  });
+
+  it("keeps cancellation when start aborts and throws synchronously", async () => {
+    const controller = new AbortController();
+    const result = waitForResult(controller.signal, () => {
+      controller.abort("cancelled");
+      throw new Error("late failure");
+    });
+    await expect(result).rejects.toBe("cancelled");
+  });
+
+  it("returns completion and removes only its own listener", async () => {
+    const controller = new AbortController();
+    const unrelated = vi.fn<(event: Event) => void>();
+    controller.signal.addEventListener("abort", unrelated, { once: true });
+    const result = waitForResult(controller.signal, () => Promise.resolve("complete"));
+
+    await expect(result).resolves.toBe("complete");
+
+    expect(getEventListeners(controller.signal, "abort")).toEqual([unrelated]);
+    controller.abort();
+    expect(unrelated).toHaveBeenCalledOnce();
+    await expect(result).resolves.toBe("complete");
+  });
+
+  it("returns the original failure and releases the listener", async () => {
+    const controller = new AbortController();
+    const failure = new Error("operation failed");
+    const result = waitForResult(controller.signal, () => Promise.reject(failure));
+
+    await expect(result).rejects.toBe(failure);
+
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+    controller.abort();
+    await expect(result).rejects.toBe(failure);
+  });
+
+  it("observes synchronous start failures and releases the listener", async () => {
+    const controller = new AbortController();
+    const failure = new Error("start failed");
+    const result = waitForResult(controller.signal, () => {
+      throw failure;
+    });
+
+    await expect(result).rejects.toBe(failure);
+
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("keeps cancellation when start itself aborts before returning a result", async () => {
+    const controller = new AbortController();
+    const reason = new Error("retired inside start");
+    const start = vi.fn<() => Promise<string>>(() => {
+      controller.abort(reason);
+      return Promise.resolve("late success");
+    });
+
+    await expect(waitForResult(controller.signal, start)).rejects.toBe(reason);
+    await setImmediate();
+
+    expect(start).toHaveBeenCalledOnce();
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("settles cancellation once when the operation fulfills in the next microtask", async () => {
+    const controller = new AbortController();
+    const reason = new Error("retired before completion");
+    const started = Promise.withResolvers<void>();
+    const operation = Promise.withResolvers<string>();
+    const result = waitForResult(controller.signal, () => {
+      started.resolve();
+      return operation.promise;
+    });
+    const fulfilled = vi.fn<(value: string) => void>();
+    const rejected = vi.fn<(error: unknown) => void>();
+    const observed = result.then(fulfilled, rejected);
+    await started.promise;
+
+    queueMicrotask(() => controller.abort(reason));
+    queueMicrotask(() => operation.resolve("late success"));
+    await observed;
+    await setImmediate();
+
+    expect(fulfilled).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("settles completion once when the signal aborts in the next microtask", async () => {
+    const controller = new AbortController();
+    const result = waitForResult(controller.signal, () => Promise.resolve("complete"));
+    const fulfilled = vi.fn<(value: string) => void>(() => {
+      queueMicrotask(() => controller.abort(new Error("retired after completion")));
+    });
+    const rejected = vi.fn<(error: unknown) => void>();
+
+    await result.then(fulfilled, rejected);
+    await setImmediate();
+
+    expect(fulfilled).toHaveBeenCalledExactlyOnceWith("complete");
+    expect(rejected).not.toHaveBeenCalled();
+    expect(controller.signal.aborted).toBe(true);
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("observes a late rejection after the caller has stopped waiting", async () => {
+    const controller = new AbortController();
+    const reason = new Error("retired");
+    const failure = new Error("late operation failure");
+    const started = Promise.withResolvers<void>();
+    const operation = Promise.withResolvers<never>();
+    const unhandled = vi.fn<(reason: unknown, promise: Promise<unknown>) => void>();
+    process.on("unhandledRejection", unhandled);
+
+    try {
+      const result = waitForResult(controller.signal, () => {
+        started.resolve();
+        return operation.promise;
+      });
+      await started.promise;
+      controller.abort(reason);
+      await expect(result).rejects.toBe(reason);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+
+      operation.reject(failure);
+      await setImmediate();
+
+      expect(unhandled).not.toHaveBeenCalled();
+      await expect(result).rejects.toBe(reason);
+    } finally {
+      process.removeListener("unhandledRejection", unhandled);
+    }
+  });
+});
+
+it("detaches a cancelled waiter while its external operation remains pending", async () => {
+  const operation = Promise.withResolvers<never>();
+  const references = await abandonPendingWait(operation.promise);
+
+  try {
+    await expectCollected(references);
+  } finally {
+    operation.reject(new Error("late failure remains observed"));
+    await setImmediate();
+  }
+});
+
+async function abandonPendingWait(operation: Promise<never>) {
+  const controller = new AbortController();
+  const reason = { request: "retired" };
+  const start = () => operation;
+  const result = waitForResult(controller.signal, start);
+  await setImmediate();
+  controller.abort(reason);
+  await result.catch(() => undefined);
+  return {
+    signal: new WeakRef(controller.signal),
+    reason: new WeakRef(reason),
+    result: new WeakRef(result),
+    start: new WeakRef(start),
+  };
+}

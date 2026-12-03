@@ -38,14 +38,6 @@ export class ExecutionTransition {
     this.signal.throwIfAborted();
   }
 
-  // The Lifetime still owns setup's actual settlement; cancellation enters recovery, which must join it.
-  waitFor<T>(preparation: Promise<T>): Promise<T> {
-    const completion = Promise.withResolvers<T>();
-    void preparation.then(completion.resolve, completion.reject);
-    const detach = onAbort(this.signal, completion.reject);
-    return completion.promise.finally(detach);
-  }
-
   // Reconstructing the old execution must not inherit the request that already cancelled its replacement.
   beginRestoration(timeoutMilliseconds: number | undefined) {
     if (this.#cancellation.phase !== "request")
