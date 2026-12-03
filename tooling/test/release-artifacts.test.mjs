@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -915,7 +916,7 @@ it("rejects archive member roots that extraction would normalize", async () => {
 
 it.each(
   ["dist/index.js", "dist/index.d.ts"].flatMap((file) =>
-    ["@dougong/", "/Users/", "workspace:", "src/index.ts"].map((reference) => ({
+    ["@dougong/", "workspace:", "src/index.ts"].map((reference) => ({
       file,
       reference,
     })),
@@ -929,6 +930,22 @@ it.each(
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`${file} contains '${reference}'`);
   expect(result.stdout).not.toContain("Dry run complete");
+  expect(result.recorded).toEqual([]);
+});
+
+it.each(["dist/index.js", "dist/index.d.ts"])("rejects the workspace path in %s", async (file) => {
+  let workspacePath;
+  const result = await runRelease({
+    mutate: (_published, workspace) => {
+      workspacePath = realpathSync(workspace);
+      writeFileSync(
+        join(workspace, "packages/dougong", file),
+        `export * from "${join(workspacePath, "node_modules/dougong/index.js")}";\n`,
+      );
+    },
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(`${file} contains '${workspacePath}'`);
   expect(result.recorded).toEqual([]);
 });
 
