@@ -4,7 +4,6 @@ import { extensionPoint } from "../src/contracts/contracts";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { ContributionStore } from "../src/contributions/contribution-store";
 import { Lifetime } from "../src/lifetime/lifetime";
-import type { Disposable } from "../src/contracts/resource";
 
 const owner = () => new Lifetime({ label: "owner", report: () => undefined });
 

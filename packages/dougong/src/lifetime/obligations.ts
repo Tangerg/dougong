@@ -3,9 +3,7 @@ import { RecordedFailure } from "../contracts/recorded-failure.js";
 import {
   asyncDisposeSymbol,
   disposeSymbol,
-  type AsyncDisposable,
   type Awaitable,
-  type Disposable,
   type Publication,
   type Resource,
 } from "../contracts/resource.js";

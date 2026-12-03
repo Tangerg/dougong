@@ -1,4 +1,4 @@
-import { disposeSymbol, type Disposable } from "../contracts/resource.js";
+import { disposeSymbol } from "../contracts/resource.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { RecordedFailure } from "../contracts/recorded-failure.js";
 

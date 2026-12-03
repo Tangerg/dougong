@@ -4,8 +4,6 @@ import {
   requireReadable,
   disposeSymbol,
   assertListener,
-  type AsyncDisposable,
-  type Disposable,
   type Readable,
 } from "./protocol.js";
 import {

@@ -1,4 +1,4 @@
-import { disposeSymbol, type Disposable, type HostSnapshot, type SnapshotView } from "dougong";
+import { disposeSymbol, type HostSnapshot, type SnapshotView } from "dougong";
 
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
 export class HostObservation {

@@ -688,10 +688,7 @@ expectTypeOf<core.ApplyResult>().toEqualTypeOf<{
   readonly affectedInstallations: ReadonlyArray<string>;
 }>();
 expectTypeOf<core.Plan["report"]["baseStateRevision"]>().toEqualTypeOf<number>();
-expectTypeOf<core.Disposable>().toMatchTypeOf<Disposable>();
-expectTypeOf<Disposable>().toMatchTypeOf<core.Disposable>();
-expectTypeOf<core.AsyncDisposable>().toMatchTypeOf<AsyncDisposable>();
-expectTypeOf<AsyncDisposable>().toMatchTypeOf<core.AsyncDisposable>();
+expectTypeOf<core.Resource>().toEqualTypeOf<Disposable | AsyncDisposable>();
 
 type NarrowLogger = {
   debug(message: string): void;
@@ -731,7 +728,7 @@ const verifyResultTypes = (lifetime: core.LifetimeContext, values: core.Contribu
   >();
 };
 void verifyResultTypes;
-expectTypeOf<core.ChildLifetime>().toMatchTypeOf<core.AsyncDisposable>();
+expectTypeOf<core.ChildLifetime>().toMatchTypeOf<AsyncDisposable>();
 // @ts-expect-error An Instance's shutdown authority belongs to its Engine.
 expectTypeOf<core.LifetimeContext[typeof Symbol.asyncDispose]>();
 

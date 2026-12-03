@@ -28,7 +28,7 @@ function verifySubscriptions() {
   const source = signal(1);
   const doubled = computed(() => source.get() * 2);
   const values: number[] = [];
-  const subscription = doubled.subscribe(() => values.push(doubled.get()));
+  const subscription: Disposable = doubled.subscribe(() => values.push(doubled.get()));
   source.set(2);
   subscription[disposeSymbol]();
   source.set(3);

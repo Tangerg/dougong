@@ -86,8 +86,6 @@ export { RecordedFailure, type ErrorSnapshot } from "./contracts/recorded-failur
 export {
   disposeSymbol,
   asyncDisposeSymbol,
-  type Disposable,
-  type AsyncDisposable,
   type Resource,
   type Awaitable,
 } from "./contracts/resource.js";

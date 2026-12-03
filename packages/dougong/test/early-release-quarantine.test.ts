@@ -1,11 +1,5 @@
 import { expect, it, vi } from "vitest";
-import {
-  createHost,
-  definePlugin,
-  service,
-  type AsyncDisposable,
-  type LifetimeContext,
-} from "../src";
+import { createHost, definePlugin, service, type LifetimeContext } from "../src";
 
 it.each(["child", "cleanup"] as const)(
   "quarantines early %s release failure and retains its providers",

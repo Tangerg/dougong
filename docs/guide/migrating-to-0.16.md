@@ -81,3 +81,12 @@ await host.start();
 ```
 
 首次非空提交将修订从零推进到一。应用在 `plan()` 处理 schema 或依赖图错误，启动和重启复用已验证的配置。父句柄直接表达无环的所有权树，原构造错误码 `GROUP_CYCLE` 和 `GROUP_MISSING` 随之移除。
+
+## 使用标准释放类型
+
+移除从 `dougong` 和 `@dougongjs/reactive` 导入的 `Disposable`、`AsyncDisposable`。这两个全局类型由 TypeScript 的 `ESNext.Disposable` 提供。运行时继续从包中导入 `disposeSymbol` 和 `asyncDisposeSymbol`，以覆盖各个受支持的浏览器。
+
+```ts
+const subscription: Disposable = host.diagnostics.subscribe(render);
+subscription[disposeSymbol]();
+```

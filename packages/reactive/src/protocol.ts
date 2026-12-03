@@ -3,14 +3,6 @@ import type { SynchronousResult } from "./async-result.js";
 
 export { asyncDisposeSymbol, disposeSymbol } from "./disposal-runtime.js";
 
-export interface Disposable {
-  [Symbol.dispose](): void;
-}
-
-export interface AsyncDisposable {
-  [Symbol.asyncDispose](): PromiseLike<void>;
-}
-
 export interface Readable<T> {
   get(): T;
   subscribe<Result>(listener: () => SynchronousResult<Result>): Disposable;

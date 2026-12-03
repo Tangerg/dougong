@@ -4,7 +4,6 @@ import {
   asyncDisposerOf,
   disposerOf,
   requireReadable,
-  type AsyncDisposable,
   type Readable,
 } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";

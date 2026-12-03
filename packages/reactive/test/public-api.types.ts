@@ -4,7 +4,7 @@ import { batch, computed, observe, signal } from "@dougongjs/reactive";
 
 type NarrowOwner = {
   readonly defer: reactive.ObservationOwner["defer"];
-  child(label: "known"): reactive.AsyncDisposable;
+  child(label: "known"): AsyncDisposable;
   readonly spawn: reactive.ObservationOwner["spawn"];
 };
 expectTypeOf<NarrowOwner extends reactive.ObservationOwner ? true : false>().toEqualTypeOf<false>();
@@ -30,7 +30,7 @@ expectTypeOf<
   reactive.ReadonlySignal<Entity> extends reactive.ReadonlySignal<User> ? true : false
 >().toEqualTypeOf<false>();
 
-type MinimalChild = reactive.AsyncDisposable & { readonly value: string };
+type MinimalChild = AsyncDisposable & { readonly value: string };
 expectTypeOf<
   Parameters<reactive.Observer<number, MinimalChild>>[1]
 >().toEqualTypeOf<MinimalChild>();
@@ -57,9 +57,6 @@ expectTypeOf<ResultOwner>().toExtend<reactive.ObservationOwner>();
 expectTypeOf<typeof reactive.disposeSymbol>().toEqualTypeOf<typeof Symbol.dispose>();
 expectTypeOf<typeof reactive.asyncDisposeSymbol>().toEqualTypeOf<typeof Symbol.asyncDispose>();
 
-// Standard resources need no named disposal alias to cross the protocol boundary.
-expectTypeOf<{ [Symbol.dispose](): void }>().toExtend<reactive.Disposable>();
-expectTypeOf<{ [Symbol.asyncDispose](): Promise<void> }>().toExtend<reactive.AsyncDisposable>();
 expectTypeOf<ReturnType<typeof reactive.bridge<number>>>().toEqualTypeOf<
   reactive.ReadonlySignal<number>
 >();
@@ -113,25 +110,21 @@ computed(mixedResult);
 const count = signal(1);
 declare const observationOwner: reactive.ObservationOwner<MinimalChild>;
 
-expectTypeOf(count.subscribe(() => count.get())).toEqualTypeOf<reactive.Disposable>();
-expectTypeOf(count.subscribe(() => {})).toEqualTypeOf<reactive.Disposable>();
-expectTypeOf(observe(observationOwner, count, () => {})).toEqualTypeOf<reactive.AsyncDisposable>();
+expectTypeOf(count.subscribe(() => count.get())).toEqualTypeOf<Disposable>();
+expectTypeOf(count.subscribe(() => {})).toEqualTypeOf<Disposable>();
+expectTypeOf(observe(observationOwner, count, () => {})).toEqualTypeOf<AsyncDisposable>();
 expectTypeOf(
   observe(observationOwner, count, (value, child) => value + child.value.length),
-).toEqualTypeOf<reactive.AsyncDisposable>();
+).toEqualTypeOf<AsyncDisposable>();
 
 const noResultObserver: reactive.Observer<number, MinimalChild> = () => {};
-expectTypeOf(
-  observe(observationOwner, count, noResultObserver),
-).toEqualTypeOf<reactive.AsyncDisposable>();
+expectTypeOf(observe(observationOwner, count, noResultObserver)).toEqualTypeOf<AsyncDisposable>();
 declare const typedVoidObserver: (value: number, child: MinimalChild) => void;
 expectTypeOf(
   observe<number, MinimalChild>(observationOwner, count, typedVoidObserver),
-).toEqualTypeOf<reactive.AsyncDisposable>();
+).toEqualTypeOf<AsyncDisposable>();
 const numericObserver: reactive.Observer<number, MinimalChild, number> = (value) => value;
-expectTypeOf(
-  observe(observationOwner, count, numericObserver),
-).toEqualTypeOf<reactive.AsyncDisposable>();
+expectTypeOf(observe(observationOwner, count, numericObserver)).toEqualTypeOf<AsyncDisposable>();
 
 // @ts-expect-error Subscriptions cannot join an async callback's continuation.
 count.subscribe(async () => {});

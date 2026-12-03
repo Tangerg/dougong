@@ -3,7 +3,7 @@ import {
   DougongError,
   lifetimeDisposedCode,
 } from "../contracts/errors.js";
-import { disposeSymbol, type Disposable } from "../contracts/resource.js";
+import { disposeSymbol } from "../contracts/resource.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";

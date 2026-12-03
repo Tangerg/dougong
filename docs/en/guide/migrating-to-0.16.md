@@ -81,3 +81,12 @@ await host.start();
 ```
 
 The first nonempty apply advances the revision from zero to one. Handle schema and graph failures at `plan()`. Start and restart reuse the validated output. Parent handles express an acyclic tree directly, retiring the constructor errors `GROUP_CYCLE` and `GROUP_MISSING`.
+
+## Use the standard disposal types
+
+Remove imports of `Disposable` and `AsyncDisposable` from `dougong` and `@dougongjs/reactive`. The TypeScript `ESNext.Disposable` library supplies both global types. Keep importing the runtime keys `disposeSymbol` and `asyncDisposeSymbol` for use across supported browsers.
+
+```ts
+const subscription: Disposable = host.diagnostics.subscribe(render);
+subscription[disposeSymbol]();
+```

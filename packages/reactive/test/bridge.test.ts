@@ -1,16 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import { ControlledReadable } from "../../../tooling/testing/controlled-readable";
-import {
-  bridge,
-  batch,
-  computed,
-  signal,
-  type AsyncDisposable,
-  type BridgeOwner,
-  type Disposable,
-  type Readable,
-} from "../src";
+import { bridge, batch, computed, signal, type BridgeOwner, type Readable } from "../src";
 
 class Owner implements BridgeOwner, AsyncDisposable {
   readonly #releases: Array<() => unknown> = [];

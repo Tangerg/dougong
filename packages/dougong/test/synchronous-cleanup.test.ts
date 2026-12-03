@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { type Disposable } from "../src";
 import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
 import type { Cleanup } from "../src/lifetime/obligations";
 

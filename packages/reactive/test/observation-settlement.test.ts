@@ -1,11 +1,5 @@
 import { expect, it, vi } from "vitest";
-import {
-  observe,
-  signal,
-  type AsyncDisposable,
-  type ObservationOwner,
-  type ObservationTask,
-} from "../src";
+import { observe, signal, type ObservationOwner, type ObservationTask } from "../src";
 
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 

@@ -28,9 +28,7 @@ import {
 import {
   asyncDisposeSymbol,
   disposeSymbol,
-  type AsyncDisposable,
   type Awaitable,
-  type Disposable,
   type Publication,
   type Resource,
 } from "../contracts/resource.js";

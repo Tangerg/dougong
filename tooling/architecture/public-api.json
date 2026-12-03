@@ -11,8 +11,6 @@
       "signal"
     ],
     "types": [
-      "AsyncDisposable",
-      "Disposable",
       "BridgeOwner",
       "ObservationOwner",
       "ObservationTask",
@@ -88,10 +86,8 @@
       "ImpactReason",
       "PlanOperation",
       "DeclarationSnapshot",
-      "AsyncDisposable",
       "BackgroundTask",
       "Cleanup",
-      "Disposable",
       "ChildLifetime",
       "LifetimeContext",
       "LifetimeOwnership",

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, optional, service, type Disposable } from "../src/index";
+import { createHost, definePlugin, optional, service } from "../src/index";
 import { Lifetime } from "../src/lifetime/lifetime";
 
 interface StorageResource extends Disposable {

@@ -1,4 +1,4 @@
-import { assertListener, disposeSymbol, type Disposable, type Readable } from "./protocol.js";
+import { assertListener, disposeSymbol, type Readable } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 

@@ -1,15 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../tooling/testing/garbage";
 import { ControlledReadable } from "../../../tooling/testing/controlled-readable";
-import {
-  observe,
-  bridge,
-  signal,
-  type ObservationOwner,
-  type Readable,
-  type AsyncDisposable,
-  type Disposable,
-} from "../src";
+import { observe, bridge, signal, type ObservationOwner, type Readable } from "../src";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 

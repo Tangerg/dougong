@@ -2,14 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../tooling/testing/garbage";
 import { ControlledReadable } from "../../tooling/testing/controlled-readable";
 import { createHost, definePlugin, DougongError, type HostLogRecord } from "dougong";
-import {
-  observe,
-  bridge,
-  signal,
-  type Readable,
-  type AsyncDisposable,
-  type Disposable,
-} from "@dougongjs/reactive";
+import { observe, bridge, signal, type Readable } from "@dougongjs/reactive";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 

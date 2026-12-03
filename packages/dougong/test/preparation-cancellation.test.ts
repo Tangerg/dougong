@@ -1,6 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin, service, type AsyncDisposable } from "../src";
+import { createHost, definePlugin, service } from "../src";
 
 afterEach(() => vi.useRealTimers());
 
