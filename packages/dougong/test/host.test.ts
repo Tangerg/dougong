@@ -199,12 +199,12 @@ describe("Host execution", () => {
       provider: "provider",
       previousProvider: "provider",
     });
-    expect(host.explain("missing")).toEqual([]);
-    expect(host.explain("provider")).toEqual([]);
-    expect(host.explain("consumer")).toEqual([
+    expect(plan.report.bindings.before).toBe(host.diagnostics.get().bindings);
+    expect(host.diagnostics.get().bindings).toEqual([
       { installation: "consumer", contract: value.id, optional: false, provider: "provider" },
     ]);
     await host.apply(plan);
+    expect(plan.report.bindings.after).toBe(host.diagnostics.get().bindings);
     expect(count).toEqual({ provider: 2, consumer: 2, other: 1 });
     expect(await read(host, output)).toBe(3);
     await host.stop();

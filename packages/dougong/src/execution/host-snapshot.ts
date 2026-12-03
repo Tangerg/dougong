@@ -65,24 +65,15 @@ export function projectHostSnapshot(facts: ExecutionFacts): HostSnapshot {
       );
     },
   );
-  const members = Map.groupBy(installations, (installation) => installation.groupId);
   return Object.freeze({
     name: facts.name,
     status: facts.status,
     stateRevision: state.revision,
     installations: Object.freeze(installations),
     groups: Object.freeze(
-      [...state.groups.values()].map((group) =>
-        Object.freeze({
-          id: group.id,
-          parentId: group.parentId,
-          installations: Object.freeze(
-            (members.get(group.id) ?? []).map((installation) => installation.id),
-          ),
-        }),
-      ),
+      Array.from(state.groups.values(), ({ id, parentId }) => Object.freeze({ id, parentId })),
     ),
-    bindings: state.graph.bindings(),
+    bindings: state.graph.bindings,
     unresolved: Object.freeze(
       facts.unresolved.map((instance) =>
         Object.freeze({

@@ -83,7 +83,9 @@ await host.stop();
 
 `installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status` 与 `origin`；Group 公开 `id` 与 `parentId`。所有变更由 ChangeSet 表达。`InstallationUpdate` 更新配置，或替换 Plugin 并携带配置与来源。
 
-`host.use(token, callback)` 借用当前已提交 Service，对于回调的结果类型 `Result` 返回 `Promise<Awaited<Result>>`；失败时接收原拒绝原因。`host.contributions(token)` 提供贡献视图。`host.diagnostics.get()` 读取稳定的 Host 快照，`host.diagnostics.subscribe()` 观察其失效通知；`explain(id)` 查询指定安装的服务绑定。标准 `[Symbol.asyncDispose]` 加入 stop。
+Host 快照中的每个分组包含 `id` 和 `parentId`。通过 `snapshot.installations.filter(item => item.groupId === group.id)` 读取其直接成员。
+
+`host.use(token, callback)` 借用当前已提交 Service，对于回调的结果类型 `Result` 返回 `Promise<Awaited<Result>>`；失败时接收原拒绝原因。`host.contributions(token)` 提供贡献视图。`host.diagnostics.get()` 读取稳定的 Host 快照，`host.diagnostics.subscribe()` 观察其失效通知。按 `installation` 筛选 `snapshot.bindings` 可查询指定安装的服务绑定。标准 `[Symbol.asyncDispose]` 加入 stop。
 
 ## 执行与诊断
 
@@ -141,6 +143,6 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 
 `PlanReport.bindings.before/after` 展示绑定前后差异，`stopOrder` 与 `prepareOrder` 分别说明停止与准备顺序；所有候选准备成功后统一原子发布，因此没有单独的发布顺序。安装类 `PlanOperation` 携带 before/after `DeclarationSnapshot`，其中只含 pluginName 与公开 origin，不含配置载荷；分组操作只描述 id 与 parentId。`ImpactReason.previousProvider` 与 provider 保留提供者变化原因，包括可选依赖的提供者移除。
 
-`BindingReport.optional` 同时判别提供者是否可以缺失：`optional: false` 的 `provider` 必为字符串；只有 `optional: true` 才允许 `provider: undefined`。必需 Service 的提供者缺失时，图构建直接拒绝，不会生成这种报告。`Host.explain()`、诊断快照和 Plan 使用同一个绑定类型。
+`BindingReport.optional` 同时判别提供者是否可以缺失：`optional: false` 的 `provider` 必为字符串；只有 `optional: true` 才允许 `provider: undefined`。必需 Service 的提供者缺失时，图构建直接拒绝，不会生成这种报告。Host 诊断快照和 Plan 使用同一个绑定类型。
 
 空 Plan 和只改变 Group 的 Plan 复用已提交安装图及其冻结的绑定清单。只改变 Group 的提交推进 Host 修订，沿用现有 Instance。提交前取消保留原修订，并返回调用方提供的原因。移除 Group 同时移除其拥有的 Installation 时，按实际安装变更重新编译依赖。

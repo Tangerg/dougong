@@ -7,7 +7,6 @@ import type { SnapshotView } from "../observation/snapshot-view.js";
 import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
 import type { Awaitable } from "../contracts/resource.js";
 import type { Plan } from "../composition/plan.js";
-import type { BindingReport } from "../composition/installation-graph.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
 
 export interface HostLogRecord {
@@ -53,6 +52,5 @@ export interface Host {
   readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
   readonly installation: (id: string) => Installation | undefined;
   readonly group: (id: string) => Group | undefined;
-  readonly explain: (installationId: string) => ReadonlyArray<BindingReport>;
   [Symbol.asyncDispose](): Promise<void>;
 }

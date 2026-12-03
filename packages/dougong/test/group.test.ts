@@ -26,6 +26,16 @@ it("groups installation ownership without creating another capability namespace"
   await host.apply(await host.plan(change));
   await host.start();
   expect(await host.use(serviceB, (result) => result)).toBe(2);
+  const snapshot = host.diagnostics.get();
+  expect(snapshot.groups).toEqual([
+    { id: "parent", parentId: undefined },
+    { id: "child", parentId: "parent" },
+    { id: "other", parentId: undefined },
+  ]);
+  expect(snapshot.groups[0]).not.toBe(parent);
+  expect(() => Reflect.apply(host.change().removeGroup, undefined, [snapshot.groups[0]])).toThrow(
+    expect.objectContaining({ code: "GROUP_FOREIGN" }),
+  );
   const invalid = host.change();
   invalid.removeGroup(parent);
   await expect(host.plan(invalid)).rejects.toMatchObject({ code: "SERVICE_MISSING" });
@@ -37,6 +47,9 @@ it("groups installation ownership without creating another capability namespace"
   expect(host.diagnostics.get().groups).toEqual([]);
   expect(host.diagnostics.get().installations).toEqual([]);
   expect(host.group("child")).toBeUndefined();
+  expect(
+    snapshot.installations.filter((item) => item.groupId === "child").map((item) => item.id),
+  ).toEqual(["nested"]);
   await host.stop();
 });
 

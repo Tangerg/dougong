@@ -79,7 +79,7 @@ An existing Installation handle retains only its final status and origin. Open C
 | --- | --- |
 | `host.diagnostics.get()` | Read errors, retained instances and resource obligations; the final snapshot remains readable after release completes |
 | `host.diagnostics.subscribe()` | Observe actual late progress; subscriptions end after every obligation and transition completes and final notifications are delivered, and later subscriptions are rejected |
-| `installation(id)`, `group(id)` and `explain(id)` | Inspect retained declaration identities and bindings; data is not execution authority |
+| `installation(id)` and `group(id)` | Inspect retained declaration identities; data is not execution authority |
 | `change()`, `plan()`, `apply()`, `start()` and `stop()` | Reject with [`HOST_QUARANTINED`](../reference/errors.md); no alternate shutdown retry or recovery path |
 | New `host.contributions(point)` calls | Synchronously throw `HOST_QUARANTINED`. Views obtained before quarantine continue delivering late changes and keep their final IDs after sealing. |
 | `host[Symbol.asyncDispose]()` | Uses stop and also rejects; standard disposal syntax does not erase an existing failure |

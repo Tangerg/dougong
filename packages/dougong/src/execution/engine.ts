@@ -132,12 +132,6 @@ export class Engine {
     return this.#state.groups.get(id);
   }
 
-  explain(id: string) {
-    const { graph } = this.#state;
-    const installation = graph.byId.get(id);
-    return graph.bindings(installation ? [installation] : []);
-  }
-
   change(): ChangeSet {
     this.#requireHealthy();
     return this.#drafts.create();

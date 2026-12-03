@@ -102,14 +102,9 @@ export class InstallationGraph {
     return this.#dependencies.get(installation)!;
   }
 
-  bindings(installations?: ReadonlyArray<InstallationRecord>): ReadonlyArray<BindingReport> {
-    if (installations) return this.#projectBindings(installations);
-    return (this.#bindingReport ??= this.#projectBindings(this.order));
-  }
-
-  #projectBindings(installations: ReadonlyArray<InstallationRecord>): ReadonlyArray<BindingReport> {
-    return Object.freeze(
-      installations.flatMap((installation) =>
+  get bindings(): ReadonlyArray<BindingReport> {
+    return (this.#bindingReport ??= Object.freeze(
+      this.order.flatMap((installation) =>
         this.dependenciesFor(installation).flatMap((binding): BindingReport[] => {
           if ("point" in binding) return [];
           return [
@@ -123,7 +118,7 @@ export class InstallationGraph {
           ];
         }),
       ),
-    );
+    ));
   }
 
   // Use both graphs because replacing a Service affects both its old consumers and its new consumers.

@@ -208,7 +208,9 @@ it("uses the same bindings to explain, inject and retire a consumer with several
     await host.start();
 
     expect(observation).toHaveBeenCalledExactlyOnceWith([], 7, "shared provider", undefined);
-    expect(host.explain("consumer")).toEqual([
+    expect(
+      host.diagnostics.get().bindings.filter((binding) => binding.installation === "consumer"),
+    ).toEqual([
       { installation: "consumer", contract: value.id, optional: false, provider: "provider" },
       { installation: "consumer", contract: label.id, optional: true, provider: "provider" },
       { installation: "consumer", contract: missing.id, optional: true, provider: undefined },

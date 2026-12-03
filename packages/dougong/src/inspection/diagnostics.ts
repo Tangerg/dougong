@@ -29,7 +29,6 @@ export type InstallationSnapshot = {
 export interface GroupSnapshot {
   readonly id: string;
   readonly parentId: string | undefined;
-  readonly installations: ReadonlyArray<string>;
 }
 
 export interface HostSnapshot {

@@ -57,7 +57,7 @@ it("seals terminal views after delivering the final committed snapshot", async (
   });
   expect(host.installation("original")).toBe(original);
   expect(original.status).toBe("quarantined");
-  expect(host.explain("original")).toEqual([]);
+  expect(final.bindings).toEqual([]);
 
   for (const point of [items, extensionPoint<number>("terminal-observation/later")]) {
     expect(() => host.contributions(point)).toThrow(

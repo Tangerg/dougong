@@ -43,6 +43,8 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 ## 调整报告形态
 
+通过 `const snapshot = host.diagnostics.get()` 读取同一版快照。将 `host.explain(id)` 改为 `snapshot.bindings.filter(row => row.installation === id)`；原来分组快照里的 `installations` 数组改为 `snapshot.installations.filter(row => row.groupId === group.id).map(row => row.id)`。
+
 需要在隔离后显示贡献时，提前保存 `host.contributions(point)` 返回的视图，再用 `view.get()` 读取最终 ID。Host 进入隔离后，新调用会同步抛出 `HOST_QUARANTINED`。
 
 读取 `ConfigurationValidationError.issues` 时，直接使用 `issue.path` 中的字符串和数值。原先的 `segment.key` 改为 `segment`。符号和非有限数值按文本输出，验证器仍可返回 Standard Schema 的 `{ key }` 段。

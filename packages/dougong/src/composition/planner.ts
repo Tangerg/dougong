@@ -206,8 +206,8 @@ function describeChange(
     baseStateRevision: current.revision,
     operations: describeOperations(operations, current.graph, graph),
     bindings: Object.freeze({
-      before: current.graph.bindings(),
-      after: graph.bindings(),
+      before: current.graph.bindings,
+      after: graph.bindings,
     }),
     affectedInstallations: installationIds(affected),
     reasons: describeImpact(current.graph, graph, affected, direct),

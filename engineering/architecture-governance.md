@@ -316,7 +316,7 @@ Node 24.22.0 首次默认运行有 1,314 项通过，3 项触及发布夹具的 
 - knip 的 `ignoreBinaries: ["script"]` 对应发布测试调用的 `script` 命令，删除后 knip 报告未列出的二进制。
 - Registration 投影中的 `TypeError` 与 `Preparation.wait` 的取消分支承担类型收窄，Artifact 来源的修订检查验证 `captureManifest` 不覆盖的输入。
 - 0.9 和 0.10 迁移指南中的运行版本标记保留，因为这两份指南声明示例使用当前 API。
-- `host.explain(id)` 与诊断中的绑定列表读取同一份安装图，[架构说明](../docs/reference/architecture.md)记录了单独入口的理由。
+- `host.explain(id)` 当时用于单独查询，读取与诊断相同的安装图；第十五轮将其调用方收敛到诊断快照。
 
 ### 独立复核
 

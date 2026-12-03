@@ -43,6 +43,8 @@ Declarations, options and configuration must still be plain data records, but Co
 
 ## Adjust reporting shapes
 
+Read `const snapshot = host.diagnostics.get()` once. Replace `host.explain(id)` with `snapshot.bindings.filter(row => row.installation === id)`. Replace a group snapshot's `installations` array with `snapshot.installations.filter(row => row.groupId === group.id).map(row => row.id)`.
+
 To display contributions after quarantine, keep the view returned by `host.contributions(point)` while the Host is healthy and read its final IDs with `view.get()`. Requesting a view after quarantine now throws `HOST_QUARANTINED` synchronously.
 
 Read each string or number in `ConfigurationValidationError.issues[].path` directly. Replace `segment.key` with `segment`. Symbols and non-finite numbers use their text representation. Validators can still return Standard Schema `{ key }` segments.

@@ -83,7 +83,9 @@ await host.stop();
 
 `installation(id)` and `group(id)` query committed declarations. Installation exposes read-only `id`, `groupId`, `status` and `origin`; Group exposes `id` and `parentId`. ChangeSet expresses every mutation. `InstallationUpdate` either updates configuration or replaces a Plugin with configuration and origin.
 
-`host.use(token, callback)` borrows a currently committed Service and returns `Promise<Awaited<Result>>` for the callback's result type `Result`; failures retain their original rejection reason. `host.contributions(token)` exposes a contribution view. `host.diagnostics.get()` reads a stable Host snapshot and `host.diagnostics.subscribe()` observes invalidation; `explain(id)` queries one installation's Service bindings. Standard `[Symbol.asyncDispose]` joins stop.
+In a Host snapshot, each group contains `id` and `parentId`. Read its direct members from `snapshot.installations.filter(item => item.groupId === group.id)`.
+
+`host.use(token, callback)` borrows a currently committed Service and returns `Promise<Awaited<Result>>` for the callback's result type `Result`; failures retain their original rejection reason. `host.contributions(token)` exposes a contribution view. `host.diagnostics.get()` reads a stable Host snapshot and `host.diagnostics.subscribe()` observes invalidation. Filter `snapshot.bindings` by `installation` for one consumer. Standard `[Symbol.asyncDispose]` joins stop.
 
 ## Execution and diagnostics
 
@@ -141,6 +143,6 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 
 `PlanReport.bindings.before/after` show binding differences. `stopOrder` and `prepareOrder` describe shutdown and preparation order; every prepared candidate publishes atomically, so there is no separate publication order. Installation `PlanOperation` entries carry before/after `DeclarationSnapshot` data containing only pluginName and public origin, without configuration payloads. Group operations describe id and parentId. `ImpactReason.previousProvider` and provider preserve provider-change explanations, including removal of an optional dependency's provider.
 
-`BindingReport.optional` also discriminates provider availability: `optional: false` guarantees a string `provider`; only `optional: true` permits `provider: undefined`. Graph construction rejects a missing required Service provider before producing a report. `Host.explain()`, diagnostics and Plans share this binding type.
+`BindingReport.optional` also discriminates provider availability: `optional: false` guarantees a string `provider`; only `optional: true` permits `provider: undefined`. Graph construction rejects a missing required Service provider before producing a report. Host diagnostics and Plans share this binding type.
 
 Empty Plans and Group-only Plans reuse the committed installation graph and its frozen binding list. A Group-only commit advances the Host revision and keeps the running Instances. Cancellation before commit preserves the revision and returns the caller's reason. Removing a Group with owned Installations recompiles dependencies for the resulting installation change.

@@ -26,7 +26,6 @@ export function createHost(options: HostOptions = {}): Host {
     contributions: engine.contributions.bind(engine),
     installation: engine.installation.bind(engine),
     group: engine.group.bind(engine),
-    explain: engine.explain.bind(engine),
     [asyncDisposeSymbol]: async () => {
       await engine.stop();
     },

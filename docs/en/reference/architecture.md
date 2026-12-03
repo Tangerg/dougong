@@ -17,7 +17,7 @@ Having one stored value is not enough to establish ownership. Ask who can advanc
 
 After a failed activation, the selected revision and the running revision can differ. They describe different facts; neither needs to overwrite the other. A separate Platform value that independently advances the activated revision would compete with Core for the same fact.
 
-`host.diagnostics.get()` is the canonical Host snapshot read, and `subscribe()` observes invalidation. Reads and subscriptions share one SnapshotView, so there is no synonymous snapshot method. `explain(id)` answers the narrower question of an installation's Service bindings. Snapshots may be cached, serialized or rendered, but cannot submit execution state.
+`host.diagnostics.get()` is the canonical Host snapshot read, and `subscribe()` observes invalidation. Reads and subscriptions share one SnapshotView, so there is no synonymous snapshot method. The graph supplies one frozen binding report for the Plan and the Host snapshot. Snapshots may be cached, serialized or rendered, but cannot submit execution state.
 
 ## Why the primitives stay orthogonal
 
