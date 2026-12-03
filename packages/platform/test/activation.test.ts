@@ -615,6 +615,35 @@ describe("activation compilation", () => {
     await platform[Symbol.asyncDispose]();
   });
 
+  it("keeps the Loader rejection and its readable causes when one diagnostic field throws", async () => {
+    const child = Object.defineProperty(new Error("child"), "code", {
+      get() {
+        throw new Error("unreadable field");
+      },
+    });
+    const reason = new Error("delivery failed", { cause: child });
+    await using host = createHost();
+    await using platform = createPlatform({
+      id: "loader-failure",
+      host,
+      apiVersion: "1.0.0",
+      loader: {
+        load() {
+          throw reason;
+        },
+      },
+    });
+    const registration = await select(platform, "sample", "one");
+    const failure = await platform.activate([registration]).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "MODULE_LOAD_FAILED" });
+    expect((failure as Error).cause).toBe(reason);
+    expect(registration.status).toBe("failed");
+    expect(registration.error?.cause).toMatchObject({
+      message: "delivery failed",
+      cause: { name: "UnreadableError" },
+    });
+  });
+
   it("preserves Loader failure causes and keeps diagnostics serializable", async () => {
     const reason = { privateResource: () => undefined };
     const platform = createPlatform({

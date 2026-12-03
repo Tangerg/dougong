@@ -6,6 +6,8 @@
 
 Registration 的错误数据直接保存在 `registration.error` 及对应快照中。被拒绝的权限和清单名称位于 `error.fields?.denied`、`error.fields?.manifestName`。直接捕获的 `PermissionDeniedError` 提供类型化字段。用 `RecordedFailure.capture(error, fieldNames)` 提取冻结的诊断数据。字段名由调用方指定，记录器保留对象自身的字符串字段及数组中的字符串。
 
+如果读取某个外部错误的属性时抛出异常，其诊断节点记为 `UnreadableError`。命令仍交付原始失败，可读的父错误和同级错误仍可检查。
+
 `details.outcome` 区分 rejected、restored、quarantined。Promise 正常完成即成功，`ApplyResult` 只返回状态修订与影响安装；无须用固定字段再次判断成功。`ErrorSnapshot` 保存可序列化数据。需要可抛出的记录时可以构造 `RecordedFailure`。参数与协议误用可能抛 TypeError；取消服从所属 AbortSignal，并不等于成功提交。
 
 抛出的 `ConfigurationValidationError.issues` 与诊断共享同一份冻结数组。Standard Schema 的直接键和 `{ key }` 段都转换为扁平路径。有限数字保留为数字，非有限数字和 symbol 转成文本。例如 `[{ key: "port" }, 2]` 记录为 `["port", 2]`。

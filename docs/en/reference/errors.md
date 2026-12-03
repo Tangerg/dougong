@@ -6,6 +6,8 @@ The `DougongError` constructor validates the declared detail fields. Revision nu
 
 Registration diagnostics expose error data directly as `registration.error` and on its snapshot. Read denied permissions and the manifest name from `error.fields?.denied` and `error.fields?.manifestName`. A caught `PermissionDeniedError` exposes typed fields. `RecordedFailure.capture(error, fieldNames)` returns frozen diagnostic data and retains the named own string fields and string elements of arrays.
 
+If reading a foreign error throws, its diagnostic node is recorded as `UnreadableError`. The command delivers its original failure and the readable parent and sibling errors remain available.
+
 `details.outcome` distinguishes rejected, restored and quarantined execution. Promise resolution communicates success; `ApplyResult` returns only the state revision and affected installations, without a constant success field. `ErrorSnapshot` holds serializable data. Construct a `RecordedFailure` when a throwable record is needed. Argument and protocol misuse can throw TypeError. Cancellation follows the owning AbortSignal and is not a successful commit.
 
 A thrown `ConfigurationValidationError` and its diagnostic snapshot share the frozen `issues` array. Both direct keys and Standard Schema `{ key }` segments become flat paths. Finite numbers stay numeric. Non-finite numbers and symbols become text. For example, `[{ key: "port" }, 2]` becomes `["port", 2]`.

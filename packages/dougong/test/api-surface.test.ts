@@ -147,6 +147,21 @@ describe("public API surface", () => {
     });
   });
 
+  it("records a deep cause chain without losing its root failure", () => {
+    let error = new Error("root");
+    for (let index = 0; index < 12000; index++) {
+      error = new Error("level", { cause: error });
+      error.stack = "loader";
+    }
+    let snapshot = core.RecordedFailure.capture(error);
+    let depth = 0;
+    while (snapshot.cause) {
+      snapshot = snapshot.cause;
+      depth++;
+    }
+    expect([depth, snapshot.message]).toEqual([12000, "root"]);
+  });
+
   it("records a shared error in both the aggregate list and its cause", () => {
     const failure = new TypeError("initial attempt failed");
     const aggregate = new AggregateError([failure], "retry failed", { cause: failure });

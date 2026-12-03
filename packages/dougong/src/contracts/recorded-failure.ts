@@ -21,6 +21,13 @@ const circularReference: ErrorSnapshot = Object.freeze({
   message: "The error refers back to an error already recorded",
 });
 
+const unreadableError: ErrorSnapshot = Object.freeze({
+  name: "UnreadableError",
+  message: "Error properties could not be read",
+});
+
+type ErrorProjection = Generator<unknown, ErrorSnapshot, ErrorSnapshot>;
+
 // Terminal diagnostics must not retain application resources through Error causes or custom fields.
 export class RecordedFailure extends Error {
   override readonly name = "RecordedFailure";
@@ -31,15 +38,46 @@ export class RecordedFailure extends Error {
     return this.#snapshot;
   }
 
-  static #recorded(value: unknown) {
-    return value !== null && typeof value === "object" && #snapshot in value
-      ? value.#snapshot
-      : undefined;
-  }
-
-  // Fields name a domain error's own data, such as a denied permission list, to keep as text.
   static capture(error: unknown, fields: ReadonlyArray<string> = []): ErrorSnapshot {
-    return new FailureRecorder(RecordedFailure.#recorded, fields).record(error);
+    const snapshots = new Map<Error, ErrorSnapshot | null>();
+    const stack: Array<{ source: Error; projection: ErrorProjection }> = [];
+    const open = (value: unknown): ErrorSnapshot | undefined => {
+      try {
+        if (value !== null && typeof value === "object" && #snapshot in value)
+          return value.#snapshot;
+        if (!isError(value)) return nonErrorSnapshot(value);
+        const previous = snapshots.get(value);
+        if (previous !== undefined) return previous ?? circularReference;
+        snapshots.set(value, null);
+        stack.push({
+          source: value,
+          projection: projectError(value as Error & Readonly<Record<string, unknown>>, fields),
+        });
+        return undefined;
+      } catch {
+        // A foreign object can even reject the native Error brand check.
+        return unreadableError;
+      }
+    };
+    let result = open(error);
+    while (stack.length) {
+      const frame = stack[stack.length - 1]!;
+      let next: IteratorResult<unknown, ErrorSnapshot>;
+      try {
+        next = result ? frame.projection.next(result) : frame.projection.next();
+      } catch {
+        // Diagnostics cannot replace the failure that a command must deliver.
+        next = { done: true, value: unreadableError };
+      }
+      if (next.done) {
+        result = next.value;
+        snapshots.set(frame.source, result);
+        stack.pop();
+      } else {
+        result = open(next.value);
+      }
+    }
+    return result!;
   }
 
   constructor(error: unknown, fields: ReadonlyArray<string> = []) {
@@ -53,74 +91,52 @@ export class RecordedFailure extends Error {
   }
 }
 
-class FailureRecorder {
-  readonly #recorded: (value: unknown) => ErrorSnapshot | undefined;
-  readonly #fields: ReadonlyArray<string>;
-  // null marks an ancestor whose snapshot has not finished. Later references share its data.
-  readonly #snapshots = new Map<Error, ErrorSnapshot | null>();
-
-  constructor(
-    recorded: (value: unknown) => ErrorSnapshot | undefined,
-    fields: ReadonlyArray<string>,
-  ) {
-    this.#recorded = recorded;
-    this.#fields = fields;
+// Yield each nested value so that unbounded cause and suppression chains use the explicit stack.
+function* projectError(
+  source: Error & Readonly<Record<string, unknown>>,
+  fieldNames: ReadonlyArray<string>,
+): ErrorProjection {
+  const { name, message, stack, code, cause, errors, details, issues } = source;
+  const fields = selectFields(source, fieldNames);
+  const recordedCause = cause === undefined ? undefined : yield cause;
+  let recordedErrors: ErrorSnapshot[] | undefined;
+  if (Array.isArray(errors)) {
+    recordedErrors = [];
+    for (const error of errors) recordedErrors.push(yield error);
   }
+  const snapshot = {
+    name: typeof name === "string" ? name : "Error",
+    message: typeof message === "string" ? message : "",
+    ...(typeof code === "string" ? { code } : {}),
+    ...(typeof stack === "string" ? { stack } : {}),
+    ...(recordedCause ? { cause: recordedCause } : {}),
+    ...(recordedErrors ? { errors: Object.freeze(recordedErrors) } : {}),
+    ...(fields ? { fields } : {}),
+    ...(Array.isArray(issues) ? { issues: captureValidationIssues(issues) } : {}),
+    ...(details !== null && typeof details === "object"
+      ? { details: projectDetails(details) }
+      : {}),
+  };
+  // Native and downlevel suppression store both failures as own data, even under a renamed Error.
+  return Object.freeze(
+    Object.hasOwn(source, "error") && Object.hasOwn(source, "suppressed")
+      ? { ...snapshot, error: yield source.error, suppressed: yield source.suppressed }
+      : snapshot,
+  );
+}
 
-  record(value: unknown): ErrorSnapshot {
-    const recorded = this.#recorded(value);
-    if (recorded) return recorded;
-    if (!isError(value)) return nonErrorSnapshot(value);
-    const previous = this.#snapshots.get(value);
-    if (previous === null) return circularReference;
-    if (previous) return previous;
-
-    this.#snapshots.set(value, null);
-    const snapshot = this.#project(value as Error & Readonly<Record<string, unknown>>);
-    this.#snapshots.set(value, snapshot);
-    return snapshot;
-  }
-
-  #project(source: Error & Readonly<Record<string, unknown>>): ErrorSnapshot {
-    const { name, message, stack, code, cause, errors, details, issues } = source;
-    const fields = this.#selectFields(source);
-    const snapshot = {
-      name: typeof name === "string" ? name : "Error",
-      message: typeof message === "string" ? message : "",
-      ...(typeof code === "string" ? { code } : {}),
-      ...(typeof stack === "string" ? { stack } : {}),
-      ...(cause === undefined ? {} : { cause: this.record(cause) }),
-      ...(Array.isArray(errors)
-        ? { errors: Object.freeze(errors.map((error) => this.record(error))) }
-        : {}),
-      ...(fields ? { fields } : {}),
-      ...(Array.isArray(issues) ? { issues: captureValidationIssues(issues) } : {}),
-      ...(details !== null && typeof details === "object"
-        ? { details: projectDetails(details) }
-        : {}),
-    };
-    // Native and downlevel suppression store both failures as own data, even under a renamed Error.
-    return Object.freeze(
-      Object.hasOwn(source, "error") && Object.hasOwn(source, "suppressed")
-        ? {
-            ...snapshot,
-            error: this.record(source.error),
-            suppressed: this.record(source.suppressed),
-          }
-        : snapshot,
-    );
-  }
-
-  #selectFields(source: Readonly<Record<string, unknown>>) {
-    const entries = this.#fields.flatMap((key): Array<[string, string | ReadonlyArray<string>]> => {
-      const raw = Object.hasOwn(source, key) ? source[key] : undefined;
-      if (typeof raw === "string") return [[key, raw]];
-      if (Array.isArray(raw))
-        return [[key, Object.freeze(raw.filter((item) => typeof item === "string"))]];
-      return [];
-    });
-    return entries.length ? Object.freeze(Object.fromEntries(entries)) : undefined;
-  }
+function selectFields(
+  source: Readonly<Record<string, unknown>>,
+  fieldNames: ReadonlyArray<string>,
+) {
+  const entries = fieldNames.flatMap((key): Array<[string, string | ReadonlyArray<string>]> => {
+    const raw = Object.hasOwn(source, key) ? source[key] : undefined;
+    if (typeof raw === "string") return [[key, raw]];
+    if (Array.isArray(raw))
+      return [[key, Object.freeze(raw.filter((item) => typeof item === "string"))]];
+    return [];
+  });
+  return entries.length ? Object.freeze(Object.fromEntries(entries)) : undefined;
 }
 
 function nonErrorSnapshot(value: unknown): ErrorSnapshot {
