@@ -7,8 +7,8 @@ import {
   installationConflictCode,
 } from "../errors/dougong-error.js";
 import type { ContractRegistry } from "../contracts/contract-registry.js";
-import type { InstallationGraph } from "./installation-graph.js";
-import type { CapturedInstallationUpdate, ChangeOperation } from "./change-set.js";
+import { InstallationGraph } from "./installation-graph.js";
+import type { ChangeOperation } from "./change-set.js";
 import type { Group } from "./declarations.js";
 import {
   installationIds,
@@ -51,7 +51,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   for (const operation of operations) draft.apply(operation);
   draft.cascadeGroupRemovals();
   const graph = draft.direct.size
-    ? await current.graph.rebuild(draft.declarations, contracts, validity)
+    ? await InstallationGraph.build(draft.declarations, contracts, validity)
     : current.graph;
   const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
   const transition: PreparedTransition = Object.freeze({
@@ -92,8 +92,18 @@ class CompositionDraft {
         return this.#removeGroup(operation.group);
       case "install":
         return this.#install(operation.installation, operation.declaration);
-      case "update":
-        return this.#update(operation.installation, operation.update);
+      case "configure":
+      case "replace": {
+        const record = operation.installation;
+        const { plugin, origin } = this.#declared(record);
+        const declaration =
+          operation.kind === "configure"
+            ? Object.freeze({ plugin, origin, configurationInput: operation.configuration })
+            : operation.declaration;
+        this.declarations.set(record, declaration);
+        this.direct.set(record, "updated");
+        return;
+      }
       case "remove":
         return this.#remove(operation.installation);
     }
@@ -148,29 +158,6 @@ class CompositionDraft {
     this.#ids.add(record.id);
     this.declarations.set(record, declaration);
     this.direct.set(record, "installed");
-  }
-
-  #update(record: InstallationRecord, update: CapturedInstallationUpdate) {
-    const previous = this.#declared(record);
-    this.declarations.set(
-      record,
-      Object.freeze(
-        update.kind === "replace"
-          ? {
-              plugin: update.plugin,
-              configurationInput: update.configuration
-                ? update.configuration.value
-                : previous.configurationInput,
-              origin: update.origin,
-            }
-          : {
-              plugin: previous.plugin,
-              configurationInput: update.configuration,
-              origin: previous.origin,
-            },
-      ),
-    );
-    this.direct.set(record, "updated");
   }
 
   #remove(record: InstallationRecord) {

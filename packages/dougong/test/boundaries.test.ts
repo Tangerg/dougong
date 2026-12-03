@@ -48,10 +48,10 @@ it.each(["left", "right"])(
     });
     await host.start();
     const update = host.change();
-    update.update(installation, { plugin: declaration(2) });
+    update.replace(installation, { plugin: declaration(2) });
     await host.apply(await host.plan(update));
     const failure = host.change();
-    failure.update(installation, { plugin: declaration(-1) });
+    failure.replace(installation, { plugin: declaration(-1) });
     await expect(host.apply(await host.plan(failure))).rejects.toMatchObject({
       details: { outcome: "restored" },
       cause: { message: "activation failed" },
@@ -88,7 +88,7 @@ it("publishes child contribution IDs in committed order even when all values are
   });
   await host.start();
   const change = host.change();
-  change.update(host.installation("owner")!, { plugin: declaration("second", "first") });
+  change.replace(host.installation("owner")!, { plugin: declaration("second", "first") });
   await host.apply(await host.plan(change));
   expect(committed).toEqual([
     ["owner/first", "owner/second"],

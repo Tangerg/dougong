@@ -163,7 +163,7 @@ it("blocks an active transition when an unaffected Instance loses a cleanup obli
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("changing")!, {
+  change.replace(host.installation("changing")!, {
     plugin: definePlugin({
       name: "changing",
       provides: { value },

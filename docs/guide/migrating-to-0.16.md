@@ -2,6 +2,10 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+## 分别修改配置与替换插件
+
+原来只给 `change.update` 传配置的调用改成 `change.configure(installation, input)`，原插件和来源会继续生效。替换插件改用 `change.replace(installation, { plugin, configuration, origin })`，声明类型为 `InstallationReplacement`。需要沿用旧输入或旧来源时显式传入。省略可选输入会让新插件收到 `undefined` 或取得 schema 的默认值。计划报告中的 `update` 操作改为 `configure` 或 `replace`，影响原因仍为 `updated`。
+
 ## 读取 Artifact 的来源
 
 通过 `artifact.origin` 读取清单和修订。Authorizer 读取 `request.origin`，激活预览读取 `selection.origin`，Registration 快照读取 `selectedOrigin`。把 `ArtifactDescriptor` 类型导入改为 `ArtifactOrigin`。成功安装后，`registration.activeOrigin === artifact.origin`。已有 Core 来源数据可直接读取。
@@ -35,7 +39,7 @@ const snapshot = RecordedFailure.capture(error);
 
 ## 安装已捕获的插件声明
 
-原始对象用 `PluginAuthoring<...>` 标注，交给 `definePlugin` 后再安装或替换。展开已有 Plugin 后也要重新调用 `definePlugin`。显式的 `change.update<Declaration, Update>(...)` 改为 `change.update(installation, update)` 或 `change.update<Declaration>(...)`。未知模块或另一份 Core 创建的声明，用本地 `capturePluginDeclaration` 接收。JavaScript 调用安装、替换或描述操作时也须传入已捕获对象。
+原始对象用 `PluginAuthoring<...>` 标注，交给 `definePlugin` 后再安装或替换。展开已有 Plugin 后也要重新调用 `definePlugin`。未知模块或另一份 Core 创建的声明，用本地 `capturePluginDeclaration` 接收。JavaScript 调用安装、替换或描述操作时也须传入已捕获对象。
 
 ## 直接等待异步结果
 

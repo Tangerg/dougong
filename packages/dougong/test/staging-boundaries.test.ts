@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, service, type Plan, type ChildLifetime } from "../src";
 
-it.each(["install", "update"])(
+it.each(["install", "replace", "configure"])(
   "refuses %s staging when input normalization has already consumed the draft",
   async (operation) => {
     const original = definePlugin({ name: "staging.declaration", setup() {} });
@@ -24,8 +24,15 @@ it.each(["install", "update"])(
             return "late";
           },
         });
+      } else if (operation === "configure") {
+        change.configure(installation, {
+          get value() {
+            consumeDraft();
+            return "late";
+          },
+        });
       } else {
-        change.update(installation, {
+        change.replace(installation, {
           get plugin() {
             consumeDraft();
             return original;

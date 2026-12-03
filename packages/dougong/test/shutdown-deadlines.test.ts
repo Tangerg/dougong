@@ -100,7 +100,7 @@ it.each([
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();
-    change.update(host.installation("owner")!, {
+    change.replace(host.installation("owner")!, {
       plugin: definePlugin({ name: "replacement", setup: replacementSetup }),
     });
     const replacement = await host.plan(change);

@@ -4,7 +4,7 @@
 
 `requires` and `provides` are the sole source of dependency and provision declarations. A `setup` parameter annotation or return value cannot invent a missing declaration. Explicit `PluginAuthoring<...>` annotations follow the same rules as `definePlugin`: nonempty mappings require the corresponding field. Aliases must be finite, definite, required string keys. Declare an optional Service with `requires: { cache: optional(CACHE) }`; the `cache` alias itself still exists.
 
-Pass the result of `definePlugin` to `change.install` or `change.update`. A spread creates a fresh declaration. For a renamed copy, use `definePlugin({ ...plugin, name: "renamed" })`. Loaders validate unknown module declarations with `capturePluginDeclaration` from `dougong/advanced`, which returns an `AnyPlugin`.
+Pass the result of `definePlugin` to `change.install` or `change.replace`. A spread creates a fresh declaration. For a renamed copy, use `definePlugin({ ...plugin, name: "renamed" })`. Loaders validate unknown module declarations with `capturePluginDeclaration` from `dougong/advanced`, which returns an `AnyPlugin`.
 
 An independently selected `provides` union and setup result can choose different branches. The authoring boundary also rejects optional aliases, open index signatures and a union of Service tokens within one alias. For a dynamic choice, define each complete Plugin before selecting between them. To share behavior, extract the common business capability and compose it into each Plugin.
 

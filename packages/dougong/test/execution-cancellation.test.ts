@@ -178,7 +178,7 @@ describe("execution cancellation", () => {
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();
-    change.update(host.installation("sample")!, { plugin: replacement });
+    change.replace(host.installation("sample")!, { plugin: replacement });
     const controller = new AbortController();
     const plan = await host.plan(change);
     const applying = host.apply(plan, controller.signal);
@@ -349,7 +349,7 @@ describe("execution restoration deadlines", () => {
     try {
       await host.start();
       const change = host.change();
-      change.update(host.installation("sample")!, {
+      change.replace(host.installation("sample")!, {
         plugin: definePlugin({
           name: "replacement",
           provides: { value },
@@ -481,7 +481,7 @@ describe("execution restoration deadlines", () => {
     try {
       await host.start();
       const change = host.change();
-      change.update(host.installation("sample")!, {
+      change.replace(host.installation("sample")!, {
         plugin: definePlugin({
           name: "replacement",
           provides: { value },

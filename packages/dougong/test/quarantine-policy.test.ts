@@ -107,7 +107,7 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("target")!, {
+  change.replace(host.installation("target")!, {
     plugin: definePlugin({
       name: "replacement",
       setup({ lifetime }) {

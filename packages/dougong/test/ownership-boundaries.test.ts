@@ -52,7 +52,7 @@ it.each(["historical failure", "prototype", "constructor"])(
               Object.getPrototypeOf(historical),
             );
     const change = host.change();
-    change.update(installation, {
+    change.replace(installation, {
       plugin: definePlugin({
         name: original.name,
         provides: { value },
@@ -177,7 +177,7 @@ it.each([false, true])(
         })
       : undefined;
     const change = host.change();
-    change.update(installation, {
+    change.replace(installation, {
       plugin: definePlugin({
         name: "owned.provider",
         provides: { value: nextService },

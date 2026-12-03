@@ -4,7 +4,7 @@
 
 `requires` 与 `provides` 是依赖和提供契约的唯一声明来源；`setup` 的参数注解与返回值不能反向补出缺失声明。显式 `PluginAuthoring<...>` 类型与 `definePlugin` 遵守相同规则：非空映射必须有对应字段。别名必须是有限、确定、必填的字符串键；可选 Service 依赖写成 `requires: { cache: optional(CACHE) }`，别名 `cache` 本身仍然存在。
 
-将 `definePlugin` 的返回值传给 `change.install` 或 `change.update`。展开对象会产生一份新声明。改名时写 `definePlugin({ ...plugin, name: "renamed" })`。加载器从 `dougong/advanced` 导入 `capturePluginDeclaration` 验证未知模块，得到 `AnyPlugin`。
+将 `definePlugin` 的返回值传给 `change.install` 或 `change.replace`。展开对象会产生一份新声明。改名时写 `definePlugin({ ...plugin, name: "renamed" })`。加载器从 `dougong/advanced` 导入 `capturePluginDeclaration` 验证未知模块，得到 `AnyPlugin`。
 
 不要把分别选择的 `provides` 联合与 `setup` 返回值组合起来；它们可能落在不同分支。类型边界也拒绝可选别名、开放索引和单个别名内的 Service 令牌联合。动态选择时，先分别定义完整的 Plugin，再在这些 Plugin 之间选择；需要复用代码时，提取共同的业务能力，再由各 Plugin 组合。
 

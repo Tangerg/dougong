@@ -347,7 +347,7 @@ describe("selection and activation races", () => {
     const result = activation.catch((error: unknown) => error);
     await entered.promise;
     const change = host.change();
-    change.update(dependency.installation!, { plugin: emptyPlugin("dependency") });
+    change.replace(dependency.installation!, { plugin: emptyPlugin("dependency") });
     await host.apply(await host.plan(change));
     gate.resolve();
     expect(await result).toMatchObject({ code: "ACTIVATION_STALE" });

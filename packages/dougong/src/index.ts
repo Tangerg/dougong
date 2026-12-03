@@ -19,7 +19,7 @@ export type {
   Installation,
   InstallationOptions,
   InstallationArguments,
-  InstallationUpdate,
+  InstallationReplacement,
   InstallationOrigin,
   InstallationState,
 } from "./composition/declarations.js";

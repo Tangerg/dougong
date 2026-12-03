@@ -73,7 +73,7 @@ it.each(["stop", "update", "remove"] as const)(
       const revision = host.stateRevision;
       const change = host.change();
       if (operation === "update")
-        change.update(host.installation("provider")!, { plugin: provider });
+        change.replace(host.installation("provider")!, { plugin: provider });
       if (operation === "remove") change.remove(host.installation("provider")!);
       const transition = operation === "stop" ? host.stop() : host.apply(await host.plan(change));
       const result = transition.then(

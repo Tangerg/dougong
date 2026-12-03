@@ -393,7 +393,7 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
   });
   await host.start();
   const change = host.change();
-  change.update(host.installation("original")!, {
+  change.replace(host.installation("original")!, {
     plugin: definePlugin({
       name: "replacement",
       setup() {

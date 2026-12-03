@@ -36,7 +36,7 @@ it("publishes committed Host availability only with the matching contribution sn
     );
   });
   const change = host.change();
-  change.update(installation, { plugin: plugin(2) });
+  change.replace(installation, { plugin: plugin(2) });
   await host.apply(await host.plan(change));
   await Promise.all(readings);
   expect(observations).toEqual([[2, 2]]);
@@ -72,7 +72,7 @@ it.each(["startup", "change"] as const)(
     if (operation === "startup") command = host.start();
     else {
       const change = host.change();
-      change.update(host.installation("owner")!, { plugin: broken });
+      change.replace(host.installation("owner")!, { plugin: broken });
       command = host.apply(await host.plan(change));
     }
     await expect(command).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
@@ -166,7 +166,7 @@ it("keeps dependency and group membership committed while a Plan validates", asy
   const revision = host.stateRevision;
   const before = host.diagnostics.get();
   const change = host.change();
-  change.update(host.installation("provider")!, {
+  change.replace(host.installation("provider")!, {
     plugin: definePlugin({
       ...provider,
       configuration: {

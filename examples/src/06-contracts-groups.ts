@@ -60,8 +60,8 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
   const betaWorkspace = await host.use(BETA_STORE, (store) => store.workspace);
   const atStartup = [...trace];
   const change = host.change();
-  change.update(alphaProvider, { configuration: 2 });
-  change.update(betaProvider, { configuration: 2 });
+  change.configure(alphaProvider, 2);
+  change.configure(betaProvider, 2);
   const plan = await host.plan(change);
   await host.apply(plan);
   const versions = `alpha@${await host.use(ALPHA_STORE, (store) => store.version)}, beta@${await host.use(BETA_STORE, (store) => store.version)}`;

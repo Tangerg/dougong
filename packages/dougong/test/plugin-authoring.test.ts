@@ -74,7 +74,9 @@ it("requires capture of a copied declaration at every consumer", () => {
   // Object.assign preserves the nominal type in TypeScript even though it creates a new object.
   const copy = Object.assign({}, plugin);
   expect(() => change.install(copy, { id: "copy" })).toThrow("Expected a Plugin captured");
-  expect(() => change.update(installation, { plugin: copy })).toThrow("Expected a Plugin captured");
+  expect(() => change.replace(installation, { plugin: copy })).toThrow(
+    "Expected a Plugin captured",
+  );
   expect(() => describePlugin(copy)).toThrow("Expected a Plugin captured");
   expect(describePlugin(definePlugin(copy)).name).toBe("original");
 });

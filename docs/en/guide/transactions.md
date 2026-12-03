@@ -4,7 +4,7 @@ All installation changes follow `ChangeSet → Plan → apply`. `start` and `sto
 
 ```ts
 const change = host.change();
-change.update(installation, { plugin: nextPlugin, configuration: nextConfiguration });
+change.replace(installation, { plugin: nextPlugin, configuration: nextConfiguration });
 const plan = await host.plan(change);
 inspectBeforeApplying(plan.report);
 const result = await host.apply(plan);

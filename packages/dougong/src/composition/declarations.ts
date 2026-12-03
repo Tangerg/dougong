@@ -28,13 +28,16 @@ export type HandleFields<Handle extends Installation | Group> = Omit<
   typeof installationBrand | typeof groupBrand
 >;
 
+type ConfigurationField<Declaration extends AnyPlugin> =
+  undefined extends PluginConfigurationInput<Declaration>
+    ? { readonly configuration?: NoInfer<PluginConfigurationInput<Declaration>> }
+    : { readonly configuration: NoInfer<PluginConfigurationInput<Declaration>> };
+
 export type InstallationOptions<Declaration extends AnyPlugin = AnyPlugin> = {
   readonly id: string;
   readonly group?: Group;
   readonly origin?: InstallationOrigin;
-} & (undefined extends PluginConfigurationInput<Declaration>
-  ? { readonly configuration?: NoInfer<PluginConfigurationInput<Declaration>> }
-  : { readonly configuration: NoInfer<PluginConfigurationInput<Declaration>> });
+} & ConfigurationField<Declaration>;
 
 export type InstallationArguments<Declaration extends AnyPlugin = AnyPlugin> =
   Declaration extends unknown
@@ -48,35 +51,26 @@ type SharedConfigurationInput<Declaration extends AnyPlugin> = (
   ? Input
   : never;
 
-// Omitting configuration retains captured input; it does not request a schema default.
-type InstallationReplacement<
-  Declaration extends AnyPlugin,
-  PreviousInput,
-> = Declaration extends unknown
-  ? {
-      readonly plugin: Declaration;
-      readonly origin?: InstallationOrigin;
-    } & ([PreviousInput] extends [PluginConfigurationInput<Declaration>]
-      ? { readonly configuration?: PluginConfigurationInput<Declaration> }
-      : { readonly configuration: PluginConfigurationInput<Declaration> })
-  : never;
-
-export type InstallationUpdate<Declaration extends AnyPlugin = AnyPlugin> =
-  | InstallationReplacement<Declaration, PluginConfigurationInput<Declaration>>
-  | {
-      readonly plugin?: never;
-      readonly configuration: SharedConfigurationInput<Declaration>;
-      readonly origin?: never;
-    };
+export type InstallationReplacement<Declaration extends AnyPlugin = AnyPlugin> =
+  Declaration extends unknown
+    ? {
+        readonly plugin: Declaration;
+        readonly origin?: InstallationOrigin;
+      } & ConfigurationField<Declaration>
+    : never;
 
 export interface ChangeSet {
   // Inferring the complete tuple preserves correlations that separate parameters would lose.
   readonly install: <Arguments extends readonly [plugin: AnyPlugin, options: unknown]>(
     ...declaration: Arguments & NoInfer<InstallationArguments<Arguments[0]>>
   ) => Installation<Arguments[0]>;
-  readonly update: <Declaration extends AnyPlugin>(
+  readonly configure: <Declaration extends AnyPlugin>(
     installation: Installation<Declaration>,
-    update: NoInfer<InstallationUpdate<Declaration>>,
+    configuration: NoInfer<SharedConfigurationInput<Declaration>>,
+  ) => void;
+  readonly replace: <Declaration extends AnyPlugin>(
+    installation: Installation<Declaration>,
+    replacement: NoInfer<InstallationReplacement<Declaration>>,
   ) => void;
   readonly remove: <Declaration extends AnyPlugin>(installation: Installation<Declaration>) => void;
   readonly group: (id: string, parent?: Group) => Group;

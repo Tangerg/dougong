@@ -68,7 +68,7 @@ it("reconciles contradictory committed metadata instead of validating dependenci
   await host.start();
   await platform.activate([dependency]);
   const change = host.change();
-  change.update(dependency.installation!, {
+  change.replace(dependency.installation!, {
     plugin: valuePlugin("native", 1),
     origin: { ...dependency.activeOrigin!, manifest: { name: dependency.name, version: "1.0.0" } },
   });
@@ -94,7 +94,7 @@ it("treats different dependency and trigger orders as the same committed descrip
   await platform.activate([sample]);
   const change = host.change();
   const origin = sample.activeOrigin!;
-  change.update(sample.installation!, {
+  change.replace(sample.installation!, {
     plugin: emptyPlugin("sample"),
     origin: {
       ...origin,

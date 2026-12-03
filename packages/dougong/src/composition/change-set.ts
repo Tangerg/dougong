@@ -7,7 +7,7 @@ import {
   installationForeignCode,
 } from "../errors/dougong-error.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
-import { requireCapturedPlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
+import type { AnyPlugin } from "./plugin.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import type {
@@ -17,14 +17,12 @@ import type {
   Installation,
   InstallationArguments,
   InstallationOptions,
-  InstallationOrigin,
-  InstallationUpdate,
+  InstallationReplacement,
 } from "./declarations.js";
 import {
   PendingInstallations,
   captureInstallationDeclaration,
-  captureOrigin,
-  type InstallationDeclaration,
+  type StagedInstallationDeclaration,
   InstallationRecord,
 } from "./installation.js";
 
@@ -34,32 +32,22 @@ const installationOptionFields = recordFields<InstallationOptions>()(
   "origin",
   "group",
 );
-const installationUpdateFields = recordFields<InstallationUpdate>()(
+const installationReplacementFields = recordFields<InstallationReplacement>()(
   "plugin",
   "configuration",
   "origin",
 );
 
-export type CapturedInstallationUpdate =
-  | {
-      readonly kind: "replace";
-      readonly plugin: CapturedPlugin;
-      readonly origin: InstallationOrigin | undefined;
-      // Absence retains the captured input; an envelope holding undefined clears it.
-      readonly configuration: { readonly value: ConfigurationValue | undefined } | undefined;
-    }
-  | { readonly kind: "configure"; readonly configuration: ConfigurationValue | undefined };
-
 export type ChangeOperation =
   | {
-      readonly kind: "install";
+      readonly kind: "install" | "replace";
       readonly installation: InstallationRecord;
-      readonly declaration: InstallationDeclaration;
+      readonly declaration: StagedInstallationDeclaration;
     }
   | {
-      readonly kind: "update";
+      readonly kind: "configure";
       readonly installation: InstallationRecord;
-      readonly update: CapturedInstallationUpdate;
+      readonly configuration: ConfigurationValue | undefined;
     }
   | { readonly kind: "remove"; readonly installation: InstallationRecord }
   | { readonly kind: "group"; readonly group: Group; readonly parent: Group | undefined }
@@ -162,7 +150,8 @@ class ChangeSetDraft {
   readonly #authority: ChangeSets;
   readonly handle: ChangeSet = Object.freeze({
     install: this.install.bind(this),
-    update: this.update.bind(this),
+    configure: this.configure.bind(this),
+    replace: this.replace.bind(this),
     remove: this.remove.bind(this),
     group: this.group.bind(this),
     removeGroup: this.removeGroup.bind(this),
@@ -189,29 +178,28 @@ class ChangeSetDraft {
     return installation.facade as unknown as Installation<Arguments[0]>;
   }
 
-  update(installation: object, update: unknown) {
+  configure(installation: object, configuration: unknown) {
     this.#requireOpen();
-    const input = capturePlainRecord(update, "Installation update", {
-      fields: installationUpdateFields,
-    });
-    const hasPlugin = Object.hasOwn(input, "plugin");
-    const hasConfiguration = Object.hasOwn(input, "configuration");
-    if (!hasPlugin && !hasConfiguration)
-      throw new TypeError("Installation update requires plugin or configuration");
-    if (!hasPlugin && Object.hasOwn(input, "origin"))
-      throw new TypeError("Origin can only change with its Plugin");
-    const replacement: CapturedInstallationUpdate = hasPlugin
-      ? {
-          kind: "replace",
-          plugin: requireCapturedPlugin(input.plugin),
-          origin: captureOrigin(input.origin),
-          configuration: hasConfiguration
-            ? Object.freeze({ value: captureConfiguration(input.configuration) })
-            : undefined,
-        }
-      : { kind: "configure", configuration: captureConfiguration(input.configuration) };
     const record = this.#authority.resolveInstallation(installation);
-    this.#stage({ kind: "update", installation: record, update: Object.freeze(replacement) });
+    this.#stage({
+      kind: "configure",
+      installation: record,
+      configuration: captureConfiguration(configuration),
+    });
+  }
+
+  replace(installation: object, replacement: unknown) {
+    this.#requireOpen();
+    const record = this.#authority.resolveInstallation(installation);
+    const input = capturePlainRecord(replacement, "Installation replacement", {
+      fields: installationReplacementFields,
+    });
+    const declaration = captureInstallationDeclaration(
+      input.plugin,
+      input.configuration,
+      input.origin,
+    );
+    this.#stage({ kind: "replace", installation: record, declaration });
   }
 
   remove<Declaration extends AnyPlugin>(installation: Installation<Declaration>) {

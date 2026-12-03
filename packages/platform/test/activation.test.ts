@@ -565,7 +565,7 @@ describe("activation compilation", () => {
       await host.start();
       await platform.activate([registration]);
       const external = host.change();
-      external.update(registration.installation!, { plugin: consumer, ...(origin && { origin }) });
+      external.replace(registration.installation!, { plugin: consumer, ...(origin && { origin }) });
       await host.apply(await host.plan(external));
       const before = host.stateRevision;
       const generations = setup.mock.calls.length;

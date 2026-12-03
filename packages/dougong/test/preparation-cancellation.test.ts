@@ -71,8 +71,8 @@ it.each(["start", "change"] as const)(
       else {
         await host.start();
         const change = host.change();
-        change.update(host.installation("storage")!, { plugin: storageProvider });
-        change.update(host.installation("consumer")!, { plugin: createConsumer(true) });
+        change.replace(host.installation("storage")!, { plugin: storageProvider });
+        change.replace(host.installation("consumer")!, { plugin: createConsumer(true) });
         failed = host.apply(await host.plan(change));
       }
       await expect(failed).rejects.toMatchObject({
@@ -128,8 +128,8 @@ it("releases prepared dependencies when restoration setup also fails", async () 
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("provider")!, { plugin: provider });
-  change.update(host.installation("consumer")!, {
+  change.replace(host.installation("provider")!, { plugin: provider });
+  change.replace(host.installation("consumer")!, {
     plugin: definePlugin({
       name: "replacement",
       requires: { flush },

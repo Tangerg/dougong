@@ -402,7 +402,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         origin: selection.artifact.origin,
       };
       const installation = selection.registration.installation;
-      if (installation) change.update(installation, { plugin, ...declaration });
+      if (installation) change.replace(installation, { plugin, ...declaration });
       else
         selection.registration.bindInstallation(
           change.install(plugin, {

@@ -54,7 +54,7 @@ it("captures update configuration when staged and validator output when planned"
   await host.start();
   const configuration = { input: 2 };
   const change = host.change();
-  change.update(host.installation("a")!, { configuration });
+  change.configure(host.installation("a")!, configuration);
   configuration.input = 3;
   const plan = await host.plan(change);
   output.value = 9;
@@ -72,21 +72,21 @@ it("replaces source atomically with implementation and preserves it for configur
   await host.apply(await host.plan(initial));
   const id = host.installation("a")!;
   const first = host.change();
-  first.update(id, { configuration: { x: 1 } });
+  first.configure(id, { x: 1 });
   await host.apply(await host.plan(first));
   expect(id.origin).toEqual({ version: "1" });
   const second = host.change();
-  second.update(id, { plugin, origin: { version: "2" } });
+  second.replace(id, { plugin, origin: { version: "2" } });
   await host.apply(await host.plan(second));
   expect(id.origin).toEqual({ version: "2" });
   const third = host.change();
-  third.update(id, { plugin });
+  third.replace(id, { plugin });
   await host.apply(await host.plan(third));
   expect(id.origin).toBeUndefined();
 });
 
 it.each(["omitted", "replacement-undefined", "configuration-undefined"] as const)(
-  "preserves the configuration and origin meaning of a %s update",
+  "applies schema defaults and projects the origin for %s input",
   async (mode) => {
     const received: string[] = [];
     const schema: StandardSchemaV1<string | undefined, string> = {
@@ -119,12 +119,16 @@ it.each(["omitted", "replacement-undefined", "configuration-undefined"] as const
       await host.start();
       const installation = host.installation("configured")!;
       const change = host.change();
-      if (mode === "omitted") change.update(installation, { plugin: replacement });
+      if (mode === "omitted") change.replace(installation, { plugin: replacement });
       else if (mode === "replacement-undefined")
-        change.update(installation, { plugin: replacement, configuration: undefined });
-      else change.update(installation, { configuration: undefined });
-      await host.apply(await host.plan(change));
-      expect(received).toEqual(["captured", mode === "omitted" ? "captured" : "default"]);
+        change.replace(installation, { plugin: replacement, configuration: undefined });
+      else change.configure(installation, undefined);
+      const plan = await host.plan(change);
+      expect(plan.report.operations[0]?.kind).toBe(
+        mode === "configuration-undefined" ? "configure" : "replace",
+      );
+      await host.apply(plan);
+      expect(received).toEqual(["captured", "default"]);
       expect(installation.origin).toEqual(mode === "configuration-undefined" ? origin : undefined);
     } finally {
       await host.stop();

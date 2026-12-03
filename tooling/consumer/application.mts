@@ -247,8 +247,17 @@ assert(
 );
 const change = host.change();
 assert(!("take" in change), "Internal draft control escaped the Host");
-const probe = definePlugin({ name: "consumer.probe", setup() {} });
-change.install(probe, { id: "probe", origin: { kind: "fixture", revision: "probe-1" } });
+const probeInputs: (string | undefined)[] = [];
+const probe = definePlugin<string | undefined>({
+  name: "consumer.probe",
+  setup(_context, input) {
+    probeInputs.push(input);
+  },
+});
+const probeInstallation = change.install(probe, {
+  id: "probe",
+  origin: { kind: "fixture", revision: "probe-1" },
+});
 const plan = await host.plan(change);
 const report: PlanReport = plan.report;
 assert(!("blockers" in report), "An executable Plan exposes a permanent empty blocker list");
@@ -280,6 +289,21 @@ assert(
   "Packed apply result omitted committed revision or affected installations",
 );
 assert(!("outcome" in applied), "Constant success tag escaped the packed API");
+const configure = host.change();
+configure.configure(probeInstallation, "configured");
+await host.apply(await host.plan(configure));
+assert(probeInstallation.origin?.revision === "probe-1", "Configuration changed the Plugin origin");
+const replace = host.change();
+replace.replace(probeInstallation, { plugin: probe });
+await host.apply(await host.plan(replace));
+assert(
+  probeInstallation.origin === undefined &&
+    probeInputs.length === 3 &&
+    probeInputs[0] === undefined &&
+    probeInputs[1] === "configured" &&
+    probeInputs[2] === undefined,
+  "Replacement inherited a previous declaration",
+);
 const request = new AbortController();
 const pendingResult = Promise.withResolvers<string>();
 const waiting = waitForResult(request.signal, () => pendingResult.promise);

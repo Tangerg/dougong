@@ -235,7 +235,7 @@ it("retains a failed candidate's actual provider generation instead of its previ
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("consumer")!, {
+  change.replace(host.installation("consumer")!, {
     plugin: definePlugin({
       name: "new",
       requires: { replacementService },
@@ -348,7 +348,7 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("consumer")!, {
+  change.replace(host.installation("consumer")!, {
     plugin: definePlugin({
       name: "new",
       requires: { replacementService },

@@ -5,20 +5,26 @@ import type {
   InstallationOrigin,
   InstallationState,
 } from "./declarations.js";
-import { requireCapturedPlugin, type AnyPlugin, type CapturedPlugin } from "./plugin.js";
+import { requireCapturedPlugin, type CapturedPlugin } from "./plugin.js";
 import {
   captureConfiguration,
   captureConfigurationRecord,
   type ConfigurationValue,
 } from "./configuration.js";
 
-export interface InstallationDeclaration {
+interface PluginSource {
   readonly plugin: CapturedPlugin;
-  readonly configurationInput: ConfigurationValue | undefined;
   readonly origin: InstallationOrigin | undefined;
 }
 
-export interface ResolvedInstallationDeclaration extends InstallationDeclaration {
+export interface StagedInstallationDeclaration extends PluginSource {
+  readonly configurationInput: ConfigurationValue | undefined;
+}
+
+export type InstallationDeclaration =
+  StagedInstallationDeclaration | ResolvedInstallationDeclaration;
+
+export interface ResolvedInstallationDeclaration extends PluginSource {
   readonly configuration: ConfigurationValue | undefined;
 }
 
@@ -27,19 +33,16 @@ export function installationIds(records: Iterable<InstallationRecord>): Readonly
 }
 
 export function captureInstallationDeclaration(
-  plugin: AnyPlugin,
+  plugin: unknown,
   configuration: unknown,
   origin: unknown,
-): InstallationDeclaration {
+): StagedInstallationDeclaration {
   return Object.freeze({
     plugin: requireCapturedPlugin(plugin),
     configurationInput: captureConfiguration(configuration),
-    origin: captureOrigin(origin),
+    origin:
+      origin === undefined ? undefined : captureConfigurationRecord(origin, "Installation origin"),
   });
-}
-
-export function captureOrigin(value: unknown): InstallationOrigin | undefined {
-  return value === undefined ? undefined : captureConfigurationRecord(value, "Installation origin");
 }
 
 interface InstallationProjection {

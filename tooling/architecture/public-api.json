@@ -78,7 +78,7 @@
       "InstallationOrigin",
       "InstallationSnapshot",
       "InstallationState",
-      "InstallationUpdate",
+      "InstallationReplacement",
       "ConfigurationValue",
       "ReadonlyConfiguration",
       "Plan",

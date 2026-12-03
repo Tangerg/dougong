@@ -32,7 +32,7 @@ it("seals terminal views after delivering the final committed snapshot", async (
   await host.start();
   const original = host.installation("original")!;
   const change = host.change();
-  change.update(original, {
+  change.replace(original, {
     plugin: definePlugin({
       name: "replacement",
       setup() {

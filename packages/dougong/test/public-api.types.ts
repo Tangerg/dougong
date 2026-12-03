@@ -208,17 +208,17 @@ const verifyInstallationTypes = (
 
   const precise = change.install(parsed, { id: "parsed", configuration: "42" });
   expectTypeOf(precise).toEqualTypeOf<core.Installation<typeof parsed>>();
-  change.update(precise, { configuration: "43" });
+  change.configure(precise, "43");
   // @ts-expect-error Updates preserve the Installation declaration's input type.
-  change.update(precise, { configuration: 43 });
+  change.configure(precise, 43);
   // @ts-expect-error Read-only identities cannot independently change committed state.
   precise.update({ configuration: "44" });
   // @ts-expect-error Origin cannot be advanced separately from its implementation.
-  change.update(precise, { configuration: "44", origin: { revision: "new" } });
-  change.update(precise, { plugin: parsed, origin: { revision: "new" } });
+  change.configure(precise, "44", { revision: "new" });
+  change.replace(precise, { plugin: parsed, configuration: "44", origin: { revision: "new" } });
 
   const installation = change.install(erased, { id: "erased", configuration: undefined });
-  change.update(installation, { plugin: erased });
+  change.replace(installation, { plugin: erased });
   change.remove(installation);
   expectTypeOf(host.use(CONFIGURATION, (value) => value.length)).toEqualTypeOf<Promise<number>>();
   expectTypeOf(host.use(core.optional(CONFIGURATION), (value) => value?.length)).toEqualTypeOf<
@@ -296,24 +296,21 @@ function verifyCorrelatedInstallation(
   change.remove(installation);
 
   // @ts-expect-error The handle does not identify which installed branch accepts this input.
-  change.update(installation, { configuration: "text" });
+  change.configure(installation, "text");
   // @ts-expect-error Explicit Plugin unions do not identify the installed branch either.
-  change.update<typeof text | typeof number>(installation, {
-    configuration: 42,
-  });
-  // @ts-expect-error Replacement cannot inherit input from an unknown installed branch.
-  change.update(installation, { plugin: text });
-  change.update(installation, { plugin: text, configuration: "replacement" });
-  change.update(installation, { plugin: number, configuration: 42 });
+  change.configure<typeof text | typeof number>(installation, 42);
+  // @ts-expect-error The selected replacement requires configuration, as it does at installation.
+  change.replace(installation, { plugin: text });
+  change.replace(installation, { plugin: text, configuration: "replacement" });
+  change.replace(installation, { plugin: number, configuration: 42 });
   // @ts-expect-error Replacement input remains paired with its own Plugin.
-  change.update(installation, { plugin: text, configuration: 42 });
+  change.replace(installation, { plugin: text, configuration: 42 });
 
   const optionalInstallation = change.install(...optionalDeclaration);
   // @ts-expect-error A void branch does not authorize dropping the installed branch's input.
-  change.update(optionalInstallation, { configuration: undefined });
-  // @ts-expect-error Omitting replacement configuration would retain a possible string input.
-  change.update(optionalInstallation, { plugin: unconfigured });
-  change.update(optionalInstallation, { plugin: unconfigured, configuration: undefined });
+  change.configure(optionalInstallation, undefined);
+  change.replace(optionalInstallation, { plugin: unconfigured });
+  change.replace(optionalInstallation, { plugin: unconfigured, configuration: undefined });
 }
 void verifyCorrelatedInstallation;
 
@@ -322,9 +319,7 @@ const explicitInstallation = change.install<core.InstallationArguments<typeof pa
   configuration: "42",
 });
 expectTypeOf(explicitInstallation).toEqualTypeOf<core.Installation<typeof parsed>>();
-change.update<typeof parsed>(explicitInstallation, {
-  configuration: "43",
-});
+change.configure<typeof parsed>(explicitInstallation, "43");
 // @ts-expect-error Explicit arguments still require schema input, not setup output.
 change.install<core.InstallationArguments<typeof parsed>>(parsed, {
   id: "explicit-wrong-schema-input",
@@ -338,8 +333,8 @@ const unionInputInstallation = change.install(unionInput, {
   id: "union-input",
   configuration: "text",
 });
-change.update(unionInputInstallation, { configuration: 42 });
-change.update(unionInputInstallation, { plugin: unionInput, configuration: "text" });
+change.configure(unionInputInstallation, 42);
+change.replace(unionInputInstallation, { plugin: unionInput, configuration: "text" });
 
 function rejectOverlappingInput(plugin: typeof text | typeof unionInput) {
   // @ts-expect-error The string-only Plugin branch does not accept a number.
@@ -383,17 +378,17 @@ function verifyOverlappingSchemaInputs(
       ? [parsed, { id: "paired-schema", configuration: "42" }]
       : [parsedBroadInput, { id: "paired-schema", configuration: 42 }];
   const installation = change.install(...declaration);
-  change.update(installation, { configuration: "43" });
+  change.configure(installation, "43");
   // @ts-expect-error The update cannot widen the handle to the broader schema input branch.
-  change.update(installation, { configuration: 43 });
-  change.update(installation, { plugin: parsedBroadInput });
-  // @ts-expect-error A narrow replacement cannot inherit every possible previous input.
-  change.update(installation, { plugin: parsed });
-  change.update(installation, { plugin: parsed, configuration: "43" });
+  change.configure(installation, 43);
+  change.replace(installation, { plugin: parsedBroadInput, configuration: 43 });
+  // @ts-expect-error The replacement schema requires an input.
+  change.replace(installation, { plugin: parsed });
+  change.replace(installation, { plugin: parsed, configuration: "43" });
 
   const narrow = change.install(parsed, { id: "narrow-schema", configuration: "42" });
   // @ts-expect-error A replacement cannot widen the Plugin inferred from the Installation.
-  change.update(narrow, { plugin: parsedBroadInput, configuration: 43 });
+  change.replace(narrow, { plugin: parsedBroadInput, configuration: 43 });
 }
 void verifyOverlappingSchemaInputs;
 
@@ -403,9 +398,9 @@ const requiringText = core.definePlugin({
   setup(_context, _configuration: string) {},
 });
 function verifySharedInput(installation: core.Installation<typeof text | typeof requiringText>) {
-  change.update(installation, { configuration: "text" });
-  change.update(installation, { plugin: text });
-  change.update(installation, { plugin: requiringText });
+  change.configure(installation, "text");
+  change.replace(installation, { plugin: text, configuration: "first" });
+  change.replace(installation, { plugin: requiringText, configuration: "second" });
 }
 void verifySharedInput;
 
@@ -415,11 +410,11 @@ function verifySharedLiteralInput(
   declaration: core.InstallationArguments<typeof leftInput | typeof rightInput>,
 ) {
   const installation = change.install(...declaration);
-  change.update(installation, { configuration: "shared" });
+  change.configure(installation, "shared");
   // @ts-expect-error The right Plugin cannot consume the left-only input.
-  change.update(installation, { configuration: "left" });
+  change.configure(installation, "left");
   // @ts-expect-error The left Plugin cannot consume the right-only input.
-  change.update(installation, { configuration: "right" });
+  change.configure(installation, "right");
 }
 void verifySharedLiteralInput;
 
@@ -430,11 +425,11 @@ const optionalNumber = core.definePlugin<number | undefined>({
 function verifySharedOptionalInput(
   installation: core.Installation<typeof optional | typeof optionalNumber>,
 ) {
-  change.update(installation, { configuration: undefined });
+  change.configure(installation, undefined);
   // @ts-expect-error The optional string branch still rejects a number.
-  change.update(installation, { configuration: 42 });
+  change.configure(installation, 42);
   // @ts-expect-error The optional number branch still rejects a string.
-  change.update(installation, { configuration: "text" });
+  change.configure(installation, "text");
 }
 void verifySharedOptionalInput;
 
@@ -560,14 +555,14 @@ function verifyReadonlyConfigurationTypes(
   const host = core.createHost();
   const change = host.change();
   const installation = change.install(configured, { id: "replacement", configuration: input });
-  change.update(installation, { configuration: input });
-  change.update(installation, { plugin: configured, configuration: input });
+  change.configure(installation, input);
+  change.replace(installation, { plugin: configured, configuration: input });
   // @ts-expect-error Readonly setup output cannot replace the schema's distinct input.
   change.install(configured, { id: "wrong-input", configuration: output });
   // @ts-expect-error Required schema input remains required.
   change.install(configured, { id: "missing-input" });
   // @ts-expect-error Configuration-only updates still require schema input.
-  change.update(installation, { configuration: output });
+  change.configure(installation, output);
 
   interface PlainConfiguration {
     port: number;
@@ -674,7 +669,8 @@ void verifyReadonlyConfigurationTypes;
 
 expectTypeOf<core.Installation["status"]>().toEqualTypeOf<core.InstallationState>();
 expectTypeOf<core.HostSnapshot["error"]>().toEqualTypeOf<core.ErrorSnapshot | undefined>();
-expectTypeOf<ReturnType<core.ChangeSet["update"]>>().toEqualTypeOf<void>();
+expectTypeOf<ReturnType<core.ChangeSet["replace"]>>().toEqualTypeOf<void>();
+expectTypeOf<ReturnType<core.ChangeSet["configure"]>>().toEqualTypeOf<void>();
 expectTypeOf<ReturnType<core.ChangeSet["remove"]>>().toEqualTypeOf<void>();
 // @ts-expect-error Ownership groups do not duplicate execution state.
 expectTypeOf<core.Group["status"]>();
@@ -882,7 +878,7 @@ function verifyReportCorrelations(operation: core.PlanOperation, reason: core.Im
   if (operation.kind === "install") {
     expectTypeOf(operation.before).toEqualTypeOf<undefined>();
     expectTypeOf(operation.after.pluginName).toEqualTypeOf<string>();
-  } else if (operation.kind === "update") {
+  } else if (operation.kind === "replace" || operation.kind === "configure") {
     expectTypeOf(operation.before.pluginName).toEqualTypeOf<string>();
     expectTypeOf(operation.after.pluginName).toEqualTypeOf<string>();
   } else if (operation.kind === "remove") {
@@ -1510,11 +1506,11 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   expectTypeOf<core.InstallationOptions<typeof checked>["configuration"]>().toEqualTypeOf<number>();
   const installation = change.install(checked, { id: "checked", configuration: 42 });
   // @ts-expect-error Configuration-only updates preserve the checked number input.
-  change.update(installation, { configuration: "42" });
+  change.configure(installation, "42");
   // @ts-expect-error Replacement input cannot be widened by an unchecked raw callback.
-  change.update(installation, { plugin: raw, configuration: "42" });
+  change.replace(installation, { plugin: raw, configuration: "42" });
   // @ts-expect-error A raw replacement still needs authoring proof when its input happens to match.
-  change.update(installation, { plugin: raw, configuration: 42 });
+  change.replace(installation, { plugin: raw, configuration: 42 });
   // @ts-expect-error Only a captured declaration has an installable Plugin type.
   const uncaptured: core.Plugin<number, {}, { count: typeof count }> = raw;
   // @ts-expect-error Widening an unchecked literal cannot manufacture a captured declaration.
@@ -1571,19 +1567,9 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   change.install(expanded, { id: "expanded" });
   const baseInstallation = change.install(base, { id: "base" });
   // @ts-expect-error Replacement must check its actual declaration rather than erase new provision keys.
-  change.update(baseInstallation, { plugin: expanded });
-  function verifyUpdateChoice(replace: boolean) {
-    const invalid = replace
-      ? { plugin: expanded, configuration: undefined }
-      : { configuration: undefined };
-    // @ts-expect-error A configuration-only branch cannot erase another branch's authoring check.
-    change.update(baseInstallation, invalid);
-    const valid = replace
-      ? { plugin: base, configuration: undefined }
-      : { configuration: undefined };
-    change.update(baseInstallation, valid);
-  }
-  void verifyUpdateChoice;
+  change.replace(baseInstallation, { plugin: expanded });
+  // @ts-expect-error A replacement requires a Plugin even when its configuration is explicit.
+  change.replace(baseInstallation, { configuration: undefined });
   const replacedSetup = { ...base, setup: () => ({ count: "wrong" }) };
   // @ts-expect-error Spreading a checked declaration cannot prove a different setup result.
   change.install(replacedSetup, { id: "wrong-setup" });
@@ -1606,7 +1592,7 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   change.install(core.definePlugin(renamed), { id: "renamed" });
   const captured = capturePluginDeclaration(unknownModule);
   const dynamic = change.install(captured, { id: "dynamic", configuration: { external: true } });
-  change.update(dynamic, { plugin: captured, configuration: undefined });
+  change.replace(dynamic, { plugin: captured, configuration: undefined });
   change.install(captured, { id: "captured" });
 }
 void verifyInstallationAuthoringBoundary;

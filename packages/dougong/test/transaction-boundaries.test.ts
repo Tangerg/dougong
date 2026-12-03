@@ -30,7 +30,7 @@ it.each([false, true])(
     await host.apply(await host.plan(initial));
     await host.start();
     const changes = host.change();
-    changes.update(host.installation("a")!, {
+    changes.replace(host.installation("a")!, {
       plugin: definePlugin({
         name: "a",
         setup(context) {
@@ -42,7 +42,7 @@ it.each([false, true])(
         },
       }),
     });
-    changes.update(host.installation("b")!, {
+    changes.replace(host.installation("b")!, {
       plugin: definePlugin({
         name: "b",
         setup() {
@@ -110,7 +110,7 @@ it("keeps old Lifetime capabilities during rejected candidate validation", async
   const retainedInstallation = host.installation("a")!;
   const changes = host.change();
   changes.remove(retainedInstallation);
-  changes.update(host.installation("b")!, { configuration: false });
+  changes.configure(host.installation("b")!, false);
   const rejected = host.plan(changes).catch((error: unknown) => error);
   await entered.promise;
   try {
@@ -181,7 +181,7 @@ it.each(["cleanup", "restore", "stop"] as const)(
     await host.start();
     failing = true;
     const changes = host.change();
-    changes.update(host.installation("provider")!, { plugin: provider });
+    changes.replace(host.installation("provider")!, { plugin: provider });
     const rejected = host.apply(await host.plan(changes)).catch((error: unknown) => error);
     await entered.promise;
     expect(host.status).toBe("changing");
@@ -332,7 +332,7 @@ it("rejects a concurrent start and preserves quarantined ownership after the act
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("provider")!, { plugin: provider });
+  change.replace(host.installation("provider")!, { plugin: provider });
   const changed = host.apply(await host.plan(change)).catch((error: unknown) => error);
   await entered.promise;
   await expect(host.start()).rejects.toMatchObject({ code: "HOST_BUSY" });

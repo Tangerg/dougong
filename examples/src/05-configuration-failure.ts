@@ -99,7 +99,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   let issues: ReadonlyArray<string>;
   try {
     const invalid = host.change();
-    invalid.update(cacheInstallation, { configuration: { capacity: 0 } });
+    invalid.configure(cacheInstallation, { capacity: 0 });
     await host.plan(invalid);
     throw new Error("The invalid configuration was accepted");
   } catch (error) {

@@ -16,7 +16,7 @@ it("exposes staging commands without granting access to committed Installation r
   await host.apply(await host.plan(initial));
   const original = host.installation("original")!;
   const change = host.change();
-  change.update(original, { configuration: undefined });
+  change.configure(original, undefined);
   expect("take" in change).toBe(false);
   expect(Object.isFrozen(change)).toBe(true);
   expect(original.status).toBe("stopped");

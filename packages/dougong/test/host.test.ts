@@ -26,7 +26,7 @@ const provider = (number: number, setup?: () => void) =>
   });
 async function replace(host: Host, id: string, plugin: AnyPlugin) {
   const change = host.change();
-  change.update(host.installation(id)!, { plugin });
+  change.replace(host.installation(id)!, { plugin });
   return host.apply(await host.plan(change));
 }
 async function read<T>(host: Host, token: Service<T>) {
@@ -189,7 +189,7 @@ describe("Host execution", () => {
     await host.apply(await host.plan(initial));
     await host.start();
     const change = host.change();
-    change.update(host.installation("provider")!, { plugin: provider(2, () => count.provider++) });
+    change.replace(host.installation("provider")!, { plugin: provider(2, () => count.provider++) });
     const plan = await host.plan(change);
     expect(plan.report.affectedInstallations).toEqual(["provider", "consumer"]);
     expect(plan.report.reasons).toContainEqual({
@@ -352,7 +352,7 @@ describe("Host execution", () => {
     });
     await entered.promise;
     const change = host.change();
-    change.update(host.installation("a")!, { plugin: provider(2) });
+    change.replace(host.installation("a")!, { plugin: provider(2) });
     const plan = await host.plan(change),
       revision = host.stateRevision;
     await expect(host.apply(plan)).rejects.toMatchObject({

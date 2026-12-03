@@ -42,7 +42,7 @@ export type PlanOperation =
       readonly after: DeclarationSnapshot;
     }
   | {
-      readonly kind: "update";
+      readonly kind: "replace" | "configure";
       readonly id: string;
       readonly before: DeclarationSnapshot;
       readonly after: DeclarationSnapshot;
@@ -162,7 +162,8 @@ export function describeOperations(
             before: undefined,
             after: describeDeclaration(candidate.declarationFor(operation.installation)),
           });
-        case "update":
+        case "replace":
+        case "configure":
           return Object.freeze({
             kind: operation.kind,
             id: operation.installation.id,

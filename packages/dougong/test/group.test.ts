@@ -247,7 +247,7 @@ it("rejects conflicting edits inside a removed subtree", async () => {
   await host.apply(await host.plan(initial));
   const change = host.change();
   change.removeGroup(host.group("x")!);
-  change.update(host.installation("a")!, { configuration: undefined });
+  change.configure(host.installation("a")!, undefined);
   await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONFLICT" });
   expect(host.installation("a")).toBeDefined();
 });

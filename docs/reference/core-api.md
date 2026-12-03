@@ -8,7 +8,7 @@
 | --- | --- |
 | 契约 / Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
-| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationUpdate`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
+| 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationOptions`, `InstallationArguments`, `InstallationReplacement`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `ImpactReason`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
@@ -55,13 +55,13 @@ const declaration: InstallationArguments<typeof textPlugin | typeof numberPlugin
 const installation = change.install(...declaration);
 ```
 
-返回的 `Installation<First | Second>` 无法确定实际安装的分支，因此仅更新配置时，输入必须同时满足所有可能分支。替换 Plugin 时，配置与新 Plugin 保持配对；只有新 Plugin 能接受全部可能的旧输入时，才可以省略配置并继承已捕获的输入，否则必须显式提供配置。替换为无配置 Plugin 时，使用 `configuration: undefined` 明确清空可能存在的旧输入。一个 Plugin 自身声明的输入联合类型（例如 `string | number`）仍然接受其声明的每一种输入。
+仅修改配置时，`change.configure(installation, input)` 保留 Plugin 和来源。若 Installation 的类型是 `Installation<First | Second>`，输入必须同时满足两个可能的 Plugin。若单个 Plugin 的输入类型是 `string | number`，两种输入均可使用。
 
 安装时传入 `definePlugin` 的返回值。TypeScript 保留其配置输入的不变性，展开对象会丢失已捕获声明的类型身份。即使只改名称，也要把新对象交给 `definePlugin`。加载器通过 `capturePluginDeclaration` 验证未知输入，安装得到的 `AnyPlugin`。安装、替换和描述操作在运行时检查捕获的对象身份。接收另一份 Core 创建的 Plugin 时，先用本地工厂捕获。
 
 `install` 的显式类型参数现在描述完整参数元组：`install<InstallationArguments<typeof plugin>>(plugin, options)`；原有 `install<typeof plugin>` 形式已经移除。普通调用继续自动推断类型，无须显式参数。
 
-`change.update(installation, update)` 从 Installation 推断可用的配置和替换声明。需要显式类型参数时写 `update<Declaration>`。
+`change.replace(installation, { plugin, configuration, origin })` 保留安装身份和分组，按新 Plugin 的声明处理输入。与首次安装一样，必填配置需要显式传入。可选配置省略时，schema 收到 `undefined`，可以生成默认值。省略 `origin` 会清除原来源。
 
 需要传递安装命令时，直接保存 `const install = change.install`，可保留完整签名与已有绑定。针对已知 Plugin 集合的包装函数可以接收 `InstallationArguments<First | Second>` 并展开调用。TypeScript 5.9.3 无法证明任意泛型 `P` 的 `InstallationArguments<P>` 在再次展开后仍保留关联，因此这种泛型装饰器不能直接转发；将它宽化为 `AnyPlugin` 会丢失输入契约。
 
@@ -73,7 +73,7 @@ await host.apply(await host.plan(change));
 await host.start();
 
 const next = host.change();
-next.update(installation, { configuration: nextConfiguration });
+next.configure(installation, nextConfiguration);
 const plan = await host.plan(next);
 await host.apply(plan);
 
@@ -83,7 +83,7 @@ await host.apply(await host.plan(remove));
 await host.stop();
 ```
 
-`installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status` 与 `origin`；Group 公开 `id` 与 `parentId`。所有变更由 ChangeSet 表达。`InstallationUpdate` 更新配置，或替换 Plugin 并携带配置与来源。
+`installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status` 与 `origin`；Group 公开 `id` 与 `parentId`。所有变更由 ChangeSet 表达。`Plan.report.operations` 用 `configure` 和 `replace` 区分两种命令。
 
 Host 快照中的每个分组包含 `id` 和 `parentId`。通过 `snapshot.installations.filter(item => item.groupId === group.id)` 读取其直接成员。
 

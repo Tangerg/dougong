@@ -56,11 +56,11 @@ it("reports the exact declarations and provider identities for each change kind"
     await host.apply(installing);
 
     const update = host.change();
-    update.update(installation, { plugin: provider(2), origin: { revision: "next" } });
+    update.replace(installation, { plugin: provider(2), origin: { revision: "next" } });
     const updating = await host.plan(update);
     expect(updating.report.operations).toEqual([
       {
-        kind: "update",
+        kind: "replace",
         id: "provider",
         before: { pluginName: "provider", origin: undefined },
         after: { pluginName: "provider", origin: { revision: "next" } },
@@ -121,14 +121,14 @@ it("explains declaration origins, both binding states and publication order with
   await host.apply(await host.plan(initial));
   await host.start();
   const update = host.change();
-  update.update(host.installation("provider")!, {
+  update.replace(host.installation("provider")!, {
     plugin: provider(2),
     origin: { revision: "two" },
   });
   const plan = await host.plan(update);
   expect(plan.report.operations).toEqual([
     {
-      kind: "update",
+      kind: "replace",
       id: "provider",
       before: { pluginName: "provider", origin: { revision: "one" } },
       after: { pluginName: "provider", origin: { revision: "two" } },
@@ -298,8 +298,8 @@ it("rejects stale plans before touching resources", async () => {
   await host.start();
   const first = host.change(),
     second = host.change();
-  first.update(host.installation("a")!, { plugin: provider(2) });
-  second.update(host.installation("a")!, { plugin: provider(3) });
+  first.replace(host.installation("a")!, { plugin: provider(2) });
+  second.replace(host.installation("a")!, { plugin: provider(3) });
   const [firstPlan, secondPlan] = await Promise.all([host.plan(first), host.plan(second)]);
   await host.apply(firstPlan);
   await expect(host.apply(secondPlan)).rejects.toMatchObject({
@@ -349,7 +349,7 @@ it("restores using captured configuration without rerunning its validator", asyn
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.update(host.installation("a")!, {
+  change.replace(host.installation("a")!, {
     plugin: definePlugin({
       name: "new",
       setup() {
@@ -395,7 +395,7 @@ it("rejects changes to Installations that are not committed", async () => {
   removal.remove(pending);
   await host.apply(await host.plan(removal));
   const repeated = host.change();
-  repeated.update(pending, { configuration: undefined });
+  repeated.configure(pending, undefined);
   await expect(host.plan(repeated)).rejects.toMatchObject({ code: "INSTALLATION_UNCOMMITTED" });
 });
 
@@ -447,7 +447,7 @@ it("orders independent Installations by committed declarations even when drafts 
   expect(starts).toEqual(committed);
 
   const change = host.change();
-  for (const id of [...committed].reverse()) change.update(host.installation(id)!, { plugin });
+  for (const id of [...committed].reverse()) change.replace(host.installation(id)!, { plugin });
   const plan = await host.plan(change);
   expect(plan.report.prepareOrder).toEqual(committed);
   await host.apply(plan);

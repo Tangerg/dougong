@@ -63,7 +63,7 @@ it("preserves a preparation failure and joins quarantine that begins during cand
   await host.start();
   const revision = host.stateRevision;
   const change = host.change();
-  change.update(host.installation("changing")!, {
+  change.replace(host.installation("changing")!, {
     plugin: definePlugin({
       name: "changing",
       setup({ lifetime }) {
@@ -148,7 +148,7 @@ it("reuses the quarantine receipt when an interrupted change has no independent 
   await host.start();
   const revision = host.stateRevision;
   const change = host.change();
-  change.update(host.installation("changing")!, {
+  change.replace(host.installation("changing")!, {
     plugin: definePlugin({ name: "changing", setup: nextSetup }),
   });
   const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
@@ -198,7 +198,7 @@ it.each(["pending", "completed"] as const)(
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();
-    change.update(host.installation("changing")!, {
+    change.replace(host.installation("changing")!, {
       plugin: definePlugin({
         name: "changing",
         async setup({ lifetime }) {

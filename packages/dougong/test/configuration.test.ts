@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import {
   ConfigurationValidationError,
@@ -72,10 +73,10 @@ describe("Plugin configuration validation", () => {
         expect(received).toEqual(configured ? [42] : [undefined]);
 
         const replacement = configured
-          ? { plugin: unconfigured, configuration: undefined }
+          ? { plugin: unconfigured }
           : { plugin: parsed, configuration: "43" };
         const update = host.change();
-        update.update(installation, replacement);
+        update.replace(installation, replacement);
         await host.apply(await host.plan(update));
         expect(received).toEqual(configured ? [42, undefined] : [undefined, 43]);
       } finally {
@@ -95,28 +96,75 @@ describe("Plugin configuration validation", () => {
     },
   );
 
-  it("retains captured input when a Plugin replacement omits configuration", async () => {
-    const received: unknown[] = [];
-    const declare = (name: string) =>
-      definePlugin<string>({
-        name,
-        setup(_context, configuration) {
-          received.push(configuration);
-        },
-      });
+  it("validates a staged declaration when Object.prototype contains a configuration", async () => {
+    const setup = vi.fn<(value: unknown) => void>();
+    const plugin = definePlugin({
+      name: "configuration.own-output",
+      configuration: schemaReturning({ value: "validated" }),
+      setup(_context, value) {
+        setup(value);
+      },
+    });
     const host = createHost();
     const change = host.change();
-    const installation = change.install(declare("configuration.first"), {
-      id: "retained",
-      configuration: "captured",
+    change.install(plugin, { id: "own-output", configuration: "input" });
+    let plan;
+    const previous = Object.getOwnPropertyDescriptor(Object.prototype, "configuration");
+    Object.defineProperty(Object.prototype, "configuration", {
+      value: "inherited",
+      configurable: true,
+      writable: true,
     });
     try {
-      await host.apply(await host.plan(change));
+      plan = await host.plan(change);
+    } finally {
+      if (previous) Object.defineProperty(Object.prototype, "configuration", previous);
+      else Reflect.deleteProperty(Object.prototype, "configuration");
+    }
+    await host.apply(plan);
+    try {
       await host.start();
-      const update = host.change();
-      update.update(installation, { plugin: declare("configuration.second") });
-      await host.apply(await host.plan(update));
-      expect(received).toEqual(["captured", "captured"]);
+      expect(setup).toHaveBeenCalledWith("validated");
+    } finally {
+      await host.stop();
+    }
+  });
+
+  it("keeps the validated output across restarts and releases the staging input", async () => {
+    let validatedInput!: WeakRef<object>;
+    let validations = 0;
+    const validate = (input: unknown) => {
+      validations++;
+      if (!input || typeof input !== "object") throw new TypeError("Expected a record");
+      validatedInput = new WeakRef(input);
+      return { value: Object.keys(input).length };
+    };
+    const schema: StandardSchemaV1<Record<string, string>, number> = {
+      "~standard": { version: 1, vendor: "test", validate },
+    };
+    const received: number[] = [];
+    const plugin = definePlugin({
+      name: "configuration.summary",
+      configuration: schema,
+      setup(_context, value) {
+        received.push(value);
+      },
+    });
+    const host = createHost();
+    const initial = host.change();
+    const installation = initial.install(plugin, {
+      id: "summary",
+      configuration: { field: "private" },
+    });
+    await host.apply(await host.plan(initial));
+    try {
+      await host.start();
+      await expectCollected({ validatedInput });
+      await host.stop();
+      await host.start();
+      expect(installation.status).toBe("running");
+      expect(received).toEqual([1, 1]);
+      expect(validations).toBe(1);
     } finally {
       await host.stop();
     }

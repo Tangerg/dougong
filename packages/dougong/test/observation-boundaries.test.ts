@@ -67,7 +67,7 @@ it("preserves the failed-and-restored outcome while foreign observation failures
     }
   });
   const draft = host.change();
-  draft.update(host.installation("target")!, {
+  draft.replace(host.installation("target")!, {
     plugin: definePlugin({
       name: "broken",
       setup() {

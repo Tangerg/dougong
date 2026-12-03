@@ -254,7 +254,7 @@ describe("Catalog and selection ownership", () => {
     ];
     for (const origin of origins) {
       const change = host.change();
-      change.update(registration.installation!, { plugin: emptyPlugin("sample"), origin });
+      change.replace(registration.installation!, { plugin: emptyPlugin("sample"), origin });
       await host.apply(await host.plan(change));
       expect(registration.activeOrigin).toBeUndefined();
       expect(registration.status).toBe("selected");

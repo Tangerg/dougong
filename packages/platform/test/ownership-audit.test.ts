@@ -58,7 +58,7 @@ it("does not accept a different artifact name as the selected revision's active 
   const sample = await select(platform, "sample", "sample");
   await platform.activate([sample]);
   const change = host.change();
-  change.update(sample.installation!, {
+  change.replace(sample.installation!, {
     plugin: emptyPlugin("replacement"),
     origin: {
       kind: "artifact",
@@ -211,7 +211,7 @@ it("validates cycles in retained committed origins as well as the selected closu
   const next = await select(platform, "new", "new");
   await platform.activate([existing]);
   const change = host.change();
-  change.update(existing.installation!, {
+  change.replace(existing.installation!, {
     plugin: emptyPlugin("existing"),
     origin: {
       kind: "artifact",

@@ -30,6 +30,12 @@ export type BindingReport = { readonly installation: string } & ServiceBinding<s
 
 export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>>;
 
+function isResolved(
+  declaration: InstallationDeclaration,
+): declaration is ResolvedInstallationDeclaration {
+  return Object.hasOwn(declaration, "configuration");
+}
+
 // Immutable candidate graphs preserve the previous declaration versions for rollback.
 export class InstallationGraph {
   readonly #declarations = new Map<InstallationRecord, ResolvedInstallationDeclaration>();
@@ -69,7 +75,7 @@ export class InstallationGraph {
     return this.#declarations;
   }
 
-  async rebuild(
+  static async build(
     declarations: ReadonlyMap<InstallationRecord, InstallationDeclaration>,
     contracts: ContractRegistry,
     validity: AbortSignal,
@@ -78,9 +84,8 @@ export class InstallationGraph {
     // Reject invalid bindings before calling any application validator.
     contracts.assertKinds(candidate.contractKinds);
     for (const [record, declaration] of declarations) {
-      const committed = this.#declarations.get(record);
-      if (committed === declaration) {
-        candidate.#declarations.set(record, committed);
+      if (isResolved(declaration)) {
+        candidate.#declarations.set(record, declaration);
         continue;
       }
       const configuration = await resolvePluginConfiguration(
@@ -89,7 +94,10 @@ export class InstallationGraph {
         record.id,
         validity,
       );
-      candidate.#declarations.set(record, Object.freeze({ ...declaration, configuration }));
+      candidate.#declarations.set(
+        record,
+        Object.freeze({ plugin: declaration.plugin, origin: declaration.origin, configuration }),
+      );
     }
     return candidate;
   }
