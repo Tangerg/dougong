@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -9,18 +10,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfigFromFile } from "vite";
 import { expect, it } from "vitest";
 
-it("lints workspace source independently of installed build artifacts", () => {
+it("lints workspace and staged shared source independently of installed build artifacts", () => {
   const workspace = mkdtempSync(join(tmpdir(), "dougong-lint-resolution-"));
   try {
     for (const directory of [
       "packages/sample/src",
       "packages/sample/test",
       "examples",
+      "shared/runtime-primitives",
       "tooling",
       "node_modules/dougong",
     ])
@@ -64,6 +66,23 @@ it("lints workspace source independently of installed build artifacts", () => {
     const rejected = lint();
     expect(rejected.status).toBe(1);
     expect(rejected.stdout + rejected.stderr).toContain("import(namespace)");
+
+    const shared = "shared/runtime-primitives/consumer.ts";
+    copyFileSync(source, join(workspace, shared));
+    copyFileSync(
+      new URL("../../lint-staged.config.mjs", import.meta.url),
+      join(workspace, "lint-staged.config.mjs"),
+    );
+    execFileSync("git", ["init", "--quiet"], { cwd: workspace });
+    execFileSync("git", ["add", "--", shared], { cwd: workspace });
+    const bin = dirname(executable);
+    const staged = spawnSync(join(bin, "lint-staged"), ["--no-stash"], {
+      cwd: workspace,
+      encoding: "utf8",
+      env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) },
+    });
+    expect(staged.status).toBe(1);
+    expect(staged.stdout + staged.stderr).toContain("import(namespace)");
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }

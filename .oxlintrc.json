@@ -12,5 +12,12 @@
       }
     ]
   },
-  "ignorePatterns": ["packages/*/dist/**", "node_modules/**", "coverage/**"]
+  "ignorePatterns": [
+    "/*",
+    "!/packages",
+    "!/examples",
+    "!/shared",
+    "!/tooling",
+    "packages/*/dist/**"
+  ]
 }
