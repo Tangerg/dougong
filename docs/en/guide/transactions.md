@@ -54,7 +54,7 @@ Within a dependency layer, preparation starts in committed declaration order. As
 
 Dependency-view acquisition and setup belong to one preparation attempt with the same failure collection and layer cancellation boundary. Each Instance checks cancellation before acquiring dependencies, so a synchronous failure prevents peers that have not started from acquiring views. Preparation already running remains its original Lifetime's settlement obligation; independent failures are returned together or reported.
 
-The Plan captures the candidate dependency layers that need preparation. Its `prepareOrder` lists the Installations in those layers, and Engine calls setup using the same layers. The Plan also captures the affected layers of the previous graph for restoration. Its `stopOrder` lists those Installations in reverse dependency order. Independent consumers can shut down concurrently. Each provider waits for the consumers bound to that generation to exit successfully.
+The Plan captures the candidate dependency layers that need preparation. Its `preparations` list gives the ID and captured candidate origin for each Installation in layer order, and Engine calls setup using the same layers. The Plan also captures the affected layers of the previous graph for restoration. Its `stopOrder` lists those Installations in reverse dependency order. Independent consumers can shut down concurrently. Each provider waits for the consumers bound to that generation to exit successfully.
 
 | Outcome | Caller observes |
 | --- | --- |

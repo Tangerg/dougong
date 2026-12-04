@@ -73,7 +73,7 @@ Manifest dependencies 负责发行依赖；Plugin requires 负责真实能力绑
 
 声明读取、校验及错误格式化失败统一报告 [`MANIFEST_INVALID`](errors.md)，并保留原始 `cause`。Zod 的错误映射和 locale 可能在首次读取失败结果时才执行，因此这部分求值同样属于验证边界。
 
-提交 Core Plan 前，Platform 会为直接安装和更新的 Artifact 请求激活授权。如果该 Plan 还会重启本 Platform 拥有的其他 Artifact，授权使用其已提交的来源。如果无法从已提交的来源恢复匹配的 Manifest，或其 API 范围与当前 Platform 不兼容，整笔变更会在执行前被拒绝。显式将该 Registration 加入激活目标，可按当前选择重新安装。依赖规划失败会记录在本次选中且需要安装或更新的 Registration 上，调用 preview 则只读取状态。Core 接手计划后，如果需要回滚，可能沿用已提交版本原先的准入结果并再次执行其 setup。直接调用 Host 或经其他 Platform 提交的命令也不经过这个 Platform 的准入。
+Platform 按 Core 规划时捕获的候选来源请求授权。Host 运行时按准备顺序准入，其中包括本 Platform 拥有的间接重启安装。Host 停止时按操作顺序准入新增与替换声明。计划已失效时先返回版本信号的原因。来源无效、API 不兼容或准入被拒均在 setup 前终止整次变更。显式选择受影响的 Registration 可以恢复其选中的 Artifact。依赖规划失败会记录在本次选中且需要安装或更新的 Registration 上，调用 preview 则只读取状态。Core 接手计划后，如果需要回滚，可能沿用已提交版本原先的准入结果并再次执行其 setup。直接调用 Host 或经其他 Platform 提交的命令也不经过这个 Platform 的准入。
 
 加载函数返回插件声明或解析为声明的 Promise。Platform 捕获声明，并核对插件名与已准入的 Manifest。`importPlugin` 读取同一 realm 内 ES 模块的默认导出，`memoryLoader` 按引用复制插件声明表。`allowPermissions` 根据应用授予的权限生成授权函数。
 

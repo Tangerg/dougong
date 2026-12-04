@@ -108,6 +108,8 @@ Read each string or number in `ConfigurationValidationError.issues[].path` direc
 
 Public Plans describe explicit installation changes. Replace `PlanReport.intent`, `affectedInstallations`, `reasons`, and `ImpactReason` branches with a traversal of `plan.report.impact`. Each Installation has one entry. For a `providerChanged` entry, read `services` for all contracts that caused the restart. The `ApplyResult.affectedInstallations` returned by `host.apply()`, `start()`, and `stop()` still lists Installation IDs.
 
+Use `plan.report.preparations.map(({ id }) => id)` for the former `prepareOrder`. Each entry also carries the candidate origin captured by Core. On a running Host, Platform authorizes its entries in preparation order. On a stopped Host, it authorizes the staged declarations in operation order.
+
 ## Update error-code handling
 
 `LIFETIME_BUSY` is removed. A Host change affecting busy work has always rejected with `HOST_BUSY`; branch on `HOST_BUSY` instead.

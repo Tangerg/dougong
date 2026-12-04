@@ -280,7 +280,7 @@ assert(
   "Unchanged bindings were not projected before and after",
 );
 assert(
-  report.prepareOrder.includes("probe"),
+  report.preparations.some(({ id, origin }) => id === "probe" && origin?.revision === "probe-1"),
   "Preparation order omitted the affected installation",
 );
 assert(

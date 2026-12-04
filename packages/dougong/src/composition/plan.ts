@@ -60,7 +60,10 @@ export interface PlanReport {
   };
   readonly impact: ReadonlyArray<InstallationImpact>;
   readonly stopOrder: ReadonlyArray<string>;
-  readonly prepareOrder: ReadonlyArray<string>;
+  readonly preparations: ReadonlyArray<{
+    readonly id: string;
+    readonly origin: InstallationOrigin | undefined;
+  }>;
 }
 export declare abstract class Plan {
   protected readonly planIdentity: void;

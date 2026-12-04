@@ -522,6 +522,113 @@ describe("activation compilation", () => {
     },
   );
 
+  it.each([false, true])(
+    "admits each owned candidate once in Core order (running=%s)",
+    async (running) => {
+      const host = createHost();
+      const admitted: string[] = [];
+      const reader = definePlugin({
+        name: "reader",
+        requires: { value: optional(VALUE) },
+        setup() {},
+      });
+      const platform = createPlatform({
+        id: "planned-order",
+        host,
+        apiVersion: "1.0.0",
+        load: memoryLoader(
+          new Map<string, AnyPlugin>([
+            ["reader", reader],
+            ["writer", valuePlugin("writer", 2)],
+          ]),
+        ),
+        authorize({ operation, origin }) {
+          if (operation === "activate") admitted.push(origin.manifest.name);
+        },
+      });
+      try {
+        const unowned = await select(platform, "native", "unused");
+        const native = host.change();
+        native.install(unowned.id, { plugin: reader });
+        await host.apply(await host.plan(native));
+        if (running) await host.start();
+
+        const consumer = await select(platform, "reader", "reader");
+        const writer = await select(platform, "writer", "writer");
+        await platform.activate([consumer, writer]);
+        expect(admitted).toEqual(running ? ["writer", "reader"] : ["reader", "writer"]);
+        expect(unowned.installation).toBeUndefined();
+        if (!running) await host.start();
+        expect(await host.use(VALUE, (value) => value.value)).toBe(2);
+      } finally {
+        await platform[Symbol.asyncDispose]();
+        await host.stop();
+      }
+    },
+  );
+
+  it("rejects an already retired plan before reading a later committed origin", async () => {
+    const host = createHost();
+    const consumer = definePlugin({
+      name: "consumer",
+      requires: { value: optional(VALUE) },
+      setup() {},
+    });
+    let beforeDelivery: (() => Promise<void>) | undefined;
+    let stale: unknown;
+    const authorize = vi.fn<() => void>();
+    const platform = createPlatform({
+      id: "retired",
+      host: {
+        ...host,
+        get status() {
+          return host.status;
+        },
+        get stateRevision() {
+          return host.stateRevision;
+        },
+        async plan(...args) {
+          const plan = await host.plan(...args);
+          if (beforeDelivery) {
+            const commit = beforeDelivery;
+            beforeDelivery = undefined;
+            await commit();
+            stale = plan.revisionSignal.reason;
+          }
+          return plan;
+        },
+      },
+      apiVersion: "1.0.0",
+      load: memoryLoader(
+        new Map<string, AnyPlugin>([
+          ["reader", consumer],
+          ["writer", valuePlugin("provider", 1)],
+        ]),
+      ),
+      authorize,
+    });
+    try {
+      const reader = await select(platform, "consumer", "reader");
+      const writer = await select(platform, "provider", "writer");
+      await host.start();
+      await platform.activate([reader]);
+      beforeDelivery = async () => {
+        const change = host.change();
+        change.replace(reader.installation!, { plugin: consumer });
+        await host.apply(await host.plan(change));
+        authorize.mockClear();
+      };
+      const rejection = platform.activate([writer]);
+      await expect(rejection).rejects.toMatchObject({ code: "PLAN_STALE" });
+      await expect(rejection).rejects.toBe(stale);
+      expect(authorize).not.toHaveBeenCalled();
+      expect(writer.installation).toBeUndefined();
+    } finally {
+      await platform[Symbol.asyncDispose]();
+      await host.stop();
+    }
+  });
+
   it.each([
     { origin: undefined, code: "ARTIFACT_IDENTITY" },
     {

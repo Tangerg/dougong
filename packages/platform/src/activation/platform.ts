@@ -23,6 +23,7 @@ import {
 import type { Authorizer } from "../admission/permissions.js";
 import {
   assertCompatibleManifest,
+  readArtifactOrigin,
   type Artifact,
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
@@ -353,6 +354,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#stageSelections(change, pending, loaded, group);
     const corePlan = await host.plan(change, operation.signal);
     const signal = AbortSignal.any([operation.signal, corePlan.revisionSignal]);
+    signal.throwIfAborted();
     for (const origin of this.#admission(pending, corePlan))
       await authorizeArtifact(authorize, origin, "activate", signal);
     signal.throwIfAborted();
@@ -388,33 +390,33 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     }
   }
 
-  // Every Artifact the plan prepares needs admission. A binding change can also restart a
-  // committed Artifact whose selected revision was never requested; it is admitted by its origin.
-  #admission(
-    pending: ReadonlyArray<Selection<Reference>>,
-    plan: Plan,
-  ): ReadonlyArray<ArtifactOrigin> {
-    const admission = new Map<string, ArtifactOrigin>(
-      pending.map(({ registration, artifact }) => [registration.id, artifact.origin]),
-    );
-    const preparing = new Set(plan.report.prepareOrder);
-    for (const registration of this.#registrations.values()) {
-      if (
-        !preparing.has(registration.id) ||
-        admission.has(registration.id) ||
-        !registration.installation
-      )
-        continue;
-      const origin = registration.activeOrigin;
+  #admission(pending: ReadonlyArray<Selection<Reference>>, { report }: Plan): ArtifactOrigin[] {
+    // A running Host authorizes its preparations in dependency order. A stopped Host commits
+    // declarations without preparing them, so its staged installs and replacements need admission.
+    const candidates = report.preparations.length
+      ? report.preparations
+      : report.operations.flatMap((op) =>
+          "after" in op && op.after ? [{ id: op.id, origin: op.after.origin }] : [],
+        );
+    const owned = new Map(pending.map(({ registration }) => [registration.id, registration.name]));
+    if (report.preparations.length) {
+      for (const registration of this.#registrations.values())
+        if (registration.installation) owned.set(registration.id, registration.name);
+    }
+    const origins: ArtifactOrigin[] = [];
+    for (const candidate of candidates) {
+      const name = owned.get(candidate.id);
+      if (name === undefined) continue;
+      const origin = readArtifactOrigin(candidate.origin, this.id, name);
       if (!origin)
         throw new PlatformError(
           artifactIdentityCode,
-          `Cannot authorize restart of '${registration.id}' without its committed Artifact origin`,
+          `Cannot authorize '${candidate.id}' without its planned Artifact origin`,
         );
       assertCompatibleManifest(this.apiVersion, origin.manifest);
-      admission.set(registration.id, origin);
+      origins.push(origin);
     }
-    return [...admission.values()];
+    return origins;
   }
 
   async #release(completion: Promise<void>) {

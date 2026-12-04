@@ -195,6 +195,12 @@ function describeChange(
     }),
     impact: describeImpact(current.graph, graph, affected, direct),
     stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
-    prepareOrder: installationIds(transition?.candidateLayers.flat() ?? []),
+    preparations: Object.freeze(
+      (transition?.candidateLayers ?? []).flatMap((layer) =>
+        layer.map((record) =>
+          Object.freeze({ id: record.id, origin: graph.declarationFor(record).origin }),
+        ),
+      ),
+    ),
   });
 }
