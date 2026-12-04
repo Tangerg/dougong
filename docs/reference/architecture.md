@@ -13,7 +13,7 @@ Dougong 将能力声明、执行变更、资源所有权和插件交付分开，
 | 任务、获取、借用、子树与释放义务 | Lifetime | Task、Cleanup 和资源快照提供各自的有限协议 |
 | 可用的 Artifact 修订 | Catalog | Manifest 与 Reference 描述不可变发行物 |
 | 选中的 Artifact 及选择修订 | Registration | Platform 的激活操作捕获并验证这个选择 |
-| 实际提交的实现及其来源 | Core 的同一次提交 | Registration 的 activeOrigin 从 Core 投影 |
+| 实际提交的实现及其来源 | Core 的同一次提交 | `registration.snapshot?.activeOrigin` 投影 Core 已提交来源 |
 
 例如，激活新发行物失败后，“选中的版本”和“正在运行的版本”可以不同。这是两个含义不同的事实，不需要选出一份覆盖另一份。反之，Platform 若另存一套“已激活版本”并自行推进，就会和 Core 竞争同一个事实。
 

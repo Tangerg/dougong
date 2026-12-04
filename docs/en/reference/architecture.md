@@ -13,7 +13,7 @@ Having one stored value is not enough to establish ownership. Ask who can advanc
 | Tasks, acquisitions, borrows, child trees and release obligations | Lifetime | Task, Cleanup and resource snapshots expose bounded protocols |
 | Available Artifact revisions | Catalog | Manifest and Reference describe immutable artifacts |
 | Selected Artifact and selection revision | Registration | Platform activation captures and checks that selection |
-| Committed implementation and its origin | One Core commit | Registration projects activeOrigin from Core |
+| Committed implementation and its origin | One Core commit | `registration.snapshot?.activeOrigin` projects the committed Core origin |
 
 After a failed activation, the selected revision and the running revision can differ. They describe different facts; neither needs to overwrite the other. A separate Platform value that independently advances the activated revision would compete with Core for the same fact.
 

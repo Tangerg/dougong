@@ -72,10 +72,10 @@ expected by its helpers. Exporting a disposal key does not install global `Symbo
 | Fact | Owner | Public projection |
 | --- | --- | --- |
 | Available artifact revisions | Catalog | `catalog.get(name, revision)` and `catalog.list()` |
-| Selected target | Registration | `selectedArtifact`, `selectionRevision` |
-| Committed implementation source | Core Engine | `activeOrigin` |
+| Selected target | Registration | `registration.selectedArtifact`, `registration.snapshot?.selectionRevision` |
+| Committed implementation source | Core Engine | `registration.snapshot?.activeOrigin` |
 | Execution generation | Core Engine | `installation.status` and Host inspection |
-| Last activation failure | Registration | `error`, captured without resource references |
+| Last activation failure | Registration | `registration.snapshot?.error` |
 
 An artifact revision cannot be reused within its Catalog, even after removal. Removing an
 available artifact does not remove selected or committed source data. A URL or loader
@@ -84,7 +84,8 @@ resolution and any integrity guarantees it advertises.
 
 Use `platform.registrations()` to enumerate the current Registration handles for commands.
 The frozen array captures membership at the time of the call; removed handles never acquire
-authority over later selections. Diagnostic snapshots carry data, not command handles.
+authority over later selections. Read `registration.snapshot` for the same frozen object as
+`platform.diagnostics.get().registrations[registration.name]`. Both return `undefined` after removal.
 Artifact and Registration handles are issued by their Catalog and Platform. Their nominal
 types reject ordinary object construction; runtime identity checks still enforce ownership
 by the current instance. Platform snapshots materialize when read or observed, retain
@@ -99,9 +100,9 @@ contracts, not configuration.
 
 To update, add a new revision, select it, then activate the stable Registration. If setup
 fails and Core restores the previous graph, `selectedArtifact` remains the new target while
-`activeOrigin` remains the old committed source. The failed target is not silently discarded.
+`registration.snapshot?.activeOrigin` identifies the restored source. The failed target is not silently discarded.
 A blocked dependency closure records its failure on the affected selections. Preview only reports the blockers.
-A stopped Host can contain committed installations; `activeOrigin` does not imply that their
+A stopped Host can contain committed installations; `snapshot.activeOrigin` does not imply that their
 Instances are currently running.
 
 Registration keeps the Installation handle it created. It projects that handle only while
@@ -175,11 +176,10 @@ An Authorizer approves by returning or resolving with `undefined`. To deny, thro
 If an existing JavaScript policy returns a boolean, change its false branch to throw and
 let its true branch return normally. Any non-undefined result is a policy protocol error.
 `allowPermissions` creates a policy with a fixed list of granted permission names. The default policy grants none. Loading checks happen after dependency waits and immediately before the
-Loader is entered. Before submitting its plan, Platform authorizes each requested install or
-update and each of its own committed artifacts that Core will restart because a binding changed.
-An indirect restart uses the committed origin, even if a newer revision is selected. If a direct Host update
-removed or invalidated that origin, or declared an incompatible API range, admission rejects the whole
-change. Include the affected Registration in the activation to restore its selected Artifact.
+Loader is entered. For a running Host, Platform authorizes each of its Installations in
+`plan.report.preparations` using the candidate origin captured by Core. For a stopped Host,
+it authorizes staged installations and replacements in operation order. A missing or invalid
+origin, an incompatible API range or a denial rejects the whole change before setup. Include the affected Registration in the activation to restore its selected Artifact.
 These checks cover the forward deployment. Once Core starts applying the plan, failed setup can
 reconstruct the previously committed revisions during rollback, using their prior admission.
 Direct Host commands and commands from other Platforms also operate outside this admission hook.
