@@ -124,6 +124,18 @@ it("rejects an unavailable member without advancing any selected revision", asyn
   }
 });
 
+it("rejects an inherited artifact without committing the preceding selection", async () => {
+  const { platform } = fixture();
+  await using _platform = platform;
+  const artifact = add(platform, "owned", "one");
+  const inherited = add(platform, "inherited", "two");
+  const input = [artifact];
+  input.length = 2;
+  Object.setPrototypeOf(input, [artifact, inherited]);
+  await expect(platform.select(input)).rejects.toThrow("index 1");
+  expect(platform.registrations()).toEqual([]);
+});
+
 it("rechecks the complete captured batch when the selection enters its queue", async () => {
   const { platform } = fixture();
   const original = add(platform, "sample", "one");

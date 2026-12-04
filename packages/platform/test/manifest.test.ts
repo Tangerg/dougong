@@ -119,7 +119,31 @@ describe("manifest declarations", () => {
   it.each(["activation", "permissions"] as const)("rejects duplicate %s entries", (field) => {
     expect(() =>
       defineManifest({ name: "duplicate", version: "1.0.0", [field]: ["same", "same"] }),
-    ).toThrow(expect.objectContaining({ code: "MANIFEST_INVALID" }));
+    ).toThrow(
+      expect.objectContaining({
+        code: "MANIFEST_INVALID",
+        message: expect.stringContaining(`${field}[1]`),
+      }),
+    );
+  });
+
+  it.each(["activation", "permissions"] as const)("requires own entries in %s", (field) => {
+    const entries: string[] = Object.setPrototypeOf(Array(1), ["inherited"]);
+    expect(() => defineManifest({ name: "sparse", version: "1.0.0", [field]: entries })).toThrow(
+      expect.objectContaining({ code: "MANIFEST_INVALID" }),
+    );
+  });
+
+  it("preserves the cause when a declared permission cannot be read", () => {
+    const cause = new Error("permission unavailable");
+    const permissions = Object.defineProperty(["read"], 0, {
+      get() {
+        throw cause;
+      },
+    });
+    expect(() => defineManifest({ name: "reader", version: "1.0.0", permissions })).toThrow(
+      expect.objectContaining({ code: "MANIFEST_INVALID", cause }),
+    );
   });
 
   it("preserves prototype-named dependency edges from discovery through activation", async () => {

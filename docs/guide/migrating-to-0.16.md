@@ -57,6 +57,8 @@ await host.apply(await host.plan(change));
 
 ## 读取 Manifest 数据记录
 
+插件配置中的数组、Manifest 的 `activation` 和 `permissions`，以及 Platform 命令的句柄数组都要求每个下标有自有元素。请显式填入需要声明的值。Manifest 的标识列表还要求元素互异，重复值的错误包含字段名和下标。
+
 已验证的 Manifest、其依赖字典和已提交的 Artifact origin 都是原型为 null 的冻结数据记录。用 `Object.hasOwn(manifest.dependencies, name)` 检查依赖名称。JSON 的键、值和数组顺序保持一致。
 
 ## 由错误声明诊断字段

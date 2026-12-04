@@ -5,6 +5,8 @@ export function captureDataArray(input: unknown, label: string): ReadonlyArray<u
   if (!Array.isArray(input)) throw new TypeError(`${label} must be an array`);
   const values: unknown[] = [];
   for (let index = 0, length = input.length; index < length; index++) {
+    if (!Object.hasOwn(input, index))
+      throw new TypeError(`${label} has no element at index ${index}`);
     values.push(input[index]);
   }
   return Object.freeze(values);

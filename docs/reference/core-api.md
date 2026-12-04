@@ -139,7 +139,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 | `captureSynchronousDisposer(resource, missing)` | 在取得资源时保存其同步释放方法和接收者，返回无参数释放函数。缺少该方法时抛出带有 `missing` 的 TypeError，释放方法须同步返回。 |
 | `assertSynchronous(value, message)` | 按同一协议拒绝异步返回值，并观察其完成或拒绝，避免留下未处理的拒绝。供同步协议适配边界使用；不会撤回已经开始的工作。 |
 | `walkDependencies(roots, dependencies, events)` | 按输入顺序深度优先遍历依赖。首次进入时调用 `enter(node, parent)`，依赖遍历结束时调用 `leave(node)`。回边触发 `cycle(path)`，路径首尾为同一个节点。 回调须同步完成。遇到失败时，从最深依赖到根依次关闭仍打开的迭代器。 |
-| `captureDataArray(input, label)` | 按下标浅拷贝数组并冻结副本，元素校验由调用方负责。 |
+| `captureDataArray(input, label)` | 按下标浅拷贝数组并冻结副本。每个下标都须有自有元素，遇到空位时抛出带下标的 TypeError。元素值由调用方校验。 |
 | `isTrimmedText(value)` | 接受非空且首尾无空白的字符串。身份按精确字符串比较，各层共用这一条规则，避免出现形似的身份。 |
 | `capturePluginDeclaration(input)` | 从未知输入捕获并验证不可变的 `AnyPlugin` 声明，与 `definePlugin` 共用捕获实现；不执行 setup 或 schema，不恢复已擦除的配置和 Service 类型。 |
 | `onAbort(signal, callback)` | 在信号取消时以原始原因调用一次回调，已取消时立即调用。其他监听器截断事件传播时仍会收到取消。返回的函数解除观察。 |

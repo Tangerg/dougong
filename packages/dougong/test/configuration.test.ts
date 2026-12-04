@@ -181,6 +181,7 @@ describe("Plugin configuration validation", () => {
     ["bigint", 1n],
     ["symbol", Symbol("configuration")],
     ["sparse array", Array(2)],
+    ["sparse array with an inherited default", Object.setPrototypeOf(Array(1), ["default"])],
     ["undefined array item", [undefined]],
   ])("rejects %s outside the immutable configuration value domain", (_label, value) => {
     expect(() => captureConfiguration(value)).toThrow(TypeError);

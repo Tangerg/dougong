@@ -1,7 +1,7 @@
 import { valid, validRange } from "semver";
 import { z } from "zod";
 import { captureConfiguration, type ReadonlyConfiguration } from "dougong";
-import { capturePlainRecord, isTrimmedText } from "dougong/advanced";
+import { captureDataArray, capturePlainRecord, isTrimmedText } from "dougong/advanced";
 import { PlatformError } from "../errors/platform-error.js";
 import { manifestInvalidCode } from "../errors/error-codes.js";
 
@@ -24,11 +24,33 @@ const versionRange = identifier.refine((range) => validRange(range) !== null, {
   error: "must be a valid semantic version range",
 });
 
+const uniqueIdentifiers = z.array(identifier).superRefine((values, context) => {
+  const seen = new Set<string>();
+  for (const [index, value] of values.entries()) {
+    if (seen.has(value)) {
+      context.addIssue({
+        code: "custom",
+        path: [index],
+        message: `duplicate identifier '${value}'`,
+      });
+      return;
+    }
+    seen.add(value);
+  }
+});
+
+function manifestIdentifiers(label: string) {
+  return z.preprocess(
+    (values: readonly string[]) => captureDataArray(values, label),
+    uniqueIdentifiers,
+  );
+}
+
 // A Map validates arbitrary Registration names without stripping Object prototype keys.
 const dependencyRanges = z
   .preprocess(
     (dependencies: Readonly<Record<string, string>>) =>
-      new Map(Object.entries(captureManifestRecord(dependencies, "Manifest dependencies"))),
+      new Map(Object.entries(capturePlainRecord(dependencies, "Manifest dependencies"))),
     z.map(registrationName, versionRange),
   )
   .transform((dependencies) => Object.fromEntries(dependencies));
@@ -38,8 +60,8 @@ const manifestSchema = z.strictObject({
   name: registrationName,
   version: identifier.refine(isConcreteVersion, { error: "must be a valid semantic version" }),
   apiVersion: versionRange.default("*"),
-  activation: z.array(identifier).default([startupActivationEvent]),
-  permissions: z.array(identifier).default([]),
+  activation: manifestIdentifiers("Manifest activation").default([startupActivationEvent]),
+  permissions: manifestIdentifiers("Manifest permissions").default([]),
   dependencies: dependencyRanges.default({}),
 });
 
@@ -82,35 +104,19 @@ export function defineManifest(input: ManifestInput): Manifest {
 export function captureManifest(input: unknown): Manifest {
   if (input !== null && typeof input === "object" && capturedManifests.has(input))
     return input as Manifest;
-  const declaration = captureManifestRecord(input, "Manifest declaration");
-  const result = manifestSchema.safeParse(declaration);
-  if (!result.success)
-    throw new PlatformError(manifestInvalidCode, z.prettifyError(result.error), {
-      cause: result.error,
-    });
-  const manifest = result.data;
-  assertUnique(manifest.activation, "activation event", manifest.name);
-  assertUnique(manifest.permissions, "permission", manifest.name);
+  let manifest: z.output<typeof manifestSchema>;
+  try {
+    manifest = manifestSchema.parse(capturePlainRecord(input, "Manifest declaration"));
+  } catch (cause) {
+    const message =
+      cause instanceof z.ZodError
+        ? z.prettifyError(cause)
+        : cause instanceof Error
+          ? cause.message
+          : "Could not read Manifest declaration";
+    throw new PlatformError(manifestInvalidCode, message, { cause });
+  }
   const captured = captureConfiguration(manifest) as Manifest;
   capturedManifests.set(captured, {});
   return captured;
-}
-
-function captureManifestRecord(value: unknown, label: string) {
-  return capturePlainRecord(value, label, {
-    createError: (message) => new PlatformError(manifestInvalidCode, message),
-  });
-}
-
-function assertUnique(values: ReadonlyArray<string>, label: string, manifestName: string) {
-  const seen = new Set<string>();
-  for (const value of values) {
-    if (seen.has(value)) {
-      throw new PlatformError(
-        manifestInvalidCode,
-        `Manifest '${manifestName}' declares duplicate ${label} '${value}'`,
-      );
-    }
-    seen.add(value);
-  }
 }

@@ -61,6 +61,8 @@ Replace the `loader` and `authorizer` options with `load` and `authorize` functi
 
 ## Read Manifest data records
 
+Supply an own element at every index in configuration arrays, Manifest `activation` and `permissions`, and arrays of handles submitted to Platform commands. Manifest identifier lists require distinct values. A duplicate reports the field and index.
+
 A validated Manifest, its dependency dictionary and its committed Artifact origin are frozen data records with a null prototype. Use `Object.hasOwn(manifest.dependencies, name)` for membership. JSON retains the same keys, values and array order.
 
 ## Declare diagnostic fields on the error
