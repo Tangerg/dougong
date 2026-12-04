@@ -10,17 +10,18 @@ type WithoutCallableThen<T> = T extends object
 // value explicit also prevents its permissive return assignment from admitting async callbacks.
 export type SynchronousResult<T> = (T & NoInfer<WithoutCallableThen<T>>) | (T & undefined);
 
-export function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    value !== null &&
-    (typeof value === "object" || typeof value === "function") &&
-    typeof (value as { readonly then?: unknown }).then === "function"
-  );
-}
-
 export function assertSynchronous(value: unknown, message: string): void {
-  if (!isThenable(value)) return;
-  // Rejecting a synchronous callback must not leave its asynchronous outcome unobserved.
-  void Promise.resolve(value).catch(() => undefined);
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return;
+  const then = (value as { readonly then?: unknown }).then;
+  if (typeof then !== "function") return;
+  // Adopt the method we inspected. A second property read can expose a different outcome.
+  void Promise.resolve()
+    .then(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          Reflect.apply(then, value, [resolve, reject]);
+        }),
+    )
+    .catch(() => undefined);
   throw new TypeError(message);
 }

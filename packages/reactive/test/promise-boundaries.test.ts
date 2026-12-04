@@ -8,8 +8,9 @@ it.each(["batch", "computed", "subscriber"] as const)(
     const observe = vi.fn<(resolve: unknown, reject: (error: unknown) => void) => void>(
       (_resolve, reject) => reject(failure),
     );
-    // oxlint-disable-next-line unicorn/no-thenable -- The boundary must observe a rejected thenable result.
-    const result: object = { then: observe };
+    const readThen = vi.fn<() => typeof observe | undefined>().mockReturnValueOnce(observe);
+    // oxlint-disable-next-line unicorn/no-thenable -- A one-use getter exposes the rejected protocol method.
+    const result: object = Object.defineProperty({}, "then", { get: readThen });
     const source = signal(0);
     const subscription = boundary === "subscriber" ? source.subscribe(() => result) : undefined;
 
@@ -18,8 +19,11 @@ it.each(["batch", "computed", "subscriber"] as const)(
       else if (boundary === "computed") computed(() => result).get();
       else source.set(1);
     }).toThrow(TypeError);
+    expect(readThen).toHaveBeenCalledOnce();
+    expect(observe).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(observe).toHaveBeenCalledOnce();
+    expect(observe.mock.contexts).toEqual([result]);
     subscription?.[Symbol.dispose]();
   },
 );
