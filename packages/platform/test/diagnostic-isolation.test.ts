@@ -1,7 +1,8 @@
+import { setImmediate } from "node:timers/promises";
 import { createHost, definePlugin, type Host } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
-import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
+import { add, emptyPlugin, fixture, select } from "./fixtures";
 
 function withDiagnosticVersion(host: Host, version: Host["diagnostics"]["version"]): Host {
   const diagnostics = { ...host.diagnostics, version };
@@ -13,7 +14,7 @@ function withDiagnosticVersion(host: Host, version: Host["diagnostics"]["version
 }
 
 it("projects selection changes and keeps earlier snapshots of the bound installation", async () => {
-  const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+  const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
   try {
     const registration = await select(platform, "sample", "sample");
     await platform.activate([registration]);
@@ -139,8 +140,8 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
     if (unreadable) throw failure;
     return host.diagnostics.version();
   });
-  const entered = deferred();
-  const loading = deferred<ReturnType<typeof emptyPlugin>>();
+  const entered = Promise.withResolvers<void>();
+  const loading = Promise.withResolvers<ReturnType<typeof emptyPlugin>>();
   const platform = createPlatform({
     id: "disposal-diagnostic-isolation",
     host: source,
@@ -163,7 +164,7 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
     const disposal = Promise.resolve().then(() => platform[Symbol.asyncDispose]());
 
     await expect(
-      Promise.race([disposal.then(() => "disposed"), nextTurn().then(() => "pending")]),
+      Promise.race([disposal.then(() => "disposed"), setImmediate().then(() => "pending")]),
     ).resolves.toBe("disposed");
     expect(await activation).toMatchObject({ name: "AbortError" });
     expect(platform.status).toBe("disposed");

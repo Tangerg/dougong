@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { createHost, definePlugin } from "dougong";
 import { createPlatform, type RegistrationSnapshot } from "../src";
-import { add, deferred, emptyPlugin, fixture, select } from "./fixtures";
+import { add, emptyPlugin, fixture, select } from "./fixtures";
 
 it("pairs installed origins with stopped, changing and running execution", async () => {
-  const preparing = deferred();
-  const prepared = deferred();
-  const releasing = deferred();
-  const released = deferred();
+  const preparing = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<void>();
+  const releasing = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
   const plugin = definePlugin({
     name: "sample",
     async setup({ lifetime }) {
@@ -19,7 +19,7 @@ it("pairs installed origins with stopped, changing and running execution", async
       await prepared.promise;
     },
   });
-  const { host, platform } = fixture(new Map([["stable", plugin]]));
+  const { host, platform } = fixture([["stable", plugin]]);
   const registration = await select(platform, "sample", "stable");
   await platform.activate([registration]);
   const origin = registration.snapshot?.activeOrigin;
@@ -118,8 +118,8 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
 });
 
 it("retains the previous failure during activation and clears it only after commit", async () => {
-  const entered = deferred();
-  const resume = deferred();
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   let attempts = 0;
   await using platform = createPlatform({
     id: "retry",
@@ -167,7 +167,7 @@ it("preserves a selected revision's failure when its previous execution is quara
       });
     },
   });
-  const { host, platform } = fixture(new Map([["stable", plugin]]));
+  const { host, platform } = fixture([["stable", plugin]]);
   const registration = await select(platform, "sample", "stable");
   await host.start();
   await platform.activate([registration]);

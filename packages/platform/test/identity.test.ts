@@ -64,7 +64,7 @@ describe("Registration installation authority", () => {
   });
 
   it("does not reuse, update or remove a new Core identity that inherited the same id and origin data", async () => {
-    const { host, platform } = fixture(new Map([["module", valuePlugin("sample", 1)]]));
+    const { host, platform } = fixture([["module", valuePlugin("sample", 1)]]);
     const registration = await select(platform, "sample", "module");
     await host.start();
     await platform.activate([registration]);

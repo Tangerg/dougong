@@ -1,7 +1,8 @@
+import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "dougong";
 import { createPlatform, type Loader } from "../src";
-import { deferred, emptyPlugin, nextTurn, select } from "./fixtures";
+import { emptyPlugin, select } from "./fixtures";
 
 it.each([
   { stage: "load admission", destination: "group" },
@@ -27,8 +28,8 @@ it.each([
     await host.apply(await host.plan(initial));
     await host.start();
     const group = host.group("delivery")!;
-    const entered = deferred<AbortSignal>();
-    const resume = deferred();
+    const entered = Promise.withResolvers<AbortSignal>();
+    const resume = Promise.withResolvers<void>();
     const wait = (signal: AbortSignal) => {
       entered.resolve(signal);
       return resume.promise;
@@ -69,7 +70,9 @@ it.each([
           : { code: "HOST_QUARANTINED" },
       );
       const code = "PLATFORM_UNAVAILABLE";
-      expect(await Promise.race([attempt, nextTurn().then(() => "still loading")])).toMatchObject({
+      expect(
+        await Promise.race([attempt, setImmediate().then(() => "still loading")]),
+      ).toMatchObject({
         code,
       });
       expect(signal.aborted).toBe(true);

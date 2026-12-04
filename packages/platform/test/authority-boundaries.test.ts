@@ -1,16 +1,8 @@
+import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, type AnyPlugin } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { createPlatform, defineManifest, allowPermissions, type Authorizer } from "../src";
-import {
-  add,
-  deferred,
-  emptyPlugin,
-  fixture,
-  nextTurn,
-  select,
-  VALUE,
-  valuePlugin,
-} from "./fixtures";
+import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 it.each(["load", "activate"] as const)(
@@ -49,12 +41,10 @@ it("binds the selectable command to the Platform that issued it", async () => {
 });
 
 it("reconciles contradictory committed metadata instead of validating dependencies against a fictional reuse", async () => {
-  const { host, platform } = fixture(
-    new Map<string, AnyPlugin>([
-      ["dependency-module", valuePlugin("dependency", 2)],
-      ["root", emptyPlugin("root")],
-    ]),
-  );
+  const { host, platform } = fixture([
+    ["dependency-module", valuePlugin("dependency", 2)],
+    ["root", emptyPlugin("root")],
+  ]);
   const dependency = await select(platform, "dependency", "dependency-module", {
     version: "2.0.0",
   });
@@ -140,8 +130,8 @@ it("rechecks the destination Group after asynchronous admission and before execu
   initial.group("delivery");
   await host.apply(await host.plan(initial));
   const group = host.group("delivery")!;
-  const entered = deferred();
-  const resume = deferred();
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
   await using platform = createPlatform({
     id: "destination",
@@ -166,8 +156,8 @@ it("rechecks the destination Group after asynchronous admission and before execu
 });
 
 it("does not publish caller cancellation as a selected artifact failure or erase a prior real failure", async () => {
-  const entered = deferred();
-  const resume = deferred();
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   let first = true;
   await using platform = createPlatform({
     id: "retry",
@@ -225,8 +215,8 @@ it("cannot hide a denied permission by replacing the request array's filter", ()
 it.each(["validation", "admission"] as const)(
   "aborting non-cooperative final %s releases the Platform before handing anything to Core",
   async (phase) => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const pause = () => {
       entered.resolve();
       return release.promise;
@@ -265,7 +255,7 @@ it.each(["validation", "admission"] as const)(
     await entered.promise;
     controller.abort("withdrawn");
     try {
-      expect(await Promise.race([attempt, nextTurn().then(() => "stuck")])).toBe("withdrawn");
+      expect(await Promise.race([attempt, setImmediate().then(() => "stuck")])).toBe("withdrawn");
       const independent = await select(platform, "independent", "independent");
       await platform.activate([independent]);
       expect(pending.snapshot?.status).toBe("selected");
@@ -274,7 +264,7 @@ it.each(["validation", "admission"] as const)(
     } finally {
       release.reject(new Error("late preparation failed"));
       await attempt;
-      await nextTurn();
+      await setImmediate();
       expect(host.installation(pending.id)).toBeUndefined();
       await platform[Symbol.asyncDispose]();
     }
@@ -282,8 +272,8 @@ it.each(["validation", "admission"] as const)(
 );
 
 it("allows another activation while retired admission is still pending", async () => {
-  const started = deferred();
-  const resume = deferred();
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
   let first = true;
   const platform = createPlatform({

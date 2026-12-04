@@ -6,7 +6,7 @@ import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixture
 describe("Catalog and selection ownership", () => {
   it("keeps availability, selection and committed origin distinct", async () => {
     const plugin = valuePlugin("sample", 1);
-    const { host, platform } = fixture(new Map([["one", plugin]]));
+    const { host, platform } = fixture([["one", plugin]]);
     const artifact = add(platform, "sample", "one");
     expect(platform.catalog.get("sample", "1.0.0")).toBe(artifact);
     expect(platform.diagnostics.get().registrations).toEqual({});
@@ -135,7 +135,7 @@ describe("Catalog and selection ownership", () => {
         received = configuration;
       },
     });
-    const { host, platform } = fixture(new Map([["configuration", plugin]]));
+    const { host, platform } = fixture([["configuration", plugin]]);
     const configuration = { nested: { count: 1 } };
     const artifact = add(platform, "configuration", "configuration", "1.0.0", { configuration });
     configuration.nested.count = 8;
@@ -221,7 +221,7 @@ describe("Catalog and selection ownership", () => {
   });
 
   it("distinguishes stopped installations from running generations", async () => {
-    const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+    const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
     const registration = await select(platform, "sample", "sample");
     await platform.activate([registration]);
     expect(registration.snapshot?.status).toBe("installed");
@@ -234,7 +234,7 @@ describe("Catalog and selection ownership", () => {
   });
 
   it("does not attribute malformed or foreign Core source metadata to a selected artifact", async () => {
-    const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+    const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
     const registration = await select(platform, "sample", "sample");
     await platform.activate([registration]);
     const origins: ReadonlyArray<Readonly<Record<string, ConfigurationValue>>> = [

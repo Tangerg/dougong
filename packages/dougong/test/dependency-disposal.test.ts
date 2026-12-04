@@ -13,14 +13,7 @@ import {
   type Task,
 } from "../src/index";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
-
-function failures(error: unknown): unknown[] {
-  return [
-    error,
-    ...(error instanceof AggregateError ? error.errors.flatMap(failures) : []),
-    ...(error instanceof Error && error.cause !== undefined ? failures(error.cause) : []),
-  ];
-}
+import { errorTree } from "../../../shared/test-support/error-tree";
 
 it("releases independent branches while retaining a failed consumer's transitive providers", async () => {
   const root = service<number>("release/root");
@@ -124,8 +117,8 @@ it("aggregates independent cleanup failures once while continuing safe teardown"
   await host.start();
   const error = await host.stop().catch((error: unknown) => error);
   expect(error).toMatchObject({ code: "HOST_QUARANTINED" });
-  expect(failures(error).filter((cause) => cause === first)).toHaveLength(1);
-  expect(failures(error).filter((cause) => cause === second)).toHaveLength(1);
+  expect(errorTree(error).filter((cause) => cause === first)).toHaveLength(1);
+  expect(errorTree(error).filter((cause) => cause === second)).toHaveLength(1);
   expect(clean).toHaveBeenCalledOnce();
   expect(releaseFirst).toHaveBeenCalledOnce();
   expect(releaseSecond).toHaveBeenCalledOnce();
@@ -317,7 +310,7 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
   });
   const error = await host.apply(await host.plan(change)).catch((error: unknown) => error);
   expect(error).toMatchObject({ details: { outcome: "quarantined", phase: "restore" } });
-  expect(failures(error).filter((cause) => cause === restorationFailure)).toHaveLength(1);
+  expect(errorTree(error).filter((cause) => cause === restorationFailure)).toHaveLength(1);
   expect(providers.releaseOriginal).not.toHaveBeenCalled();
   expect(providers.releaseReplacement).toHaveBeenCalledOnce();
   expect(releaseIndependent).toHaveBeenCalledOnce();
@@ -481,7 +474,7 @@ it.each([false, true])(
     expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual(
       unclean ? ["candidate"] : [],
     );
-    expect(failures(error).filter((cause) => cause === cleanupFailure)).toHaveLength(
+    expect(errorTree(error).filter((cause) => cause === cleanupFailure)).toHaveLength(
       unclean ? 1 : 0,
     );
   },

@@ -3,7 +3,7 @@ import { createHost, definePlugin, optional, service, type AnyPlugin } from "dou
 import { createPlatform, memoryLoader, type Platform } from "../src";
 import { ActivationPlan } from "../src/activation/plan";
 import { RegistrationRecord } from "../src/activation/registration";
-import { add, deferred, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
+import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("activation compilation", () => {
   it("previews metadata without authorizing, loading or running code", async () => {
@@ -92,12 +92,10 @@ describe("activation compilation", () => {
         throw new Error("root failed");
       },
     });
-    const { host, platform } = fixture(
-      new Map([
-        ["dependency", emptyPlugin("dependency")],
-        ["root", root],
-      ]),
-    );
+    const { host, platform } = fixture([
+      ["dependency", emptyPlugin("dependency")],
+      ["root", root],
+    ]);
     const dependency = await select(platform, "dependency", "dependency");
     const registration = await select(platform, "root", "root", {
       dependencies: { dependency: "*" },
@@ -125,7 +123,7 @@ describe("activation compilation", () => {
   });
 
   it("does not stop live code when loading a replacement fails", async () => {
-    const { host, platform } = fixture(new Map([["one", valuePlugin("sample", 1)]]));
+    const { host, platform } = fixture([["one", valuePlugin("sample", 1)]]);
     const registration = await select(platform, "sample", "one");
     await host.start();
     await platform.activate([registration]);
@@ -255,12 +253,10 @@ describe("activation compilation", () => {
   });
 
   it("compiles removals and new providers into one valid Core plan", async () => {
-    const { host, platform } = fixture(
-      new Map([
-        ["old", valuePlugin("old", 1)],
-        ["new", valuePlugin("new", 2)],
-      ]),
-    );
+    const { host, platform } = fixture([
+      ["old", valuePlugin("old", 1)],
+      ["new", valuePlugin("new", 2)],
+    ]);
     const old = await select(platform, "old", "old");
     const next = await select(platform, "new", "new");
     await host.start();
@@ -335,12 +331,10 @@ describe("activation compilation", () => {
   });
 
   it("reports selected closure and unchanged consumer blockers together", async () => {
-    const { platform } = fixture(
-      new Map([
-        ["dependency", emptyPlugin("dependency")],
-        ["consumer", emptyPlugin("consumer")],
-      ]),
-    );
+    const { platform } = fixture([
+      ["dependency", emptyPlugin("dependency")],
+      ["consumer", emptyPlugin("consumer")],
+    ]);
     const dependency = await select(platform, "dependency", "dependency");
     const consumer = await select(platform, "consumer", "consumer", {
       dependencies: { dependency: "^1" },
@@ -373,8 +367,8 @@ describe("activation compilation", () => {
   });
 
   it("checks the concrete root again after awaiting a dependency Loader", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const loaded: string[] = [];
     let allowed = true;
     const host = createHost();
@@ -501,12 +495,10 @@ describe("activation compilation", () => {
         id: "planned-order",
         host,
         apiVersion: "1.0.0",
-        load: memoryLoader(
-          new Map<string, AnyPlugin>([
-            ["reader", reader],
-            ["writer", valuePlugin("writer", 2)],
-          ]),
-        ),
+        load: memoryLoader([
+          ["reader", reader],
+          ["writer", valuePlugin("writer", 2)],
+        ]),
         authorize({ operation, origin }) {
           if (operation === "activate") admitted.push(origin.manifest.name);
         },
@@ -559,12 +551,10 @@ describe("activation compilation", () => {
         },
       },
       apiVersion: "1.0.0",
-      load: memoryLoader(
-        new Map<string, AnyPlugin>([
-          ["reader", consumer],
-          ["writer", valuePlugin("provider", 1)],
-        ]),
-      ),
+      load: memoryLoader([
+        ["reader", consumer],
+        ["writer", valuePlugin("provider", 1)],
+      ]),
       authorize,
     });
     const reader = await select(platform, "consumer", "reader");
@@ -604,12 +594,10 @@ describe("activation compilation", () => {
         requires: { value: optional(VALUE) },
         setup,
       });
-      const { host, platform } = fixture(
-        new Map<string, AnyPlugin>([
-          ["consumer", consumer],
-          ["provider", valuePlugin("provider", 1)],
-        ]),
-      );
+      const { host, platform } = fixture([
+        ["consumer", consumer],
+        ["provider", valuePlugin("provider", 1)],
+      ]);
       const registration = await select(platform, "consumer", "consumer");
       const provider = await select(platform, "provider", "provider");
       await host.start();
@@ -656,7 +644,7 @@ describe("activation compilation", () => {
   });
 
   it("rejects a valid Plugin with a different authorized identity", async () => {
-    const { platform } = fixture(new Map([["one", emptyPlugin("other")]]));
+    const { platform } = fixture([["one", emptyPlugin("other")]]);
     const registration = await select(platform, "sample", "one");
     await expect(platform.activate([registration])).rejects.toMatchObject({
       code: "ARTIFACT_IDENTITY",

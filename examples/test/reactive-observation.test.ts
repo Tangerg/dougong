@@ -4,6 +4,7 @@ import { ControlledReadable } from "../../shared/test-support/controlled-readabl
 import { createHost, definePlugin, DougongError, type HostLogRecord } from "dougong";
 import { observe, bridge, signal, type Readable } from "@dougongjs/reactive";
 import { installPlugin, stagePlugin } from "../../shared/test-support/plugins";
+import { errorTree } from "../../shared/test-support/error-tree";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -19,14 +20,6 @@ function observeHostErrors() {
       if (record.level === "error") error(record.message);
     },
   };
-}
-
-function errorTree(error: unknown): unknown[] {
-  return error instanceof AggregateError
-    ? [error, ...error.errors.flatMap((nested) => errorTree(nested))]
-    : error instanceof Error && error.cause !== undefined
-      ? [error, ...errorTree(error.cause)]
-      : [error];
 }
 
 function isQuarantineFailure(error: unknown): error is DougongError<"HOST_QUARANTINED"> {

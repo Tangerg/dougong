@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createHost } from "dougong";
 import { createPlatform, importPlugin } from "../src";
-import { add, deferred } from "./fixtures";
+import { add } from "./fixtures";
 
 it.each(["selection", "admission"] as const)(
   "keeps captured import revisions stable when a URL changes during %s",
@@ -86,8 +86,8 @@ function moduleSpecifier(name: string, version: string) {
 }
 
 function importFixture(initialRevision: string) {
-  const entered = deferred();
-  const resume = deferred();
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   const info = vi.fn<(message: unknown) => void>();
   const host = createHost({
     log: ({ level, message }) => {

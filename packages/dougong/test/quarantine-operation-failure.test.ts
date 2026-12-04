@@ -2,20 +2,9 @@ import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "../src";
 import { stagePlugin } from "../../../shared/test-support/plugins";
+import { errorTree } from "../../../shared/test-support/error-tree";
 
 afterEach(() => vi.useRealTimers());
-
-function containsCause(error: unknown, expected: unknown): boolean {
-  if (error === expected) return true;
-  if (
-    error instanceof AggregateError &&
-    error.errors.some((cause) => containsCause(cause, expected))
-  )
-    return true;
-  return (
-    error instanceof Error && error.cause !== undefined && containsCause(error.cause, expected)
-  );
-}
 
 it("preserves a preparation failure and joins quarantine that begins during candidate cleanup", async () => {
   const candidateCleanupEntered = Promise.withResolvers<void>();
@@ -94,9 +83,9 @@ it("preserves a preparation failure and joins quarantine that begins during cand
       affectedInstallations: ["changing"],
     },
   });
-  expect(containsCause(failure, setupFailure)).toBe(true);
-  expect(containsCause(failure, quarantine)).toBe(true);
-  expect(containsCause(failure, releaseFailure)).toBe(true);
+  expect(errorTree(failure)).toContain(setupFailure);
+  expect(errorTree(failure)).toContain(quarantine);
+  expect(errorTree(failure)).toContain(releaseFailure);
   expect(releaseCandidate).toHaveBeenCalledOnce();
   expect(releaseIndependent).toHaveBeenCalledOnce();
   expect(releaseFailed).toHaveBeenCalledOnce();
@@ -146,7 +135,7 @@ it("reuses the quarantine receipt when an interrupted change has no independent 
   allowCleanup.resolve();
   const [failure, quarantine] = await Promise.all([applying, reported.promise]);
   expect(failure).toBe(quarantine);
-  expect(containsCause(failure, releaseFailure)).toBe(true);
+  expect(errorTree(failure)).toContain(releaseFailure);
   expect(releaseChanging).toHaveBeenCalledOnce();
   expect(nextSetup).not.toHaveBeenCalled();
   expect(report).toHaveBeenCalledOnce();
@@ -213,9 +202,9 @@ it.each(["pending", "completed"] as const)(
         affectedInstallations: ["changing"],
       },
     });
-    expect(containsCause(failure, setupFailure)).toBe(true);
-    expect(containsCause(failure, quarantine)).toBe(quarantineWork === "pending");
-    expect(containsCause(quarantine, releaseFailure)).toBe(true);
+    expect(errorTree(failure)).toContain(setupFailure);
+    expect(errorTree(failure).includes(quarantine)).toBe(quarantineWork === "pending");
+    expect(errorTree(quarantine)).toContain(releaseFailure);
     await vi.runAllTimersAsync();
     expect(releaseCandidate).toHaveBeenCalledOnce();
     expect(releaseFailed).toHaveBeenCalledOnce();

@@ -1,8 +1,9 @@
+import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { createHost, type HostOptions } from "dougong";
 import { createPlatform, memoryLoader } from "../src";
-import { emptyPlugin, nextTurn, select } from "./fixtures";
+import { emptyPlugin, select } from "./fixtures";
 
 it("uses the Host log when no onError callback is configured", async () => {
   const observerFailure = new Error("Platform observer failed");
@@ -83,7 +84,7 @@ it.each(["Host", "Platform"] as const)(
       expect(logError).not.toHaveBeenCalled();
 
       reporting.reject(reporterFailure);
-      await nextTurn();
+      await setImmediate();
 
       expect(logError).toHaveBeenCalledTimes(reports);
       for (const [failure] of logError.mock.calls) {
@@ -92,7 +93,7 @@ it.each(["Host", "Platform"] as const)(
       }
 
       logging.reject(sinkFailure);
-      await nextTurn();
+      await setImmediate();
 
       expect(reportError).toHaveBeenCalledTimes(reports);
       expect(logError).toHaveBeenCalledTimes(reports);

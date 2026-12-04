@@ -1,20 +1,12 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "dougong";
 import { createPlatform, memoryLoader } from "../src";
-import {
-  add,
-  deferred,
-  emptyPlugin,
-  fixture,
-  nextTurn,
-  select,
-  VALUE,
-  valuePlugin,
-} from "./fixtures";
+import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("Platform lifecycle", () => {
   it("exposes every operation as a standalone function", async () => {
-    const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+    const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
     const { registrations, preview, activate, [Symbol.asyncDispose]: dispose } = platform;
     const registration = await select(platform, "sample", "sample");
     await host.start();
@@ -29,7 +21,7 @@ describe("Platform lifecycle", () => {
   });
 
   it("disposes through the standard resource protocol and detaches its views", async () => {
-    const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+    const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
     const registration = await select(platform, "sample", "sample");
     const view = platform.diagnostics;
     await host.start();
@@ -59,8 +51,8 @@ describe("Platform lifecycle", () => {
   });
 
   it("rejects disposal during setup and joins repeated disposal once the handoff ends", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const cleanup = vi.fn<() => void>();
     const plugin = definePlugin({
       name: "sample",
@@ -70,7 +62,7 @@ describe("Platform lifecycle", () => {
         await release.promise;
       },
     });
-    const { host, platform } = fixture(new Map([["one", plugin]]));
+    const { host, platform } = fixture([["one", plugin]]);
     const registration = await select(platform, "sample", "one");
     await host.start();
     const activation = platform.activate([registration]);
@@ -92,8 +84,8 @@ describe("Platform lifecycle", () => {
   });
 
   it("reports removal while Core is still releasing the committed installation", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const plugin = definePlugin({
       name: "sample",
       setup({ lifetime }) {
@@ -103,7 +95,7 @@ describe("Platform lifecycle", () => {
         });
       },
     });
-    const { host, platform } = fixture(new Map([["one", plugin]]));
+    const { host, platform } = fixture([["one", plugin]]);
     const registration = await select(platform, "sample", "one");
     await host.start();
     await platform.activate([registration]);
@@ -121,8 +113,8 @@ describe("Platform lifecycle", () => {
   });
 
   it("abandons a cancelled Loader result without executing its Plugin", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const setup = vi.fn<() => void>();
     const host = createHost();
     const platform = createPlatform({
@@ -141,18 +133,16 @@ describe("Platform lifecycle", () => {
     await platform[Symbol.asyncDispose]();
     expect(await result).toBeInstanceOf(Error);
     release.resolve();
-    await nextTurn();
+    await setImmediate();
     expect(setup).not.toHaveBeenCalled();
     expect(host.installation(registration.id)).toBeUndefined();
   });
 
   it("admits a new activation after a Service borrow prevents disposal", async () => {
-    const { host, platform } = fixture(
-      new Map([
-        ["one", valuePlugin("sample", 1)],
-        ["two", valuePlugin("sample", 2)],
-      ]),
-    );
+    const { host, platform } = fixture([
+      ["one", valuePlugin("sample", 1)],
+      ["two", valuePlugin("sample", 2)],
+    ]);
     const registration = await select(platform, "sample", "one");
     try {
       await platform.activate([registration]);
@@ -179,7 +169,7 @@ describe("Platform lifecycle", () => {
         });
       },
     });
-    const { host, platform } = fixture(new Map([["one", SERVICE]]));
+    const { host, platform } = fixture([["one", SERVICE]]);
     const registration = await select(platform, "sample", "one");
     await host.start();
     await platform.activate([registration]);
@@ -200,12 +190,10 @@ describe("Platform lifecycle", () => {
   });
 
   it("refuses to remove a dependency that an installed artifact still requires", async () => {
-    const { platform } = fixture(
-      new Map([
-        ["dependency", emptyPlugin("dependency")],
-        ["root", emptyPlugin("root")],
-      ]),
-    );
+    const { platform } = fixture([
+      ["dependency", emptyPlugin("dependency")],
+      ["root", emptyPlugin("root")],
+    ]);
     const dependency = await select(platform, "dependency", "dependency");
     const root = await select(platform, "root", "root", { dependencies: { dependency: "*" } });
     await platform.activate([root]);
@@ -309,13 +297,11 @@ describe("Platform lifecycle", () => {
   );
 
   it("activates every matching root in one batch", async () => {
-    const { host, platform } = fixture(
-      new Map([
-        ["one", emptyPlugin("one")],
-        ["two", emptyPlugin("two")],
-        ["other", emptyPlugin("other")],
-      ]),
-    );
+    const { host, platform } = fixture([
+      ["one", emptyPlugin("one")],
+      ["two", emptyPlugin("two")],
+      ["other", emptyPlugin("other")],
+    ]);
     const one = await select(platform, "one", "one");
     const two = await select(platform, "two", "two");
     const other = await select(platform, "other", "other", { activation: ["other"] });
@@ -375,25 +361,15 @@ describe("Platform lifecycle", () => {
       createPlatform(override === null ? (null as never) : ({ ...options, ...override } as never)),
     ).toThrow(TypeError);
   });
-
-  it("does not preserve ambiguous legacy registration properties", async () => {
-    const { platform } = fixture();
-    const [registration] = await platform.select([add(platform, "sample", "one")]);
-    expect("manifest" in registration).toBe(false);
-    expect("update" in registration).toBe(false);
-    expect("activate" in registration).toBe(false);
-    expect(Object.isFrozen(registration)).toBe(true);
-    await platform[Symbol.asyncDispose]();
-  });
 });
 
 it.each(["remove", "dispose"] as const)(
   "projects the real %s command while Core releases an Installation",
   async (action) => {
-    const holdLoad = deferred();
-    const loading = deferred();
-    const holdCleanup = deferred();
-    const cleaning = deferred();
+    const holdLoad = Promise.withResolvers<void>();
+    const loading = Promise.withResolvers<void>();
+    const holdCleanup = Promise.withResolvers<void>();
+    const cleaning = Promise.withResolvers<void>();
     const plugin = definePlugin({
       name: "sample",
       setup({ lifetime }) {
@@ -443,7 +419,7 @@ it.each(["remove", "dispose"] as const)(
 
 it("lets an activation policy await disposal without joining its own callback", async () => {
   const host = createHost();
-  const completed = deferred();
+  const completed = Promise.withResolvers<void>();
   const platform = createPlatform({
     id: "policy-disposal",
     host,

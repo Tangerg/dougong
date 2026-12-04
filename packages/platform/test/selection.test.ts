@@ -2,12 +2,12 @@ import { assert, expect, it, vi } from "vitest";
 import { createHost, disposeSymbol } from "dougong";
 import { createPlatform, type Artifact } from "../src";
 import { RegistrationRecord } from "../src/activation/registration";
-import { add, deferred, emptyPlugin, fixture } from "./fixtures";
+import { add, emptyPlugin, fixture } from "./fixtures";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("accepts a whole selection before notifying observers or cancelling superseded loading", async () => {
-  const entered = deferred();
-  const release = deferred();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   const cancelled: string[][] = [];
   const platform = createPlatform({
     id: "selection",
@@ -47,6 +47,8 @@ it("accepts a whole selection before notifying observers or cancelling supersede
   try {
     const selected = await platform.select([left, right]);
     expect(Object.isFrozen(selected)).toBe(true);
+    expect(Object.isFrozen(selected[0])).toBe(true);
+    expect(Reflect.set(selected[0], "selectedArtifact", first)).toBe(false);
     expect(selected).toEqual(registrations);
     expect(selected.map((registration) => registration.selectedArtifact)).toEqual([left, right]);
     expect(selected.map((registration) => registration.snapshot?.selectionRevision)).toEqual([
@@ -65,8 +67,8 @@ it("accepts a whole selection before notifying observers or cancelling supersede
 });
 
 it("keeps a pending removal superseded after the original artifact is selected again", async () => {
-  const entered = deferred();
-  const release = deferred();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   const platform = createPlatform({
     id: "reselection",
     host: createHost(),

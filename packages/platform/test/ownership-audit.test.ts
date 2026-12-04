@@ -1,8 +1,9 @@
+import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { createHost, definePlugin, type AnyPlugin } from "dougong";
 import { createPlatform, type Platform, type Registration } from "../src";
-import { add, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
+import { add, emptyPlugin, fixture, select } from "./fixtures";
 
 it("enumerates current command handles independently of historical snapshots", async () => {
   const { platform } = fixture();
@@ -20,7 +21,7 @@ it("enumerates current command handles independently of historical snapshots", a
 });
 
 it("preserves Platform snapshot identity and notifications across unrelated Core state", async () => {
-  const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+  const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
   const registration = await select(platform, "sample", "sample");
   const before = platform.diagnostics.get();
   const changed = vi.fn<() => void>();
@@ -40,7 +41,7 @@ it("preserves Platform snapshot identity and notifications across unrelated Core
 });
 
 it("does not mark an installed selected root as failed because another root failed", async () => {
-  const { platform } = fixture(new Map([["good", emptyPlugin("good")]]));
+  const { platform } = fixture([["good", emptyPlugin("good")]]);
   const good = await select(platform, "good", "good");
   const bad = await select(platform, "bad", "missing");
   await platform.activate([good]);
@@ -54,7 +55,7 @@ it("does not mark an installed selected root as failed because another root fail
 });
 
 it("does not accept a different artifact name as the selected revision's active origin", async () => {
-  const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
+  const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
   const sample = await select(platform, "sample", "sample");
   await platform.activate([sample]);
   const change = host.change();
@@ -95,7 +96,7 @@ it.each(["validation", "admission", "setup", "release"] as const)(
           () => "resolved",
           (error: unknown) => error,
         ),
-        nextTurn().then(() => "blocked on itself"),
+        setImmediate().then(() => "blocked on itself"),
       ]);
     };
     const plugin = definePlugin({
@@ -180,7 +181,7 @@ it("detaches an aborted caller while a different caller still waits on a shared 
     const attempt = platform
       .activate([registration], { signal: controller.signal })
       .catch((error: unknown) => error);
-    await nextTurn();
+    await setImmediate();
     controller.abort(reason);
     expect(await attempt).toBe(reason);
     return new WeakRef(reason);
@@ -195,12 +196,10 @@ it("detaches an aborted caller while a different caller still waits on a shared 
 });
 
 it("validates cycles in retained committed origins as well as the selected closure", async () => {
-  const { host, platform } = fixture(
-    new Map([
-      ["existing", emptyPlugin("existing")],
-      ["new", emptyPlugin("new")],
-    ]),
-  );
+  const { host, platform } = fixture([
+    ["existing", emptyPlugin("existing")],
+    ["new", emptyPlugin("new")],
+  ]);
   const existing = await select(platform, "existing", "existing");
   const next = await select(platform, "new", "new");
   await platform.activate([existing]);

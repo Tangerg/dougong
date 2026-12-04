@@ -1,21 +1,13 @@
+import { setImmediate } from "node:timers/promises";
 import { assert, describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, type AnyPlugin } from "dougong";
 import { createPlatform } from "../src";
-import {
-  add,
-  deferred,
-  emptyPlugin,
-  fixture,
-  nextTurn,
-  select,
-  VALUE,
-  valuePlugin,
-} from "./fixtures";
+import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("selection and activation races", () => {
   it("rejects a late old selection even when the Host revision has not changed", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     await using host = createHost();
     await using platform = createPlatform({
       id: "selection",
@@ -40,15 +32,15 @@ describe("selection and activation races", () => {
     expect(await firstResult).toMatchObject({ code: "SELECTION_SUPERSEDED" });
     await platform.activate([registration]);
     release.resolve();
-    await nextTurn();
+    await setImmediate();
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
     expect(registration.snapshot?.activeOrigin?.revision).toBe("2.0.0");
     expect(registration.snapshot?.error).toBeUndefined();
   });
 
   it("does not cancel another activation's shared dependency load", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const loaded: string[] = [];
     const host = createHost();
     await using platform = createPlatform({
@@ -75,7 +67,7 @@ describe("selection and activation races", () => {
     const firstResult = firstRun.catch((error: unknown) => error);
     await entered.promise;
     const secondRun = platform.activate([second]);
-    await nextTurn();
+    await setImmediate();
     controller.abort();
     expect(await firstResult).toBe(controller.signal.reason);
     release.resolve();
@@ -87,8 +79,8 @@ describe("selection and activation races", () => {
   });
 
   it("coalesces concurrent requests without constructing duplicate generations", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const setup = vi.fn<() => void>(() => undefined);
     await using host = createHost();
     const load = vi.fn<() => Promise<AnyPlugin>>(async () => {
@@ -107,7 +99,7 @@ describe("selection and activation races", () => {
     const first = platform.activate([registration]);
     await entered.promise;
     const second = platform.activate([registration]);
-    await nextTurn();
+    await setImmediate();
     release.resolve();
     await Promise.all([first, second]);
     expect(load).toHaveBeenCalledTimes(1);
@@ -115,8 +107,8 @@ describe("selection and activation races", () => {
   });
 
   it("can retry immediately after the only waiter cancels a non-cooperative load", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     let calls = 0;
     const host = createHost();
     await using platform = createPlatform({
@@ -143,13 +135,13 @@ describe("selection and activation races", () => {
     expect(calls).toBe(2);
     expect(registration.snapshot?.status).toBe("installed");
     release.resolve();
-    await nextTurn();
+    await setImmediate();
     expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
   });
 
   it("refuses a new choice while the final activation can call user code", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const old = definePlugin({
       name: "sample",
       provides: { value: VALUE },
@@ -186,8 +178,8 @@ describe("selection and activation races", () => {
   });
 
   it("cancels handed-off setup and reports Core's restored outcome", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const plugin = definePlugin({
       name: "sample",
       async setup() {
@@ -221,8 +213,8 @@ describe("selection and activation races", () => {
   });
 
   it("cancels loading before removal and never commits a late module", async () => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const setup = vi.fn<() => void>();
     const host = createHost();
     await using platform = createPlatform({
@@ -241,7 +233,7 @@ describe("selection and activation races", () => {
     await platform.activate([], { remove: [registration] });
     expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
     release.resolve();
-    await nextTurn();
+    await setImmediate();
     expect(registration.snapshot).toBeUndefined();
     expect(host.installation(registration.id)).toBeUndefined();
     expect(setup).not.toHaveBeenCalled();
@@ -294,8 +286,8 @@ describe("selection and activation races", () => {
   });
 
   it("does not silently reload code when Core state changes after a reuse preview", async () => {
-    const gate = deferred();
-    const entered = deferred();
+    const gate = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
     const host = createHost();
     const modules = new Map<string, AnyPlugin>([
       ["dependency", emptyPlugin("dependency")],
@@ -330,8 +322,8 @@ describe("selection and activation races", () => {
   });
 
   it("rechecks active registrations outside the admitted closure after loading", async () => {
-    const gate = deferred();
-    const entered = deferred();
+    const gate = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
     const host = createHost();
     const platform = createPlatform({
       id: "committed-origins",
@@ -374,7 +366,7 @@ describe("selection and activation races", () => {
 it.each([true, false])(
   "derives event roots from the selection admitted before it (next matches: %s)",
   async (matches) => {
-    const { host, platform } = fixture(new Map([["module", emptyPlugin("sample")]]));
+    const { host, platform } = fixture([["module", emptyPlugin("sample")]]);
     const first = await select(platform, "sample", "module", {
       activation: matches ? [] : ["open"],
     });
@@ -389,10 +381,10 @@ it.each([true, false])(
 );
 
 it("withdraws a loaded activation while another activation owns the Core handoff", async () => {
-  const admissionEntered = deferred();
-  const releaseAdmission = deferred();
-  const loading = deferred();
-  const releaseLoader = deferred();
+  const admissionEntered = Promise.withResolvers<void>();
+  const releaseAdmission = Promise.withResolvers<void>();
+  const loading = Promise.withResolvers<void>();
+  const releaseLoader = Promise.withResolvers<void>();
   const platform = createPlatform({
     id: "handoff",
     host: createHost(),
@@ -421,10 +413,10 @@ it("withdraws a loaded activation while another activation owns the Core handoff
   const applying = platform.activate([first]);
   await admissionEntered.promise;
   releaseLoader.resolve();
-  await nextTurn();
+  await setImmediate();
   controller.abort("withdrawn");
   try {
-    expect(await Promise.race([attempt, nextTurn().then(() => "blocked")])).toBe("withdrawn");
+    expect(await Promise.race([attempt, setImmediate().then(() => "blocked")])).toBe("withdrawn");
     expect(queued.snapshot?.status).toBe("selected");
   } finally {
     releaseAdmission.resolve();
@@ -438,8 +430,8 @@ it("withdraws a loaded activation while another activation owns the Core handoff
 it.each(["select", "remove", "dispose"] as const)(
   "commits the full %s projection before calling a superseded loader's cancellation handler",
   async (command) => {
-    const entered = deferred();
-    const blocked = deferred<never>();
+    const entered = Promise.withResolvers<void>();
+    const blocked = Promise.withResolvers<never>();
     const observed: unknown[] = [];
     const platform = createPlatform({
       id: "projection",
@@ -491,8 +483,8 @@ it.each(["select", "remove", "dispose"] as const)(
 it.each(["revision", "group", "quarantine"] as const)(
   "releases obsolete final admission on Host %s",
   async (change) => {
-    const entered = deferred<AbortSignal>();
-    const release = deferred();
+    const entered = Promise.withResolvers<AbortSignal>();
+    const release = Promise.withResolvers<void>();
     const native = definePlugin({
       name: "native",
       setup({ lifetime }) {
@@ -541,7 +533,7 @@ it.each(["revision", "group", "quarantine"] as const)(
           ? { code: "HOST_QUARANTINED" }
           : { stateRevision: host.stateRevision },
       );
-      const failure = await Promise.race([attempt, nextTurn().then(() => "still reserved")]);
+      const failure = await Promise.race([attempt, setImmediate().then(() => "still reserved")]);
       expect(failure).toMatchObject(
         change === "quarantine"
           ? { code: "HOST_QUARANTINED", details: { stateRevision: host.stateRevision } }

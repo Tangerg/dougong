@@ -1,8 +1,9 @@
+import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { createHost } from "dougong";
 import { SnapshotPublisher } from "dougong/advanced";
 import { createPlatform, memoryLoader } from "../src";
-import { add, deferred, emptyPlugin, nextTurn, select } from "./fixtures";
+import { add, emptyPlugin, select } from "./fixtures";
 
 it.each(["select", "activate", "dispose"] as const)(
   "does not reject a committed Platform %s when another publisher's observer fails",
@@ -102,7 +103,7 @@ it.each(["after activation", "during notification"] as const)(
     const registrationStatus = registration.snapshot?.status;
     const disposal = await Promise.race([
       (disposing ?? platform[Symbol.asyncDispose]()).then(() => "settled"),
-      nextTurn().then(() => "unfinished"),
+      setImmediate().then(() => "unfinished"),
     ]);
     expect(observed).toBe(true);
     expect({ disposal, status: platform.status }).toEqual({
@@ -127,8 +128,8 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
     throw observerFailure;
   });
   const report = vi.fn<(error: unknown) => void>();
-  const entered = deferred();
-  const resume = deferred<ReturnType<typeof emptyPlugin>>();
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<ReturnType<typeof emptyPlugin>>();
   const platform = createPlatform({
     id: "cancel-notifications",
     host: createHost({ onError: report }),

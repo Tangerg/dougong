@@ -10,15 +10,7 @@ import {
   type Task,
 } from "../src";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
-
-function failureMessages(error: unknown): string[] {
-  if (!(error instanceof Error)) return [];
-  return [
-    error.message,
-    ...(error instanceof AggregateError ? error.errors.flatMap(failureMessages) : []),
-    ...(error.cause === undefined ? [] : failureMessages(error.cause)),
-  ];
-}
+import { errorTree } from "../../../shared/test-support/error-tree";
 
 it.each([false, true])(
   "preserves cleanup integrity across sibling failures (unclean: %s)",
@@ -53,7 +45,9 @@ it.each([false, true])(
     });
     const failure = await host.apply(await host.plan(changes)).catch((error: unknown) => error);
     expect(failure).toMatchObject({ details: { outcome: unclean ? "quarantined" : "restored" } });
-    expect(failureMessages(failure)).toEqual(
+    expect(
+      errorTree(failure).flatMap((cause) => (cause instanceof Error ? [cause.message] : [])),
+    ).toEqual(
       expect.arrayContaining(
         unclean ? ["a failed", "b failed", "cleanup failed"] : ["a failed", "b failed"],
       ),

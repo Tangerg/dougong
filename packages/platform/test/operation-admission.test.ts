@@ -1,8 +1,9 @@
+import { setImmediate } from "node:timers/promises";
 import { getEventListeners } from "node:events";
 import { createHost } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform } from "../src";
-import { emptyPlugin, nextTurn, select } from "./fixtures";
+import { emptyPlugin, select } from "./fixtures";
 
 const callerFailure = new Error("caller withdrew activation");
 
@@ -38,18 +39,18 @@ it.each([
       (error: unknown) => ({ status: "rejected" as const, error }),
     );
     try {
-      expect(await Promise.race([outcome, nextTurn().then(() => ({ status: "pending" }))])).toEqual(
-        {
-          status: "rejected",
-          error: reason,
-        },
-      );
+      expect(
+        await Promise.race([outcome, setImmediate().then(() => ({ status: "pending" }))]),
+      ).toEqual({
+        status: "rejected",
+        error: reason,
+      });
       expect(load).not.toHaveBeenCalled();
       expect(disposingStatuses).toContain("activating");
       expect(
         await Promise.race([
           (disposing ?? platform[Symbol.asyncDispose]()).then(() => "settled"),
-          nextTurn().then(() => "pending"),
+          setImmediate().then(() => "pending"),
         ]),
       ).toBe("settled");
       expect(platform.status).toBe("disposed");

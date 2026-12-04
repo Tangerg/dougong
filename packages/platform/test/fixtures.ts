@@ -29,7 +29,7 @@ export function emptyPlugin(name: string) {
   return definePlugin({ name, setup() {} });
 }
 
-export function fixture(declarations: ReadonlyMap<string, AnyPlugin> = new Map()) {
+export function fixture(declarations: Iterable<readonly [string, AnyPlugin]> = []) {
   const host = createHost();
   const platform = createPlatform({
     id: "test",
@@ -67,12 +67,4 @@ export async function select<Reference>(
     }),
   ]);
   return registration;
-}
-
-export function deferred<T = void>() {
-  return Promise.withResolvers<T>();
-}
-
-export function nextTurn() {
-  return new Promise<void>((resolve) => setImmediate(resolve));
 }

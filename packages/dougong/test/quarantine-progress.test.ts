@@ -2,22 +2,11 @@ import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, service, type HostSnapshot } from "../src";
 import { stagePlugin } from "../../../shared/test-support/plugins";
+import { errorTree } from "../../../shared/test-support/error-tree";
 
 afterEach(() => vi.useRealTimers());
 
 const shutdownTimeoutMilliseconds = 10;
-
-function containsCause(error: unknown, expected: unknown): boolean {
-  if (error === expected) return true;
-  if (
-    error instanceof AggregateError &&
-    error.errors.some((cause) => containsCause(cause, expected))
-  )
-    return true;
-  return (
-    error instanceof Error && error.cause !== undefined && containsCause(error.cause, expected)
-  );
-}
 
 it("reports quarantine before a foreground borrow drains and then releases its independent owner once", async () => {
   const value = service<number>("quarantine-progress/borrowed");
@@ -296,7 +285,7 @@ it.each(["consumer", "provider"] as const)(
       resume.resolve();
       await vi.runAllTimersAsync();
       expect(report).toHaveBeenCalledOnce();
-      expect(containsCause(report.mock.calls[0]![0], failure)).toBe(true);
+      expect(errorTree(report.mock.calls[0]![0])).toContain(failure);
       expect(report.mock.calls[0]![0]).toMatchObject({
         code: "HOST_QUARANTINED",
         details: { phase: "release", stateRevision: revision, affectedInstallations: [failing] },
@@ -338,8 +327,8 @@ it("preserves a deferred branch's failure when the first quarantine report is st
   });
   let early!: AsyncDisposable;
   const report = vi.fn<(error: unknown) => void>((error) => {
-    if (containsCause(error, deferredFailure)) deferredReported.resolve(error);
-    if (containsCause(error, initialFailure)) initialReported.resolve(error);
+    if (errorTree(error).includes(deferredFailure)) deferredReported.resolve(error);
+    if (errorTree(error).includes(initialFailure)) initialReported.resolve(error);
   });
   const host = createHost({ onError: report });
   const initial = host.change();

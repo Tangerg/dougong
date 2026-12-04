@@ -51,7 +51,7 @@ const platform = createPlatform({
   id: "fallback",
   host,
   apiVersion: "1.0.0",
-  load: memoryLoader(new Map()),
+  load: memoryLoader([]),
 });
 assert.equal("undefined" in host, false);
 assert.equal("undefined" in platform, false);
