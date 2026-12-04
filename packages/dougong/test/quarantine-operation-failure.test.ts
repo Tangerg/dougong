@@ -1,20 +1,46 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin } from "../src";
+import { createHost, definePlugin, type HostOptions } from "../src";
 import { stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
 
 afterEach(() => vi.useRealTimers());
+
+function quarantineFixture(options: Pick<HostOptions, "shutdownTimeoutMilliseconds"> = {}) {
+  const reported = Promise.withResolvers<unknown>();
+  const report = vi.fn<(error: unknown) => void>(reported.resolve);
+  const releaseFailure = new Error("Independent resource release failed");
+  const releaseFailed = vi.fn<() => never>(() => {
+    throw releaseFailure;
+  });
+  let early!: AsyncDisposable;
+  const host = createHost({ ...options, onError: report });
+  const initial = host.change();
+  stagePlugin(initial, {
+    name: "releasing",
+    setup({ lifetime }) {
+      early = lifetime.defer(releaseFailed);
+    },
+  });
+  return {
+    host,
+    initial,
+    report,
+    reported: reported.promise,
+    releaseFailed,
+    releaseFailure,
+    releaseEarly: () => early[Symbol.asyncDispose](),
+  };
+}
 
 it("preserves a preparation failure and joins quarantine that begins during candidate cleanup", async () => {
   const candidateCleanupEntered = Promise.withResolvers<void>();
   const allowCandidateCleanup = Promise.withResolvers<void>();
   const independentCleanupEntered = Promise.withResolvers<void>();
   const allowIndependentCleanup = Promise.withResolvers<void>();
-  const reported = Promise.withResolvers<unknown>();
-  const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
+
   const setupFailure = new Error("Candidate setup failed");
-  const releaseFailure = new Error("Independent resource release failed");
+
   const releaseCandidate = vi.fn<() => Promise<void>>(async () => {
     candidateCleanupEntered.resolve();
     await allowCandidateCleanup.promise;
@@ -23,19 +49,10 @@ it("preserves a preparation failure and joins quarantine that begins during cand
     independentCleanupEntered.resolve();
     await allowIndependentCleanup.promise;
   });
-  const releaseFailed = vi.fn<() => never>(() => {
-    throw releaseFailure;
-  });
+
   const previousSetup = vi.fn<() => void>();
-  let early!: AsyncDisposable;
-  const host = createHost({ onError: report });
-  const initial = host.change();
-  stagePlugin(initial, {
-    name: "releasing",
-    setup({ lifetime }) {
-      early = lifetime.defer(releaseFailed);
-    },
-  });
+  const { host, initial, report, reported, releaseFailure, releaseEarly, releaseFailed } =
+    quarantineFixture();
   stagePlugin(initial, { name: "changing", setup: previousSetup });
   stagePlugin(initial, {
     name: "independent",
@@ -62,7 +79,7 @@ it("preserves a preparation failure and joins quarantine that begins during cand
     operationSettled = true;
   });
   await candidateCleanupEntered.promise;
-  await expect(early[Symbol.asyncDispose]()).rejects.toBe(releaseFailure);
+  await expect(releaseEarly()).rejects.toBe(releaseFailure);
   await independentCleanupEntered.promise;
   allowCandidateCleanup.resolve();
   try {
@@ -73,7 +90,7 @@ it("preserves a preparation failure and joins quarantine that begins during cand
   } finally {
     allowIndependentCleanup.resolve();
   }
-  const [failure, quarantine] = await Promise.all([applying, reported.promise]);
+  const [failure, quarantine] = await Promise.all([applying, reported]);
   expect(failure).toMatchObject({
     code: "HOST_QUARANTINED",
     details: {
@@ -97,25 +114,13 @@ it("preserves a preparation failure and joins quarantine that begins during cand
 it("reuses the quarantine receipt when an interrupted change has no independent failure", async () => {
   const cleanupEntered = Promise.withResolvers<void>();
   const allowCleanup = Promise.withResolvers<void>();
-  const reported = Promise.withResolvers<unknown>();
-  const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
-  const releaseFailure = new Error("Independent resource release failed");
+
   const releaseChanging = vi.fn<() => Promise<void>>(async () => {
     cleanupEntered.resolve();
     await allowCleanup.promise;
   });
   const nextSetup = vi.fn<() => void>();
-  let early!: AsyncDisposable;
-  const host = createHost({ onError: report });
-  const initial = host.change();
-  stagePlugin(initial, {
-    name: "releasing",
-    setup({ lifetime }) {
-      early = lifetime.defer(() => {
-        throw releaseFailure;
-      });
-    },
-  });
+  const { host, initial, report, reported, releaseFailure, releaseEarly } = quarantineFixture();
   stagePlugin(initial, {
     name: "changing",
     setup({ lifetime }) {
@@ -131,9 +136,9 @@ it("reuses the quarantine receipt when an interrupted change has no independent 
   });
   const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
   await cleanupEntered.promise;
-  await expect(early[Symbol.asyncDispose]()).rejects.toBe(releaseFailure);
+  await expect(releaseEarly()).rejects.toBe(releaseFailure);
   allowCleanup.resolve();
-  const [failure, quarantine] = await Promise.all([applying, reported.promise]);
+  const [failure, quarantine] = await Promise.all([applying, reported]);
   expect(failure).toBe(quarantine);
   expect(errorTree(failure)).toContain(releaseFailure);
   expect(releaseChanging).toHaveBeenCalledOnce();
@@ -150,24 +155,13 @@ it.each(["pending", "completed"] as const)(
     const shutdownTimeoutMilliseconds = 10;
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
-    const reported = Promise.withResolvers<unknown>();
-    const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
+
     const releaseCandidate = vi.fn<() => void>();
     const setupFailure = new Error("Preparation failed after quarantine began");
-    const releaseFailure = new Error("Early resource release failed");
-    const releaseFailed = vi.fn<() => never>(() => {
-      throw releaseFailure;
-    });
+
     const previousSetup = vi.fn<() => void>();
-    let early!: AsyncDisposable;
-    const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
-    const initial = host.change();
-    stagePlugin(initial, {
-      name: "releasing",
-      setup({ lifetime }) {
-        early = lifetime.defer(releaseFailed);
-      },
-    });
+    const { host, initial, report, reported, releaseFailure, releaseEarly, releaseFailed } =
+      quarantineFixture({ shutdownTimeoutMilliseconds });
     stagePlugin(initial, { name: "changing", setup: previousSetup });
     await host.apply(await host.plan(initial));
     await host.start();
@@ -186,13 +180,13 @@ it.each(["pending", "completed"] as const)(
     });
     const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
     await entered.promise;
-    await expect(early[Symbol.asyncDispose]()).rejects.toBe(releaseFailure);
+    await expect(releaseEarly()).rejects.toBe(releaseFailure);
     if (quarantineWork === "completed") {
       await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
-      await reported.promise;
+      await reported;
     }
     resume.resolve();
-    const [failure, quarantine] = await Promise.all([applying, reported.promise]);
+    const [failure, quarantine] = await Promise.all([applying, reported]);
     expect(failure).toMatchObject({
       code: "HOST_QUARANTINED",
       details: {

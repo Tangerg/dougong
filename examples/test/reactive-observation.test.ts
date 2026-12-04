@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../shared/test-support/garbage";
 import { ControlledReadable } from "../../shared/test-support/controlled-readable";
-import { createHost, definePlugin, DougongError, type HostLogRecord } from "dougong";
-import { observe, bridge, signal, type Readable } from "@dougongjs/reactive";
+import {
+  createHost,
+  definePlugin,
+  DougongError,
+  type ChildLifetime,
+  type Host,
+  type HostLogRecord,
+} from "dougong";
+import { observe, bridge, signal, type Observer, type Readable } from "@dougongjs/reactive";
 import { installPlugin, stagePlugin } from "../../shared/test-support/plugins";
 import { errorTree } from "../../shared/test-support/error-tree";
 
@@ -24,6 +31,19 @@ function observeHostErrors() {
 
 function isQuarantineFailure(error: unknown): error is DougongError<"HOST_QUARANTINED"> {
   return error instanceof DougongError && error.code === "HOST_QUARANTINED";
+}
+
+function installObservation(
+  host: Host,
+  source: Readable<number>,
+  callback: Observer<number, ChildLifetime>,
+) {
+  return installPlugin(host, {
+    name: "observer",
+    setup({ lifetime }) {
+      observe(lifetime, source, callback);
+    },
+  });
 }
 
 describe("observe composition", () => {
@@ -107,17 +127,8 @@ describe("observe composition", () => {
         return Reflect.get(target, property, receiver);
       },
     });
-    const plugin = definePlugin({
-      name: "observe.callable-thenable",
-      setup(context) {
-        observe(context.lifetime, source, (() => thenable) as () => void);
-      },
-    });
     const host = createHost();
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-
-    await host.apply(await host.plan(change));
+    await installObservation(host, source, (() => thenable) as () => void);
     const failure = await host.start().catch((error: unknown) => error);
     expect(errorTree(failure)).toContainEqual(
       new TypeError("Observers must be synchronous; use owner.spawn() for async work"),
@@ -129,22 +140,13 @@ describe("observe composition", () => {
     const source = new ControlledReadable(1);
     const observerFailure = new Error("observer failed");
     const cleanupFailure = new Error("observation cleanup failed");
-    const plugin = definePlugin({
-      name: "observe.initial-cleanup-failure",
-      setup(context) {
-        observe(context.lifetime, source, (_value, lifetime) => {
-          lifetime.defer(() => {
-            throw cleanupFailure;
-          });
-          throw observerFailure;
-        });
-      },
-    });
     const host = createHost();
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-
-    await host.apply(await host.plan(change));
+    await installObservation(host, source, (_value, lifetime) => {
+      lifetime.defer(() => {
+        throw cleanupFailure;
+      });
+      throw observerFailure;
+    });
     const failure = await host.start().catch((error: unknown) => error);
 
     expect(errorTree(failure)).toEqual(expect.arrayContaining([observerFailure, cleanupFailure]));
@@ -154,142 +156,47 @@ describe("observe composition", () => {
     const source = new ControlledReadable(1);
     source.subscribeError = new Error("subscribe failed");
     const callback = vi.fn<() => void>();
-    const plugin = definePlugin({
-      name: "observe.subscribe-failure",
-      setup(context) {
-        observe(context.lifetime, source, callback);
-      },
-    });
     const host = createHost();
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-
-    await host.apply(await host.plan(change));
+    await installObservation(host, source, callback);
     const failure = await host.start().catch((error: unknown) => error);
     expect(errorTree(failure)).toContain(source.subscribeError);
     expect(callback).not.toHaveBeenCalled();
   });
 
-  it("stops and releases current resources after a read failure", async () => {
-    const source = new ControlledReadable(1);
-    const trace: string[] = [];
-    const logger = observeHostErrors();
-    const plugin = definePlugin({
-      name: "observe.read-retry",
-      setup(context) {
-        observe(context.lifetime, source, (value, lifetime) => {
-          trace.push(`start:${value}`);
-          lifetime.defer(() => trace.push(`stop:${value}`));
-        });
-      },
-    });
-    await using host = createHost({ log: logger.log });
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-    await host.apply(await host.plan(change));
-    await host.start();
+  it.each(["read", "observer"] as const)(
+    "releases the subscription and partial resources after a %s failure",
+    async (stage) => {
+      const source = new ControlledReadable(1);
+      const trace: string[] = [];
+      const logger = observeHostErrors();
+      const failure = new Error(`${stage} failed`);
+      await using host = createHost({ log: logger.log });
+      await installObservation(host, source, (value, lifetime) => {
+        trace.push(`start:${value}`);
+        lifetime.defer(() => trace.push(`stop:${value}`));
+        if (value === 2 && stage === "observer") throw failure;
+      });
+      await host.start();
 
-    source.value = 2;
-    source.getError = new Error("read failed");
-    source.notify();
-    await vi.waitFor(() => {
-      expect(trace).toEqual(["start:1", "stop:1"]);
-      expect(source.subscriptionsDisposed).toBe(1);
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.objectContaining({ message: "read failed" }),
-      );
-    });
-
-    source.notify();
-    await tick();
-    expect(trace).toEqual(["start:1", "stop:1"]);
-  });
-
-  it("stops permanently when the previous resources cannot be released", async () => {
-    const source = new ControlledReadable(1);
-    const trace: string[] = [];
-    const logger = observeHostErrors();
-    const plugin = definePlugin({
-      name: "observe.cleanup-failure",
-      setup(context) {
-        observe(context.lifetime, source, (value, lifetime) => {
-          trace.push(`start:${value}`);
-          lifetime.defer(() => {
-            trace.push(`stop:${value}`);
-            throw new Error(`defer:${value}`);
-          });
-        });
-      },
-    });
-    const host = createHost({ log: logger.log });
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-    await host.apply(await host.plan(change));
-    await host.start();
-
-    source.value = 2;
-    source.notify();
-    await vi.waitFor(() => expect(source.subscriptionsDisposed).toBe(1));
-    source.value = 3;
-    source.notify();
-    await tick();
-
-    expect(trace).toEqual(["start:1", "stop:1"]);
-    expect(source.subscriptionsDisposed).toBe(1);
-    const failures: unknown[] = logger.error.mock.calls.map(([failure]) => failure);
-    const quarantines = failures.filter(isQuarantineFailure);
-    const taskFailures = failures.filter((failure) => !isQuarantineFailure(failure));
-    expect(quarantines).toHaveLength(1);
-    expect(taskFailures).toHaveLength(1);
-    for (const failure of [...taskFailures, ...quarantines])
-      expect(errorTree(failure)).toContainEqual(new Error("defer:1"));
-    expect(host.status).toBe("quarantined");
-    const revision = host.stateRevision;
-    await expect(host.stop()).rejects.toMatchObject({
-      code: "HOST_QUARANTINED",
-      details: { outcome: "quarantined" },
-    });
-    expect(host.status).toBe("quarantined");
-    expect(host.stateRevision).toBe(revision);
-    expect(trace).toEqual(["start:1", "stop:1"]);
-    expect(logger.error).toHaveBeenCalledTimes(failures.length);
-  });
-
-  it("cleans a failed replacement and stops the observation", async () => {
-    const source = new ControlledReadable(1);
-    const trace: string[] = [];
-    const logger = observeHostErrors();
-    let fail = true;
-    const plugin = definePlugin({
-      name: "observe.callback-retry",
-      setup(context) {
-        observe(context.lifetime, source, (value, lifetime) => {
-          trace.push(`start:${value}`);
-          lifetime.defer(() => trace.push(`stop:${value}`));
-          if (value === 2 && fail) {
-            fail = false;
-            throw new Error("observer failed");
-          }
-        });
-      },
-    });
-    await using host = createHost({ log: logger.log });
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-    await host.apply(await host.plan(change));
-    await host.start();
-
-    source.value = 2;
-    source.notify();
-    await vi.waitFor(() => {
-      expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-      expect(source.subscriptionsDisposed).toBe(1);
-    });
-
-    source.notify();
-    await tick();
-    expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-  });
+      source.value = 2;
+      if (stage === "read") source.getError = failure;
+      source.notify();
+      const expected =
+        stage === "read" ? ["start:1", "stop:1"] : ["start:1", "stop:1", "start:2", "stop:2"];
+      await vi.waitFor(() => {
+        expect(trace).toEqual(expected);
+        expect(source.subscriptionsDisposed).toBe(1);
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ message: failure.message }),
+        );
+      });
+      source.getError = undefined;
+      source.value = 3;
+      source.notify();
+      await tick();
+      expect(trace).toEqual(expected);
+    },
+  );
 
   it("releases source, observer and value after an observation stops", async () => {
     const fixture = await createStoppedObservationRetentionFixture();
@@ -300,57 +207,59 @@ describe("observe composition", () => {
     }
   });
 
-  it("stops when a failed replacement cannot clean its partial resources", async () => {
-    const source = new ControlledReadable(1);
-    const trace: string[] = [];
-    const logger = observeHostErrors();
-    const observerFailure = new Error("observer failed");
-    const cleanupFailure = new Error("partial cleanup failed");
-    const plugin = definePlugin({
-      name: "observe.failed-replacement-cleanup",
-      setup(context) {
-        observe(context.lifetime, source, (value, lifetime) => {
-          trace.push(`start:${value}`);
-          lifetime.defer(() => {
-            trace.push(`stop:${value}`);
-            if (value === 2) throw cleanupFailure;
-          });
-          if (value === 2) throw observerFailure;
+  it.each([1, 2])(
+    "keeps cleanup failure in the Host quarantine and observation task at value %i",
+    async (failedValue) => {
+      const source = new ControlledReadable(1);
+      const trace: string[] = [];
+      const logger = observeHostErrors();
+      const observerFailure = new Error("observer failed");
+      const cleanupFailure = new Error("resource release failed");
+      const host = createHost({ log: logger.log });
+      await installObservation(host, source, (value, lifetime) => {
+        trace.push(`start:${value}`);
+        lifetime.defer(() => {
+          trace.push(`stop:${value}`);
+          if (value === failedValue) throw cleanupFailure;
         });
-      },
-    });
-    const host = createHost({ log: logger.log });
-    const change = host.change();
-    change.install(plugin.name, { plugin });
-    await host.apply(await host.plan(change));
-    await host.start();
-
-    source.value = 2;
-    source.notify();
-    await vi.waitFor(() => {
-      expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-      expect(source.subscriptionsDisposed).toBe(1);
-    });
-    const failures: unknown[] = logger.error.mock.calls.map(([failure]) => failure);
-    const quarantines = failures.filter(isQuarantineFailure);
-    const taskFailures = failures.filter((failure) => !isQuarantineFailure(failure));
-    expect(quarantines).toHaveLength(1);
-    expect(taskFailures).toHaveLength(1);
-    expect(errorTree(taskFailures[0])).toEqual(
-      expect.arrayContaining([observerFailure, cleanupFailure]),
-    );
-    expect(errorTree(quarantines[0])).toContain(cleanupFailure);
-    expect(host.status).toBe("quarantined");
-    const revision = host.stateRevision;
-    await expect(host.stop()).rejects.toMatchObject({
-      code: "HOST_QUARANTINED",
-      details: { outcome: "quarantined" },
-    });
-    expect(host.status).toBe("quarantined");
-    expect(host.stateRevision).toBe(revision);
-    expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-    expect(logger.error).toHaveBeenCalledTimes(failures.length);
-  });
+        if (value === 2) throw observerFailure;
+      });
+      await host.start();
+      source.value = 2;
+      source.notify();
+      const expected =
+        failedValue === 1 ? ["start:1", "stop:1"] : ["start:1", "stop:1", "start:2", "stop:2"];
+      await vi.waitFor(() => {
+        expect(source.subscriptionsDisposed).toBe(1);
+        expect(logger.error).toHaveBeenCalledTimes(2);
+      });
+      source.value = 3;
+      source.notify();
+      await tick();
+      expect(trace).toEqual(expected);
+      const failures = logger.error.mock.calls.map(([failure]) => failure);
+      const quarantines = failures.filter(isQuarantineFailure);
+      const taskFailures = failures.filter((failure) => !isQuarantineFailure(failure));
+      expect(quarantines).toHaveLength(1);
+      expect(taskFailures).toHaveLength(1);
+      expect(errorTree(quarantines[0])).toContain(cleanupFailure);
+      expect(errorTree(taskFailures[0])).toEqual(
+        expect.arrayContaining(
+          failedValue === 1 ? [cleanupFailure] : [observerFailure, cleanupFailure],
+        ),
+      );
+      expect(host.status).toBe("quarantined");
+      const revision = host.stateRevision;
+      await expect(host.stop()).rejects.toMatchObject({
+        code: "HOST_QUARANTINED",
+        details: { outcome: "quarantined" },
+      });
+      expect(host.status).toBe("quarantined");
+      expect(host.stateRevision).toBe(revision);
+      expect(trace).toEqual(expected);
+      expect(logger.error).toHaveBeenCalledTimes(2);
+    },
+  );
 });
 
 async function createStoppedObservationRetentionFixture() {

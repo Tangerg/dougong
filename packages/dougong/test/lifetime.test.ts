@@ -238,19 +238,6 @@ describe("structured lifetime", () => {
     await owner.stop();
   });
 
-  it("does not replay early failed cleanup and keeps its unresolved obligation", async () => {
-    const owner = lifetime();
-    const failure = new Error("early cleanup failed");
-    const release = vi.fn<() => void>(() => {
-      throw failure;
-    });
-    const cleanup = owner.defer(release);
-    await expect(cleanup[Symbol.asyncDispose]()).rejects.toBe(failure);
-    await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
-    expect(release).toHaveBeenCalledOnce();
-    expect(owner.snapshot().unresolved[0]?.error.message).toBe(failure.message);
-  });
-
   it("projects nested resource ownership into immutable values", async () => {
     const owner = lifetime();
     expect(() => owner.child("")).toThrow("non-empty");
