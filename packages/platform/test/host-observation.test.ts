@@ -1,7 +1,88 @@
-import { createHost } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
-import { withDiagnosticsSubscription } from "./fixtures";
+import { select, withDiagnosticsSubscription } from "./fixtures";
+
+it("reads revisions from the same diagnostic source that delivers notifications", async () => {
+  await using host = createHost();
+  const original = host.diagnostics;
+  let previous = 0;
+  const replacement = { ...original, version: () => previous };
+  let source = original;
+  let lookups = 0;
+  const wrapped = new Proxy(host, {
+    get(target, key, receiver) {
+      if (key !== "diagnostics") return Reflect.get(target, key, receiver);
+      lookups++;
+      return source;
+    },
+  });
+  const plugin = definePlugin({ name: "sample", setup() {} });
+  await using platform = createPlatform({
+    id: "consistent-observation",
+    host: wrapped,
+    apiVersion: "1.0.0",
+    load: memoryLoader([["entry", plugin]]),
+  });
+  const registration = await select(platform, "sample", "entry");
+  await platform.activate([registration]);
+  const execution = () => platform.diagnostics.get().registrations.sample?.execution;
+  expect(execution()).toBe("stopped");
+  previous = original.version();
+  source = replacement;
+  const seen: Array<ReturnType<typeof execution>> = [];
+  using _subscription = platform.diagnostics.subscribe(() => seen.push(execution()));
+  await host.start();
+  expect(execution()).toBe("running");
+  expect(seen).toContain("running");
+  expect(lookups).toBe(1);
+});
+
+it("requires a revision clock and subscription at attachment", async () => {
+  await using host = createHost();
+  const wrapped = new Proxy(host, {
+    get(target, key, receiver) {
+      return key === "diagnostics" ? {} : Reflect.get(target, key, receiver);
+    },
+  });
+  expect(() =>
+    createPlatform({
+      id: "missing-clock",
+      host: wrapped,
+      apiVersion: "1.0.0",
+      load: memoryLoader([]),
+    }),
+  ).toThrow("Platform host diagnostics must implement version and subscribe");
+});
+
+it("rechecks the same Host revision after a placement read fails", async () => {
+  await using host = createHost();
+  let revision = 0;
+  const diagnostics = { ...host.diagnostics, version: () => revision };
+  const readStatus = vi
+    .fn<() => typeof host.status>()
+    .mockImplementationOnce(() => {
+      throw new Error("placement unavailable");
+    })
+    .mockImplementation(() => host.status);
+  const wrapped = new Proxy(host, {
+    get(target, key, receiver) {
+      if (key === "diagnostics") return diagnostics;
+      if (key === "status") return readStatus();
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  await using platform = createPlatform({
+    id: "retry-inspection",
+    host: wrapped,
+    apiVersion: "1.0.0",
+    load: memoryLoader([]),
+  });
+  revision++;
+  expect(() => platform.diagnostics.get()).toThrow("placement unavailable");
+  expect(platform.diagnostics.get().status).toBe("active");
+  expect(readStatus).toHaveBeenCalledTimes(2);
+});
 
 it("retires a saved notification when the Host supplies no withdrawal method", () => {
   let notify!: () => void;

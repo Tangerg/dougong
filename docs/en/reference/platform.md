@@ -45,6 +45,8 @@ Platform composes the caller and operation signals when it registers an activati
 
 Read one immutable projection through `registration.snapshot` or `platform.diagnostics.get().registrations[name]`. Both return the same object for the current state and return `undefined` after removal. Earlier snapshots keep their values, including a recorded failure and its causes.
 
+Platform binds `version` and `subscribe` from the same `host.diagnostics` view at construction. A custom Host adapter advances the version and sends notifications on that connection for the lifetime of the Platform.
+
 The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`. An absent name yields `undefined`.
 
 `RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Capture one snapshot to narrow related fields together.

@@ -6,11 +6,28 @@ export class HostObservation {
   #synchronize: (() => void) | undefined;
   #unsubscribe: (() => void) | undefined;
 
-  constructor(source: Host["diagnostics"], synchronize: () => void) {
-    this.#synchronize = synchronize;
+  constructor(source: Host["diagnostics"], changed: () => void) {
+    const version = source?.version;
+    const subscribe = source?.subscribe;
+    if (typeof version !== "function" || typeof subscribe !== "function")
+      throw new TypeError("Platform host diagnostics must implement version and subscribe");
+    let previous = Reflect.apply(version, source, []);
+    this.#synchronize = () => {
+      const current = Reflect.apply(version, source, []);
+      // A foreign version reader can reenter synchronization or close the binding.
+      if (!this.#synchronize || current <= previous) return;
+      const before = previous;
+      previous = current;
+      try {
+        changed();
+      } catch (error) {
+        if (previous === current) previous = before;
+        throw error;
+      }
+    };
     try {
       this.#unsubscribe = captureSynchronousDisposer(
-        source.subscribe(this.synchronize),
+        Reflect.apply(subscribe, source, [this.synchronize]),
         "Host.diagnostics.subscribe() must return a Disposable",
       );
     } catch (error) {

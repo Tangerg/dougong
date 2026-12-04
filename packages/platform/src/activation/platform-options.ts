@@ -35,9 +35,7 @@ export function capturePlatformOptions<Reference>(options: PlatformOptions<Refer
     typeof host.change !== "function" ||
     typeof host.plan !== "function" ||
     typeof host.apply !== "function" ||
-    typeof host.group !== "function" ||
-    typeof host.diagnostics?.version !== "function" ||
-    typeof host.diagnostics.subscribe !== "function"
+    typeof host.group !== "function"
   ) {
     throw new TypeError(
       "Platform host must implement planning, execution, inspection and error reporting",

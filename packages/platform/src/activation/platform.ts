@@ -167,7 +167,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
   readonly #hostObservation: HostObservation;
   readonly #placement = new AbortController();
-  #hostVersion: number;
   #executing: CoreCommand<Reference> | undefined;
   readonly #session: PlatformSession<Reference>;
 
@@ -185,12 +184,15 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#session = new PlatformSession(ports);
     this.#catalog = new ArtifactCatalog(id, apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
-    this.#hostVersion = host.diagnostics.version();
     this.#publisher = new SnapshotPublisher<PlatformSnapshot>(
       (previous) => this.#snapshot(previous),
       reportError,
     );
-    this.#hostObservation = new HostObservation(host.diagnostics, this.#synchronize.bind(this));
+    this.#hostObservation = new HostObservation(host.diagnostics, () => {
+      if (this.#session.state.phase === "disposed") return;
+      this.#placementSignal();
+      this.#publish();
+    });
     this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
     Object.freeze(this);
   }
@@ -570,15 +572,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #publish() {
     if (this.#session.state.phase === "disposed") return;
     this.#publisher.invalidate();
-  }
-
-  #synchronize() {
-    if (this.#session.state.phase === "disposed") return;
-    this.#placementSignal();
-    const version = this.#session.ports.host.diagnostics.version();
-    if (version === this.#hostVersion) return;
-    this.#hostVersion = version;
-    this.#publish();
   }
 
   #snapshot(previous?: PlatformSnapshot): PlatformSnapshot {
