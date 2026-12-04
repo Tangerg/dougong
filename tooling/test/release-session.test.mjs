@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -15,7 +21,8 @@ const descendantLateOutput = "descendant completed beyond the deadline\n";
 it.each([false, true])(
   "joins a command group after its leader exits without descendant output (interactive: %s)",
   async (interactive) => {
-    const workspace = mkdtempSync(join(tmpdir(), "dougong-command-group-"));
+    using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-command-group-"));
+    const workspace = sandbox.path;
     const release = join(workspace, "release");
     const completed = join(workspace, "completed");
     const descendant = `
@@ -36,12 +43,11 @@ it.each([false, true])(
       });
       child.once("message", () => process.exit(0));
     `;
-    try {
-      const execution = await executeRelease(
-        [
-          "--input-type=module",
-          "--eval",
-          `
+    const execution = await executeRelease(
+      [
+        "--input-type=module",
+        "--eval",
+        `
             import assert from "node:assert/strict";
             import childProcess from "node:child_process";
             import { existsSync, writeFileSync } from "node:fs";
@@ -77,13 +83,10 @@ it.each([false, true])(
               await session.close();
             }
           `,
-        ],
-        { cwd: workspace, env: process.env },
-      );
-      expect(execution).toMatchObject({ status: 0, stderr: "" });
-    } finally {
-      rmSync(workspace, { recursive: true, force: true });
-    }
+      ],
+      { cwd: workspace, env: process.env },
+    );
+    expect(execution).toMatchObject({ status: 0, stderr: "" });
   },
   releaseTestTimeout,
 );
@@ -357,30 +360,27 @@ it(
 it.each(["present", "permission denied"])(
   "retains release files when process-group termination cannot be confirmed (%s)",
   async (probe) => {
-    const workspace = mkdtempSync(join(tmpdir(), "dougong-release-session-test-"));
-    const stageRecord = join(workspace, "stage.json");
+    using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-release-session-test-"));
+    const workspace = sandbox.path;
     const directory = join(workspace, "package");
     const original = JSON.stringify({ name: "release-fixture", version: "1.0.0" });
     const versioned = JSON.stringify({ name: "release-fixture", version: "2.0.0" });
     mkdirSync(directory);
     writeFileSync(join(directory, "package.json"), original);
-    try {
-      const command = `
+    const command = `
         process.once("SIGINT", () => process.exit(0));
         process.kill(Number(process.argv[1]), "SIGINT");
         setTimeout(() => process.exit(0), 6_000);
       `;
-      const execution = executeRelease(
-        [
-          "--input-type=module",
-          "--eval",
-          `
+    const execution = executeRelease(
+      [
+        "--input-type=module",
+        "--eval",
+        `
             import assert from "node:assert/strict";
-            import { writeFileSync } from "node:fs";
             import { ReleaseSession } from ${JSON.stringify(sessionModule)};
             const session = new ReleaseSession();
-            const stage = session.createStage();
-            writeFileSync(${JSON.stringify(stageRecord)}, JSON.stringify(stage));
+            session.createStage();
             session.replaceManifests([{
               directory: "package",
               name: "release-fixture",
@@ -409,23 +409,20 @@ it.each(["present", "permission denied"])(
               await session.close();
             }
           `,
-        ],
-        { cwd: workspace, env: process.env },
-      );
-      await expect(execution).rejects.toMatchObject({
-        status: null,
-        signal: "SIGINT",
-        killed: false,
-        stderr: expect.stringContaining("Release cleanup withheld"),
-      });
-      const stage = JSON.parse(readFileSync(stageRecord, "utf8"));
-      expect(existsSync(stage)).toBe(true);
-      expect(readFileSync(join(directory, "package.json"), "utf8")).toBe(versioned);
-    } finally {
-      if (existsSync(stageRecord))
-        rmSync(JSON.parse(readFileSync(stageRecord, "utf8")), { recursive: true, force: true });
-      rmSync(workspace, { recursive: true, force: true });
-    }
+      ],
+      { cwd: workspace, env: { ...process.env, TMPDIR: workspace } },
+    );
+    await expect(execution).rejects.toMatchObject({
+      status: null,
+      signal: "SIGINT",
+      killed: false,
+      stderr: expect.stringContaining("Release cleanup withheld"),
+    });
+    const retained = readdirSync(workspace, { withFileTypes: true }).filter(
+      (entry) => entry.isDirectory() && entry.name.startsWith("dougong-release-"),
+    );
+    expect(retained).toHaveLength(1);
+    expect(readFileSync(join(directory, "package.json"), "utf8")).toBe(versioned);
   },
   releaseTestTimeout,
 );

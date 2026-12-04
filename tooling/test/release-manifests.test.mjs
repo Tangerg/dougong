@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,49 +14,42 @@ const version = "0.7.2";
 const preload = fileURLToPath(new URL("./fixtures/release-manifests.mjs", import.meta.url));
 
 async function runRelease(failure) {
-  const workspace = mkdtempSync(join(tmpdir(), "dougong-release-manifests-test-"));
-  try {
-    const executableDirectory = join(workspace, "bin");
-    mkdirSync(executableDirectory);
-    const originals = {};
-    for (const name of packages) {
-      const packageName = name === "dougong" ? name : `@dougongjs/${name}`;
-      const contents =
-        `${JSON.stringify({ name: packageName, version: "0.7.1" }, null, 2)}\n`.replace(
-          packageName,
-          packageName.replace("d", "\\u0064"),
-        );
-      const directory = join(workspace, "packages", name);
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(join(directory, "package.json"), contents);
-      originals[name] = contents;
-    }
-
-    const result = await executeRelease(
-      ["--import", preload, release, version, "--tag=latest", "--dry-run"],
-      {
-        cwd: workspace,
-        env: { ...process.env, PATH: executableDirectory, DOUGONG_RELEASE_FAILURE: failure },
-      },
-    );
-    return {
-      ...result,
-      originals,
-      manifests: Object.fromEntries(
-        packages.map((name) => [
-          name,
-          readFileSync(join(workspace, "packages", name, "package.json"), "utf8"),
-        ]),
-      ),
-      packStarted: existsSync(join(workspace, "release-stage")),
-    };
-  } finally {
-    const stageRecord = join(workspace, "release-stage");
-    if (existsSync(stageRecord)) {
-      rmSync(readFileSync(stageRecord, "utf8"), { recursive: true, force: true });
-    }
-    rmSync(workspace, { recursive: true, force: true });
+  using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-release-manifests-test-"));
+  const workspace = sandbox.path;
+  const executableDirectory = join(workspace, "bin");
+  mkdirSync(executableDirectory);
+  const originals = {};
+  for (const name of packages) {
+    const packageName = name === "dougong" ? name : `@dougongjs/${name}`;
+    const contents =
+      `${JSON.stringify({ name: packageName, version: "0.7.1" }, null, 2)}\n`.replace(
+        packageName,
+        packageName.replace("d", "\\u0064"),
+      );
+    const directory = join(workspace, "packages", name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "package.json"), contents);
+    originals[name] = contents;
   }
+
+  const result = await executeRelease(
+    ["--import", preload, release, version, "--tag=latest", "--dry-run"],
+    {
+      cwd: workspace,
+      env: { ...process.env, PATH: executableDirectory, DOUGONG_RELEASE_FAILURE: failure },
+    },
+  );
+  return {
+    ...result,
+    originals,
+    manifests: Object.fromEntries(
+      packages.map((name) => [
+        name,
+        readFileSync(join(workspace, "packages", name, "package.json"), "utf8"),
+      ]),
+    ),
+    verified: existsSync(join(workspace, "verification-started")),
+  };
 }
 
 it.each(["read", "write"])(
@@ -66,14 +59,14 @@ it.each(["read", "write"])(
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`fixture manifest ${failure} failure`);
     expect(result.manifests).toEqual(result.originals);
-    expect(result.packStarted).toBe(false);
+    expect(result.verified).toBe(false);
   },
 );
 
-it("restores the original manifest bytes after packaging fails", async () => {
-  const result = await runRelease("pack");
+it("restores the original manifest bytes when verification fails", async () => {
+  const result = await runRelease("verification");
   expect(result.status).toBe(1);
-  expect(result.packStarted).toBe(true);
+  expect(result.verified).toBe(true);
   expect(result.manifests).toEqual(result.originals);
 });
 
@@ -91,7 +84,7 @@ it("attempts the remaining restorations and reports a manifest it cannot restore
 
 it("rejects a changed source manifest before adopting a second publication declaration", async () => {
   const result = await runRelease("preflight-source");
-  expect(result.packStarted).toBe(false);
+  expect(result.verified).toBe(false);
   expect(result.stderr).toContain("packages/dougong/package.json changed");
   expect(JSON.parse(result.manifests.dougong).publishConfig).toEqual({
     registry: "https://new.example.test/",
@@ -101,7 +94,7 @@ it("rejects a changed source manifest before adopting a second publication decla
 
 it("preserves an unclaimed manifest even when its independent edit matches the proposed release bytes", async () => {
   const result = await runRelease("unclaimed");
-  expect(result.packStarted).toBe(false);
+  expect(result.verified).toBe(false);
   expect(result.stderr).toContain("packages/dougong/package.json changed");
   expect(result.manifests.reactive).toBe(result.originals.reactive);
   expect(JSON.parse(result.manifests.dougong).version).toBe(version);
@@ -110,7 +103,7 @@ it("preserves an unclaimed manifest even when its independent edit matches the p
 
 it("restores a replaced manifest if removing the staging directory fails", async () => {
   const result = await runRelease("post-rename");
-  expect(result.packStarted).toBe(false);
+  expect(result.verified).toBe(false);
   expect(result.stderr).toContain("fixture post-rename cleanup failure");
   expect(result.manifests).toEqual(result.originals);
 });

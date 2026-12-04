@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { differingFile } from "../consumer/package-candidates.mjs";
-import { packageArchiveIn, readPackageFiles } from "../package-archive.mjs";
+import { packageArchiveIn, parsePackageFiles } from "../package-archive.mjs";
 
 // npm's error code for a package version absent from the registry.
 const npmNotFoundCode = "E404";
@@ -188,7 +188,8 @@ class ReleaseRegistry {
       const downloaded = mkdtempSync(join(stage, "registry-"));
       try {
         if (await this.#downloadPackage(name, downloaded, remaining)) {
-          const publishedFiles = readPackageFiles(packageArchiveIn(downloaded));
+          const archive = packageArchiveIn(downloaded);
+          const publishedFiles = parsePackageFiles(readFileSync(archive), archive);
           const file = differingFile(candidate.files, publishedFiles);
           if (file !== undefined)
             throw new Error(

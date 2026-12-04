@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 const executeFile = promisify(execFile);
@@ -6,6 +9,16 @@ const releaseCommandTimeoutMilliseconds = 10_000;
 
 // Recovery runs two bounded CLIs plus real Git and archive operations.
 export const releaseTestTimeout = 30_000;
+
+export function isReleaseTestCheckout(workspace) {
+  const temporary = realpathSync(tmpdir());
+  const sandbox = dirname(temporary);
+  return (
+    basename(sandbox).startsWith("dougong-release-artifacts-test-") &&
+    basename(temporary) === "tmp" &&
+    realpathSync(workspace) === join(sandbox, "checkout")
+  );
+}
 
 export async function executeRelease(
   commandArguments,

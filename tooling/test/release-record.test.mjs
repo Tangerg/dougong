@@ -2,10 +2,9 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
+  mkdtempDisposableSync,
   readFileSync,
   readdirSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,7 +25,8 @@ const environment = {
 };
 
 async function recordRelease(scenario, inspect) {
-  const directory = mkdtempSync(join(tmpdir(), "dougong-release-record-test-"));
+  using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-release-record-test-"));
+  const directory = sandbox.path;
   const workspace = join(directory, "workspace");
   const remote = join(directory, "remote.git");
   mkdirSync(workspace);
@@ -37,55 +37,49 @@ async function recordRelease(scenario, inspect) {
       encoding: "utf8",
       stdio: "pipe",
     }).trim();
-  try {
-    git(["init", "--initial-branch=main"]);
-    git(["config", "user.name", "Release fixture"]);
-    git(["config", "user.email", "release@example.invalid"]);
-    git(["config", "commit.gpgsign", "false"]);
-    git(["config", "tag.gpgsign", "false"]);
-    for (const name of packageDirectories) {
-      mkdirSync(join(workspace, "packages", name), { recursive: true });
-      writeFileSync(
-        join(workspace, "packages", name, "package.json"),
-        JSON.stringify({ name, version: "1.0.0" }, null, 2) + "\n",
-      );
-    }
-    writeFileSync(join(workspace, "other.txt"), "original\n");
-    git(["add", "."]);
-    git(["commit", "-m", "Source"]);
-    const source = git(["rev-parse", "HEAD"]);
-    git(["clone", "--bare", workspace, remote]);
-    git(["remote", "add", "origin", remote]);
-    writeFileSync(join(workspace, ".git/info/exclude"), "/record-observation.json\n");
-    const expectedSignal = { "cancel-before-record": "SIGTERM", "cancel-during-record": "SIGINT" }[
-      scenario
-    ];
-    const result = await executeRelease([fixture, "1.1.0", "--tag=latest"], {
-      cwd: workspace,
-      env: { ...environment, DOUGONG_RECORD_SCENARIO: scenario },
-      expectedSignal,
-    });
-    const observation = JSON.parse(
-      readFileSync(join(workspace, "record-observation.json"), "utf8"),
+  git(["init", "--initial-branch=main"]);
+  git(["config", "user.name", "Release fixture"]);
+  git(["config", "user.email", "release@example.invalid"]);
+  git(["config", "commit.gpgsign", "false"]);
+  git(["config", "tag.gpgsign", "false"]);
+  for (const name of packageDirectories) {
+    mkdirSync(join(workspace, "packages", name), { recursive: true });
+    writeFileSync(
+      join(workspace, "packages", name, "package.json"),
+      JSON.stringify({ name, version: "1.0.0" }, null, 2) + "\n",
     );
-    await inspect({ result, observation, source, git, workspace });
-    expect(
-      readdirSync(join(workspace, ".git")).filter((name) => name.startsWith("release-record-")),
-    ).toEqual([]);
-    expect(existsSync(join(workspace, ".git/index.lock"))).toBe(
-      [
-        "existing-lock",
-        "advanced-ref",
-        "cleanup-failure",
-        "readback-failure",
-        "head-after-record",
-        "ref-after-record",
-        "projection-failure",
-      ].includes(scenario),
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
   }
+  writeFileSync(join(workspace, "other.txt"), "original\n");
+  git(["add", "."]);
+  git(["commit", "-m", "Source"]);
+  const source = git(["rev-parse", "HEAD"]);
+  git(["clone", "--bare", workspace, remote]);
+  git(["remote", "add", "origin", remote]);
+  writeFileSync(join(workspace, ".git/info/exclude"), "/record-observation.json\n");
+  const expectedSignal = { "cancel-before-record": "SIGTERM", "cancel-during-record": "SIGINT" }[
+    scenario
+  ];
+  const result = await executeRelease([fixture, "1.1.0", "--tag=latest"], {
+    cwd: workspace,
+    env: { ...environment, DOUGONG_RECORD_SCENARIO: scenario },
+    expectedSignal,
+  });
+  const observation = JSON.parse(readFileSync(join(workspace, "record-observation.json"), "utf8"));
+  await inspect({ result, observation, source, git, workspace });
+  expect(
+    readdirSync(join(workspace, ".git")).filter((name) => name.startsWith("release-record-")),
+  ).toEqual([]);
+  expect(existsSync(join(workspace, ".git/index.lock"))).toBe(
+    [
+      "existing-lock",
+      "advanced-ref",
+      "cleanup-failure",
+      "readback-failure",
+      "head-after-record",
+      "ref-after-record",
+      "projection-failure",
+    ].includes(scenario),
+  );
 }
 
 it.each(["same-sha", "different-sha", "changed-symref", "aliased-main"])(

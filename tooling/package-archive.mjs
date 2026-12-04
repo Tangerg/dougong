@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Parser } from "tar";
 
@@ -11,7 +11,7 @@ export function packageArchiveIn(directory) {
   return join(directory, archives[0].name);
 }
 
-export function readPackageFiles(archive, bytes = readFileSync(archive)) {
+export function parsePackageFiles(bytes, archive) {
   // Extraction loses link types, duplicate members and case-sensitive paths.
   const entries = new Map();
   const parser = new Parser({ strict: true, file: archive });

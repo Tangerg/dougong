@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isReleaseTestCheckout } from "../release-fixture.mjs";
+
 const {
   parent,
   signal,
@@ -15,8 +17,7 @@ const {
 } = JSON.parse(process.argv[2]);
 if (
   process.cwd() !== workspace ||
-  !basename(workspace).startsWith("dougong-release-artifacts-test-") ||
-  dirname(realpathSync(workspace)) !== realpathSync(tmpdir()) ||
+  !isReleaseTestCheckout(workspace) ||
   !basename(stage).startsWith("dougong-release-") ||
   dirname(realpathSync(stage)) !== realpathSync(tmpdir()) ||
   !["SIGINT", "SIGTERM", "SIGHUP"].includes(signal)

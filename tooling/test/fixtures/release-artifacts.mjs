@@ -9,9 +9,9 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { isReleaseTestCheckout } from "../release-fixture.mjs";
 import { syncBuiltinESMExports } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import commandTimers from "node:timers";
@@ -137,11 +137,11 @@ function registryTags() {
 let injected = false;
 let sourceComparisons = 0;
 let previousPack;
+let verifiedStage;
 function signalProbe(execute, options, boundary) {
   if (!terminationSignal || terminationRequested || terminationBoundary !== boundary) return;
   terminationRequested = true;
   recordClock();
-  const stage = readFileSync(join(workspace, "release-stage"), "utf8");
   return execute(
     process.execPath,
     [
@@ -150,7 +150,7 @@ function signalProbe(execute, options, boundary) {
         parent: process.pid,
         signal: terminationSignal,
         workspace,
-        stage,
+        stage: verifiedStage,
         boundary,
         descendant: scenario.signalDescendant,
       }),
@@ -277,7 +277,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
     if (
       commandArguments[0] === "ls-remote" &&
       commandArguments[1] === "--refs" &&
-      existsSync(join(workspace, "release-stage"))
+      verifiedStage !== undefined
     ) {
       const interrupted = signalProbe(execute, options, "before-publish");
       if (interrupted) return interrupted;
@@ -324,8 +324,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
         };
         const remote = join(workspace, "remote.git");
         if (
-          !basename(workspace).startsWith("dougong-release-artifacts-test-") ||
-          dirname(realpathSync(workspace)) !== realpathSync(tmpdir()) ||
+          !isReleaseTestCheckout(workspace) ||
           realpathSync(git(["remote", "get-url", "origin"])) !== realpathSync(remote) ||
           git(["rev-parse", "--is-bare-repository"], remote) !== "true"
         )
@@ -364,7 +363,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
     const output = options.env?.[candidateOutput];
     if (output) {
       writeVerifiedCandidates(output, packCandidates(workspace));
-      writeFileSync(join(workspace, "release-stage"), output);
+      verifiedStage = output;
       if (race === "alter-receipt")
         writeFileSync(join(output, "reactive", "reactive.tgz"), "wrong bytes");
     }

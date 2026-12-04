@@ -1,12 +1,10 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { cleanReleaseGit, installReleaseFixture } from "../release-command-fixture.mjs";
 
-const response = JSON.parse(readFileSync("response.json", "utf8"));
+const response = JSON.parse(process.env.DOUGONG_RELEASE_RESPONSE);
 
 installReleaseFixture((name, commandArguments, options, nativeSpawn) => {
-  const commands = JSON.parse(readFileSync("commands.json", "utf8"));
-  commands.push({ name, commandArguments });
-  writeFileSync("commands.json", JSON.stringify(commands));
+  appendFileSync("commands.jsonl", JSON.stringify({ name, commandArguments }) + "\n");
   if (name === "git") {
     return cleanReleaseGit(commandArguments, options);
   }
@@ -19,9 +17,6 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn) => {
       process.exit(99);
     }
     if (response.missing) return nativeSpawn(name, commandArguments, options);
-    const queries = JSON.parse(readFileSync("queries.json", "utf8"));
-    queries.push(commandArguments[1]);
-    writeFileSync("queries.json", JSON.stringify(queries));
     if (response.signal) {
       return nativeSpawn(
         process.execPath,
@@ -36,7 +31,6 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn) => {
   }
 
   if (name === "pnpm" && commandArguments.length === 1 && commandArguments[0] === "check") {
-    writeFileSync("gate-started", JSON.stringify(commandArguments));
     return { status: 1 };
   }
   process.exit(99);

@@ -5,9 +5,8 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
+  mkdtempDisposableSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -27,51 +26,48 @@ vi.setConfig({ testTimeout: guardTestTimeout });
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
 function runGuard(arrange) {
-  const workspace = mkdtempSync(join(tmpdir(), "dougong-dependency-guard-test-"));
-  try {
-    for (const project of [
-      "packages/dougong",
-      "packages/platform",
-      "packages/reactive",
-      "examples",
-    ]) {
-      const directory = join(workspace, project);
-      mkdirSync(directory, { recursive: true });
-      cpSync(join(repository, project, "src"), join(directory, "src"), {
-        recursive: true,
-      });
-      copyFileSync(join(repository, project, "package.json"), join(directory, "package.json"));
-      const dependencies = join(repository, project, "node_modules");
-      if (existsSync(dependencies)) {
-        symlinkSync(dependencies, join(directory, "node_modules"), "dir");
-      }
+  using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-dependency-guard-test-"));
+  const workspace = sandbox.path;
+  for (const project of [
+    "packages/dougong",
+    "packages/platform",
+    "packages/reactive",
+    "examples",
+  ]) {
+    const directory = join(workspace, project);
+    mkdirSync(directory, { recursive: true });
+    cpSync(join(repository, project, "src"), join(directory, "src"), {
+      recursive: true,
+    });
+    copyFileSync(join(repository, project, "package.json"), join(directory, "package.json"));
+    const dependencies = join(repository, project, "node_modules");
+    if (existsSync(dependencies)) {
+      symlinkSync(dependencies, join(directory, "node_modules"), "dir");
     }
-    mkdirSync(join(workspace, "engineering"));
-    const map = "engineering/module-dependencies.md";
-    copyFileSync(join(repository, map), join(workspace, map));
-    copyFileSync(join(repository, "package.json"), join(workspace, "package.json"));
-    const configuration = JSON.parse(readFileSync(join(repository, "tsconfig.base.json"), "utf8"));
-    // Fixtures exercise workspace symbols and Node's global require. The workspace typecheck uses the full runtime libraries.
-    delete configuration.compilerOptions.lib;
-    configuration.compilerOptions.noLib = true;
-    configuration.compilerOptions.types = ["node"];
-    writeFileSync(join(workspace, "tsconfig.base.json"), JSON.stringify(configuration));
-    symlinkSync(join(repository, "node_modules"), join(workspace, "node_modules"), "dir");
-    arrange(workspace);
-    const result = spawnSync(
-      process.execPath,
-      [join(repository, "tooling", "architecture", "check-architecture.mjs")],
-      {
-        cwd: workspace,
-        encoding: "utf8",
-        timeout: guardTestTimeout,
-      },
-    );
-    if (result.error) throw result.error;
-    return { ...result, output: result.stdout + result.stderr };
-  } finally {
-    rmSync(workspace, { recursive: true, force: true });
   }
+  mkdirSync(join(workspace, "engineering"));
+  const map = "engineering/module-dependencies.md";
+  copyFileSync(join(repository, map), join(workspace, map));
+  copyFileSync(join(repository, "package.json"), join(workspace, "package.json"));
+  const configuration = JSON.parse(readFileSync(join(repository, "tsconfig.base.json"), "utf8"));
+  // Fixtures exercise workspace symbols and Node's global require. The workspace typecheck uses the full runtime libraries.
+  delete configuration.compilerOptions.lib;
+  configuration.compilerOptions.noLib = true;
+  configuration.compilerOptions.types = ["node"];
+  writeFileSync(join(workspace, "tsconfig.base.json"), JSON.stringify(configuration));
+  symlinkSync(join(repository, "node_modules"), join(workspace, "node_modules"), "dir");
+  arrange(workspace);
+  const result = spawnSync(
+    process.execPath,
+    [join(repository, "tooling", "architecture", "check-architecture.mjs")],
+    {
+      cwd: workspace,
+      encoding: "utf8",
+      timeout: guardTestTimeout,
+    },
+  );
+  if (result.error) throw result.error;
+  return { ...result, output: result.stdout + result.stderr };
 }
 
 it("rejects a graph with an unresolved import", () => {

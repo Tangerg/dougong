@@ -6,8 +6,9 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
-  mkdtempSync,
+  mkdtempDisposableSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -92,274 +93,266 @@ async function runRelease({
   afterRelease = () => undefined,
   manifests: expectedManifests,
 } = {}) {
-  const workspace = mkdtempSync(join(tmpdir(), "dougong-release-artifacts-test-"));
-  const stages = new Set();
-  try {
-    const executableDirectory = join(workspace, "bin");
-    mkdirSync(executableDirectory);
-    for (const name of ["tar", "gzip"]) {
-      symlinkSync(requireExecutable(name), join(executableDirectory, name));
-    }
-    const pnpm = realPack ? preparePackLauncher(executableDirectory) : undefined;
-
-    writeFileSync(
-      join(workspace, "package.json"),
-      JSON.stringify({
-        private: true,
-        packageManager: JSON.parse(
-          readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-        ).packageManager,
-      }),
-    );
-    writeFileSync(join(workspace, "pnpm-workspace.yaml"), 'packages:\n  - "packages/*"\n');
-    for (const name of packages) {
-      const packageName = name === "dougong" ? name : `@dougongjs/${name}`;
-      const manifest = `${JSON.stringify(
-        {
-          name: packageName,
-          type: "module",
-          files: ["dist", "README.md", "LICENSE"],
-          version: "0.7.1",
-          exports: {
-            ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
-            ...(name === "dougong"
-              ? { "./advanced": { types: "./dist/advanced.d.ts", import: "./dist/advanced.js" } }
-              : {}),
-          },
-          ...(name === "dougong" ? { dependencies: declaredDependencies } : {}),
-        },
-        null,
-        2,
-      )}\n`.replace(packageName, escapedNames ? packageName.replace("d", "\\u0064") : packageName);
-      const path = join(workspace, "packages", name, "package.json");
-      mkdirSync(join(workspace, "packages", name), { recursive: true });
-      writeFileSync(path, manifest);
-      const files = {
-        ...(name === "dougong"
-          ? { "dist/advanced.d.ts": "export {};\n", "dist/advanced.js": "export {};\n" }
-          : {}),
-        "dist/index.js": "export const signal = value => value;\n",
-        "dist/index.d.ts": 'export { signal } from "./signals";\n',
-        "dist/signals.d.ts": "export declare function signal(value: number): number;\n",
-        "dist/index.d.ts.map": '{"version":3,"sources":["../src/index.ts"]}',
-        "dist/payload.bin": Buffer.from([0xff, 0x00, 0x01]),
-        "README.md": "Fixture documentation\n",
-        LICENSE: "Fixture license\n",
-      };
-      for (const side of ["packages", "published"]) {
-        if (side === "published" && !publishedPackages.includes(name)) continue;
-        const root = join(workspace, side, name, ...(side === "published" ? ["package"] : []));
-        for (const [file, contents] of Object.entries(files)) {
-          mkdirSync(dirname(join(root, file)), { recursive: true });
-          writeFileSync(join(root, file), contents);
-        }
-        if (side === "published") {
-          writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ ...JSON.parse(manifest), version: targetVersion }, null, 2),
-          );
-        }
-      }
-    }
-    writeFileSync(
-      join(workspace, "dist-tags.json"),
-      JSON.stringify(
-        Object.fromEntries(
-          publishedPackages.map((directory) => {
-            const manifest = JSON.parse(
-              readFileSync(join(workspace, "published", directory, "package/package.json")),
-            );
-            return [manifest.name, { latest: manifest.version }];
-          }),
-        ),
-      ),
-    );
-    mutate(join(workspace, "published/reactive/package"), workspace);
-    const originals = new Map(
-      packages.map((name) => {
-        const path = join(workspace, "packages", name, "package.json");
-        return [path, readFileSync(path, "utf8")];
-      }),
-    );
-    const realGit = dryRun ? undefined : requireExecutable("git");
-    const git = (commandArguments, workingDirectory = workspace) =>
-      execFileSync(realGit, commandArguments, {
-        cwd: workingDirectory,
-        env: environment,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
-    let initialHead;
-    if (!dryRun) {
-      git(["init", "--bare", join(workspace, "remote.git")]);
-      git(["init", "-b", "main"]);
-      git(["config", "user.name", "Release fixture"]);
-      git(["config", "user.email", "release@example.test"]);
-      git(["config", "commit.gpgsign", "false"]);
-      git(["config", "tag.gpgsign", "false"]);
-      git(["add", "packages"]);
-      git(["commit", "-m", "Initial packages"]);
-      initialHead = git(["rev-parse", "HEAD"]);
-      git(["remote", "add", "origin", join(workspace, "remote.git")]);
-      git(["push", "origin", "main"]);
-      writeFileSync(
-        join(workspace, ".git/info/exclude"),
-        [
-          "/bin/",
-          "/published/",
-          "/pending/",
-          "/remote.git/",
-          "/release-operations.jsonl",
-          "/dist-tags.json",
-          "/release-stage",
-          "/release-clock.json",
-          "/package.json",
-          "/pnpm-workspace.yaml",
-          "",
-        ].join("\n"),
-      );
-    }
-    const execute = async (stage, interruption, publicationFailure, expectedSignal) => {
-      try {
-        return await executeRelease(
-          [
-            "--import",
-            preload,
-            release,
-            targetVersion,
-            ...channelArguments,
-            dryRun ? "--dry-run" : "--yes",
-            ...(oneTimePassword ? [`--otp=${oneTimePassword}`] : []),
-          ],
-          {
-            stage,
-            cwd: workspace,
-            expectedSignal,
-            env: {
-              ...environment,
-              PATH: executableDirectory,
-              DOUGONG_RELEASE_REGISTRIES: JSON.stringify(registries),
-              DOUGONG_RELEASE_FIXTURE: JSON.stringify({
-                realGit,
-                pnpm,
-                packedOverrides,
-                oversizedIdentity,
-                concurrentEdit,
-                visibility,
-                registryReadMilliseconds,
-                registryTagReadMilliseconds,
-                terminationBoundary,
-                signalDescendant,
-                failRestorationSourceQuery,
-                interruptAfter,
-                interruptAt: interruption,
-                publishFailure: publicationFailure,
-                terminationSignal: expectedSignal,
-              }),
-            },
-          },
-        );
-      } finally {
-        const stageRecord = join(workspace, "release-stage");
-        if (existsSync(stageRecord)) stages.add(readFileSync(stageRecord, "utf8"));
-      }
-    };
-    const publishedManifests = () =>
-      Object.fromEntries(
-        packages.flatMap((name) => {
-          const path = join(workspace, "published", name, "package/package.json");
-          return existsSync(path) ? [[name, JSON.parse(readFileSync(path, "utf8"))]] : [];
-        }),
-      );
-    const readOperations = () => {
-      const operations = join(workspace, "release-operations.jsonl");
-      return existsSync(operations)
-        ? readFileSync(operations, "utf8")
-            .trim()
-            .split("\n")
-            .map((line) => JSON.parse(line))
-        : [];
-    };
-    beforeRelease(git, workspace);
-    const interrupted = await execute(
-      "initial attempt",
-      interruptAt,
-      publishFailure,
-      terminationSignal,
-    );
-    const publishedAfterFirstAttempt = publishedManifests();
-    const callsAfterFirstAttempt = readOperations();
-    const interruptedState =
-      interruptAt || terminationSignal
-        ? {
-            status: git(["status", "--porcelain"]),
-            versions: packages.map(
-              (name) =>
-                JSON.parse(readFileSync(join(workspace, "packages", name, "package.json"), "utf8"))
-                  .version,
-            ),
-            ahead: git(["rev-list", "--count", "origin/main..HEAD"]),
-            tag: git(["tag", "--list", `v${targetVersion}`]),
-            stagesRetained: [...stages].some((stage) => existsSync(stage)),
-          }
-        : undefined;
-    if (resume) beforeResume(git, workspace);
-    const result = resume ? await execute("resume") : interrupted;
-    afterRelease(git, workspace);
-    const head = realGit ? git(["rev-parse", "HEAD"]) : undefined;
-    if (realGit && !expectedManifests) {
-      // Git owns committed bytes and applies checkout filters such as eol=crlf.
-      assert.equal(git(["diff", "--name-only", "HEAD", "--", ...originals.keys()]), "");
-    } else {
-      for (const [path, original] of originals) {
-        const state = expectedManifests?.[basename(dirname(path))] ?? "original";
-        let expected = original;
-        if (state === "versioned" || state === "edited") {
-          const manifest = { ...JSON.parse(original), version: targetVersion };
-          if (state === "edited") manifest.description = "Concurrent manifest edit";
-          expected = JSON.stringify(manifest, null, 2) + "\n";
-        } else if (state !== "original")
-          throw new Error("Unknown fixture manifest state: " + state);
-        assert.equal(readFileSync(path, "utf8"), expected, path);
-      }
-    }
-    const calls = readOperations();
-    return {
-      ...result,
-      interrupted,
-      interruptedState,
-      publishedAfterFirstAttempt,
-      callsAfterFirstAttempt,
-      publishedCoreModule: existsSync(join(workspace, "published/dougong/package/dist/index.js"))
-        ? readFileSync(join(workspace, "published/dougong/package/dist/index.js"), "utf8")
-        : undefined,
-      published: publishedManifests(),
-      distributionTags: JSON.parse(readFileSync(join(workspace, "dist-tags.json"), "utf8")),
-      elapsedMilliseconds: JSON.parse(readFileSync(join(workspace, "release-clock.json"), "utf8"))
-        .elapsedMilliseconds,
-      calls,
-      uploads: calls.filter(isUpload),
-      waits: calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined),
-      recorded: calls
-        .filter(({ command }) => command === "git")
-        .map(({ commandArguments }) => commandArguments[0]),
-      stagedFiles: realGit ? git(["diff", "--cached", "--name-only"]) : undefined,
-      committedFiles: realGit ? git(["diff", "--name-only", initialHead, "HEAD"]) : undefined,
-      parent:
-        realGit && head !== initialHead
-          ? git(["rev-list", "--parents", "-n", "1", head]).split(" ")[1]
-          : undefined,
-      initialHead,
-      remoteReferences: realGit
-        ? git(["ls-remote", "origin", "refs/heads/main", `refs/tags/v${targetVersion}^{}`])
-        : undefined,
-      remoteTags: realGit ? git(["ls-remote", "--tags", "origin"]) : undefined,
-      head,
-    };
-  } finally {
-    for (const stage of stages) rmSync(stage, { recursive: true, force: true });
-    rmSync(workspace, { recursive: true, force: true });
+  using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-release-artifacts-test-"));
+  const workspace = join(sandbox.path, "checkout");
+  const scratch = join(sandbox.path, "tmp");
+  mkdirSync(workspace);
+  mkdirSync(scratch);
+  const executableDirectory = join(workspace, "bin");
+  mkdirSync(executableDirectory);
+  for (const name of ["tar", "gzip"]) {
+    symlinkSync(requireExecutable(name), join(executableDirectory, name));
   }
+  const pnpm = realPack ? preparePackLauncher(executableDirectory) : undefined;
+
+  writeFileSync(
+    join(workspace, "package.json"),
+    JSON.stringify({
+      private: true,
+      packageManager: JSON.parse(
+        readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+      ).packageManager,
+    }),
+  );
+  writeFileSync(join(workspace, "pnpm-workspace.yaml"), 'packages:\n  - "packages/*"\n');
+  for (const name of packages) {
+    const packageName = name === "dougong" ? name : `@dougongjs/${name}`;
+    const manifest = `${JSON.stringify(
+      {
+        name: packageName,
+        type: "module",
+        files: ["dist", "README.md", "LICENSE"],
+        version: "0.7.1",
+        exports: {
+          ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+          ...(name === "dougong"
+            ? { "./advanced": { types: "./dist/advanced.d.ts", import: "./dist/advanced.js" } }
+            : {}),
+        },
+        ...(name === "dougong" ? { dependencies: declaredDependencies } : {}),
+      },
+      null,
+      2,
+    )}\n`.replace(packageName, escapedNames ? packageName.replace("d", "\\u0064") : packageName);
+    const path = join(workspace, "packages", name, "package.json");
+    mkdirSync(join(workspace, "packages", name), { recursive: true });
+    writeFileSync(path, manifest);
+    const files = {
+      ...(name === "dougong"
+        ? { "dist/advanced.d.ts": "export {};\n", "dist/advanced.js": "export {};\n" }
+        : {}),
+      "dist/index.js": "export const signal = value => value;\n",
+      "dist/index.d.ts": 'export { signal } from "./signals";\n',
+      "dist/signals.d.ts": "export declare function signal(value: number): number;\n",
+      "dist/index.d.ts.map": '{"version":3,"sources":["../src/index.ts"]}',
+      "dist/payload.bin": Buffer.from([0xff, 0x00, 0x01]),
+      "README.md": "Fixture documentation\n",
+      LICENSE: "Fixture license\n",
+    };
+    for (const side of ["packages", "published"]) {
+      if (side === "published" && !publishedPackages.includes(name)) continue;
+      const root = join(workspace, side, name, ...(side === "published" ? ["package"] : []));
+      for (const [file, contents] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), contents);
+      }
+      if (side === "published") {
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ ...JSON.parse(manifest), version: targetVersion }, null, 2),
+        );
+      }
+    }
+  }
+  writeFileSync(
+    join(workspace, "dist-tags.json"),
+    JSON.stringify(
+      Object.fromEntries(
+        publishedPackages.map((directory) => {
+          const manifest = JSON.parse(
+            readFileSync(join(workspace, "published", directory, "package/package.json")),
+          );
+          return [manifest.name, { latest: manifest.version }];
+        }),
+      ),
+    ),
+  );
+  mutate(join(workspace, "published/reactive/package"), workspace);
+  const originals = new Map(
+    packages.map((name) => {
+      const path = join(workspace, "packages", name, "package.json");
+      return [path, readFileSync(path, "utf8")];
+    }),
+  );
+  const realGit = dryRun ? undefined : requireExecutable("git");
+  const git = (commandArguments, workingDirectory = workspace) =>
+    execFileSync(realGit, commandArguments, {
+      cwd: workingDirectory,
+      env: environment,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  let initialHead;
+  if (!dryRun) {
+    git(["init", "--bare", join(workspace, "remote.git")]);
+    git(["init", "-b", "main"]);
+    git(["config", "user.name", "Release fixture"]);
+    git(["config", "user.email", "release@example.test"]);
+    git(["config", "commit.gpgsign", "false"]);
+    git(["config", "tag.gpgsign", "false"]);
+    git(["add", "packages"]);
+    git(["commit", "-m", "Initial packages"]);
+    initialHead = git(["rev-parse", "HEAD"]);
+    git(["remote", "add", "origin", join(workspace, "remote.git")]);
+    git(["push", "origin", "main"]);
+    writeFileSync(
+      join(workspace, ".git/info/exclude"),
+      [
+        "/bin/",
+        "/published/",
+        "/pending/",
+        "/remote.git/",
+        "/release-operations.jsonl",
+        "/dist-tags.json",
+        "/release-clock.json",
+        "/package.json",
+        "/pnpm-workspace.yaml",
+        "",
+      ].join("\n"),
+    );
+  }
+  const execute = async (stage, interruption, publicationFailure, expectedSignal) => {
+    return executeRelease(
+      [
+        "--import",
+        preload,
+        release,
+        targetVersion,
+        ...channelArguments,
+        dryRun ? "--dry-run" : "--yes",
+        ...(oneTimePassword ? [`--otp=${oneTimePassword}`] : []),
+      ],
+      {
+        stage,
+        cwd: workspace,
+        expectedSignal,
+        env: {
+          ...environment,
+          PATH: executableDirectory,
+          TMPDIR: scratch,
+          DOUGONG_RELEASE_REGISTRIES: JSON.stringify(registries),
+          DOUGONG_RELEASE_FIXTURE: JSON.stringify({
+            realGit,
+            pnpm,
+            packedOverrides,
+            oversizedIdentity,
+            concurrentEdit,
+            visibility,
+            registryReadMilliseconds,
+            registryTagReadMilliseconds,
+            terminationBoundary,
+            signalDescendant,
+            failRestorationSourceQuery,
+            interruptAfter,
+            interruptAt: interruption,
+            publishFailure: publicationFailure,
+            terminationSignal: expectedSignal,
+          }),
+        },
+      },
+    );
+  };
+  const publishedManifests = () =>
+    Object.fromEntries(
+      packages.flatMap((name) => {
+        const path = join(workspace, "published", name, "package/package.json");
+        return existsSync(path) ? [[name, JSON.parse(readFileSync(path, "utf8"))]] : [];
+      }),
+    );
+  const readOperations = () => {
+    const operations = join(workspace, "release-operations.jsonl");
+    return existsSync(operations)
+      ? readFileSync(operations, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+      : [];
+  };
+  beforeRelease(git, workspace);
+  const interrupted = await execute(
+    "initial attempt",
+    interruptAt,
+    publishFailure,
+    terminationSignal,
+  );
+  const publishedAfterFirstAttempt = publishedManifests();
+  const callsAfterFirstAttempt = readOperations();
+  const interruptedState =
+    interruptAt || terminationSignal
+      ? {
+          status: git(["status", "--porcelain"]),
+          versions: packages.map(
+            (name) =>
+              JSON.parse(readFileSync(join(workspace, "packages", name, "package.json"), "utf8"))
+                .version,
+          ),
+          ahead: git(["rev-list", "--count", "origin/main..HEAD"]),
+          tag: git(["tag", "--list", `v${targetVersion}`]),
+          stagesRetained: readdirSync(scratch).some((name) => name.startsWith("dougong-release-")),
+        }
+      : undefined;
+  if (resume) beforeResume(git, workspace);
+  const result = resume ? await execute("resume") : interrupted;
+  afterRelease(git, workspace);
+  const head = realGit ? git(["rev-parse", "HEAD"]) : undefined;
+  if (realGit && !expectedManifests) {
+    // Git owns committed bytes and applies checkout filters such as eol=crlf.
+    assert.equal(git(["diff", "--name-only", "HEAD", "--", ...originals.keys()]), "");
+  } else {
+    for (const [path, original] of originals) {
+      const state = expectedManifests?.[basename(dirname(path))] ?? "original";
+      let expected = original;
+      if (state === "versioned" || state === "edited") {
+        const manifest = { ...JSON.parse(original), version: targetVersion };
+        if (state === "edited") manifest.description = "Concurrent manifest edit";
+        expected = JSON.stringify(manifest, null, 2) + "\n";
+      } else if (state !== "original") throw new Error("Unknown fixture manifest state: " + state);
+      assert.equal(readFileSync(path, "utf8"), expected, path);
+    }
+  }
+  const calls = readOperations();
+  return {
+    ...result,
+    interrupted,
+    interruptedState,
+    publishedAfterFirstAttempt,
+    callsAfterFirstAttempt,
+    publishedCoreModule: existsSync(join(workspace, "published/dougong/package/dist/index.js"))
+      ? readFileSync(join(workspace, "published/dougong/package/dist/index.js"), "utf8")
+      : undefined,
+    published: publishedManifests(),
+    distributionTags: JSON.parse(readFileSync(join(workspace, "dist-tags.json"), "utf8")),
+    elapsedMilliseconds: JSON.parse(readFileSync(join(workspace, "release-clock.json"), "utf8"))
+      .elapsedMilliseconds,
+    calls,
+    uploads: calls.filter(isUpload),
+    waits: calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined),
+    recorded: calls
+      .filter(({ command }) => command === "git")
+      .map(({ commandArguments }) => commandArguments[0]),
+    stagedFiles: realGit ? git(["diff", "--cached", "--name-only"]) : undefined,
+    committedFiles: realGit ? git(["diff", "--name-only", initialHead, "HEAD"]) : undefined,
+    parent:
+      realGit && head !== initialHead
+        ? git(["rev-list", "--parents", "-n", "1", head]).split(" ")[1]
+        : undefined,
+    initialHead,
+    remoteReferences: realGit
+      ? git(["ls-remote", "origin", "refs/heads/main", `refs/tags/v${targetVersion}^{}`])
+      : undefined,
+    remoteTags: realGit ? git(["ls-remote", "--tags", "origin"]) : undefined,
+    head,
+  };
 }
 
 it.each([

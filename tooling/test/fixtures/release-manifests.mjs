@@ -72,7 +72,7 @@ installReleaseFixture((name, commandArguments, options) => {
 
   if (name === "pnpm") {
     if (commandArguments.length !== 1 || commandArguments[0] !== "check") process.exit(99);
-    fileSystem.writeFileSync(join(workspace, "release-stage"), join(workspace, "test-pack"));
+    fileSystem.writeFileSync(join(workspace, "verification-started"), "");
     return { status: 1 };
   }
   process.exit(99);

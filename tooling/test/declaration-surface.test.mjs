@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it, vi } from "vitest";
@@ -8,18 +8,15 @@ import { inspectDeclarations } from "../architecture/declaration-surface.mjs";
 vi.setConfig({ testTimeout: 30000 });
 
 function inspect(files, entryNames = ["index.d.ts"]) {
-  const directory = mkdtempSync(join(tmpdir(), "dougong-surface-"));
-  try {
-    writeFileSync(join(directory, "package.json"), '{"type":"module"}');
-    for (const [name, content] of Object.entries(files))
-      writeFileSync(join(directory, name), content);
-    return inspectDeclarations(
-      new Map(entryNames.map((name) => [name, join(directory, name)])),
-      Object.keys(files).map((name) => join(directory, name)),
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-surface-"));
+  const directory = sandbox.path;
+  writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+  for (const [name, content] of Object.entries(files))
+    writeFileSync(join(directory, name), content);
+  return inspectDeclarations(
+    new Map(entryNames.map((name) => [name, join(directory, name)])),
+    Object.keys(files).map((name) => join(directory, name)),
+  );
 }
 
 it("distinguishes a class constructor from a type-only re-export through an intermediate barrel", () => {

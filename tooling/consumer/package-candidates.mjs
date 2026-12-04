@@ -14,7 +14,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { packageEntrypoints, packageName, publishedDirectories } from "../packages.mjs";
-import { packageArchiveIn, readPackageFiles } from "../package-archive.mjs";
+import { packageArchiveIn, parsePackageFiles } from "../package-archive.mjs";
 
 export const candidateOutput = "DOUGONG_VERIFIED_CANDIDATES";
 const dependencyFields = new Set([
@@ -134,7 +134,7 @@ export function packCandidates(root) {
       execFileSync("pnpm", ["pack", "--pack-destination", packed], { cwd: source, stdio: "pipe" });
       const archive = packageArchiveIn(packed);
       const bytes = readFileSync(archive);
-      const files = readPackageFiles(archive, bytes);
+      const files = parsePackageFiles(bytes, archive);
       for (const required of [
         "package.json",
         "README.md",
@@ -197,7 +197,7 @@ export function readVerifiedCandidates(output) {
         throw new Error(`${packageDirectory}: archive changed after consumer verification`);
       return [
         packageDirectory,
-        { filename: basename(archive), bytes, files: readPackageFiles(archive, bytes) },
+        { filename: basename(archive), bytes, files: parsePackageFiles(bytes, archive) },
       ];
     }),
   );

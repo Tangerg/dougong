@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import typescript from "typescript";
@@ -88,14 +88,14 @@ it.each([
 });
 
 it("derives the error catalogue from resolved code types across aliases, conditions and subclasses", () => {
-  const directory = mkdtempSync(join(tmpdir(), "dougong-error-codes-"));
-  try {
-    const definitions = join(directory, "definitions.ts");
-    const entrypoint = join(directory, "index.ts");
-    const consumer = join(directory, "consumer.ts");
-    writeFileSync(
-      definitions,
-      `
+  using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-error-codes-"));
+  const directory = sandbox.path;
+  const definitions = join(directory, "definitions.ts");
+  const entrypoint = join(directory, "index.ts");
+  const consumer = join(directory, "consumer.ts");
+  writeFileSync(
+    definitions,
+    `
       export const waitingCode = "WAITING";
       export const closedCode = "CLOSED";
       export const unusedCode = "UNUSED";
@@ -103,11 +103,11 @@ it("derives the error catalogue from resolved code types across aliases, conditi
         constructor(readonly code: Code) {}
       }
     `,
-    );
-    writeFileSync(entrypoint, `export { StructuredError as Failure } from "./definitions.js";`);
-    writeFileSync(
-      consumer,
-      `
+  );
+  writeFileSync(entrypoint, `export { StructuredError as Failure } from "./definitions.js";`);
+  writeFileSync(
+    consumer,
+    `
       import { Failure as RenamedError } from "./index.js";
       import { waitingCode as pendingCode, closedCode } from "./definitions.js";
       export function pending(waiting: boolean) {
@@ -133,29 +133,26 @@ it("derives the error catalogue from resolved code types across aliases, conditi
       }
       export const unrelated = new DougongError("UNRELATED");
     `,
-    );
-    const program = typescript.createProgram([definitions, entrypoint, consumer], {
-      noEmit: true,
-      noLib: true,
-      types: [],
-      strict: true,
-      target: typescript.ScriptTarget.Latest,
-      module: typescript.ModuleKind.ESNext,
-      moduleResolution: typescript.ModuleResolutionKind.Bundler,
-    });
+  );
+  const program = typescript.createProgram([definitions, entrypoint, consumer], {
+    noEmit: true,
+    noLib: true,
+    types: [],
+    strict: true,
+    target: typescript.ScriptTarget.Latest,
+    module: typescript.ModuleKind.ESNext,
+    moduleResolution: typescript.ModuleResolutionKind.Bundler,
+  });
 
-    expect([...sourceErrorCodes(program, entrypoint, "Failure")].sort()).toEqual([
-      "CLOSED",
-      "FIRST",
-      "INHERITED",
-      "LABELLED",
-      "SECOND",
-      "WAITING",
-    ]);
-    expect(() => sourceErrorCodes(program, definitions, "waitingCode")).toThrow(
-      "must export error class",
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  expect([...sourceErrorCodes(program, entrypoint, "Failure")].sort()).toEqual([
+    "CLOSED",
+    "FIRST",
+    "INHERITED",
+    "LABELLED",
+    "SECOND",
+    "WAITING",
+  ]);
+  expect(() => sourceErrorCodes(program, definitions, "waitingCode")).toThrow(
+    "must export error class",
+  );
 });
