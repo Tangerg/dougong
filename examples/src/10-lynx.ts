@@ -150,7 +150,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
     COMMAND_CATALOG,
     async (commands) => (await commands.list()).length,
   );
-  await platform.trigger(actionActivation(openExplorer));
+  await platform.activate(actionActivation(openExplorer));
   const firstOutput = await host.use(COMMAND_CATALOG, (commands) => commands.run(openExplorer.id));
   await platform.select([artifact("1.1.0", "explorer-v2")]);
   await platform.activate([explorer]);

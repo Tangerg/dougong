@@ -180,7 +180,7 @@ export async function planetScenario(): Promise<ExampleResult> {
   ]);
 
   await host.use(PLAYER, (player) => player.play("intro"));
-  await platform.trigger(remoteActivation);
+  await platform.activate(remoteActivation);
   const superseded = host
     .use(PLAYER, (player) => player.play("superseded"))
     .catch((error: unknown) => {

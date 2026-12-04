@@ -27,7 +27,7 @@ const artifact = platform.catalog.add({
 });
 const [registration] = await platform.select([artifact]);
 const preview = platform.preview([registration]);
-await platform.trigger("command:format");
+await platform.activate("command:format");
 await platform[asyncDisposeSymbol]();
 ```
 

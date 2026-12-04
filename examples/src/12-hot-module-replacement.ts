@@ -162,7 +162,7 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
       ] as const
     ).map(([name, reference]) => artifact(platform, name, "1.0.0", reference)),
   );
-  await platform.trigger("startup");
+  await platform.activate("startup");
   const before = await labels(views, ", ");
 
   const graph = new ModuleGraph([

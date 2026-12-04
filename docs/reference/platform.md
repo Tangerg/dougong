@@ -17,9 +17,8 @@ Catalog 在添加 Artifact 时生成冻结的 `artifact.origin`，包含 `kind`�
 | `catalog.remove(artifact)` | 移除发现记录 |
 | `registrations()` | 枚举当前可用于命令的 Registration 句柄，返回冻结数组 |
 | `select(artifacts)` | 整组接纳选择意图，按输入顺序返回冻结的 Registration 数组 |
-| `preview(registrations, { remove })` | 只检查声明数据 |
-| `activate(registrations, { remove, signal })` | 准入、加载并编译为一笔 Core Plan |
-| `trigger(event, options)` | 从已选 Manifest 派生激活集合 |
+| `preview(target, { remove })` | 只检查声明数据 |
+| `activate(target, { remove, signal })` | 准入、加载并编译为一笔 Core Plan |
 | `[Symbol.asyncDispose]()` | 取消待完成激活并移除该 Platform 拥有的执行 |
 
 `PlatformOptions.id` 区分同一 Host 中的交付命名空间。可选 `group` 必须已提交并属于给定 Host。应用代码通过 `PlatformOptions.apiVersion` 提供应用 API 版本，Platform 捕获该版本并校验 `Manifest.apiVersion` 声明的兼容范围。Host 是 Core 的执行边界。
@@ -30,7 +29,7 @@ Artifact 的 `origin.revision` 是调用方给定的内容或发行身份；没�
 
 Artifact 的配置是安装或更新该发行物时使用的输入，不是持续覆盖 Core 的期望状态。应用通过 Core 单独更新配置后，如果 origin 仍匹配，后续激活会复用该 Installation，保留当前配置。需要交付新的配置时，添加并选择新的 Artifact 修订；Platform 不维护另一份可独立推进的运行配置。
 
-发现与预览是同步操作；选择、激活与触发始终返回 Promise，输入不合法也通过拒绝报告。事件匹配和计划捕获使用同一批已接纳的选择；即使调用方尚未 await，排在触发命令之前的选择也已生效。
+`preview(target)` 与 `activate(target)` 都接受 Registration 句柄数组或 Manifest 激活事件名。预览同步匹配当前选择。激活在提交请求时捕获句柄数组，在命令接纳时匹配事件，因此先排队的选择会生效。选择和激活都返回 Promise，输入错误通过拒绝报告。
 
 `select` 在提交时按下标捕获数组，验证每个 Artifact 来自当前 Catalog、可用且名称互异。Artifact 名称在捕获后固定。排队命令执行时先复核全部 Artifact 的可用性，再写入整批选择。任一成员不合法，整组都不改变选择；空数组不改变任何选择。所有目标都完成选择后才通知诊断订阅者或取消过期操作。其他 Registration 保持原选择，移除须显式提交。接纳后的 Catalog 撤回不会撤销已经选择的意图。
 

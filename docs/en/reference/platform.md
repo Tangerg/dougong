@@ -17,9 +17,8 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 | `catalog.remove(artifact)` | Removes a discovery record |
 | `registrations()` | Enumerates a frozen array of current Registration handles for commands |
 | `select(artifacts)` | Admits the complete selection batch and returns frozen Registration handles in input order |
-| `preview(registrations, { remove })` | Checks declaration data only |
-| `activate(registrations, { remove, signal })` | Admits, loads and compiles one Core Plan |
-| `trigger(event, options)` | Derives activation targets from selected Manifests |
+| `preview(target, { remove })` | Checks declaration data only |
+| `activate(target, { remove, signal })` | Admits, loads and compiles one Core Plan |
 | `[Symbol.asyncDispose]()` | Cancels pending activation and removes execution owned by this Platform |
 
 `PlatformOptions.id` distinguishes delivery namespaces in a shared Host. Optional `group` must already be committed in the given Host. Application code supplies the application API version through `PlatformOptions.apiVersion`. Platform captures that version and checks the compatibility range declared by `Manifest.apiVersion`. Host is the Core execution boundary.
@@ -30,7 +29,7 @@ An Artifact's `origin.revision` is a caller-supplied content or release identity
 
 Artifact configuration is input for installing or updating that release, not desired state that continually overrides Core. If application code updates configuration directly through Core while the origin still matches, later activation reuses the Installation and preserves its current configuration. Deliver a new configuration by adding and selecting a new Artifact revision. Platform does not maintain another independently mutable runtime configuration.
 
-Discovery and preview are synchronous. Selection, activation and triggering always return a Promise, including for invalid input. A trigger matches the selections in effect when that command is admitted; an earlier queued selection is included even if its caller has not yet awaited it.
+Both `preview(target)` and `activate(target)` accept an array of Registration handles or a Manifest activation event. Preview matches the current selection synchronously. Activation captures a handle array on submission and resolves an event when the command is admitted, after any earlier queued selection. Selection and activation return promises, including for invalid input.
 
 `select` captures array elements by index when submitted. It validates that every Artifact is available in this Catalog and that their immutable names are distinct. The queued command rechecks availability for the entire batch before writing any selection. An invalid member leaves every selection unchanged; an empty batch changes nothing. All targets are selected before diagnostic observers are notified or superseded operations are cancelled. Other Registrations keep their selections, and removal remains explicit. Withdrawing a Catalog entry after acceptance does not undo selected intent.
 

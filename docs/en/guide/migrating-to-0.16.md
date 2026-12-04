@@ -118,6 +118,10 @@ Handle `PLAN_STALE` and `HOST_QUARANTINED` when final Platform admission is inte
 
 Members of Host, ChangeSet, snapshot and contribution views, event and contribution operations, Platform, Catalog and Signal are declared as readonly function properties. These objects were always frozen at runtime; reassigning a member is now a type error. Wrap the whole object to change its behavior.
 
+## Activate by event name
+
+Replace `platform.trigger(event, options)` with `platform.activate(event, options)`. Pass the same event to `platform.preview(event)` to inspect the currently selected roots and their dependencies.
+
 ## Remove Registrations through the activation option
 
 `platform.remove(...registrations)` is removed; it was the same command as an activation with the `remove` option. Pass no activation roots to remove on its own, and pass `signal` when the removal must be cancellable:

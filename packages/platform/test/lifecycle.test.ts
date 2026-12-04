@@ -306,7 +306,8 @@ describe("Platform lifecycle", () => {
     "validates activation event %j before dispatch",
     async (event) => {
       const { platform } = fixture();
-      await expect(platform.trigger(event as never)).rejects.toThrow(TypeError);
+      expect(() => platform.preview(event as never)).toThrow(TypeError);
+      await expect(platform.activate(event as never)).rejects.toThrow(TypeError);
     },
   );
 
@@ -322,12 +323,15 @@ describe("Platform lifecycle", () => {
     const two = await select(platform, "two", "two");
     const other = await select(platform, "other", "other", { activation: ["other"] });
     const before = host.stateRevision;
-    await platform.trigger("startup");
+    expect(platform.preview("startup")).toEqual(platform.preview([one, two]));
+    expect(platform.preview("missing").selections).toEqual([]);
+    expect(host.stateRevision).toBe(before);
+    await platform.activate("startup");
     expect(host.stateRevision).toBe(before + 1);
     expect(one.status).toBe("installed");
     expect(two.status).toBe("installed");
     expect(other.status).toBe("selected");
-    expect(await platform.trigger("missing")).toBeUndefined();
+    expect(await platform.activate("missing")).toBeUndefined();
     await platform[Symbol.asyncDispose]();
   });
 

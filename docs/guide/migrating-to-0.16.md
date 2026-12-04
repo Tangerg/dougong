@@ -118,6 +118,10 @@ Platform 最终准入被打断时，按 `PLAN_STALE` 和 `HOST_QUARANTINED` 处�
 
 Host、ChangeSet、快照与贡献视图、事件与贡献操作、Platform、Catalog 和 Signal 的成员声明为只读函数属性。运行时这些对象一直是冻结的；重新赋值成员现在在类型检查时报错。需要替换行为时包装整个对象。
 
+## 直接按事件名激活
+
+把 `platform.trigger(event, options)` 改为 `platform.activate(event, options)`。将同一个事件名传给 `platform.preview(event)`，即可检查当前匹配的根及其依赖。
+
 ## 通过激活选项移除 Registration
 
 `platform.remove(...registrations)` 已移除，它与带 `remove` 选项的激活是同一个命令。只移除时传入空的激活目标；需要取消时同样传入 `signal`：

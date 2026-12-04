@@ -61,6 +61,8 @@ import {
 } from "./platform-diagnostics.js";
 import { capturePlatformOptions, type PlatformOptions } from "./platform-options.js";
 
+type ActivationTarget<Reference> = string | ReadonlyArray<Registration<Reference>>;
+
 export interface Platform<Reference> extends AsyncDisposable {
   readonly id: string;
   readonly apiVersion: string;
@@ -72,15 +74,11 @@ export interface Platform<Reference> extends AsyncDisposable {
     artifacts: Artifacts,
   ) => Promise<{ readonly [Index in keyof Artifacts]: Registration<Reference> }>;
   readonly preview: (
-    registrations: ReadonlyArray<Registration<Reference>>,
+    target: ActivationTarget<Reference>,
     options?: ActivationPreviewOptions<Reference>,
   ) => ActivationPreview;
   readonly activate: (
-    registrations: ReadonlyArray<Registration<Reference>>,
-    options?: ActivationOptions<Reference>,
-  ) => Promise<ApplyResult | undefined>;
-  readonly trigger: (
-    event: string,
+    target: ActivationTarget<Reference>,
     options?: ActivationOptions<Reference>,
   ) => Promise<ApplyResult | undefined>;
   [Symbol.asyncDispose](): Promise<void>;
@@ -234,34 +232,22 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     });
   };
 
-  readonly preview: Platform<Reference>["preview"] = (registrations, options = {}) => {
+  readonly preview: Platform<Reference>["preview"] = (target, options = {}) => {
     this.#session.requireActive();
     const declaration = capturePlainRecord(options, "Activation preview options", {
       fields: previewOptionFields,
     });
+    const roots = this.#captureRoots(target);
     return new ActivationPlan(
       this.#registrations,
-      this.#resolveAll(registrations),
+      roots(),
       this.#resolveRemoval(declaration.remove),
     ).preview();
   };
 
-  readonly activate: Platform<Reference>["activate"] = async (registrations, options = {}) => {
+  readonly activate: Platform<Reference>["activate"] = async (target, options = {}) => {
     this.#session.requireActive();
-    return this.#activate(this.#resolveAll(registrations), options);
-  };
-
-  readonly trigger: Platform<Reference>["trigger"] = async (event, options = {}) => {
-    this.#session.requireActive();
-    if (!isTrimmedText(event))
-      throw new TypeError("Activation event must be a non-empty trimmed string");
-    return this.#activate(event, options);
-  };
-
-  async #activate(
-    target: ReadonlyArray<RegistrationRecord<Reference>> | string,
-    options: ActivationOptions<Reference>,
-  ) {
+    const roots = this.#captureRoots(target);
     const declaration = capturePlainRecord(options, "Activation options", {
       fields: activationOptionFields,
     });
@@ -271,14 +257,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     let admittedOperation: ActivationOperation<Reference> | undefined;
     try {
       const operation = await this.#admit(() => {
-        // Resolve an event against the same admitted selections whose revisions the Plan captures.
-        const roots =
-          typeof target === "string"
-            ? [...this.#registrations.values()].filter((registration) =>
-                registration.selectedArtifact.origin.manifest.activation.includes(target),
-              )
-            : target;
-        admittedOperation = this.#beginActivation(roots, removing, signal);
+        admittedOperation = this.#beginActivation(roots(), removing, signal);
         return admittedOperation;
       }, signal);
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
@@ -303,7 +282,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     } finally {
       if (admittedOperation) this.#finishActivation(admittedOperation);
     }
-  }
+  };
 
   readonly [asyncDisposeSymbol] = (): Promise<void> => {
     const state = this.#session.state;
@@ -486,6 +465,20 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#publish();
       cancel();
     });
+  }
+
+  // Handles are captured on submission. An event matches the selections present when planning begins.
+  #captureRoots(target: ActivationTarget<Reference>) {
+    if (typeof target === "string") {
+      if (!isTrimmedText(target))
+        throw new TypeError("Activation event must be a non-empty trimmed string");
+      return () =>
+        [...this.#registrations.values()].filter((registration) =>
+          registration.selectedArtifact.origin.manifest.activation.includes(target),
+        );
+    }
+    const roots = this.#resolveAll(target);
+    return () => roots;
   }
 
   #resolveRemoval(registrations: ReadonlyArray<Registration<Reference>> | undefined) {
