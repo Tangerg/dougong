@@ -23,10 +23,15 @@ describe("waiting for an external result", () => {
       once: true,
     });
     const operation = Promise.withResolvers<number>();
-    const start = vi.fn<() => Promise<number>>(() => operation.promise);
+    const start = vi.fn<(child: AbortSignal) => Promise<number>>(() => operation.promise);
     const result = waitForResult(controller.signal, start);
     expect(start).toHaveBeenCalledOnce();
+    const child = start.mock.calls[0]![0];
+    expect(child).not.toBe(controller.signal);
+    expect(child.aborted).toBe(false);
     controller.abort("cancelled");
+    expect(child.aborted).toBe(true);
+    expect(child.reason).toMatchObject({ name: "AbortError" });
     operation.resolve(42);
     await expect(result).rejects.toBe("cancelled");
   });
@@ -179,12 +184,17 @@ it("detaches a cancelled waiter while its external operation remains pending", a
 async function abandonPendingWait(operation: Promise<never>) {
   const controller = new AbortController();
   const reason = { request: "retired" };
-  const start = () => operation;
+  let child!: WeakRef<AbortSignal>;
+  const start = (signal: AbortSignal) => {
+    child = new WeakRef(signal);
+    return operation;
+  };
   const result = waitForResult(controller.signal, start);
   await setImmediate();
   controller.abort(reason);
   await result.catch(() => undefined);
   return {
+    child,
     signal: new WeakRef(controller.signal),
     reason: new WeakRef(reason),
     result: new WeakRef(result),

@@ -1,5 +1,5 @@
 import type { AnyPlugin } from "dougong";
-import { capturePluginDeclaration, onAbort } from "dougong/advanced";
+import { capturePluginDeclaration, onAbort, waitForResult } from "dougong/advanced";
 import type { Authorizer } from "../admission/permissions.js";
 import type { Artifact } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
@@ -10,7 +10,6 @@ import {
 } from "../errors/error-codes.js";
 import type { Loader } from "../loaders/loader.js";
 import { authorizeArtifact } from "./authorization.js";
-import { callAdapter } from "./call-adapter.js";
 
 export function createModuleLoader<Reference>(load: Loader<Reference>, authorize: Authorizer) {
   const loads = new WeakMap<Artifact<Reference>, SharedLoad>();
@@ -40,7 +39,7 @@ async function loadPlugin<Reference>(
 ): Promise<AnyPlugin> {
   let loaded: unknown;
   try {
-    loaded = await callAdapter((loadSignal) => load(artifact.reference, loadSignal), signal);
+    loaded = await waitForResult(signal, (loadSignal) => load(artifact.reference, loadSignal));
   } catch (error) {
     signal.throwIfAborted();
     throw new PlatformError(

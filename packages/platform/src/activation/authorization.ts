@@ -1,6 +1,6 @@
+import { waitForResult } from "dougong/advanced";
 import type { AdmissionRequest, Authorizer } from "../admission/permissions.js";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
-import { callAdapter } from "./call-adapter.js";
 
 export function authorizeArtifact(
   authorize: Authorizer,
@@ -8,10 +8,8 @@ export function authorizeArtifact(
   operation: AdmissionRequest["operation"],
   signal: AbortSignal,
 ) {
-  return callAdapter(
-    (admissionSignal) =>
-      requireApproval(authorize(Object.freeze({ origin, operation }), admissionSignal)),
-    signal,
+  return waitForResult(signal, (admissionSignal) =>
+    requireApproval(authorize(Object.freeze({ origin, operation }), admissionSignal)),
   );
 }
 

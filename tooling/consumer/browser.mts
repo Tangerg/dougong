@@ -1,5 +1,5 @@
 import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
-import { onAbort } from "dougong/advanced";
+import { onAbort, waitForResult } from "dougong/advanced";
 import { computed, disposeSymbol, observe, signal, type Readable } from "@dougongjs/reactive";
 import { createPlatform, memoryLoader } from "@dougongjs/platform";
 import { verifyObservationBoundary } from "./observation-boundary.mjs";
@@ -8,7 +8,7 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-function verifyCancellation() {
+async function verifyCancellation() {
   const reason = { operation: "browser cancellation" };
   const source = new AbortController();
   source.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
@@ -16,8 +16,20 @@ function verifyCancellation() {
   const remove = onAbort(source.signal, () => detachedCalls++);
   const retained: unknown[] = [];
   const retain = onAbort(source.signal, (value) => retained.push(value));
+  const work = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<AbortSignal>();
+  const wait = waitForResult(source.signal, (child) => {
+    entered.resolve(child);
+    return work.promise;
+  });
+  const child = await entered.promise;
   remove();
   source.abort(reason);
+  assert(
+    (await wait.catch((error: unknown) => error)) === reason && child.reason?.name === "AbortError",
+    "Cancelling work lost the caller or adapter reason",
+  );
+  work.resolve();
   assert(
     detachedCalls === 0 && retained.length === 1 && retained[0] === reason,
     "Detaching an abort observation changed another observation or its reason",
@@ -190,7 +202,7 @@ async function verifyResources() {
 }
 
 export async function verifyBrowserConsumer() {
-  verifyCancellation();
+  await verifyCancellation();
   verifySubscriptions();
   await verifySynchronousResults();
   await verifyResources();

@@ -325,8 +325,19 @@ assert(
 );
 const request = new AbortController();
 const pendingResult = Promise.withResolvers<string>();
-const waiting = waitForResult(request.signal, () => pendingResult.promise);
+const entered = Promise.withResolvers<AbortSignal>();
+const waiting = waitForResult(request.signal, (signal) => {
+  entered.resolve(signal);
+  return pendingResult.promise;
+});
+const adapterSignal = await entered.promise;
 request.abort("retired");
+assert(
+  adapterSignal !== request.signal &&
+    adapterSignal.aborted &&
+    adapterSignal.reason.name === "AbortError",
+  "External work received the private cancellation reason",
+);
 assert(
   (await waiting.catch((reason: unknown) => reason)) === "retired",
   "Wait lost its cancellation reason",
