@@ -277,7 +277,11 @@ describe("public API surface", () => {
 
   it("records fields declared by their producer and preserves them when nested", () => {
     const tags = ["x".repeat(300), "blue"];
-    const unrelated = Object.assign(new Error("ordinary failure"), { subject: "private", tags });
+    const unrelated = Object.assign(new Error("ordinary failure"), {
+      subject: "private",
+      tags,
+      [Symbol.for("dougong.RecordedFailure.fields")]: { subject: "unpublished" },
+    });
     const error = Object.assign(new Error("invalid delivery", { cause: unrelated }), {
       [core.RecordedFailure.fields]: { subject: "revision-1", tags, resource: {} },
     });

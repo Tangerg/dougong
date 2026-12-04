@@ -48,7 +48,7 @@ A validated Manifest, its dependency dictionary and its committed Artifact origi
 
 ## Declare diagnostic fields on the error
 
-Read `denial.fields.manifestName` and `denial.fields.denied` on a caught `PermissionDeniedError`. Remove the field-name argument from `RecordedFailure.capture(error)` and `new RecordedFailure(error)`. Producers that need custom fields can declare them when constructing the error.
+Read `denial.fields.manifestName` and `denial.fields.denied` on a caught `PermissionDeniedError`. Remove the field-name argument from `RecordedFailure.capture(error)` and `new RecordedFailure(error)`. Producers that need custom fields can declare them when constructing the error. Import `RecordedFailure.fields` from the application’s Core. A key obtained from the global symbol registry no longer publishes fields.
 
 ```ts
 const error = Object.assign(new Error("Delivery failed"), {

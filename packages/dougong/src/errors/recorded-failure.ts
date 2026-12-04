@@ -113,7 +113,7 @@ class FailureCapture {
 }
 
 export class RecordedFailure extends Error {
-  static readonly fields: unique symbol = Symbol.for("dougong.RecordedFailure.fields");
+  static readonly fields: unique symbol = Symbol("RecordedFailure.fields");
   override readonly name = "RecordedFailure";
   readonly code: string | undefined;
 

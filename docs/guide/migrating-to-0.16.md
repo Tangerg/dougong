@@ -48,7 +48,7 @@ await host.apply(await host.plan(change));
 
 ## 由错误声明诊断字段
 
-从捕获的 `PermissionDeniedError` 读取 `denial.fields.manifestName` 与 `denial.fields.denied`。`RecordedFailure.capture(error)` 和 `new RecordedFailure(error)` 均删除字段名参数。需要记录自定义字段时，由创建该异常的代码声明。
+从捕获的 `PermissionDeniedError` 读取 `denial.fields.manifestName` 与 `denial.fields.denied`。`RecordedFailure.capture(error)` 和 `new RecordedFailure(error)` 均删除字段名参数。需要记录自定义字段时，由创建该异常的代码声明。 使用应用当前 Core 导出的 `RecordedFailure.fields` 声明公开字段。通过全局符号表查到的旧键会被忽略。
 
 ```ts
 const error = Object.assign(new Error("Delivery failed"), {
@@ -94,7 +94,7 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 `Manifest.dependencies` 只接收以 Registration 名称为键的普通对象。把数组或 Map 转成明确的名称到 semver 范围的记录，再交给 `defineManifest()` 或 `catalog.add()`。
 
-声明、选项与配置仍须是普通数据记录，但 Core 不再为可疑输入付出额外代价：访问器属性按普通读取取值，符号键与不可枚举属性被忽略，配置不再限制嵌套深度。 在根快照读取 `snapshot.truncated` 判断诊断是否超出额度。重复引用（包括环）保留原名称、消息、可选错误码及 `repeated: true`。需要完整数据时读取命令交付的原始异常。
+声明、选项与配置仍须是普通数据记录，但 Core 不再为可疑输入付出额外代价：访问器属性按普通读取取值，符号键与不可枚举属性被忽略，配置不再限制嵌套深度。在根快照读取 `snapshot.truncated` 判断诊断是否超出额度。重复引用（包括环）保留原名称、消息、可选错误码及 `repeated: true`。需要完整数据时读取命令交付的原始异常。
 
 隔离后的各次失败按报告顺序追加到 `host.diagnostics.get().error?.errors`。迟到的失败到达后，首个条目仍是原来的对象。
 
