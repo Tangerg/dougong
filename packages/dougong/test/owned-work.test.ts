@@ -1,22 +1,19 @@
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { createHost, definePlugin, type Host, type LifetimeContext } from "../src/index";
+import { createHost, type Host, type LifetimeContext } from "../src/index";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("publishes setup and finishes shutdown only after the underlying SDK work settles", async () => {
   const opening = Promise.withResolvers<void>();
   const closing = Promise.withResolvers<void>();
   await using host = createHost();
-  const change = host.change();
-  change.install("sdk", {
-    plugin: definePlugin({
-      name: "sdk",
-      setup({ lifetime }) {
-        lifetime.defer(() => decoratedReceipt(closing.promise, undefined));
-        return decoratedReceipt(opening.promise, undefined);
-      },
-    }),
+  await installPlugin(host, {
+    name: "sdk",
+    setup({ lifetime }) {
+      lifetime.defer(() => decoratedReceipt(closing.promise, undefined));
+      return decoratedReceipt(opening.promise, undefined);
+    },
   });
-  await host.apply(await host.plan(change));
   const starting = host.start();
   await new Promise<void>((resolve) => setImmediate(resolve));
   const openingStatus = host.status;
@@ -33,16 +30,16 @@ it("publishes setup and finishes shutdown only after the underlying SDK work set
 async function startedLifetime(report: (error: unknown) => void = () => undefined) {
   let lifetime!: LifetimeContext;
   const host: Host = createHost({ onError: report });
-  const initial = host.change();
-  initial.install("runner", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "owned-work.runner",
       setup(context) {
         lifetime = context.lifetime;
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "runner",
+  );
   await host.start();
   return { host, lifetime };
 }

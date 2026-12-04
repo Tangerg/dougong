@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { createHost, definePlugin, optional, service } from "../src/index";
 import { Lifetime } from "../src/lifetime/lifetime";
+import { stagePlugin } from "../../../shared/test-support/plugins";
 
 interface StorageResource extends Disposable {
   flush(): void;
@@ -42,20 +43,18 @@ it.each(["stop", "update", "remove"] as const)(
     const host = createHost({ onError: report });
     const initial = host.change();
     initial.install("provider", { plugin: provider });
-    initial.install("consumer", {
-      plugin: definePlugin({
-        name: "consumer",
-        requires: { storage: optional(storage) },
-        setup({ lifetime, dependencies }) {
-          lifetime.defer(async () => {
-            if (!dependencies.storage) return;
-            trace.push("consumer cleanup entered");
-            consumerEntered.resolve();
-            await dependencies.storage.flush();
-            trace.push("consumer cleanup complete");
-          });
-        },
-      }),
+    stagePlugin(initial, {
+      name: "consumer",
+      requires: { storage: optional(storage) },
+      setup({ lifetime, dependencies }) {
+        lifetime.defer(async () => {
+          if (!dependencies.storage) return;
+          trace.push("consumer cleanup entered");
+          consumerEntered.resolve();
+          await dependencies.storage.flush();
+          trace.push("consumer cleanup complete");
+        });
+      },
     });
     await host.apply(await host.plan(initial));
     const resource: StorageResource = {

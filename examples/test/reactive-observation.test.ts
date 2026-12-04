@@ -3,6 +3,7 @@ import { expectCollected } from "../../shared/test-support/garbage";
 import { ControlledReadable } from "../../shared/test-support/controlled-readable";
 import { createHost, definePlugin, DougongError, type HostLogRecord } from "dougong";
 import { observe, bridge, signal, type Readable } from "@dougongjs/reactive";
+import { installPlugin, stagePlugin } from "../../shared/test-support/plugins";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -41,19 +42,17 @@ describe("observe composition", () => {
     const change = host.change();
     const source = signal(1);
     const seen: number[] = [];
-    change.install("observe.cancelled-replacement", {
-      plugin: definePlugin({
-        name: "observe.cancelled-replacement",
-        setup(context) {
-          observe(context.lifetime, source, (value, child) => {
-            seen.push(value);
-            child.defer(async () => {
-              entered.resolve();
-              await resume.promise;
-            });
+    stagePlugin(change, {
+      name: "observe.cancelled-replacement",
+      setup(context) {
+        observe(context.lifetime, source, (value, child) => {
+          seen.push(value);
+          child.defer(async () => {
+            entered.resolve();
+            await resume.promise;
           });
-        },
-      }),
+        });
+      },
     });
     await host.apply(await host.plan(change));
     await host.start();
@@ -377,19 +376,15 @@ async function createStoppedObservationRetentionFixture() {
     observer: ((value: object | undefined) => void) | undefined;
   } = { source, observer };
   const host = createHost({ log: observeHostErrors().log });
-  const change = host.change();
-  change.install("observe.stopped-retention", {
-    plugin: definePlugin({
-      name: "observe.stopped-retention",
-      setup(context) {
-        const currentSource = declaration.source;
-        const currentObserver = declaration.observer;
-        if (!currentSource || !currentObserver) throw new Error("Observation fixture was released");
-        observe(context.lifetime, currentSource, currentObserver);
-      },
-    }),
+  await installPlugin(host, {
+    name: "observe.stopped-retention",
+    setup(context) {
+      const currentSource = declaration.source;
+      const currentObserver = declaration.observer;
+      if (!currentSource || !currentObserver) throw new Error("Observation fixture was released");
+      observe(context.lifetime, currentSource, currentObserver);
+    },
   });
-  await host.apply(await host.plan(change));
   await host.start();
 
   source.getError = new Error("stop observation");
@@ -411,24 +406,20 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   const release = Promise.withResolvers<void>();
   const seen: string[] = [];
   const host = createHost();
-  const change = host.change();
-  change.install("observe.latest", {
-    plugin: definePlugin({
-      name: "observe.latest",
-      setup(context) {
-        observe(context.lifetime, source, (value, child) => {
-          seen.push(value);
-          child.defer(async () => {
-            if (value === "A") {
-              cleaning.resolve();
-              await release.promise;
-            }
-          });
+  await installPlugin(host, {
+    name: "observe.latest",
+    setup(context) {
+      observe(context.lifetime, source, (value, child) => {
+        seen.push(value);
+        child.defer(async () => {
+          if (value === "A") {
+            cleaning.resolve();
+            await release.promise;
+          }
         });
-      },
-    }),
+      });
+    },
   });
-  await host.apply(await host.plan(change));
   await host.start();
   source.value = "B";
   source.notify();
@@ -466,16 +457,12 @@ it("keeps failed unsubscription owned after a source read stops the drain", asyn
       if (isQuarantineFailure(error)) quarantined.resolve(error);
     },
   });
-  const initial = host.change();
-  initial.install("observer", {
-    plugin: definePlugin({
-      name: "observer",
-      setup({ lifetime }) {
-        observe(lifetime, source, () => undefined);
-      },
-    }),
+  await installPlugin(host, {
+    name: "observer",
+    setup({ lifetime }) {
+      observe(lifetime, source, () => undefined);
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   broken = true;
   notify();
@@ -518,19 +505,15 @@ it.each(["bridge", "observe"] as const)(
       },
     };
     const host = createHost();
-    const initial = host.change();
-    initial.install("owner", {
-      plugin: definePlugin({
-        name: "owner",
-        setup({ lifetime }) {
-          attach = () => {
-            if (adapter === "bridge") bridge(lifetime, source);
-            else observe(lifetime, source, () => undefined);
-          };
-        },
-      }),
+    await installPlugin(host, {
+      name: "owner",
+      setup({ lifetime }) {
+        attach = () => {
+          if (adapter === "bridge") bridge(lifetime, source);
+          else observe(lifetime, source, () => undefined);
+        };
+      },
     });
-    await host.apply(await host.plan(initial));
     await host.start();
     const before = host.diagnostics.get().installations[0]!.lifetime!;
     expect(attach).toThrow(failed);

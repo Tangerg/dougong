@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin, service } from "../src";
+import { stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
 
@@ -173,45 +174,39 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   const initial = host.change();
-  initial.install("provider", {
-    plugin: definePlugin({
-      name: "provider",
-      provides: { flush },
-      setup({ lifetime }) {
-        providerSignal = lifetime.signal;
-        lifetime.defer(() => {
-          released.push("provider");
-        });
-        return { flush: () => providerSignal.throwIfAborted() };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "provider",
+    provides: { flush },
+    setup({ lifetime }) {
+      providerSignal = lifetime.signal;
+      lifetime.defer(() => {
+        released.push("provider");
+      });
+      return { flush: () => providerSignal.throwIfAborted() };
+    },
   });
-  initial.install("failing", {
-    plugin: definePlugin({
-      name: "failing",
-      requires: { flush },
-      async setup() {
-        await peerEntered.promise;
-        throw setupFailure;
-      },
-    }),
+  stagePlugin(initial, {
+    name: "failing",
+    requires: { flush },
+    async setup() {
+      await peerEntered.promise;
+      throw setupFailure;
+    },
   });
-  initial.install("waiting", {
-    plugin: definePlugin({
-      name: "waiting",
-      requires: { flush },
-      async setup({ lifetime, dependencies }) {
-        lifetime.defer(() => {
-          dependencies.flush();
-          released.push("waiting");
-        });
-        lifetime.signal.addEventListener("abort", () => peerCancelled.resolve(), {
-          once: true,
-        });
-        peerEntered.resolve();
-        await finishPeer.promise;
-      },
-    }),
+  stagePlugin(initial, {
+    name: "waiting",
+    requires: { flush },
+    async setup({ lifetime, dependencies }) {
+      lifetime.defer(() => {
+        dependencies.flush();
+        released.push("waiting");
+      });
+      lifetime.signal.addEventListener("abort", () => peerCancelled.resolve(), {
+        once: true,
+      });
+      peerEntered.resolve();
+      await finishPeer.promise;
+    },
   });
   await host.apply(await host.plan(initial));
   const starting = host.start().catch((error: unknown) => error);
@@ -261,42 +256,36 @@ it.each([false, true])(
     let release!: AsyncDisposable;
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install("cleanup-owner", {
-      plugin: definePlugin({
-        name: "cleanup-owner",
-        setup({ lifetime }) {
-          release = lifetime.defer(() => {
-            throw cleanupFailure;
-          });
-        },
-      }),
+    stagePlugin(initial, {
+      name: "cleanup-owner",
+      setup({ lifetime }) {
+        release = lifetime.defer(() => {
+          throw cleanupFailure;
+        });
+      },
     });
-    initial.install("first-setup", {
-      plugin: definePlugin({
-        name: "first-setup",
-        setup({ lifetime }) {
-          const signal = lifetime.signal;
-          firstEntered.resolve();
-          return new Promise<void>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-          });
-        },
-      }),
+    stagePlugin(initial, {
+      name: "first-setup",
+      setup({ lifetime }) {
+        const signal = lifetime.signal;
+        firstEntered.resolve();
+        return new Promise<void>((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      },
     });
-    initial.install("later-setup", {
-      plugin: definePlugin({
-        name: "later-setup",
-        async setup({ lifetime }) {
-          const signal = lifetime.signal;
-          laterEntered.resolve();
-          const reason = await new Promise<unknown>((resolve) => {
-            signal.addEventListener("abort", () => resolve(signal.reason), { once: true });
-          });
-          laterCancelled.resolve();
-          await finishLater.promise;
-          throw independentFailure ? lateFailure : reason;
-        },
-      }),
+    stagePlugin(initial, {
+      name: "later-setup",
+      async setup({ lifetime }) {
+        const signal = lifetime.signal;
+        laterEntered.resolve();
+        const reason = await new Promise<unknown>((resolve) => {
+          signal.addEventListener("abort", () => resolve(signal.reason), { once: true });
+        });
+        laterCancelled.resolve();
+        await finishLater.promise;
+        throw independentFailure ? lateFailure : reason;
+      },
     });
     await host.apply(await host.plan(initial));
     const starting = Promise.allSettled([host.start()]);

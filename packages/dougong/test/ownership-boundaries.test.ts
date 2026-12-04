@@ -8,14 +8,15 @@ import {
   type PluginContext,
   type Task,
 } from "../src";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it.each(["historical failure", "prototype", "constructor"])(
   "keeps cleanup outcome authority out of an external error's %s",
   async (source) => {
     const failedHost = createHost();
-    const failedHostChange = failedHost.change();
-    failedHostChange.install("failure", {
-      plugin: definePlugin({
+    await installPlugin(
+      failedHost,
+      {
         name: "owned.previous-cleanup-failure",
         setup(context) {
           context.lifetime.defer(() => {
@@ -23,9 +24,9 @@ it.each(["historical failure", "prototype", "constructor"])(
           });
           throw new Error("previous setup failed");
         },
-      }),
-    });
-    await failedHost.apply(await failedHost.plan(failedHostChange));
+      },
+      "failure",
+    );
     const historical = await failedHost.start().catch((error: unknown) => error);
     const value = service<number>("owned/cleanup-outcome");
     const original = definePlugin({
@@ -162,15 +163,15 @@ it.each([false, true])(
     const oldService = service<number>("owned/old");
     const nextService = service<number>("owned/next");
     const host = createHost();
-    const initial = host.change();
-    initial.install("provider", {
-      plugin: definePlugin({
+    await installPlugin(
+      host,
+      {
         name: "owned.provider",
         provides: { value: oldService },
         setup: () => ({ value: 1 }),
-      }),
-    });
-    await host.apply(await host.plan(initial));
+      },
+      "provider",
+    );
     await host.start();
     const installation = host.installation("provider")!;
     const revision = host.stateRevision;
@@ -222,16 +223,16 @@ it("captures ContributionStore identity independently of a mutable input token",
   const mutable = { ...original };
   let retainedContext!: PluginContext<{}>;
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "owned.contributor",
       setup(context) {
         retainedContext = context;
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "owner",
+  );
   await host.start();
   const first = retainedContext.contributions.add(mutable, "first", 1);
   mutable.id = "owned/changed";
@@ -273,9 +274,9 @@ it.each([false, true])(
     const entered = Promise.withResolvers<void>();
     let task!: Task;
     const host = createHost({ onError: report });
-    const initial = host.change();
-    initial.install("owner", {
-      plugin: definePlugin({
+    await installPlugin(
+      host,
+      {
         name: "owned.task",
         setup(context) {
           const fail = (signal: AbortSignal): never => {
@@ -285,9 +286,9 @@ it.each([false, true])(
           };
           task = context.lifetime.spawn(asynchronous ? async (signal) => fail(signal) : fail);
         },
-      }),
-    });
-    await host.apply(await host.plan(initial));
+      },
+      "owner",
+    );
     const started = host.start();
     await entered.promise;
     const disposed = task[Symbol.asyncDispose]();
@@ -306,27 +307,23 @@ it("keeps independently disposed Tasks from sharing cancellation provenance", as
   let first!: Task;
   let second!: Task;
   const host = createHost({ onError: report });
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      setup({ lifetime }) {
-        first = lifetime.spawn(
-          (signal) =>
-            new Promise<void>((_resolve, reject) => {
-              signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-            }),
-        );
-        second = lifetime.spawn(async (signal) => {
-          const reason = await previousCancellation.promise;
-          expect(signal.aborted).toBe(false);
-          rejected.resolve();
-          throw reason;
-        });
-      },
-    }),
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      first = lifetime.spawn(
+        (signal) =>
+          new Promise<void>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          }),
+      );
+      second = lifetime.spawn(async (signal) => {
+        const reason = await previousCancellation.promise;
+        expect(signal.aborted).toBe(false);
+        rejected.resolve();
+        throw reason;
+      });
+    },
   });
-  await host.apply(await host.plan(initial));
   try {
     await host.start();
     await first[Symbol.asyncDispose]();
@@ -345,9 +342,7 @@ it("keeps independently disposed Tasks from sharing cancellation provenance", as
 
 it("retains an immutable historical snapshot while a removed Installation detaches", async () => {
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", { plugin: definePlugin({ name: "owned.snapshot", setup() {} }) });
-  await host.apply(await host.plan(initial));
+  await installPlugin(host, { name: "owned.snapshot", setup() {} }, "owner");
   await host.start();
   const installation = host.installation("owner")!;
   const previous = host.diagnostics.get();

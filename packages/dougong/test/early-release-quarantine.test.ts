@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, service, type LifetimeContext } from "../src";
+import { stagePlugin } from "../../../shared/test-support/plugins";
 
 it.each(["child", "cleanup"] as const)(
   "quarantines early %s release failure and retains its providers",
@@ -17,38 +18,32 @@ it.each(["child", "cleanup"] as const)(
     let early!: AsyncDisposable;
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install("provider", {
-      plugin: definePlugin({
-        name: "provider",
-        provides: { provider },
-        setup({ lifetime }) {
-          lifetime.defer(releaseProvider);
-          return { provider: 7 };
-        },
-      }),
+    stagePlugin(initial, {
+      name: "provider",
+      provides: { provider },
+      setup({ lifetime }) {
+        lifetime.defer(releaseProvider);
+        return { provider: 7 };
+      },
     });
-    initial.install("owner", {
-      plugin: definePlugin({
-        name: "owner",
-        requires: { provider },
-        provides: { value },
-        setup({ lifetime, dependencies }) {
-          if (kind === "child") {
-            const child = lifetime.child("failed-resource");
-            child.defer(releaseFailed);
-            early = child;
-          } else early = lifetime.defer(releaseFailed);
-          return { value: dependencies.provider };
-        },
-      }),
+    stagePlugin(initial, {
+      name: "owner",
+      requires: { provider },
+      provides: { value },
+      setup({ lifetime, dependencies }) {
+        if (kind === "child") {
+          const child = lifetime.child("failed-resource");
+          child.defer(releaseFailed);
+          early = child;
+        } else early = lifetime.defer(releaseFailed);
+        return { value: dependencies.provider };
+      },
     });
-    initial.install("independent", {
-      plugin: definePlugin({
-        name: "independent",
-        setup({ lifetime }) {
-          lifetime.defer(releaseIndependent);
-        },
-      }),
+    stagePlugin(initial, {
+      name: "independent",
+      setup({ lifetime }) {
+        lifetime.defer(releaseIndependent);
+      },
     });
     await host.apply(await host.plan(initial));
     await host.start();
@@ -83,37 +78,31 @@ it("does not commit a candidate after its early child release fails during prepa
   const value = service<number>("preparing-release/value");
   const host = createHost({ onError() {} });
   const initial = host.change();
-  initial.install("provider", {
-    plugin: definePlugin({
-      name: "provider",
-      provides: { provider },
-      setup({ lifetime }) {
-        lifetime.defer(releaseProvider);
-        return { provider: 7 };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "provider",
+    provides: { provider },
+    setup({ lifetime }) {
+      lifetime.defer(releaseProvider);
+      return { provider: 7 };
+    },
   });
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      requires: { provider },
-      provides: { value },
-      async setup({ lifetime, dependencies }) {
-        const child = lifetime.child("failed-child");
-        child.defer(() => {
-          throw failure;
-        });
-        await child[Symbol.asyncDispose]().catch(() => undefined);
-        return { value: dependencies.provider };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "owner",
+    requires: { provider },
+    provides: { value },
+    async setup({ lifetime, dependencies }) {
+      const child = lifetime.child("failed-child");
+      child.defer(() => {
+        throw failure;
+      });
+      await child[Symbol.asyncDispose]().catch(() => undefined);
+      return { value: dependencies.provider };
+    },
   });
-  initial.install("later", {
-    plugin: definePlugin({
-      name: "later",
-      requires: { value },
-      setup: setupLater,
-    }),
+  stagePlugin(initial, {
+    name: "later",
+    requires: { value },
+    setup: setupLater,
   });
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
@@ -135,22 +124,18 @@ it("blocks an active transition when an unaffected Instance loses a cleanup obli
   let early!: AsyncDisposable;
   const host = createHost({ onError() {} });
   const initial = host.change();
-  initial.install("failing", {
-    plugin: definePlugin({
-      name: "failing",
-      setup(context) {
-        early = context.lifetime.defer(() => {
-          throw new Error("early cleanup failed");
-        });
-      },
-    }),
+  stagePlugin(initial, {
+    name: "failing",
+    setup(context) {
+      early = context.lifetime.defer(() => {
+        throw new Error("early cleanup failed");
+      });
+    },
   });
-  initial.install("changing", {
-    plugin: definePlugin({
-      name: "changing",
-      provides: { value },
-      setup: () => ({ value: 1 }),
-    }),
+  stagePlugin(initial, {
+    name: "changing",
+    provides: { value },
+    setup: () => ({ value: 1 }),
   });
   await host.apply(await host.plan(initial));
   await host.start();

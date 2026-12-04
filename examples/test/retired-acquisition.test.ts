@@ -12,6 +12,7 @@ import {
 import { observe, signal } from "@dougongjs/reactive";
 import { SerialQueue } from "dougong/advanced";
 import { acquireForLifetime } from "../src/retired-acquisition";
+import { stagePlugin } from "../../shared/test-support/plugins";
 
 async function createFixture(options: HostOptions = {}) {
   const report = vi.fn<(error: unknown) => void>();
@@ -551,27 +552,23 @@ describe("acquisition failure ownership", () => {
       const finish = Promise.withResolvers<void>();
       const destination = createHost();
       const destinationChange = destination.change();
-      destinationChange.install("provider", {
-        plugin: definePlugin({
-          name: "provider",
-          provides: { provider },
-          setup({ lifetime }) {
-            generation = lifetime;
-            return { provider: 1 };
-          },
-        }),
+      stagePlugin(destinationChange, {
+        name: "provider",
+        provides: { provider },
+        setup({ lifetime }) {
+          generation = lifetime;
+          return { provider: 1 };
+        },
       });
-      destinationChange.install("consumer", {
-        plugin: definePlugin({
-          name: "consumer",
-          requires: { provider },
-          setup({ lifetime }) {
-            lifetime.defer(() => {
-              draining.resolve();
-              return finish.promise;
-            });
-          },
-        }),
+      stagePlugin(destinationChange, {
+        name: "consumer",
+        requires: { provider },
+        setup({ lifetime }) {
+          lifetime.defer(() => {
+            draining.resolve();
+            return finish.promise;
+          });
+        },
       });
       await destination.apply(await destination.plan(destinationChange));
       const value = { id: "connection" };

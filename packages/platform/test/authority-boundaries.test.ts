@@ -11,6 +11,7 @@ import {
   VALUE,
   valuePlugin,
 } from "./fixtures";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it.each(["load", "activate"] as const)(
   "fails closed when a JavaScript policy returns a decision value during %s admission",
@@ -109,18 +110,14 @@ it("treats different dependency and trigger orders as the same committed descrip
 
 it("rejects a quarantined destination before requesting admission or evaluating a module", async () => {
   const host = createHost();
-  const initial = host.change();
-  initial.install("x", {
-    plugin: definePlugin({
-      name: "x",
-      setup({ lifetime }) {
-        lifetime.defer(() => {
-          throw new Error("unreleased");
-        });
-      },
-    }),
+  await installPlugin(host, {
+    name: "x",
+    setup({ lifetime }) {
+      lifetime.defer(() => {
+        throw new Error("unreleased");
+      });
+    },
   });
-  await host.apply(await host.plan(initial));
   const authorize = vi.fn<() => void>();
   const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
   const platform = createPlatform({

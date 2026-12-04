@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, service } from "../src/index";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 it("keeps quarantine terminal after its last pending release finishes", async () => {
   vi.useFakeTimers();
@@ -9,19 +10,15 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
   const value = service<number>("terminal/value");
   const setup = vi.fn<() => void>();
   const host = createHost({ shutdownTimeoutMilliseconds: 10 });
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      provides: { value },
-      setup({ lifetime }) {
-        setup();
-        lifetime.defer(cleanup);
-        return { value: 1 };
-      },
-    }),
+  await installPlugin(host, {
+    name: "owner",
+    provides: { value },
+    setup({ lifetime }) {
+      setup();
+      lifetime.defer(cleanup);
+      return { value: 1 };
+    },
   });
-  await host.apply(await host.plan(initial));
 
   try {
     await host.start();
@@ -97,19 +94,17 @@ it("distinguishes terminal restoration failure from unresolved resource ownershi
   const host = createHost();
   const initial = host.change();
   initial.install("target", { plugin: previous });
-  initial.install("independent", {
-    plugin: definePlugin({
-      name: "independent",
-      provides: { value },
-      setup({ lifetime }) {
-        lifetime.defer(async () => {
-          entered.resolve();
-          await resume.promise;
-          released.push("independent");
-        });
-        return { value: 1 };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "independent",
+    provides: { value },
+    setup({ lifetime }) {
+      lifetime.defer(async () => {
+        entered.resolve();
+        await resume.promise;
+        released.push("independent");
+      });
+      return { value: 1 };
+    },
   });
   await host.apply(await host.plan(initial));
   await host.start();

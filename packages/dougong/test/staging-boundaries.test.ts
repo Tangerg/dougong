@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, service, type Plan, type ChildLifetime } from "../src";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it.each(["install", "replace", "configure"])(
   "refuses %s staging when input normalization has already consumed the draft",
@@ -55,20 +56,16 @@ it("keeps Instance lifetime termination in the Engine while a plugin can retire 
   const release = vi.fn<() => void>();
   let child!: ChildLifetime;
   const host = createHost();
-  const initial = host.change();
-  initial.install("provider", {
-    plugin: definePlugin({
-      name: "provider",
-      provides: { value },
-      setup({ lifetime }) {
-        expect(Symbol.asyncDispose in lifetime).toBe(false);
-        lifetime.defer(release);
-        child = lifetime.child("request");
-        return { value: 1 };
-      },
-    }),
+  await installPlugin(host, {
+    name: "provider",
+    provides: { value },
+    setup({ lifetime }) {
+      expect(Symbol.asyncDispose in lifetime).toBe(false);
+      lifetime.defer(release);
+      child = lifetime.child("request");
+      return { value: 1 };
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   await child[Symbol.asyncDispose]();
   expect(release).not.toHaveBeenCalled();

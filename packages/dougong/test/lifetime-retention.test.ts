@@ -10,6 +10,7 @@ import { ContributionRegistry } from "../src/contributions/contribution-registry
 import { createHost } from "../src/execution/host";
 import { definePlugin } from "../src/composition/plugin";
 import type { Host } from "../src/execution/host-api";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 const RESOURCE_COUNT = 64;
 const HANDLE_KINDS = [
@@ -136,15 +137,11 @@ describe("lifetime retention", () => {
     const first = service<number>("retention/first");
     const second = service<number>("retention/second");
     const host = createHost();
-    const initial = host.change();
-    initial.install("provider", {
-      plugin: definePlugin({
-        name: "provider",
-        provides: { first, second },
-        setup: () => ({ first: 1, second: 2 }),
-      }),
+    await installPlugin(host, {
+      name: "provider",
+      provides: { first, second },
+      setup: () => ({ first: 1, second: 2 }),
     });
-    await host.apply(await host.plan(initial));
     await host.start();
     async function runConsumer() {
       const consumer = definePlugin({
@@ -359,16 +356,12 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
 async function releasedChild() {
   let child!: ChildLifetime;
   const host = createHost();
-  const initial = host.change();
-  initial.install("child", {
-    plugin: definePlugin({
-      name: "child",
-      setup({ lifetime }) {
-        child = lifetime.child("released");
-      },
-    }),
+  await installPlugin(host, {
+    name: "child",
+    setup({ lifetime }) {
+      child = lifetime.child("released");
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   await release(child);
   return { child, host: new WeakRef(host) };
@@ -409,16 +402,12 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
   const observerPayload = { notifications: 0 };
   const point = extensionPoint<number>("retention/terminal-view");
   const host = createHost({ onError: reporter });
-  const initial = host.change();
-  initial.install("original", {
-    plugin: definePlugin({
-      name: "original",
-      setup() {
-        if (++payload.starts > 1) throw new Error("Restoration failed");
-      },
-    }),
+  await installPlugin(host, {
+    name: "original",
+    setup() {
+      if (++payload.starts > 1) throw new Error("Restoration failed");
+    },
   });
-  await host.apply(await host.plan(initial));
   let view = afterQuarantine
     ? undefined
     : kind === "diagnostics"
@@ -468,26 +457,22 @@ async function completedLateRetirement() {
   let provided!: WeakRef<object>;
   const host = createHost({ shutdownTimeoutMilliseconds: 1, onError: reporter });
   const initial = host.change();
-  initial.install("provider", {
-    plugin: definePlugin({
-      name: "provider",
-      provides: { value },
-      setup({ lifetime }) {
-        owner = lifetime;
-        const serviceValue = { payload };
-        provided = new WeakRef(serviceValue);
-        return { value: serviceValue };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "provider",
+    provides: { value },
+    setup({ lifetime }) {
+      owner = lifetime;
+      const serviceValue = { payload };
+      provided = new WeakRef(serviceValue);
+      return { value: serviceValue };
+    },
   });
-  initial.install("consumer", {
-    plugin: definePlugin({
-      name: "consumer",
-      requires: { value },
-      setup({ lifetime }) {
-        lifetime.defer(() => resume.promise);
-      },
-    }),
+  stagePlugin(initial, {
+    name: "consumer",
+    requires: { value },
+    setup({ lifetime }) {
+      lifetime.defer(() => resume.promise);
+    },
   });
   await host.apply(await host.plan(initial));
   const view = host.diagnostics;

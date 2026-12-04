@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin, service, type ChildLifetime, type HostSnapshot } from "../src";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
 
@@ -11,17 +12,13 @@ it("publishes the child deadline in the first quarantine snapshot", async () => 
   const pending = Promise.withResolvers<void>();
   let child!: ChildLifetime;
   const host = createHost({ shutdownTimeoutMilliseconds, onError: () => undefined });
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      setup({ lifetime }) {
-        child = lifetime.child("session");
-        child.defer(() => pending.promise);
-      },
-    }),
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      child = lifetime.child("session");
+      child.defer(() => pending.promise);
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   let firstQuarantine: HostSnapshot | undefined;
   using _subscription = host.diagnostics.subscribe(() => {
@@ -63,34 +60,28 @@ it.each([
     let child!: ChildLifetime;
     const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
     const initial = host.change();
-    initial.install("provider", {
-      plugin: definePlugin({
-        name: "provider",
-        provides: { value },
-        setup({ lifetime }) {
-          lifetime.defer(releaseProvider);
-          return { value: 1 };
-        },
-      }),
+    stagePlugin(initial, {
+      name: "provider",
+      provides: { value },
+      setup({ lifetime }) {
+        lifetime.defer(releaseProvider);
+        return { value: 1 };
+      },
     });
-    initial.install("owner", {
-      plugin: definePlugin({
-        name: "owner",
-        requires: { value },
-        setup({ lifetime }) {
-          lifetime.defer(releaseParent);
-          child = lifetime.child("pending-child");
-          child.defer(releaseChild);
-        },
-      }),
+    stagePlugin(initial, {
+      name: "owner",
+      requires: { value },
+      setup({ lifetime }) {
+        lifetime.defer(releaseParent);
+        child = lifetime.child("pending-child");
+        child.defer(releaseChild);
+      },
     });
-    initial.install("independent", {
-      plugin: definePlugin({
-        name: "independent",
-        setup({ lifetime }) {
-          lifetime.defer(releaseIndependent);
-        },
-      }),
+    stagePlugin(initial, {
+      name: "independent",
+      setup({ lifetime }) {
+        lifetime.defer(releaseIndependent);
+      },
     });
     await host.apply(await host.plan(initial));
     await host.start();
@@ -153,17 +144,13 @@ it("preserves a nested deadline even when its rejection resumes cleanup before t
   const report = vi.fn<(error: unknown) => void>();
   let child!: ChildLifetime;
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      setup({ lifetime }) {
-        child = lifetime.child("nested");
-        child.defer(() => release.promise);
-      },
-    }),
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      child = lifetime.child("nested");
+      child.defer(() => release.promise);
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
   const stopping = host.stop().catch((error: unknown) => error);
@@ -195,16 +182,12 @@ it("returns a root deadline through its owning command without a second quaranti
   const report = vi.fn<(error: unknown) => void>();
   const cleanup = vi.fn<() => Promise<void>>(() => release.promise);
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      setup({ lifetime }) {
-        lifetime.defer(cleanup);
-      },
-    }),
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      lifetime.defer(cleanup);
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
   const stopping = host.stop().catch((error: unknown) => error);

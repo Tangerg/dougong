@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "../src/index";
 import { SnapshotPublisher } from "../src/advanced";
+import { stagePlugin } from "../../../shared/test-support/plugins";
 
 it.each(["start", "apply", "stop"] as const)(
   "keeps foreign observation failures with their publisher without rejecting a committed Host %s",
@@ -26,7 +27,7 @@ it.each(["start", "apply", "stop"] as const)(
     });
     if (operation === "apply") {
       const draft = host.change();
-      draft.install("candidate", { plugin: definePlugin({ name: "candidate", setup() {} }) });
+      stagePlugin(draft, { name: "candidate", setup() {} });
       change = host.apply(await host.plan(draft));
     } else change = host[operation]();
     const outcome = await change.then(

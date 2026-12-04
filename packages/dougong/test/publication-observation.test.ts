@@ -1,21 +1,18 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, event, extensionPoint, service } from "../src/index";
 import type { Contribution } from "../src/index";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 it("publishes dynamic contribution membership and Lifetime ownership before notifying either view", async () => {
   const point = extensionPoint<number>("items");
   let add!: () => Contribution<number>;
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
-      name: "owner",
-      setup({ contributions }) {
-        add = () => contributions.add(point, "item", 1);
-      },
-    }),
+  await installPlugin(host, {
+    name: "owner",
+    setup({ contributions }) {
+      add = () => contributions.add(point, "item", 1);
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   try {
     const items = host.contributions(point);
@@ -46,36 +43,30 @@ it("broadcasts to available owners while a sealed listener waits for its depende
   let emit!: () => Promise<void>;
   const host = createHost();
   const initial = host.change();
-  initial.install("listener", {
-    plugin: definePlugin({
-      name: "listener",
-      provides: { value },
-      setup({ events }) {
-        events.on(notice, sealed);
-        return { value: 1 };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "listener",
+    provides: { value },
+    setup({ events }) {
+      events.on(notice, sealed);
+      return { value: 1 };
+    },
   });
-  initial.install("dependent", {
-    plugin: definePlugin({
-      name: "dependent",
-      requires: { value },
-      setup({ lifetime }) {
-        lifetime.defer(() => {
-          entered.resolve();
-          return resume.promise;
-        });
-      },
-    }),
+  stagePlugin(initial, {
+    name: "dependent",
+    requires: { value },
+    setup({ lifetime }) {
+      lifetime.defer(() => {
+        entered.resolve();
+        return resume.promise;
+      });
+    },
   });
-  initial.install("unrelated", {
-    plugin: definePlugin({
-      name: "unrelated",
-      setup({ events }) {
-        events.on(notice, available);
-        emit = () => events.emit(notice);
-      },
-    }),
+  stagePlugin(initial, {
+    name: "unrelated",
+    setup({ events }) {
+      events.on(notice, available);
+      emit = () => events.emit(notice);
+    },
   });
   await host.apply(await host.plan(initial));
   await host.start();

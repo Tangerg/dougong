@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, event, extensionPoint, service } from "../src";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("publishes committed Host availability only with the matching contribution snapshot", async () => {
   const value = service<number>("audit/committed-value");
@@ -91,17 +92,17 @@ it.each(["startup", "change"] as const)(
 it("projects sealed descendants before resource withdrawal can notify observers", async () => {
   const notice = event<void>("audit/sealed-lifetime");
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "audit.sealed-lifetime",
       setup(context) {
         context.events.on(notice, () => undefined);
         context.events.on(notice, () => undefined, context.lifetime.child("child"));
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "owner",
+  );
   await host.start();
   const phases: string[] = [];
   using _subscription = host.diagnostics.subscribe(() => {
@@ -120,9 +121,7 @@ it("projects sealed descendants before resource withdrawal can notify observers"
 
 it("projects Installation status from the same committed owner as Host diagnostics", async () => {
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", { plugin: definePlugin({ name: "audit.projection", setup() {} }) });
-  await host.apply(await host.plan(initial));
+  await installPlugin(host, { name: "audit.projection", setup() {} }, "owner");
   const installation = host.installation("owner")!;
   const observed: Array<readonly [string, string | undefined]> = [];
   using _eager = host.diagnostics.subscribe(() => {
@@ -203,9 +202,7 @@ it("keeps dependency and group membership committed while a Plan validates", asy
 it("reports committed removal observer failures without changing the transition outcome", async () => {
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ onError: report });
-  const initial = host.change();
-  initial.install("owner", { plugin: definePlugin({ name: "audit.terminal", setup() {} }) });
-  await host.apply(await host.plan(initial));
+  await installPlugin(host, { name: "audit.terminal", setup() {} }, "owner");
   const installation = host.installation("owner")!;
   await host.start();
   const failure = new Error("terminal subscriber");
@@ -229,16 +226,16 @@ it("reports committed removal observer failures without changing the transition 
 it("rejects the stale concurrent removal Plan without releasing one Installation twice", async () => {
   const cleanup = vi.fn<() => void>();
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "audit.concurrent-removal",
       setup(context) {
         context.lifetime.defer(cleanup);
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "owner",
+  );
   await host.start();
   const installation = host.installation("owner")!;
   const first = host.change();

@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "../src";
+import { stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
 
@@ -40,22 +41,18 @@ it("preserves a preparation failure and joins quarantine that begins during cand
   let early!: AsyncDisposable;
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install("releasing", {
-    plugin: definePlugin({
-      name: "releasing",
-      setup({ lifetime }) {
-        early = lifetime.defer(releaseFailed);
-      },
-    }),
+  stagePlugin(initial, {
+    name: "releasing",
+    setup({ lifetime }) {
+      early = lifetime.defer(releaseFailed);
+    },
   });
-  initial.install("changing", { plugin: definePlugin({ name: "changing", setup: previousSetup }) });
-  initial.install("independent", {
-    plugin: definePlugin({
-      name: "independent",
-      setup({ lifetime }) {
-        lifetime.defer(releaseIndependent);
-      },
-    }),
+  stagePlugin(initial, { name: "changing", setup: previousSetup });
+  stagePlugin(initial, {
+    name: "independent",
+    setup({ lifetime }) {
+      lifetime.defer(releaseIndependent);
+    },
   });
   await host.apply(await host.plan(initial));
   await host.start();
@@ -122,23 +119,19 @@ it("reuses the quarantine receipt when an interrupted change has no independent 
   let early!: AsyncDisposable;
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install("releasing", {
-    plugin: definePlugin({
-      name: "releasing",
-      setup({ lifetime }) {
-        early = lifetime.defer(() => {
-          throw releaseFailure;
-        });
-      },
-    }),
+  stagePlugin(initial, {
+    name: "releasing",
+    setup({ lifetime }) {
+      early = lifetime.defer(() => {
+        throw releaseFailure;
+      });
+    },
   });
-  initial.install("changing", {
-    plugin: definePlugin({
-      name: "changing",
-      setup({ lifetime }) {
-        lifetime.defer(releaseChanging);
-      },
-    }),
+  stagePlugin(initial, {
+    name: "changing",
+    setup({ lifetime }) {
+      lifetime.defer(releaseChanging);
+    },
   });
   await host.apply(await host.plan(initial));
   await host.start();
@@ -180,17 +173,13 @@ it.each(["pending", "completed"] as const)(
     let early!: AsyncDisposable;
     const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
     const initial = host.change();
-    initial.install("releasing", {
-      plugin: definePlugin({
-        name: "releasing",
-        setup({ lifetime }) {
-          early = lifetime.defer(releaseFailed);
-        },
-      }),
+    stagePlugin(initial, {
+      name: "releasing",
+      setup({ lifetime }) {
+        early = lifetime.defer(releaseFailed);
+      },
     });
-    initial.install("changing", {
-      plugin: definePlugin({ name: "changing", setup: previousSetup }),
-    });
+    stagePlugin(initial, { name: "changing", setup: previousSetup });
     await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;

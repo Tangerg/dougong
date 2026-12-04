@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, optional, service } from "../src/index";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("captures plugin declarations and configuration before external mutation", async () => {
   const token = service<number>("capture/value");
@@ -196,11 +197,7 @@ it("runs a foreign-realm Plugin with its own declarations, configuration and pro
 it("captures optional token identity only once during use", async () => {
   const token = service<number>("capture/optional");
   const host = createHost();
-  const initial = host.change();
-  initial.install("a", {
-    plugin: definePlugin({ name: "a", provides: { token }, setup: () => ({ token: 7 }) }),
-  });
-  await host.apply(await host.plan(initial));
+  await installPlugin(host, { name: "a", provides: { token }, setup: () => ({ token: 7 }) });
   await host.start();
   const wrapper = optional(token);
   expect(await host.use(wrapper, (value) => value)).toBe(7);

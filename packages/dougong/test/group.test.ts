@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin, service } from "../src/index";
+import { stagePlugin } from "../../../shared/test-support/plugins";
 
 it("groups installation ownership without creating another capability namespace", async () => {
   const serviceA = service<number>("group/a"),
@@ -82,7 +83,7 @@ it("removes descendants in one plan and preserves unrelated Instances", async ()
     },
     groupChild,
   );
-  initial.install("other", { plugin: definePlugin({ name: "other", setup: otherStarted }) });
+  stagePlugin(initial, { name: "other", setup: otherStarted });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();

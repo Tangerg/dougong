@@ -10,6 +10,7 @@ import {
   type Contribution,
 } from "../src";
 import { Lifetime } from "../src/lifetime/lifetime";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 it.each(["left", "right"])(
   "publishes the whole contribution batch before notifying %s",
@@ -104,18 +105,18 @@ it("keeps an entered event callback borrowed until it settles before closing its
   let child!: ChildLifetime;
   let emit!: () => Promise<void>;
   const host = createHost();
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "boundary.queued-event",
       setup(context) {
         child = context.lifetime.child("child");
         context.events.on(notice, listener, child);
         emit = () => context.events.emit(notice);
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "owner",
+  );
   await host.start();
   const emission = emit();
   const closed = child[Symbol.asyncDispose]();
@@ -136,24 +137,28 @@ it("closes incoming subscriptions before diagnostics can reenter shutdown", asyn
   const listener = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install("source", {
-    plugin: definePlugin({
+  stagePlugin(
+    initial,
+    {
       name: "boundary.source",
       setup(context) {
         item = context.contributions.add(items, "value", 0);
       },
-    }),
-  });
-  initial.install("reader", {
-    plugin: definePlugin({
+    },
+    "source",
+  );
+  stagePlugin(
+    initial,
+    {
       name: "boundary.reader",
       requires: { items },
       setup(context) {
         context.events.on(notice, () => undefined);
         context.dependencies.items.subscribe(listener);
       },
-    }),
-  });
+    },
+    "reader",
+  );
   await host.apply(await host.plan(initial));
   const owner = host.installation("reader")!;
   await host.start();
@@ -182,8 +187,9 @@ it("closes all descendant event entrances before cancellation and while tasks se
   const heard = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
+  stagePlugin(
+    initial,
+    {
       name: "boundary.owner",
       setup(context) {
         parent = context.lifetime.child("parent");
@@ -202,16 +208,19 @@ it("closes all descendant event entrances before cancellation and while tasks se
           return blocked.promise;
         });
       },
-    }),
-  });
-  initial.install("emitter", {
-    plugin: definePlugin({
+    },
+    "owner",
+  );
+  stagePlugin(
+    initial,
+    {
       name: "boundary.emitter",
       setup(context) {
         emit = () => context.events.emit(ping);
       },
-    }),
-  });
+    },
+    "emitter",
+  );
   await host.apply(await host.plan(initial));
   await host.start();
   const stopping = parent[Symbol.asyncDispose]();

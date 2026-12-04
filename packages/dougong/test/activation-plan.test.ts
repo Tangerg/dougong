@@ -8,6 +8,7 @@ import {
   service,
   type Plan,
 } from "../src/index";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 const value = service<number>("plan/value");
 const providerContracts = {
@@ -26,15 +27,11 @@ const provider = (number: number) =>
 
 it("reports the exact declarations and provider identities for each change kind", async () => {
   const host = createHost();
-  const initial = host.change();
-  initial.install("consumer", {
-    plugin: definePlugin({
-      name: "consumer",
-      requires: { value: optional(value) },
-      setup() {},
-    }),
+  await installPlugin(host, {
+    name: "consumer",
+    requires: { value: optional(value) },
+    setup() {},
   });
-  await host.apply(await host.plan(initial));
   try {
     await host.start();
     const install = host.change();
@@ -108,26 +105,20 @@ it("reports both changed Services on the one Installation that restarts", async 
   const other = service<number>("plan/other");
   const observed: Array<[number | undefined, number | undefined]> = [];
   const host = createHost();
-  const initial = host.change();
-  initial.install("reader", {
-    plugin: definePlugin({
-      name: "reader",
-      requires: { value: optional(value), other: optional(other) },
-      setup({ dependencies }) {
-        observed.push([dependencies.value, dependencies.other]);
-      },
-    }),
+  await installPlugin(host, {
+    name: "reader",
+    requires: { value: optional(value), other: optional(other) },
+    setup({ dependencies }) {
+      observed.push([dependencies.value, dependencies.other]);
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   try {
     const change = host.change();
-    change.install("writer", {
-      plugin: definePlugin({
-        name: "writer",
-        provides: { value, other },
-        setup: () => ({ value: 1, other: 2 }),
-      }),
+    stagePlugin(change, {
+      name: "writer",
+      provides: { value, other },
+      setup: () => ({ value: 1, other: 2 }),
     });
     const plan = await host.plan(change);
     expect(plan.report.impact).toEqual([
@@ -221,35 +212,31 @@ it("uses the same bindings to explain, inject and retire a consumer with several
   const released: string[] = [];
   const host = createHost();
   const initial = host.change();
-  initial.install("consumer", {
-    plugin: definePlugin({
-      name: "consumer",
-      requires: {
-        actions,
-        first: value,
-        label: optional(label),
-        missing: optional(missing),
-      },
-      setup({ dependencies, lifetime }) {
-        observation(
-          dependencies.actions.get(),
-          dependencies.first,
-          dependencies.label,
-          dependencies.missing,
-        );
-        lifetime.defer(() => released.push("consumer"));
-      },
-    }),
+  stagePlugin(initial, {
+    name: "consumer",
+    requires: {
+      actions,
+      first: value,
+      label: optional(label),
+      missing: optional(missing),
+    },
+    setup({ dependencies, lifetime }) {
+      observation(
+        dependencies.actions.get(),
+        dependencies.first,
+        dependencies.label,
+        dependencies.missing,
+      );
+      lifetime.defer(() => released.push("consumer"));
+    },
   });
-  initial.install("provider", {
-    plugin: definePlugin({
-      name: "provider",
-      provides: { value, label },
-      setup({ lifetime }) {
-        lifetime.defer(() => released.push("provider"));
-        return { value: 7, label: "shared provider" };
-      },
-    }),
+  stagePlugin(initial, {
+    name: "provider",
+    provides: { value, label },
+    setup({ lifetime }) {
+      lifetime.defer(() => released.push("provider"));
+      return { value: 7, label: "shared provider" };
+    },
   });
   await host.apply(await host.plan(initial));
   try {
@@ -333,18 +320,14 @@ it("captures normalized configuration once and consumes only the issuing Host pl
 it("rejects stale plans before touching resources", async () => {
   const dispose = vi.fn<() => void>();
   const host = createHost();
-  const initial = host.change();
-  initial.install("a", {
-    plugin: definePlugin({
-      name: "a",
-      provides: { value },
-      setup({ lifetime }) {
-        lifetime.defer(dispose);
-        return { value: 1 };
-      },
-    }),
+  await installPlugin(host, {
+    name: "a",
+    provides: { value },
+    setup({ lifetime }) {
+      lifetime.defer(dispose);
+      return { value: 1 };
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   const first = host.change(),
     second = host.change();
@@ -412,7 +395,7 @@ it("does not execute setup while planning and retains empty change identity", as
   const setup = vi.fn<() => void>();
   const host = createHost();
   const change = host.change();
-  change.install("a", { plugin: definePlugin({ name: "a", setup }) });
+  stagePlugin(change, { name: "a", setup });
   const plan = await host.plan(change);
   expect(setup).not.toHaveBeenCalled();
   await host.apply(plan);
@@ -509,18 +492,14 @@ it("rejects changes to Installations that are not committed", async () => {
 it("reports validation failure without changing the running generation", async () => {
   const stop = vi.fn<() => void>();
   const host = createHost();
-  const initial = host.change();
-  initial.install("a", {
-    plugin: definePlugin({
-      name: "a",
-      provides: { value },
-      setup({ lifetime }) {
-        lifetime.defer(stop);
-        return { value: 1 };
-      },
-    }),
+  await installPlugin(host, {
+    name: "a",
+    provides: { value },
+    setup({ lifetime }) {
+      lifetime.defer(stop);
+      return { value: 1 };
+    },
   });
-  await host.apply(await host.plan(initial));
   await host.start();
   const before = host.diagnostics.get();
   const change = host.change();

@@ -1,8 +1,9 @@
 import { assert, expect, it, vi } from "vitest";
-import { createHost, definePlugin, disposeSymbol } from "dougong";
+import { createHost, disposeSymbol } from "dougong";
 import { createPlatform, type Artifact } from "../src";
 import { RegistrationRecord } from "../src/activation/registration";
 import { add, deferred, emptyPlugin, fixture } from "./fixtures";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("accepts a whole selection before notifying observers or cancelling superseded loading", async () => {
   const entered = deferred();
@@ -241,9 +242,7 @@ it("starts subscription comparisons at the current snapshot and ignores unrelate
   const changed = vi.fn<() => void>();
   using _subscription = platform.diagnostics.subscribe(changed);
   try {
-    const change = host.change();
-    change.install("native", { plugin: definePlugin({ name: "native", setup() {} }) });
-    await host.apply(await host.plan(change));
+    await installPlugin(host, { name: "native", setup() {} });
     await platform.select([artifact]);
     expect(changed).not.toHaveBeenCalled();
     const before = platform.diagnostics.get();

@@ -12,6 +12,7 @@ import {
   type PluginContext,
   type HostLogRecord,
 } from "../src/index";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 const value = service<number>("host/value");
 const output = service<number>("host/output");
@@ -112,26 +113,22 @@ describe("Host execution", () => {
     const completed = vi.fn<() => void>();
     const host = createHost();
     const initial = host.change();
-    initial.install("waiter", {
-      plugin: definePlugin({
-        name: "waiter",
-        async setup({ lifetime }) {
-          entered.resolve();
-          await new Promise<void>((resolve) =>
-            lifetime.signal.addEventListener("abort", () => resolve(), { once: true }),
-          );
-          completed();
-        },
-      }),
+    stagePlugin(initial, {
+      name: "waiter",
+      async setup({ lifetime }) {
+        entered.resolve();
+        await new Promise<void>((resolve) =>
+          lifetime.signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+        completed();
+      },
     });
-    initial.install("failure", {
-      plugin: definePlugin({
-        name: "failure",
-        async setup() {
-          await entered.promise;
-          throw new Error("broken");
-        },
-      }),
+    stagePlugin(initial, {
+      name: "failure",
+      async setup() {
+        await entered.promise;
+        throw new Error("broken");
+      },
     });
     await host.apply(await host.plan(initial));
     await expect(host.start()).rejects.toMatchObject({ details: { outcome: "restored" } });
@@ -287,25 +284,21 @@ describe("Host execution", () => {
     await host.apply(await host.plan(initial));
     await host.start();
     const change = host.change();
-    change.install("first", {
-      plugin: definePlugin({
-        name: "first",
-        provides: { value },
-        setup({ events }) {
-          events.on(ping, received);
-          return { value: 1 };
-        },
-      }),
+    stagePlugin(change, {
+      name: "first",
+      provides: { value },
+      setup({ events }) {
+        events.on(ping, received);
+        return { value: 1 };
+      },
     });
-    change.install("later", {
-      plugin: definePlugin({
-        name: "later",
-        requires: { value },
-        async setup() {
-          entered.resolve();
-          await gate.promise;
-        },
-      }),
+    stagePlugin(change, {
+      name: "later",
+      requires: { value },
+      async setup() {
+        entered.resolve();
+        await gate.promise;
+      },
     });
     const applying = host.apply(await host.plan(change));
     await entered.promise;
@@ -322,11 +315,7 @@ describe("Host execution", () => {
   it("rejects preparation-time event emission", async () => {
     const ping = event<void>("host/preparing");
     const host = createHost();
-    const initial = host.change();
-    initial.install("a", {
-      plugin: definePlugin({ name: "a", setup: ({ events }) => events.emit(ping, undefined) }),
-    });
-    await host.apply(await host.plan(initial));
+    await installPlugin(host, { name: "a", setup: ({ events }) => events.emit(ping, undefined) });
     await expect(host.start()).rejects.toMatchObject({ details: { outcome: "restored" } });
     expect(host.status).toBe("stopped");
   });
@@ -461,19 +450,15 @@ describe("Host execution", () => {
 
   it("quarantines startup cleanup failures", async () => {
     const host = createHost();
-    const initial = host.change();
-    initial.install("a", {
-      plugin: definePlugin({
-        name: "a",
-        setup({ lifetime }) {
-          lifetime.defer(() => {
-            throw new Error("cleanup");
-          });
-          throw new Error("setup");
-        },
-      }),
+    await installPlugin(host, {
+      name: "a",
+      setup({ lifetime }) {
+        lifetime.defer(() => {
+          throw new Error("cleanup");
+        });
+        throw new Error("setup");
+      },
     });
-    await host.apply(await host.plan(initial));
     await expect(host.start()).rejects.toMatchObject({ details: { outcome: "quarantined" } });
     expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved.length).toBeGreaterThan(0);
   });
@@ -584,19 +569,15 @@ describe("Host execution", () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
     let retainedContext!: PluginContext<{}>;
     const host = createHost({ name: "demo", log });
-    const initial = host.change();
-    initial.install("a", {
-      plugin: definePlugin({
-        name: "a",
-        setup(context) {
-          retainedContext = context;
-          for (const level of ["debug", "info", "warn", "error"] as const)
-            context.logger[level]("ready", { pluginName: "business detail" });
-          context.lifetime.defer(() => context.logger.info("closing"));
-        },
-      }),
+    await installPlugin(host, {
+      name: "a",
+      setup(context) {
+        retainedContext = context;
+        for (const level of ["debug", "info", "warn", "error"] as const)
+          context.logger[level]("ready", { pluginName: "business detail" });
+        context.lifetime.defer(() => context.logger.info("closing"));
+      },
     });
-    await host.apply(await host.plan(initial));
     await host.start();
     expect(log).toHaveBeenCalledWith({
       level: "info",
@@ -675,15 +656,11 @@ describe("Host execution", () => {
         },
       );
       const host = createHost();
-      const initial = host.change();
-      initial.install("provider", {
-        plugin: definePlugin({
-          name: "provider",
-          provides: { value },
-          setup: () => Promise.resolve(output),
-        }),
+      await installPlugin(host, {
+        name: "provider",
+        provides: { value },
+        setup: () => Promise.resolve(output),
       });
-      await host.apply(await host.plan(initial));
       await expect(host.start()).rejects.toMatchObject({
         code: "TRANSITION_FAILED",
         details: { outcome: "restored" },
@@ -704,27 +681,19 @@ it("excludes an acyclic consumer and its other provider from a cycle witness", a
   const ready = service<number>("cycle/ready");
   const host = createHost();
   const change = host.change();
-  change.install("reader", {
-    plugin: definePlugin({ name: "reader", requires: { ready, left }, setup() {} }),
+  stagePlugin(change, { name: "reader", requires: { ready, left }, setup() {} });
+  stagePlugin(change, { name: "ready", provides: { ready }, setup: () => ({ ready: 1 }) });
+  stagePlugin(change, {
+    name: "left",
+    requires: { right },
+    provides: { left },
+    setup: () => ({ left: 1 }),
   });
-  change.install("ready", {
-    plugin: definePlugin({ name: "ready", provides: { ready }, setup: () => ({ ready: 1 }) }),
-  });
-  change.install("left", {
-    plugin: definePlugin({
-      name: "left",
-      requires: { right },
-      provides: { left },
-      setup: () => ({ left: 1 }),
-    }),
-  });
-  change.install("right", {
-    plugin: definePlugin({
-      name: "right",
-      requires: { left },
-      provides: { right },
-      setup: () => ({ right: 1 }),
-    }),
+  stagePlugin(change, {
+    name: "right",
+    requires: { left },
+    provides: { right },
+    setup: () => ({ right: 1 }),
   });
   await expect(host.plan(change)).rejects.toMatchObject({
     code: "SERVICE_CYCLE",

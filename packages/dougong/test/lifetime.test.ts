@@ -8,6 +8,7 @@ import { EventHub } from "../src/events/event-hub";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { createHost } from "../src/execution/host";
 import { definePlugin } from "../src/composition/plugin";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 const lifetime = (report: (error: unknown) => void = () => undefined) =>
   new Lifetime({ label: "test", report });
@@ -285,29 +286,23 @@ describe("structured lifetime", () => {
     const notified = vi.fn<() => void>();
     let emit!: (value: string) => Promise<void>;
     const host = createHost();
-    const initial = host.change();
-    initial.install("emitter", {
-      plugin: definePlugin({
-        name: "emitter",
-        setup({ events }) {
-          emit = (value) => events.emit(notice, value);
-        },
-      }),
+    await installPlugin(host, {
+      name: "emitter",
+      setup({ events }) {
+        emit = (value) => events.emit(notice, value);
+      },
     });
-    await host.apply(await host.plan(initial));
     await host.start();
     const view = host.contributions(items);
     view.subscribe(notified);
     const change = host.change();
-    change.install("broken", {
-      plugin: definePlugin({
-        name: "broken",
-        setup({ events, contributions }) {
-          events.on(notice, listener);
-          contributions.add(items, "broken", "visible");
-          throw new Error("setup failed");
-        },
-      }),
+    stagePlugin(change, {
+      name: "broken",
+      setup({ events, contributions }) {
+        events.on(notice, listener);
+        contributions.add(items, "broken", "visible");
+        throw new Error("setup failed");
+      },
     });
     await expect(host.apply(await host.plan(change))).rejects.toMatchObject({
       details: { outcome: "restored" },

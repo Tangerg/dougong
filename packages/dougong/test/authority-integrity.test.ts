@@ -8,12 +8,11 @@ import {
   type Logger,
   service,
 } from "../src/index";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 it("exposes staging commands without granting access to committed Installation records", async () => {
   const host = createHost();
-  const initial = host.change();
-  initial.install("original", { plugin: definePlugin({ name: "original", setup() {} }) });
-  await host.apply(await host.plan(initial));
+  await installPlugin(host, { name: "original", setup() {} });
   const original = host.installation("original")!;
   const change = host.change();
   change.configure(original, undefined);
@@ -73,16 +72,14 @@ it("validates a candidate's own staged Contract kind even after a competing dura
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   const change = host.change();
-  change.install("candidate", {
-    plugin: definePlugin({
-      name: "candidate",
-      async setup({ events, contributions }) {
-        events.on(staged, () => undefined);
-        entered.resolve();
-        await resume.promise;
-        contributions.add(competing, "value", 1);
-      },
-    }),
+  stagePlugin(change, {
+    name: "candidate",
+    async setup({ events, contributions }) {
+      events.on(staged, () => undefined);
+      entered.resolve();
+      await resume.promise;
+      contributions.add(competing, "value", 1);
+    },
   });
   const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
   await entered.promise;
@@ -102,18 +99,18 @@ it("provides callable logging methods without authority to retire the Instance l
   const output = vi.fn<Logger["info"]>();
   let logger!: Logger;
   const host = createHost({ log: output });
-  const initial = host.change();
-  initial.install("owner", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "logger",
       setup(context) {
         logger = context.logger;
         const { info } = logger;
         info("started", 1);
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "owner",
+  );
   await host.start();
   expect(output).toHaveBeenCalledWith({
     level: "info",
@@ -212,9 +209,7 @@ it.each(["start", "change"] as const)(
       },
     });
     const host = createHost();
-    const initial = host.change();
-    initial.install("old", { plugin: definePlugin({ name: "old", setup() {} }) });
-    await host.apply(await host.plan(initial));
+    await installPlugin(host, { name: "old", setup() {} });
     const old = host.installation("old");
     if (command === "change") await host.start();
     const change = host.change();
@@ -245,19 +240,15 @@ it("keeps the admitted log sink for both the original plugin and Host errors", a
     },
   };
   const host = createHost({ ...options });
-  const initial = host.change();
-  initial.install("logging", {
-    plugin: definePlugin({
-      name: "logging",
-      setup({ logger, lifetime }) {
-        logger.info("message");
-        lifetime.spawn(() => {
-          throw new Error("task");
-        });
-      },
-    }),
+  await installPlugin(host, {
+    name: "logging",
+    setup({ logger, lifetime }) {
+      logger.info("message");
+      lifetime.spawn(() => {
+        throw new Error("task");
+      });
+    },
   });
-  await host.apply(await host.plan(initial));
   options.log = () => {
     calls.push("replacement");
   };

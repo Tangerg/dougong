@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { createHost, definePlugin, type HostSnapshot, type LifetimeContext } from "../src/index";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("publishes one starting snapshot before an empty Host commits", async () => {
   const host = createHost();
@@ -57,16 +58,12 @@ it("separates planning from the visible startup transition", async () => {
 it("caches immutable projections while resource changes do not advance stateRevision", async () => {
   let scope!: LifetimeContext;
   const host = createHost();
-  const initial = host.change();
-  initial.install("a", {
-    plugin: definePlugin({
-      name: "a",
-      setup({ lifetime }) {
-        scope = lifetime;
-      },
-    }),
+  await installPlugin(host, {
+    name: "a",
+    setup({ lifetime }) {
+      scope = lifetime;
+    },
   });
-  await host.apply(await host.plan(initial));
   expect(host.diagnostics.get()).toBe(host.diagnostics.get());
   await host.start();
   const before = host.diagnostics.get(),

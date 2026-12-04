@@ -7,6 +7,7 @@ import {
   service,
 } from "../src";
 import { onAbort } from "../src/advanced";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 function untilCancelled(signal: AbortSignal) {
   return new Promise<void>((resolve) => onAbort(signal, () => resolve()));
@@ -41,7 +42,7 @@ describe("execution cancellation", () => {
   it("does not consume a Plan whose execution was cancelled while queued", async () => {
     const host = createHost();
     const change = host.change();
-    change.install("sample", { plugin: definePlugin({ name: "sample", setup() {} }) });
+    stagePlugin(change, { name: "sample", setup() {} });
     const plan = await host.plan(change);
     const controller = new AbortController();
     const applying = host.apply(plan, controller.signal);
@@ -98,18 +99,14 @@ describe("execution cancellation", () => {
       await release.promise;
     });
     const host = createHost();
-    const initial = host.change();
-    initial.install("sample", {
-      plugin: definePlugin({
-        name: "sample",
-        async setup({ lifetime }) {
-          lifetime.defer(cleanup);
-          entered.resolve();
-          await untilCancelled(lifetime.signal);
-        },
-      }),
+    await installPlugin(host, {
+      name: "sample",
+      async setup({ lifetime }) {
+        lifetime.defer(cleanup);
+        entered.resolve();
+        await untilCancelled(lifetime.signal);
+      },
     });
-    await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const starting = host.start(controller.signal);
     const outcome = starting.catch((error: unknown) => error);
@@ -204,32 +201,28 @@ describe("execution cancellation", () => {
     const cleanup: string[] = [];
     const host = createHost();
     const initial = host.change();
-    initial.install("provider", {
-      plugin: definePlugin({
-        name: "provider",
-        provides: { value },
-        setup({ lifetime }) {
-          lifetime.defer(() => {
-            cleanup.push("provider");
-          });
-          return { value: 1 };
-        },
-      }),
+    stagePlugin(initial, {
+      name: "provider",
+      provides: { value },
+      setup({ lifetime }) {
+        lifetime.defer(() => {
+          cleanup.push("provider");
+        });
+        return { value: 1 };
+      },
     });
-    initial.install("consumer", {
-      plugin: definePlugin({
-        name: "consumer",
-        requires: { value },
-        async setup({ lifetime }) {
-          lifetime.defer(async () => {
-            cleaning.resolve();
-            await release.promise;
-            cleanup.push("consumer");
-          });
-          entered.resolve();
-          await untilCancelled(lifetime.signal);
-        },
-      }),
+    stagePlugin(initial, {
+      name: "consumer",
+      requires: { value },
+      async setup({ lifetime }) {
+        lifetime.defer(async () => {
+          cleaning.resolve();
+          await release.promise;
+          cleanup.push("consumer");
+        });
+        entered.resolve();
+        await untilCancelled(lifetime.signal);
+      },
     });
     await host.apply(await host.plan(initial));
     const controller = new AbortController();
@@ -251,18 +244,14 @@ describe("execution cancellation", () => {
       cleaned.resolve();
     });
     const host = createHost({ shutdownTimeoutMilliseconds: 1, onError() {} });
-    const initial = host.change();
-    initial.install("sample", {
-      plugin: definePlugin({
-        name: "sample",
-        async setup({ lifetime }) {
-          lifetime.defer(cleanup);
-          entered.resolve();
-          await release.promise;
-        },
-      }),
+    await installPlugin(host, {
+      name: "sample",
+      async setup({ lifetime }) {
+        lifetime.defer(cleanup);
+        entered.resolve();
+        await release.promise;
+      },
     });
-    await host.apply(await host.plan(initial));
     const controller = new AbortController();
     const outcome = host.start(controller.signal).catch((error: unknown) => error);
     await entered.promise;
@@ -291,9 +280,7 @@ describe("execution cancellation", () => {
   it("keeps a committed outcome when a publication observer cancels the caller", async () => {
     const controller = new AbortController();
     const host = createHost();
-    const initial = host.change();
-    initial.install("sample", { plugin: definePlugin({ name: "sample", setup() {} }) });
-    await host.apply(await host.plan(initial));
+    await installPlugin(host, { name: "sample", setup() {} });
     const subscription = host.diagnostics.subscribe(() => {
       if (host.status === "running") controller.abort();
     });
@@ -443,17 +430,13 @@ describe("execution restoration deadlines", () => {
     const entered = Promise.withResolvers<AbortSignal>();
     const release = Promise.withResolvers<void>();
     const host = createHost({ restorationTimeoutMilliseconds });
-    const initial = host.change();
-    initial.install("sample", {
-      plugin: definePlugin({
-        name: "sample",
-        async setup({ lifetime }) {
-          entered.resolve(lifetime.signal);
-          await release.promise;
-        },
-      }),
+    await installPlugin(host, {
+      name: "sample",
+      async setup({ lifetime }) {
+        entered.resolve(lifetime.signal);
+        await release.promise;
+      },
     });
-    await host.apply(await host.plan(initial));
     let settled = false;
     const starting = host.start().then(
       (result) => {

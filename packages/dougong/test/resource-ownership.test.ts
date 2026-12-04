@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, type LifetimeContext, type Resource } from "../src";
+import { createHost, type LifetimeContext, type Resource } from "../src";
 import { Lifetime } from "../src/lifetime/lifetime";
+import { installPlugin } from "../../../shared/test-support/plugins";
 
 const lifetime = () => new Lifetime({ label: "resource-owner", report: () => undefined });
 
@@ -10,16 +11,12 @@ it.each(["use", "acquire"] as const)(
     let context!: LifetimeContext;
     const release = vi.fn<() => void>();
     const host = createHost();
-    const initial = host.change();
-    initial.install("owner", {
-      plugin: definePlugin({
-        name: "owner",
-        setup({ lifetime }) {
-          context = lifetime;
-        },
-      }),
+    await installPlugin(host, {
+      name: "owner",
+      setup({ lifetime }) {
+        context = lifetime;
+      },
     });
-    await host.apply(await host.plan(initial));
     await host.start();
     try {
       const before = host.diagnostics.get().installations[0]!.lifetime;
@@ -70,32 +67,28 @@ it("reserves the resource before a release getter can offer it to another Lifeti
   const host = createHost();
   const release = vi.fn<() => void>();
   let competingFailure: unknown;
-  const initial = host.change();
-  initial.install("resource", {
-    plugin: definePlugin({
-      name: "resource",
-      setup({ lifetime }) {
-        const competitor = lifetime.child("competitor");
-        let reads = 0;
-        const resource = {
-          get [Symbol.dispose]() {
-            if (++reads === 1) {
-              try {
-                competitor.use(resource);
-              } catch (error) {
-                competingFailure = error;
-              }
+  await installPlugin(host, {
+    name: "resource",
+    setup({ lifetime }) {
+      const competitor = lifetime.child("competitor");
+      let reads = 0;
+      const resource = {
+        get [Symbol.dispose]() {
+          if (++reads === 1) {
+            try {
+              competitor.use(resource);
+            } catch (error) {
+              competingFailure = error;
             }
-            return release;
-          },
-        };
-        lifetime.use(resource);
-        expect(reads).toBe(1);
-        return competitor[Symbol.asyncDispose]();
-      },
-    }),
+          }
+          return release;
+        },
+      };
+      lifetime.use(resource);
+      expect(reads).toBe(1);
+      return competitor[Symbol.asyncDispose]();
+    },
   });
-  await host.apply(await host.plan(initial));
   try {
     await host.start();
     expect(competingFailure).toEqual(new TypeError("Resource already has a Lifetime owner"));

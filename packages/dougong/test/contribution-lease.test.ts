@@ -10,6 +10,7 @@ import {
   type LifetimeContext,
   type RetainedContributions,
 } from "../src/index";
+import { installPlugin } from "../../../shared/test-support/plugins";
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
 it("keeps the subscription, offered IDs and acquired leases on the same source", () => {
@@ -136,9 +137,9 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   let grandchild!: ChildLifetime;
   let released = false;
   const host = createHost();
-  const initial = host.change();
-  initial.install("producer", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "lease.nested",
       setup({ contributions, lifetime }) {
         child = lifetime.child("child");
@@ -148,9 +149,9 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
         });
         contributions.add(labels, "title", { title: "Ready" }, grandchild);
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "producer",
+  );
   await host.start();
   const view = host.contributions(labels);
   const lease = view.retain(view.get()[0]!)!;
@@ -173,17 +174,17 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
 
 async function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
   const host = createHost();
-  const initial = host.change();
-  initial.install("producer", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "lease.producer",
       setup({ contributions, lifetime }) {
         contributions.add(labels, "title", { title: "Ready" });
         onAdopt?.(lifetime);
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "producer",
+  );
   return host;
 }
 
@@ -314,17 +315,17 @@ it("releases in-flight leases when a selector closes the retained view", async (
 it("keeps a newer selection when publication reenters the reader", async () => {
   let publish!: () => void;
   const host = createHost();
-  const initial = host.change();
-  initial.install("producer", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "lease.publication",
       setup({ contributions }) {
         const contribution = contributions.add(labels, "title", { title: "Before" });
         publish = () => contribution.update({ title: "After" });
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "producer",
+  );
   await host.start();
   let published = false;
   let next: ReadonlyArray<{ readonly title: string }> | undefined;
@@ -387,18 +388,18 @@ it.each(["dispose", "publish", "select"] as const)(
         reports.push(error);
       },
     });
-    const initial = host.change();
-    initial.install("producer", {
-      plugin: definePlugin({
+    await installPlugin(
+      host,
+      {
         name: "lease.release",
         setup({ contributions }) {
           const first = contributions.add(labels, "first", { title: "First" });
           contributions.add(labels, "second", { title: "Second" });
           publish = () => first.update({ title: "Changed" });
         },
-      }),
-    });
-    await host.apply(await host.plan(initial));
+      },
+      "producer",
+    );
     await host.start();
     const source = host.contributions(labels);
     const releaseError = new Error("first release failed");
@@ -457,16 +458,16 @@ it("reports a change callback that escapes the notification instead of dropping 
   const onError = vi.fn<(error: unknown) => void>();
   const failure = new Error("asynchronous change callback");
   const host = createHost({ onError });
-  const initial = host.change();
-  initial.install("producer", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "lease.reported-producer",
       setup({ contributions }) {
         contributions.add(labels, "title", { title: "Ready" });
       },
-    }),
-  });
-  await host.apply(await host.plan(initial));
+    },
+    "producer",
+  );
   await host.start();
   const asynchronous = (async () => {
     throw failure;
@@ -477,16 +478,16 @@ it("reports a change callback that escapes the notification instead of dropping 
     asynchronous,
   );
   retained.get();
-  const change = host.change();
-  change.install("second", {
-    plugin: definePlugin({
+  await installPlugin(
+    host,
+    {
       name: "lease.second-producer",
       setup({ contributions }) {
         contributions.add(labels, "second", { title: "Second" });
       },
-    }),
-  });
-  await host.apply(await host.plan(change));
+    },
+    "second",
+  );
   expect(onError).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ message: "Snapshot subscribers must be synchronous" }),
   );
@@ -551,16 +552,12 @@ it("invokes selection callbacks without exposing the binding as their receiver",
       },
     );
     expect(retained.get()).toEqual([{ title: "Ready" }]);
-    const change = host.change();
-    change.install("additional", {
-      plugin: definePlugin({
-        name: "additional",
-        setup({ contributions }) {
-          contributions.add(labels, "second", { title: "Second" });
-        },
-      }),
+    await installPlugin(host, {
+      name: "additional",
+      setup({ contributions }) {
+        contributions.add(labels, "second", { title: "Second" });
+      },
     });
-    await host.apply(await host.plan(change));
     expect(receivers).toEqual([undefined, undefined]);
   } finally {
     await host.stop();
