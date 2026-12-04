@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";
 import { captureDataArray } from "../primitives/data-array.js";
-import { ConfigurationValidationError, configurationPhase } from "../errors/dougong-error.js";
+import { ConfigurationValidationError } from "../errors/dougong-error.js";
 
 export type ConfigurationValue =
   | null
@@ -92,7 +92,7 @@ export async function resolvePluginConfiguration(
   const { issues } = result;
   if (issues) {
     throw new ConfigurationValidationError(issues, {
-      details: { installation: installationId, phase: configurationPhase, outcome: "rejected" },
+      details: { installation: installationId, phase: "configuration", outcome: "rejected" },
     });
   }
   const output = (result as StandardSchemaV1.SuccessResult<unknown>).value;

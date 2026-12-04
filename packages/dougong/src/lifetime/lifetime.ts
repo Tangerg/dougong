@@ -1,8 +1,4 @@
-import {
-  DougongError,
-  lifetimeDisposedCode,
-  shutdownTimeoutCode,
-} from "../errors/dougong-error.js";
+import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
 import { assertTrimmedText } from "../primitives/text.js";
@@ -488,7 +484,7 @@ export class Lifetime {
     void completion.promise.catch(() => undefined);
     const timeout = setTimeout(() => {
       const failure = new DougongError(
-        shutdownTimeoutCode,
+        "SHUTDOWN_TIMEOUT",
         "Lifetime shutdown did not complete before its deadline",
       );
       this.#phase = "quarantined";

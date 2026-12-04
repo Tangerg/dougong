@@ -12,6 +12,7 @@ import {
   walkDependencies,
 } from "dougong/advanced";
 expectTypeOf(core.createHost()).toEqualTypeOf<core.Host>();
+expectTypeOf<core.ConfigurationValidationError["code"]>().toEqualTypeOf<"CONFIGURATION_INVALID">();
 
 expectTypeOf<ConstructorParameters<typeof core.RecordedFailure>>().toEqualTypeOf<
   [error: unknown]

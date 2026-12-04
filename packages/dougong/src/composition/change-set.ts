@@ -1,11 +1,4 @@
-import {
-  DougongError,
-  quarantinedHost,
-  changeConsumedCode,
-  changeForeignCode,
-  groupForeignCode,
-  installationForeignCode,
-} from "../errors/dougong-error.js";
+import { DougongError, quarantinedHost } from "../errors/dougong-error.js";
 import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
 import type { AnyPlugin } from "./plugin.js";
 import { assertTrimmedText } from "../primitives/text.js";
@@ -55,7 +48,7 @@ export class ChangeSets {
     const drafts = this.#drafts();
     const state = drafts.get(change);
     if (state === undefined)
-      throw new DougongError(changeForeignCode, "ChangeSet belongs to another Host");
+      throw new DougongError("CHANGE_FOREIGN", "ChangeSet belongs to another Host");
     if (state === null) throw changeSetPlanned();
     drafts.set(change, null);
     return Object.freeze([...state.values()]);
@@ -76,7 +69,7 @@ export class ChangeSets {
   resolveInstallation(handle: object) {
     const record = this.#installations.get(handle);
     if (!record)
-      throw new DougongError(installationForeignCode, "Installation belongs to another Host");
+      throw new DougongError("INSTALLATION_FOREIGN", "Installation belongs to another Host");
     return record;
   }
 
@@ -93,7 +86,7 @@ export class ChangeSets {
   requireGroup(value: unknown) {
     const group = value as Group;
     if (!this.#groups.has(group))
-      throw new DougongError(groupForeignCode, "Group belongs to another Host");
+      throw new DougongError("GROUP_FOREIGN", "Group belongs to another Host");
     return group;
   }
 
@@ -110,7 +103,7 @@ export class ChangeSets {
 }
 
 function changeSetPlanned() {
-  return new DougongError(changeConsumedCode, "ChangeSet has already been planned");
+  return new DougongError("CHANGE_CONSUMED", "ChangeSet has already been planned");
 }
 
 class ChangeSetDraft {

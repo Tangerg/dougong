@@ -1,6 +1,6 @@
 # 错误码
 
-失败通过结构化错误拒绝。`DougongError` 提供 `code`、不可变 `details` 和可选原始 `cause`；`ConfigurationValidationError` 额外提供可序列化的校验问题。`PlatformError` 使用 `PlatformErrorCode`，`PermissionDeniedError` 提供 `fields.manifestName` 和 `fields.denied`。
+`DougongError` 提供错误码、不可变的 `details` 和可选的原始 `cause`。`ConfigurationValidationError.code` 固定为 `CONFIGURATION_INVALID`，`issues` 列出校验问题。`PlatformError` 保留传入的 `PlatformErrorCode` 字面量类型。`PermissionDeniedError.code` 固定为 `PERMISSION_DENIED`，`fields.manifestName` 和 `fields.denied` 标明被拒的清单和权限。
 
 `DougongError` 构造时校验声明的详情字段。修订号必须是非负安全整数，安装列表和依赖路径的成员必须是字符串。未知字段或无效值会抛出 TypeError。记录外部错误时忽略无效的详情字段。
 

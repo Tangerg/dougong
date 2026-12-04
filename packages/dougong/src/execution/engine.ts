@@ -3,9 +3,7 @@ import {
   DougongError,
   isCancellationReason,
   quarantinedHost,
-  hostBusyCode,
   hostQuarantinedCode,
-  serviceUnavailableCode,
   transitionFailedCode,
 } from "../errors/dougong-error.js";
 import { FailureGroup, RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
@@ -54,6 +52,8 @@ import { ExecutionTransition } from "./transition.js";
 type FailurePhase = "stop" | "prepare" | "restore" | "publish" | "release";
 
 const quarantineFailureMessage = "Execution could not establish a healthy state";
+const hostBusyCode = "HOST_BUSY";
+const serviceUnavailableCode = "SERVICE_UNAVAILABLE";
 
 const transitionPhase = { start: "starting", stop: "stopping", change: "changing" } as const;
 

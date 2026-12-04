@@ -1,12 +1,7 @@
 import { walkDependencies } from "../primitives/walk-dependencies.js";
 import type { ContractKind } from "../contracts/contracts.js";
 import { rememberContractKind, type ContractRegistry } from "../contracts/contract-registry.js";
-import {
-  DougongError,
-  serviceConflictCode,
-  serviceCycleCode,
-  serviceMissingCode,
-} from "../errors/dougong-error.js";
+import { DougongError } from "../errors/dougong-error.js";
 import type {
   GraphDeclaration,
   InstallationRecord,
@@ -155,7 +150,7 @@ function collectProviders(
       const previous = providers.get(id);
       if (previous) {
         throw new DougongError(
-          serviceConflictCode,
+          "SERVICE_CONFLICT",
           `Service '${id}' is provided by both '${previous.id}' and '${installation.id}'`,
           {
             details: {
@@ -195,7 +190,7 @@ function bindRequirements(
         dependencies.push({ alias, contract, optional: true, provider });
       } else if (!provider) {
         throw new DougongError(
-          serviceMissingCode,
+          "SERVICE_MISSING",
           `Installation '${installation.id}' requires missing Service '${contract}'`,
           { details: { outcome: "rejected", installation: installation.id, contract } },
         );
@@ -234,7 +229,7 @@ function dependencyLayers(
       // Bindings walk consumer to provider. Diagnostics trace provider to consumer.
       const path = records.map((record) => record.id).reverse();
       throw new DougongError(
-        serviceCycleCode,
+        "SERVICE_CYCLE",
         `Installation dependency cycle: ${path.join(" -> ")}`,
         {
           details: { outcome: "rejected", dependencyPath: path },

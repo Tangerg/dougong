@@ -1,6 +1,6 @@
 # Error codes
 
-Failures reject with structured errors. `DougongError` exposes `code`, immutable `details` and an optional original `cause`. `ConfigurationValidationError` additionally exposes serializable validation issues. `PlatformError` uses `PlatformErrorCode`; `PermissionDeniedError` exposes `fields.manifestName` and `fields.denied`.
+`DougongError` exposes an error code, immutable `details` and an optional original `cause`. `ConfigurationValidationError.code` is always `CONFIGURATION_INVALID`, and `issues` lists the validation failures. `PlatformError` preserves the supplied `PlatformErrorCode` literal type. `PermissionDeniedError.code` is always `PERMISSION_DENIED`, and `fields.manifestName` and `fields.denied` identify the manifest and denied permissions.
 
 The `DougongError` constructor validates the declared detail fields. Revision numbers must be nonnegative safe integers, and installation and dependency paths must contain strings. Unknown fields and invalid values throw a TypeError. Recording an external error omits malformed detail fields.
 

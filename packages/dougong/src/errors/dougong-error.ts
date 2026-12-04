@@ -3,34 +3,11 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
 import { assertTrimmedText } from "../primitives/text.js";
 
-export const changeConflictCode = "CHANGE_CONFLICT";
-export const changeConsumedCode = "CHANGE_CONSUMED";
-export const changeForeignCode = "CHANGE_FOREIGN";
 const configurationInvalidCode = "CONFIGURATION_INVALID";
-export const contractConflictCode = "CONTRACT_CONFLICT";
 export const contributionUnavailableCode = "CONTRIBUTION_UNAVAILABLE";
-export const eventBeforeCommitCode = "EVENT_BEFORE_COMMIT";
-export const groupConflictCode = "GROUP_CONFLICT";
-export const groupForeignCode = "GROUP_FOREIGN";
-export const groupUncommittedCode = "GROUP_UNCOMMITTED";
-export const hostBusyCode = "HOST_BUSY";
 export const hostQuarantinedCode = "HOST_QUARANTINED";
-export const installationConflictCode = "INSTALLATION_CONFLICT";
-export const installationForeignCode = "INSTALLATION_FOREIGN";
-export const installationUncommittedCode = "INSTALLATION_UNCOMMITTED";
 export const lifetimeDisposedCode = "LIFETIME_DISPOSED";
-export const planConsumedCode = "PLAN_CONSUMED";
-export const planForeignCode = "PLAN_FOREIGN";
-export const planStaleCode = "PLAN_STALE";
-export const providesInvalidCode = "PROVIDES_INVALID";
-export const serviceConflictCode = "SERVICE_CONFLICT";
-export const serviceCycleCode = "SERVICE_CYCLE";
-export const serviceMissingCode = "SERVICE_MISSING";
-export const serviceUnavailableCode = "SERVICE_UNAVAILABLE";
-export const shutdownTimeoutCode = "SHUTDOWN_TIMEOUT";
 export const transitionFailedCode = "TRANSITION_FAILED";
-
-export const configurationPhase = "configuration";
 
 // One schema serves both strict construction and lenient diagnostic recording.
 const detailKinds = Object.freeze({
@@ -167,7 +144,7 @@ export function isRestoredCancellation(signal: AbortSignal, error: unknown): boo
   );
 }
 
-export class ConfigurationValidationError extends DougongError {
+export class ConfigurationValidationError extends DougongError<typeof configurationInvalidCode> {
   override name = "ConfigurationValidationError";
   readonly issues: ReadonlyArray<ValidationIssue>;
 

@@ -1,11 +1,4 @@
-import {
-  DougongError,
-  changeConflictCode,
-  groupConflictCode,
-  groupUncommittedCode,
-  installationUncommittedCode,
-  installationConflictCode,
-} from "../errors/dougong-error.js";
+import { DougongError } from "../errors/dougong-error.js";
 import type { ContractRegistry } from "../contracts/contract-registry.js";
 import { InstallationGraph } from "./installation-graph.js";
 import type { ChangeOperation } from "./change-set.js";
@@ -20,6 +13,9 @@ import {
   type PlanReport,
   type PreparedTransition,
 } from "./plan.js";
+
+const changeConflictCode = "CHANGE_CONFLICT";
+const groupUncommittedCode = "GROUP_UNCOMMITTED";
 
 export interface CompositionState {
   readonly revision: number;
@@ -159,7 +155,7 @@ class CompositionDraft {
 
   #createGroup(group: Group, parent: Group | undefined) {
     if (this.groups.has(group.id))
-      throw new DougongError(groupConflictCode, "Group id is already installed: " + group.id);
+      throw new DougongError("GROUP_CONFLICT", "Group id is already installed: " + group.id);
     this.#requireGroup(parent);
     this.groups.set(group.id, group);
   }
@@ -173,7 +169,7 @@ class CompositionDraft {
   #install(record: InstallationRecord, declaration: GraphDeclaration) {
     if (this.#ids.has(record.id))
       throw new DougongError(
-        installationConflictCode,
+        "INSTALLATION_CONFLICT",
         "Installation id is already installed: " + record.id,
       );
     this.#requireGroup(record.group);
@@ -186,7 +182,7 @@ class CompositionDraft {
     const declaration = this.declarations.get(record);
     if (!declaration)
       throw new DougongError(
-        installationUncommittedCode,
+        "INSTALLATION_UNCOMMITTED",
         "Installation is not committed: " + record.id,
       );
     return declaration;

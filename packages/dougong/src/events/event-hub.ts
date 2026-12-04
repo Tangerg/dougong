@@ -1,9 +1,5 @@
 import { captureContract, type ContractIdentity, type Event } from "../contracts/contracts.js";
-import {
-  DougongError,
-  eventBeforeCommitCode,
-  lifetimeDisposedCode,
-} from "../errors/dougong-error.js";
+import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Publication } from "../lifetime/resource.js";
 
@@ -93,7 +89,7 @@ class EventScope implements EventOperations {
     const { identity, binding } = this.#enter(token);
     if (!binding.owner.published) {
       throw new DougongError(
-        eventBeforeCommitCode,
+        "EVENT_BEFORE_COMMIT",
         "Candidate setup cannot emit into the committed event graph",
       );
     }

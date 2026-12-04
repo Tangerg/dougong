@@ -12,6 +12,8 @@ import {
   defineManifest,
   importPlugin,
   memoryLoader,
+  PlatformError,
+  type PermissionDeniedError,
   type ActivationBlocker,
   type Artifact,
   type ArtifactOrigin,
@@ -23,6 +25,9 @@ import {
   type Registration,
   type RegistrationSnapshot,
 } from "@dougongjs/platform";
+
+expectTypeOf(new PlatformError("PLATFORM_BUSY", "occupied").code).toEqualTypeOf<"PLATFORM_BUSY">();
+expectTypeOf<PermissionDeniedError["code"]>().toEqualTypeOf<"PERMISSION_DENIED">();
 
 // @ts-expect-error Denials must throw or reject so a false result cannot open admission.
 assertType<Authorizer>(() => false);

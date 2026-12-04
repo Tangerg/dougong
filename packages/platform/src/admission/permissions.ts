@@ -16,7 +16,7 @@ export type Authorizer = (
   signal: AbortSignal,
 ) => Awaitable<void>;
 
-export class PermissionDeniedError extends PlatformError {
+export class PermissionDeniedError extends PlatformError<typeof permissionDeniedCode> {
   override readonly name: string = "PermissionDeniedError";
   readonly [RecordedFailure.fields]: {
     readonly manifestName: string;

@@ -1,9 +1,4 @@
-import {
-  DougongError,
-  planConsumedCode,
-  planForeignCode,
-  planStaleCode,
-} from "../errors/dougong-error.js";
+import { DougongError } from "../errors/dougong-error.js";
 import type { BindingReport, InstallationGraph, InstallationLayers } from "./installation-graph.js";
 import { PendingInstallations, type InstallationRecord } from "./installation.js";
 import type { Group, InstallationOrigin } from "./declarations.js";
@@ -84,7 +79,7 @@ export interface CompiledChange {
 }
 
 export function stalePlan(expectedRevision: number, stateRevision: number) {
-  return new DougongError(planStaleCode, "Host state changed during or after planning", {
+  return new DougongError("PLAN_STALE", "Host state changed during or after planning", {
     details: { outcome: "rejected", expectedRevision, stateRevision },
   });
 }
@@ -136,9 +131,9 @@ export class PlanAuthority {
   read(plan: Plan, revision: number): PreparedTransition | null {
     const issued = this.#issued.get(plan);
     if (issued === undefined)
-      throw new DougongError(planForeignCode, "Plan was not issued by this Host");
+      throw new DougongError("PLAN_FOREIGN", "Plan was not issued by this Host");
     if (issued === "consumed")
-      throw new DougongError(planConsumedCode, "Plan has already been consumed");
+      throw new DougongError("PLAN_CONSUMED", "Plan has already been consumed");
     const prepared = this.#current?.prepared.get(plan);
     if (prepared === undefined) {
       this.consume(plan);

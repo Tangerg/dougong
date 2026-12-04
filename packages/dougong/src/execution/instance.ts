@@ -1,5 +1,5 @@
 import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
-import { DougongError, providesInvalidCode } from "../errors/dougong-error.js";
+import { DougongError } from "../errors/dougong-error.js";
 import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
@@ -129,7 +129,7 @@ export class Instance {
   #provide(output: unknown, signal: AbortSignal) {
     const { provides } = this.#declaration.plugin.contracts;
     const invalidOutput = (message: string, options?: ErrorOptions) =>
-      new DougongError(providesInvalidCode, message, {
+      new DougongError("PROVIDES_INVALID", message, {
         ...options,
         details: { installation: this.installation.id },
       });
