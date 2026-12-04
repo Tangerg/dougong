@@ -245,6 +245,70 @@ it("keeps schema export separate from Plan validation and execution", async () =
   await host.stop();
 });
 
+it("keeps validation and descriptions bound to the declared schema until the Plugin is replaced", async () => {
+  let lookups = 0;
+  const converter = {
+    input() {
+      expect(this).toBe(converter);
+      return { title: "first" };
+    },
+    output() {
+      return { type: "number" };
+    },
+  };
+  const standard = {
+    version: 1 as const,
+    vendor: "first",
+    validate(input: unknown) {
+      expect(this).toBe(standard);
+      return { value: Number(input) + 1 };
+    },
+    jsonSchema: converter,
+  };
+  const schema: StandardSchemaV1<string, number> & StandardJSONSchemaV1<string, number> = {
+    get "~standard"() {
+      lookups++;
+      return standard;
+    },
+  };
+  const seen: number[] = [];
+  const plugin = definePlugin({
+    name: "changing-schema",
+    configuration: schema,
+    setup(_context, value) {
+      seen.push(value);
+    },
+  });
+  const composed = definePlugin({ ...plugin, name: "composed" });
+  expect(composed.configuration).toBe(plugin.configuration);
+  standard.vendor = "second";
+  standard.validate = () => ({ value: 77 });
+  converter.input = () => ({ title: "second" });
+  const next = definePlugin({ ...plugin, configuration: schema });
+  const host = createHost();
+  const change = host.change();
+  const installation = change.install("sample", { plugin, configuration: "4" });
+  await host.apply(await host.plan(change));
+  await host.start();
+  try {
+    expect(describePlugin(plugin).configuration).toMatchObject({
+      vendor: "first",
+      input: { title: "first" },
+    });
+    expect(describePlugin(next).configuration).toMatchObject({
+      vendor: "second",
+      input: { title: "second" },
+    });
+    const replacement = host.change();
+    replacement.replace(installation, { plugin: next, configuration: "4" });
+    await host.apply(await host.plan(replacement));
+    expect(seen).toEqual([5, 77]);
+    expect(lookups).toBe(2);
+  } finally {
+    await host.stop();
+  }
+});
+
 it("rejects a malformed optional JSON Schema protocol at declaration capture", () => {
   const declaration = {
     name: "description.invalid-exporter",

@@ -4,6 +4,8 @@ Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages 
 
 Read the plugin name as `entry.plugin.name` in Host installation snapshots and in a Plan operation’s `before/after` declaration. To obtain the former installation arrays of contract IDs, use `entry.plugin.requires.map(({ id }) => id)` and `entry.plugin.provides.map(({ id }) => id)`. Each requirement also carries its alias, kind and optionality. Plugin instance contexts expose their name as `metadata.pluginName`.
 
+`definePlugin` captures the Standard Schema vendor, validator and JSON Schema exporters when the Plugin is declared. To update them, declare a Plugin with the new `configuration` schema and publish it with `change.replace(installation, { plugin, configuration: input })`. Keep the original schema to call vendor-specific methods. The Plugin exposes the frozen standard protocol through `plugin.configuration`.
+
 ## Use one declaration for installation and replacement
 
 Move the installation ID to the first argument and the optional Group to the third. Put the Plugin, its configuration and its origin in the declaration passed to either command. Replace stored `InstallationArguments<P>` tuples, `InstallationOptions<P>` and `InstallationReplacement<P>` with `InstallationDeclaration<P>`. Pass a declaration object directly to a generic adapter.

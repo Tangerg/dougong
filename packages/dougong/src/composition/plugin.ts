@@ -168,7 +168,7 @@ export interface PluginContractDescriptor {
 
 export interface CapturedPlugin {
   readonly contracts: PluginContractDescriptor;
-  readonly configuration: PluginSchema<unknown, unknown> | undefined;
+  readonly configuration: PluginSchema<unknown, unknown>["~standard"] | undefined;
   readonly setup: (
     context: InstanceContext,
     configuration: unknown,
@@ -248,34 +248,56 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
       requires: Object.freeze(contracts.requirements),
       provides: Object.freeze(contracts.provisions),
     }),
-    configuration: capturedSchema,
+    configuration: capturedSchema?.["~standard"],
     setup: setup as CapturedPlugin["setup"],
   });
   return authored as AnyPlugin;
 }
 
+// Reusing a captured schema when composing Plugins also preserves the original method receivers.
+const capturedSchemas = new WeakSet<object>();
+
 function captureSchema(value: unknown, name: string): PluginSchema<unknown, unknown> {
-  const standard = (
-    value as
-      | { readonly "~standard"?: Partial<PluginSchema<unknown, unknown>["~standard"]> }
-      | null
-      | undefined
-  )?.["~standard"];
-  if (
-    standard?.version !== 1 ||
-    typeof standard.vendor !== "string" ||
-    typeof standard.validate !== "function"
-  )
+  type Schema = PluginSchema<unknown, unknown>;
+  if (capturedSchemas.has(value as object)) return value as Schema;
+  const standard = (value as { readonly "~standard"?: Partial<Schema["~standard"]> } | null)?.[
+    "~standard"
+  ];
+  const { version, vendor, validate } = standard ?? {};
+  if (version !== 1 || typeof vendor !== "string" || typeof validate !== "function")
     throw new TypeError(`Plugin '${name}' configuration must implement Standard Schema V1`);
-  const { jsonSchema } = standard;
-  if (
-    jsonSchema !== undefined &&
-    (typeof jsonSchema?.input !== "function" || typeof jsonSchema.output !== "function")
-  )
-    throw new TypeError(
-      `Plugin '${name}' jsonSchema must implement Standard JSON Schema input/output exporters`,
-    );
-  return value as PluginSchema<unknown, unknown>;
+
+  const converter = standard?.jsonSchema;
+  let jsonSchema: StandardJSONSchemaV1.Converter | undefined;
+  if (converter !== undefined) {
+    const input = converter?.input;
+    const output = converter?.output;
+    if (typeof input !== "function" || typeof output !== "function")
+      throw new TypeError(
+        `Plugin '${name}' jsonSchema must implement Standard JSON Schema input/output exporters`,
+      );
+    jsonSchema = Object.freeze({
+      input: bindSchemaMethod(input, converter),
+      output: bindSchemaMethod(output, converter),
+    });
+  }
+  const schema = Object.freeze({
+    "~standard": Object.freeze({
+      version,
+      vendor,
+      validate: bindSchemaMethod(validate, standard),
+      ...(jsonSchema && { jsonSchema }),
+    }),
+  });
+  capturedSchemas.add(schema);
+  return schema;
+}
+
+function bindSchemaMethod<Args extends unknown[], Result>(
+  method: (...args: Args) => Result,
+  receiver: unknown,
+): (...args: Args) => Result {
+  return (...args) => Reflect.apply(method, receiver, args);
 }
 
 class PluginContracts {

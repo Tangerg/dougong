@@ -38,7 +38,7 @@ export function describePlugin(
     input.jsonSchemaTarget === undefined ? defaultJSONSchemaTarget : input.jsonSchemaTarget;
   assertTrimmedText(target, "JSON Schema target");
   const declaration = requireCapturedPlugin(plugin);
-  const schema = declaration.configuration?.["~standard"];
+  const schema = declaration.configuration;
   let configuration: PluginConfigurationDescriptor;
   if (!schema) configuration = Object.freeze({ status: "schemaAbsent" });
   else if (!schema.jsonSchema)

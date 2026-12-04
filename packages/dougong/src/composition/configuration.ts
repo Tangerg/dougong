@@ -80,14 +80,14 @@ export function captureConfigurationRecord(
 
 // Validation is application code: a newer revision detaches this Plan from a validator that never settles.
 export async function resolvePluginConfiguration(
-  schema: StandardSchemaV1<unknown, unknown> | undefined,
+  schema: StandardSchemaV1.Props<unknown, unknown> | undefined,
   input: ConfigurationValue | undefined,
   installationId: string,
   validity: AbortSignal,
 ): Promise<ConfigurationValue | undefined> {
   validity.throwIfAborted();
   if (!schema) return input;
-  const result = await waitForResult(validity, () => schema["~standard"].validate(input));
+  const result = await waitForResult(validity, () => schema.validate(input));
   validity.throwIfAborted();
   const { issues } = result;
   if (issues) {

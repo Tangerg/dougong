@@ -4,6 +4,8 @@
 
 在 Host 安装快照和计划操作的 `before/after` 中，用 `entry.plugin.name` 读取插件名。原安装快照上的契约 ID 数组改为 `entry.plugin.requires.map(({ id }) => id)` 和 `entry.plugin.provides.map(({ id }) => id)`。每个依赖项还提供别名、种类和可选性。插件运行上下文中的 `metadata.pluginName` 继续表示当前实例的插件名。
 
+`definePlugin` 在声明时捕获 Standard Schema 的 `vendor`、`validate` 和 JSON Schema 导出方法。需要更换这些方法时，用新的 `configuration` 调用 `definePlugin`，再用 `change.replace(installation, { plugin, configuration: input })` 发布。需要调用供应商专有方法时保留原 schema 对象；`plugin.configuration` 提供冻结的标准协议。
+
 ## 首次安装与替换共用一份声明
 
 首次安装把 ID 放在第一个参数，可选 Group 放在第三个参数。插件、配置和来源放在同一份声明里，安装和替换都接受它。原来保存的 `InstallationArguments<P>` 元组、`InstallationOptions<P>` 和 `InstallationReplacement<P>` 改用 `InstallationDeclaration<P>`。泛型调用方可以直接转发声明对象。
