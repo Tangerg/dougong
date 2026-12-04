@@ -591,3 +591,42 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 在 Node 24.22.2、pnpm 10.14.0 上，`VITEST_MAX_WORKERS=1 pnpm check` 通过 100 个测试文件、1,290 项测试及覆盖率门槛，随后通过架构检查、12 个示例、声明、Node 和三款浏览器的打包消费者及文档构建。首次双 worker 运行中的 9,000 层交付图用例超过原有 5 秒限制；单独复跑及完整串行门禁均通过。
 
 Node 24.22.0 和 26.10.0 分别通过 24 份依赖图的顺序对照，并从公开包入口验证过期计划的拒绝、注册快照身份以及正常准入与移除。原有 `diagrams/` 和 `examples/dist/` 共 61 个文件的路径与 SHA-256 一致。包 README 和架构参考在 `006783c` 完成复核。公开迁移示例见[0.16 迁移指南](../docs/guide/migrating-to-0.16.md)。
+
+## 第二十二轮
+
+在原工作树 `/Users/tangerg/Desktop/dougong` 的本地 `main` 上，从 `78335e6aa371b3b31285588ed623582e03eb95a4` 开始。调查、改动、验证和复审均由当前 agent 完成。
+
+| 提交 | 收回的职责 | 公开入口的结果 |
+| --- | --- | --- |
+| `df68688` | Core 服务规划与 Platform 清单规划共用 `walkDependencies` 的深度优先遍历。依赖分层、清单范围和报错方向由各域决定。 | 8,000 节点服务环与 9,000 层清单链通过。五个相关文件共 101 项测试，12 个构建后示例全部跑通。 |
+| `4bb2406` | `RecordedFailure.capture` 统一计算整棵错误树的条目和文本额度。重复异常只展开一次，校验问题、字段和原因共用额度。 | 15 个实际异常的聚合 JSON 从 1,982,392 个字符降到 1,873 个。12,000 层原因在 Registration 中可以序列化，激活回执保有原始 Loader 异常。相关测试 148 项。 |
+| `5c3ad25` | 快照发布器持有上次成功的值及失效版本。删除 Platform 对整份 Host 快照的持有和读取。 | 创建 Platform 后连续读取汇总视图 100 次，完整 Host 读取从 101 次降到 0 次。先于 Platform 收到通知的 Host 观察者也能读到当前状态。相关测试 262 项。 |
+| `72c65e7` | 隔离状态持有一份有界失败列表。删除每次清理失败对旧聚合的包装和重录，健康状态的诊断直接保存数据。 | 真实 Host 的延迟释放使列表从 1 项增至 2 项。首项身份与图修订号都保持稳定，旧快照仍有 1 项。Core 的 556 项测试通过。 |
+| `4cb1fcc` | 在诊断捕获处复制文本，包括自定义字段键。保留 UTF-16 前缀的快照时，原字符串可以回收。 | 只保留四条各 4 MiB 消息的诊断时，Node 24.22.2 上 GC 后的堆增量从 16.01 MiB 降到 0.27 MiB。普通双层异常捕获的本机微基准从约 0.74 增至 3.33 微秒。Node 和三款浏览器的打包消费者验证了实际文本前缀。 |
+| `4b3e249` | 依赖遍历统一负责同步回调与异常退出。清理顺序覆盖根迭代器。 | 实际构建入口原来按根、叶、父退出，现按叶、父、根退出。异步回调在类型和运行时被拒绝，初始错误对象不被清理错误覆盖。相关测试 104 项。 |
+| `b805773` | 自定义错误字段通过当前 Core 导出的 `RecordedFailure.fields` 声明，删除专用于跨 Core 副本的全局符号键。 | 真实权限拒绝仍公开清单名和权限。普通异常上通过旧全局键写入的字段被忽略。70 项用例通过，并从构建入口核验权限拒绝与跨 Realm 原生错误。 |
+
+修改依赖环的发现或遍历退出规则，现在只需修改 `walkDependencies`。修改清单的版本约束仍在 Platform，修改同层安装的启动顺序仍在 Core。复扫了三个运行包、共享原语、示例、双语文档、构建和发布工具。Reactive 的依赖失效传播以及运行中代次的退出等待各自管理存活资源，保留独立实现。Catalog 对已删除修订的占位防止重用版本名，对句柄身份的校验防止外来对象进入本地选择。浏览器缺少原生资源释放符号时，Core 和独立发行的 Reactive 仍须遵循同一释放协议。
+
+受控调用方、类型和双语指南已同步更新。定制 Host 诊断适配器要转发 `version: host.diagnostics.version`。诊断根节点使用 `truncated` 标识超额，重复节点使用 `repeated` 标识已记录的异常。整份记录采用 256 个条目及 65,536 个 UTF-16 码元的应用文本。原始命令错误可用于读取完整内容。Flame 的 `apps/web` 使用 0.15.0 的 Core 与 Reactive，并以零参数读取函数构造 SnapshotPublisher。Planet 的 `frontend` 使用 Core 0.5.0。只读检查两处源码均未检出旧全局字段键。本轮不涉及持久化格式或个人数据迁移。[0.16 迁移指南](../docs/guide/migrating-to-0.16.md)
+
+在 Node 24.22.0 和 26.10.0 的发行二进制上，分别从构建入口验证了 Host 与 Platform、依赖遍历异常退出、错误树序列化、迟到清理和字符串回收。原有 `diagrams/` 与 `examples/dist/` 的 61 个文件逐项校验路径和 SHA-256。
+
+集成门禁在 Node 24.22.2 和 pnpm 10.14.0 上通过 101 个测试文件、1,299 项测试及覆盖率门槛。架构检查记录零依赖环。12 个示例、四个入口的发行声明、Node 与 Chromium、Firefox、WebKit 的打包消费者、双语站点构建均通过。复跑命令为 `VITEST_MAX_WORKERS=1 pnpm check`。从仓库根运行 `pnpm build` 后，可用以下独立进程复测文本保留。具体堆差随引擎与 GC 波动。
+
+```sh
+node --expose-gc --input-type=module <<'JS'
+import { RecordedFailure } from "./packages/dougong/dist/index.js";
+function heap() {
+  for (let i = 0; i < 4; i++) global.gc();
+  return process.memoryUsage().heapUsed;
+}
+function capture(i) {
+  const message = String.fromCharCode(65 + i).repeat(4 * 1024 * 1024);
+  return RecordedFailure.capture(Object.assign(new Error(message), { stack: "s" }));
+}
+const before = heap();
+const retained = Array.from({ length: 4 }, (_, i) => capture(i));
+console.log((heap() - before) / 2 ** 20, retained.map(item => item.message.length));
+JS
+```
