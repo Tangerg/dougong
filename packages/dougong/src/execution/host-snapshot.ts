@@ -1,5 +1,5 @@
 import { requiredContract } from "../contracts/contracts.js";
-import type { RecordedFailure } from "../errors/recorded-failure.js";
+import type { ErrorSnapshot } from "../errors/recorded-failure.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import type { HostSnapshot, HostStatus, InstallationSnapshot } from "../inspection/diagnostics.js";
 import type { CommittedState } from "./committed-state.js";
@@ -12,7 +12,7 @@ export interface ExecutionFacts {
   readonly state: CommittedState;
   readonly changing: ReadonlySet<InstallationRecord> | undefined;
   readonly unresolved: ReadonlyArray<Instance>;
-  readonly failure: RecordedFailure | undefined;
+  readonly failure: ErrorSnapshot | undefined;
 }
 
 type InstallationExecution =
@@ -83,6 +83,6 @@ export function projectHostSnapshot(facts: ExecutionFacts): HostSnapshot {
         }),
       ),
     ),
-    error: facts.failure?.snapshot,
+    error: state.phase === "quarantined" ? state.failures.snapshot : facts.failure,
   });
 }

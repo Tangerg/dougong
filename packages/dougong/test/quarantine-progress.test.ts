@@ -400,10 +400,16 @@ it("preserves a deferred branch's failure when the first quarantine report is st
     await expect(early[Symbol.asyncDispose]()).rejects.toBe(initialFailure);
     const revision = host.stateRevision;
     await cleanupEntered.promise;
+    const initialDiagnostic = host.diagnostics.get().error!;
     resumeBorrow.resolve();
     await borrowing;
     await deferredReported.promise;
     expect(report).toHaveBeenCalledOnce();
+    const diagnostic = host.diagnostics.get().error!;
+    expect(diagnostic.errors?.[0]).toBe(initialDiagnostic.errors?.[0]);
+    expect(diagnostic.errors).toHaveLength(2);
+    expect(JSON.stringify(diagnostic.errors?.[1])).toContain(deferredFailure.message);
+    expect(initialDiagnostic.errors).toHaveLength(1);
     expect(JSON.stringify(host.diagnostics.get().error)).toContain(deferredFailure.message);
 
     resumeCleanup.resolve();

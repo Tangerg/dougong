@@ -18,6 +18,8 @@
 
 贡献视图的 ID 来自已提交集合的快照，不保证借用瞬间仍可用。已有贡献更新后等待批次发布时，`view.get()` 仍可能包含其 ID，而 `view.use()` 会以 `CONTRIBUTION_UNAVAILABLE` 拒绝。等待 `view.subscribe()` 的发布通知后重新读取并借用；不要把暂未发布等同于永久删除，也不要忙重试。若所有者已经封闭，借用还可能以 `LIFETIME_DISPOSED` 拒绝，此时应按所属 Lifetime 或 Host 的退出状态处理。
 
+从 `host.diagnostics.get().error?.errors` 读取隔离期间报告的各次失败。迟到的失败追加到同一列表，每次失败保留自己的原因链。先前取得的快照继续持有原列表和条目。整个隔离记录共用一份诊断额度。
+
 | 错误码 | 含义与处理 |
 | --- | --- |
 | `ACTIVATION_FAILED` | 激活执行失败；检查 cause 与 Core 的结构化执行结果。 |

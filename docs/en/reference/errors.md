@@ -18,6 +18,8 @@ The `error` and `suppressed` fields of `ErrorSnapshot` are either both present o
 
 Contribution IDs describe the committed collection snapshot, not guaranteed availability at the moment of borrowing. While an existing contribution update awaits batch publication, `view.get()` can still contain its ID and `view.use()` rejects with `CONTRIBUTION_UNAVAILABLE`. Reread and borrow after a publication notification from `view.subscribe()`; pending publication does not mean permanent removal and does not justify a busy retry loop. A closed owner can also reject borrowing with `LIFETIME_DISPOSED`; handle that according to the owning Lifetime or Host's shutdown state.
 
+Read `host.diagnostics.get().error?.errors` for the failures reported during a quarantine. Each additional failure is appended to that list, including its own nested causes. Earlier snapshots keep their original list and entries. The list shares the diagnostic capture budget across updates.
+
 | Code | Meaning and response |
 | --- | --- |
 | `ACTIVATION_FAILED` | Activation execution failed; inspect cause and the structured Core outcome. |

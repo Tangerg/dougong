@@ -96,6 +96,8 @@ The `onChange` callback of `retainContributions(source, select, onChange)` is th
 
 Declarations, options and configuration must still be plain data records, but Core no longer pays extra for suspicious input: accessor properties are read like ordinary fields, symbol keys and non-enumerable properties are ignored, and configuration has no nesting limit. Read `snapshot.truncated` at the root for omitted diagnostic data. A repeated reference, including a cycle, carries the original name, message, optional code and `repeated: true`. Inspect the original command rejection for full data.
 
+Read successive quarantine failures from `host.diagnostics.get().error?.errors` in reporting order. The first item keeps its identity when later failures arrive.
+
 ## Adjust reporting shapes
 
 A Host diagnostics adapter must forward `version: host.diagnostics.version` alongside `get` and `subscribe`. This version counts invalidations, including activity between graph commits. Continue to use `host.stateRevision` to identify a committed graph.

@@ -8,7 +8,7 @@ import {
   serviceUnavailableCode,
   transitionFailedCode,
 } from "../errors/dougong-error.js";
-import { RecordedFailure } from "../errors/recorded-failure.js";
+import { FailureGroup, RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import {
   captureContract,
   captureRequirement,
@@ -72,7 +72,7 @@ export class Engine {
   #state: CommittedState;
   #transition: ExecutionTransition | undefined;
   // Diagnostics of the last failed transition: a commit clears it, but never advances because of it.
-  #failure: RecordedFailure | undefined;
+  #lastTransitionFailure: ErrorSnapshot | undefined;
   // Includes unpublished and restoring generations until their actual Lifetime disposal succeeds.
   readonly #owned = new Set<Instance>();
   #quarantineWork: Promise<DougongError> | undefined;
@@ -397,7 +397,7 @@ export class Engine {
     const affected = installationIds(prepared.affected);
     if (previous.phase === "stopped") {
       // The committed graph is unchanged, so a failed start records diagnostics without a revision.
-      this.#failure = new RecordedFailure(failure);
+      this.#lastTransitionFailure = RecordedFailure.capture(failure);
       return this.#transitionError("Startup failed", failure, "restored", affected, "prepare");
     }
     for (const candidate of candidates) instances.delete(candidate.installation);
@@ -479,9 +479,9 @@ export class Engine {
       transition.checkpoint();
       writer.commit();
       transition.close();
-      const recorded = new RecordedFailure(error);
+      const recorded = RecordedFailure.capture(error);
       this.#advance({ ...previous, instances });
-      this.#failure = recorded;
+      this.#lastTransitionFailure = recorded;
       this.#publishAffected(instances, failed.affected);
     } catch (restoreError) {
       transition.close();
@@ -498,7 +498,7 @@ export class Engine {
         ? { phase: "stopped" as const }
         : { phase: "running" as const, instances }),
     });
-    this.#failure = undefined;
+    this.#lastTransitionFailure = undefined;
     this.#requireHealthy();
     if (instances && prepared.affected.size) this.#publishAffected(instances, prepared.affected);
   }
@@ -573,6 +573,7 @@ export class Engine {
       );
     }
     const previous = this.#state;
+    const failures = new FailureGroup(quarantineFailureMessage);
     const remaining = [...this.#owned];
     const affectedInstallations = prepared
       ? installationIds(prepared.affected)
@@ -582,7 +583,7 @@ export class Engine {
       const cause = new AggregateError([...errors, ...cleanupErrors], quarantineFailureMessage);
       // Cleanup completion refines diagnostics; it cannot grant another committed revision.
       if (cleanupErrors.length) {
-        this.#appendFailures(cleanupErrors);
+        failures.append(cleanupErrors);
         this.#notify();
       }
       return this.#transitionError(
@@ -603,26 +604,22 @@ export class Engine {
     for (const instance of remaining) instance.lifetime.block();
     this.#advance({
       phase: "quarantined",
+      failures,
       groups: previous.groups,
       graph: previous.graph,
     });
-    this.#failure = new RecordedFailure(new AggregateError(errors, quarantineFailureMessage));
+    this.#lastTransitionFailure = undefined;
+    failures.append(errors);
     this.#notify();
     return work;
   }
 
-  #appendFailures(errors: ReadonlyArray<unknown>) {
-    this.#failure = new RecordedFailure(
-      new AggregateError([this.#failure, ...errors], quarantineFailureMessage),
-    );
-  }
-
   #reportReleaseFailure(instance: Instance, error: unknown) {
-    if (!this.#isQuarantined()) {
+    if (this.#state.phase !== "quarantined") {
       void this.#quarantine([error], undefined, "release").then(this.reportError, this.reportError);
       return;
     }
-    this.#appendFailures([error]);
+    this.#state.failures.append([error]);
     this.#notify();
     this.reportError(
       this.#transitionError(
@@ -704,7 +701,7 @@ export class Engine {
       state: this.#state,
       changing: this.#transition?.affected,
       unresolved: this.#isQuarantined() ? [...this.#owned] : [],
-      failure: this.#failure,
+      failure: this.#lastTransitionFailure,
     });
   }
 
