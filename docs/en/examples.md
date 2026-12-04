@@ -9,25 +9,23 @@ All examples live in root-level `examples/src` and consume public package entryp
 
 ## Stage 1 · Atoms {#stage-1}
 
-- 01 · Service and stable borrowing
-- 02 · Events and contributions
-- 03 · Structured resources
-- 04 · Reactive generations
+- [01 · Service and stable borrowing](https://github.com/Tangerg/dougong/blob/main/examples/src/01-service.ts)
+- [02 · Events and contributions](https://github.com/Tangerg/dougong/blob/main/examples/src/02-extension-event.ts)
+- [03 · Structured resources](https://github.com/Tangerg/dougong/blob/main/examples/src/03-lifetime.ts)
+- [04 · Reactive generations](https://github.com/Tangerg/dougong/blob/main/examples/src/04-reactive.ts)
 
 ## Stage 2 · Composition {#stage-2}
 
-- 05 · Configuration and failure
-- 06 · Contracts and groups
-- 07 · Read-only diagnostics
-- 08 · External code and lazy activation
+- [05 · Configuration and failure](https://github.com/Tangerg/dougong/blob/main/examples/src/05-configuration-failure.ts)
+- [06 · Contracts and groups](https://github.com/Tangerg/dougong/blob/main/examples/src/06-contracts-groups.ts)
+- [07 · Read-only diagnostics](https://github.com/Tangerg/dougong/blob/main/examples/src/07-diagnostics.ts)
+- [08 · External code and lazy activation](https://github.com/Tangerg/dougong/blob/main/examples/src/08-platform.ts)
 
 ## Stage 3 · Applications {#stage-3}
 
-- 09 · Planet media application
-- 10 · Lynx workbench
-- 11 · Declarative deployment
-- 12 · Module-graph invalidation
+- [09 · Planet media application](https://github.com/Tangerg/dougong/blob/main/examples/src/09-planet.ts)
+- [10 · Lynx workbench](https://github.com/Tangerg/dougong/blob/main/examples/src/10-lynx.ts)
+- [11 · Declarative deployment](https://github.com/Tangerg/dougong/blob/main/examples/src/11-declarative-plan.ts)
+- [12 · Module-graph invalidation](https://github.com/Tangerg/dougong/blob/main/examples/src/12-hot-module-replacement.ts)
 
-The application chapters preserve domain ownership: Planet borrows contributions during asynchronous resolution; Lynx exposes declarative command metadata and invokes handlers through owner borrowing; the deployment controller serializes complete requests in submission order, combining each request's additions, updates and removals into one Core Plan; the hot module replacement adapter supplies its own import graph and submits one affected activation set.
-
-Declarative deployment captures the desired Artifact array at submission before queuing selection, removal calculation and activation. The controller creates a dedicated Platform internally and exposes only Catalog, diagnostics, deployment and standard asynchronous disposal, preventing a second command path from rewriting selections within a request. The queue continues after a failed request. Platform owns selection and coordinates removal, Core owns committed implementations, and the application owns the Host. Loading, authorization and plugin callbacks cannot await a later request on the same controller because it would wait for the current request to finish.
+Declarative deployment processes complete requests in submission order. Each request selects a set of Artifacts and uses one activation for installations and removals. A loader, authorizer or setup callback must avoid waiting for a later request in the same queue. [Deployment controller source](https://github.com/Tangerg/dougong/blob/main/examples/src/deployment-controller.ts)

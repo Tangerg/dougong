@@ -1,30 +1,17 @@
 # 快速开始
 
-Dougong 是 TypeScript 的插件装配与资源生命周期内核。安装主包即可使用契约、插件、显式计划、Host 和 Lifetime。
+从 npm 安装 0.15.0 时，使用对应版本的示例。[0.15.0 快速开始](https://github.com/Tangerg/dougong/blob/v0.15.0/docs/guide/getting-started.md)
+
+以下示例使用开发分支的 API。要运行同一版本的示例，请在仓库根目录执行以下命令。
 
 ```sh
-pnpm add dougong
+pnpm install --frozen-lockfile
+pnpm examples
 ```
 
-```ts
-import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
+这段代码安装并启动一个提供问候服务的插件，借用服务得到 `Hello, Dougong`，然后释放 Host。[示例源码](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
 
-const GREETER = service<{ greet(name: string): string }>("application/greeter");
-const greeter = definePlugin({
-  name: "application.greeter",
-  provides: { greeter: GREETER },
-  setup() {
-    return { greeter: { greet: (name) => `Hello, ${name}` } };
-  },
-});
-const host = createHost({ name: "application" });
-const initial = host.change();
-initial.install("greeter", { plugin: greeter });
-await host.apply(await host.plan(initial));
-await host.start();
-const message = await host.use(GREETER, (service) => service.greet("Dougong"));
-await host[asyncDisposeSymbol]();
-```
+<!--@include: ../../packages/dougong/README.md#quickstart-->
 
 Service 的字符串 ID 是共享身份；其 TypeScript 类型描述值协议。Plugin 是可重复安装的声明，Installation 是带有稳定 ID 的安装位置，Instance 是一次执行产生的运行代次。应用通过 `host.use` 借用当前代次，回调返回的 Promise 完成后释放借用。
 

@@ -35,7 +35,7 @@ Core 只签发可执行的 Plan：声明不成立时，`host.plan()` 直接拒�
 
 执行阶段的取消以 `TRANSITION_FAILED`、`details.outcome: "restored"` 报告成功清理或恢复；不能完成清理或恢复时报告 `HOST_QUARANTINED`。原取消原因保留在失败原因中。提交前最后一次检查接受取消；开始发布后已经确定的提交结果不会被迟到取消改写。取消不能撤回外部 I/O。
 
-Use `isRestoredCancellation(signal, error)` to classify a restored transaction caused by that caller's cancellation. Use `isCancellationReason(signal, error)` for pre-execution cancellation. Do not unwrap arbitrary causes or replace a quarantine result with `signal.reason`. Classification does not retire the Host; keep waiting for the original lifecycle operations before taking over external resources.
+用 `isRestoredCancellation(signal, error)` 识别调用方取消且已恢复的事务，用 `isCancellationReason(signal, error)` 识别执行前取消。隔离结果需要单独处理。应用应等待原有生命周期操作结束，再决定能否接管外部资源。
 
 启动或变更尚未结算时，`stop()` 与 `host[Symbol.asyncDispose]()` 仍以 `HOST_BUSY` 拒绝，避免 setup 或清理回调等待自己。应用应先取消自己持有的执行请求，再等待其结果。
 
@@ -65,7 +65,7 @@ Plan 从候选图保存本次需要准备的依赖层。运行时，`candidates.
 
 这里承诺框架发布的原子可见性。插件已经发送的网络请求、写入的文件或外部系统副作用不会自动回滚。
 
-成功只有 Promise 正常完成这一种表达，`ApplyResult` 不再附加固定的成功字段。它返回实际状态修订和影响安装；空变更、重复 start 或重复 stop 不制造新的提交。错误的 `details.outcome` 描述失败后的状态，不是另一套成功返回协议。
+成功时读取 `ApplyResult.stateRevision` 和 `affectedInstallations`。空变更、重复 start 或重复 stop 保留原修订。拒绝时从错误的 `details.outcome` 读取失败后的状态。
 
 忙碌拒绝后，先等待当前工作完成。原 Plan 尚未消费且基线修订未变时，可以再次 apply；若已发生其他状态转换，则应根据当前状态重新规划。不要在被借用的服务回调内部等待会移除自身的变更。Plan 过期或已消费都不能通过复制报告重新获得权限。
 

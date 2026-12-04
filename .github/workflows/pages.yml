@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/pages.yml"
       - "docs/**"
+      - "packages/dougong/README.md"
       - "package.json"
       - "pnpm-lock.yaml"
       - "vitest.config.ts"

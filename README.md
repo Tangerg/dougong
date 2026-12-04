@@ -4,27 +4,7 @@
 
 TypeScript 插件装配内核：不可变计划、原子发布、结构化资源生命周期和可解释诊断。
 
-升级前请阅读[升级指南](./docs/guide/upgrading.md)，按目标版本查阅迁移步骤和 Release Notes。
-
-```ts
-import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
-
-const GREETER = service<{ greet(name: string): string }>("application/greeter");
-const greeter = definePlugin({
-  name: "application.greeter",
-  provides: { greeter: GREETER },
-  setup() {
-    return { greeter: { greet: (name) => `Hello, ${name}` } };
-  },
-});
-const host = createHost({ name: "application" });
-const initial = host.change();
-initial.install("greeter", { plugin: greeter });
-await host.apply(await host.plan(initial));
-await host.start();
-const message = await host.use(GREETER, (service) => service.greet("Dougong"));
-await host[asyncDisposeSymbol]();
-```
+在开发分支运行第一个插件，见[快速开始](./docs/guide/getting-started.md)。使用已发布包时，请按版本查阅[升级指南](./docs/guide/upgrading.md)。
 
 ## 包
 

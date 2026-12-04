@@ -4,6 +4,8 @@ The TypeScript plugin composition kernel. This package owns contracts, declarati
 
 Read the [upgrade guide](https://tangerg.github.io/dougong/en/guide/upgrading) for migration steps and release notes for your target version.
 
+<!-- #region quickstart -->
+
 ```ts
 import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
 
@@ -23,6 +25,8 @@ await host.start();
 const message = await host.use(GREETER, (service) => service.greet("Dougong"));
 await host[asyncDisposeSymbol]();
 ```
+
+<!-- #endregion quickstart -->
 
 Use `host.change()`, `host.plan(change)` and `host.apply(plan)` for changes. Services and executable contributions are borrowed with `host.use` and `ContributionView.use`. Standard resources belong to `context.lifetime`; context dependencies live under `context.dependencies`.
 

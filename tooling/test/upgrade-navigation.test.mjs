@@ -24,13 +24,17 @@ it("links workspace and published package READMEs to the upgrade guide", () => {
 });
 
 it.each(["docs/", "docs/en/"])("%s indexes every documented migration and release", (directory) => {
+  const releases = readdirSync(new URL(`${directory}reference/`, workspace)).filter((file) =>
+    /^release-.*\.md$/.test(file),
+  );
+  expect(releases).toHaveLength(2);
   const expected = [
     ...readdirSync(new URL(`${directory}guide/`, workspace))
       .filter((file) => /^migrating-to-.*\.md$/.test(file))
       .map((file) => `./${file}`),
-    ...readdirSync(new URL(`${directory}reference/`, workspace))
-      .filter((file) => /^release-.*\.md$/.test(file))
-      .map((file) => `../reference/${file}`),
+    ...releases.map((file) => `../reference/${file}`),
+    `https://github.com/Tangerg/dougong/blob/v0.15.0/${directory}guide/upgrading.md`,
+    "https://github.com/Tangerg/dougong/tags",
   ];
   const links = [...read(`${directory}guide/upgrading.md`).matchAll(/\]\(([^)]+)\)/g)].map(
     ([, target]) => target,

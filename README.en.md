@@ -4,27 +4,7 @@
 
 A TypeScript plugin composition kernel with immutable plans, atomic publication, owned resource lifetimes and structured inspection.
 
-Read the [upgrade guide](./docs/en/guide/upgrading.md) for migration steps and release notes for your target version.
-
-```ts
-import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
-
-const GREETER = service<{ greet(name: string): string }>("application/greeter");
-const greeter = definePlugin({
-  name: "application.greeter",
-  provides: { greeter: GREETER },
-  setup() {
-    return { greeter: { greet: (name) => `Hello, ${name}` } };
-  },
-});
-const host = createHost({ name: "application" });
-const initial = host.change();
-initial.install("greeter", { plugin: greeter });
-await host.apply(await host.plan(initial));
-await host.start();
-const message = await host.use(GREETER, (service) => service.greet("Dougong"));
-await host[asyncDisposeSymbol]();
-```
+Run your first plugin on the development branch with the [getting started guide](./docs/en/guide/getting-started.md). For released packages, choose your version in the [upgrade guide](./docs/en/guide/upgrading.md).
 
 ## Packages
 

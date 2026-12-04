@@ -1,30 +1,17 @@
 # Getting started
 
-Dougong is a TypeScript kernel for plugin composition and resource lifetimes. Its main package provides contracts, plugins, explicit plans, Host and Lifetime.
+For an npm installation of 0.15.0, use the example for that release. [Getting started with 0.15.0](https://github.com/Tangerg/dougong/blob/v0.15.0/docs/en/guide/getting-started.md)
+
+The example below uses the development API. To run examples against that same version, use these commands at the repository root.
 
 ```sh
-pnpm add dougong
+pnpm install --frozen-lockfile
+pnpm examples
 ```
 
-```ts
-import { asyncDisposeSymbol, createHost, definePlugin, service } from "dougong";
+This snippet installs and starts a plugin, borrows its greeting service to get `Hello, Dougong`, and disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
 
-const GREETER = service<{ greet(name: string): string }>("application/greeter");
-const greeter = definePlugin({
-  name: "application.greeter",
-  provides: { greeter: GREETER },
-  setup() {
-    return { greeter: { greet: (name) => `Hello, ${name}` } };
-  },
-});
-const host = createHost({ name: "application" });
-const initial = host.change();
-initial.install("greeter", { plugin: greeter });
-await host.apply(await host.plan(initial));
-await host.start();
-const message = await host.use(GREETER, (service) => service.greet("Dougong"));
-await host[asyncDisposeSymbol]();
-```
+<!--@include: ../../../packages/dougong/README.md#quickstart-->
 
 A Service's string ID is its shared identity; its TypeScript parameter describes the value protocol. A Plugin is a reusable declaration, an Installation is a stable position in the application, and an Instance is one running generation. Application code borrows that generation through `host.use`; the borrow ends when the callback's result settles.
 

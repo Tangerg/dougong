@@ -27,7 +27,7 @@ Code that branches on `DougongError.code` or `PlatformError.code` should update 
 | A Registration handle belongs to another Platform | `TypeError` | `REGISTRATION_FOREIGN` |
 | The Platform Group was removed while a load waited | `REGISTRATION_UNAVAILABLE` | `PLATFORM_UNAVAILABLE`; retire the Platform instead of retrying |
 
-`CHANGE_FOREIGN` identifies a ChangeSet issued by another Host. See [Error codes](../reference/errors.md) for the complete list.
+`CHANGE_FOREIGN` identifies a ChangeSet issued by another Host. See [Error codes](https://github.com/Tangerg/dougong/blob/v0.14.0/docs/en/reference/errors.md) for the complete list.
 
 ## Check Platform Host doubles
 
@@ -50,4 +50,4 @@ Managed work whose failure belongs to its caller can use `lifetime.run(task, sig
 const { value } = await lifetime.run((signal) => fetchRows(query, signal), callerSignal);
 ```
 
-`context.events`, `context.contributions` and every Platform operation can now be destructured or passed to another function. See [Lifetime and resources](./lifetime.md) and the [Core API](../reference/core-api.md).
+`context.events`, `context.contributions` and every Platform operation can now be destructured or passed to another function. See [Lifetime and resources](https://github.com/Tangerg/dougong/blob/v0.14.0/docs/en/guide/lifetime.md) and the [Core API](https://github.com/Tangerg/dougong/blob/v0.14.0/docs/en/reference/core-api.md).

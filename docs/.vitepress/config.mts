@@ -63,10 +63,10 @@ const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyA
       ["reference/architecture", { zh: "架构与设计理由", en: "Architecture and rationale" }],
       ["reference/platform", { zh: "Platform 规范", en: "Platform specification" }],
       ["reference/errors", { zh: "错误码", en: "Error codes" }],
-      ["reference/guards", { zh: "机械守卫", en: "Mechanical guards" }],
+      ["reference/guards", { zh: "仓库检查与发布", en: "Repository checks and releases" }],
       ...releases.map((version): Page => [
         `reference/release-${version}`,
-        { zh: `${version} Release Notes`, en: `${version} release notes` },
+        { zh: `${version} 发布说明`, en: `${version} release notes` },
       ]),
     ],
   },

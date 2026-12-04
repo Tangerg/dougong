@@ -9,25 +9,23 @@ pnpm examples:benchmark
 
 ## 第一段 · 原子 {#stage-1}
 
-- 01 · Service 与稳定借用
-- 02 · 事件与贡献
-- 03 · 结构化资源
-- 04 · 响应式代次
+- [01 · Service 与稳定借用](https://github.com/Tangerg/dougong/blob/main/examples/src/01-service.ts)
+- [02 · 事件与贡献](https://github.com/Tangerg/dougong/blob/main/examples/src/02-extension-event.ts)
+- [03 · 结构化资源](https://github.com/Tangerg/dougong/blob/main/examples/src/03-lifetime.ts)
+- [04 · 响应式代次](https://github.com/Tangerg/dougong/blob/main/examples/src/04-reactive.ts)
 
 ## 第二段 · 组合 {#stage-2}
 
-- 05 · 配置与失败
-- 06 · 契约与分组
-- 07 · 只读诊断
-- 08 · 外部代码与懒激活
+- [05 · 配置与失败](https://github.com/Tangerg/dougong/blob/main/examples/src/05-configuration-failure.ts)
+- [06 · 契约与分组](https://github.com/Tangerg/dougong/blob/main/examples/src/06-contracts-groups.ts)
+- [07 · 只读诊断](https://github.com/Tangerg/dougong/blob/main/examples/src/07-diagnostics.ts)
+- [08 · 外部代码与懒激活](https://github.com/Tangerg/dougong/blob/main/examples/src/08-platform.ts)
 
 ## 第三段 · 真实应用 {#stage-3}
 
-- 09 · 媒体应用 Planet
-- 10 · 工作台 Lynx
-- 11 · 声明式部署
-- 12 · 模块图失效
+- [09 · 媒体应用 Planet](https://github.com/Tangerg/dougong/blob/main/examples/src/09-planet.ts)
+- [10 · 工作台 Lynx](https://github.com/Tangerg/dougong/blob/main/examples/src/10-lynx.ts)
+- [11 · 声明式部署](https://github.com/Tangerg/dougong/blob/main/examples/src/11-declarative-plan.ts)
+- [12 · 模块图失效](https://github.com/Tangerg/dougong/blob/main/examples/src/12-hot-module-replacement.ts)
 
-应用章节保持领域事实归属：Planet 在异步解析期间借用贡献；Lynx 暴露声明命令信息并借用执行者；部署控制器按提交顺序串行执行完整请求，将每个请求的增改删合并为一笔 Core Plan；模块热替换适配器拥有导入图，再提交一个受影响激活集合。
-
-声明式部署在接受请求时捕获目标 Artifact 数组，之后才排队执行选择、移除计算与激活。控制器内部创建专属 Platform，只公开 Catalog、诊断、部署和标准异步释放入口，防止其他命令路径改写请求中的选择。请求失败后队列继续执行；Platform 继续拥有选择并协调卸载，Core 继续拥有已提交实现，应用继续拥有 Host。加载、授权或插件回调不能等待同一控制器中的后继请求，以免等待自己结束。
+声明式部署按提交顺序执行请求。每次请求把整组 Artifact 交给 Platform 选择，再用一次激活提交需要安装和移除的项目。插件的加载、授权或 setup 回调应避免等待同一队列中的后续请求。[部署控制器源码](https://github.com/Tangerg/dougong/blob/main/examples/src/deployment-controller.ts)

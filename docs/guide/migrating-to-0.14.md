@@ -27,7 +27,7 @@ const options = capturePlainRecord(input, "Adapter options", { fields });
 | Registration 句柄属于另一个 Platform | `TypeError` | `REGISTRATION_FOREIGN` |
 | 加载等待期间 Platform Group 被移除 | `REGISTRATION_UNAVAILABLE` | `PLATFORM_UNAVAILABLE`；应退役该 Platform，不要重试 |
 
-`CHANGE_FOREIGN` 表示 ChangeSet 来自另一个 Host。完整列表见[错误码](../reference/errors.md)。
+`CHANGE_FOREIGN` 表示 ChangeSet 来自另一个 Host。完整列表见[错误码](https://github.com/Tangerg/dougong/blob/v0.14.0/docs/reference/errors.md)。
 
 ## 检查 Platform 的 Host 替身
 
@@ -50,4 +50,4 @@ lease[Symbol.dispose]();
 const { value } = await lifetime.run((signal) => fetchRows(query, signal), callerSignal);
 ```
 
-`context.events`、`context.contributions` 和 Platform 的全部操作现在都可以解构或传给其他函数。参见[生命周期与资源](./lifetime.md)和 [Core API](../reference/core-api.md)。
+`context.events`、`context.contributions` 和 Platform 的全部操作现在都可以解构或传给其他函数。参见[生命周期与资源](https://github.com/Tangerg/dougong/blob/v0.14.0/docs/guide/lifetime.md)和 [Core API](https://github.com/Tangerg/dougong/blob/v0.14.0/docs/reference/core-api.md)。

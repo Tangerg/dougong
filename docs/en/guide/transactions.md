@@ -65,7 +65,7 @@ The Plan captures the candidate dependency layers that need preparation. For a r
 
 Atomic visibility applies to framework publications. Network requests, filesystem writes and effects in external systems do not automatically roll back.
 
-Promise completion is the sole success signal; `ApplyResult` has no redundant constant success field. It returns the actual state revision and affected installations. Empty changes and repeated start or stop commands do not manufacture commits. Error `details.outcome` describes state after failure, not a second success-return protocol.
+On success, read `ApplyResult.stateRevision` and `affectedInstallations`. Empty changes and repeated start or stop commands preserve the revision. On rejection, the error's `details.outcome` describes the state after failure.
 
 After a busy rejection, wait for the current work. The same unconsumed Plan can be applied if its baseline still matches. If another transition changed state, plan against the current state instead. Do not await a change that removes a borrowed service from inside that service's own callback. Copying a report cannot restore a stale or consumed Plan's authority.
 
@@ -75,7 +75,7 @@ Once reconstruction of the previous declarations fails, the Host enters quaranti
 
 **`quarantined` is terminal for the entire Host. There is no unquarantine, in-place recovery or automatic cleanup retry entrypoint.** It is the health boundary for one complete execution graph. The [design rationale](../reference/architecture.md#quarantine) explains why dependency-aware cleanup does not imply partial service recovery.
 
-An existing Installation handle retains only its final status and origin. Open ChangeSets are revoked, release their staged declarations, and cannot accept new work; their uncommitted Installations become `removed`. Only the diagnostics view needs to track late cleanup.
+An existing Installation handle retains only its final status and origin. Open ChangeSets are revoked, release their staged declarations, and cannot accept new work; their uncommitted Installations become `removed`.
 
 | Operation after quarantine | Behavior and purpose |
 | --- | --- |

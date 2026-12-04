@@ -1,17 +1,12 @@
 # 升级指南
 
-先确认项目安装的版本与准备升级到的目标版本，再按版本顺序阅读两者之间的迁移指南。
-例如，从 0.8.3 升级到 0.12.0，需要依次完成 0.9.0、0.10.0、0.11.0 和 0.12.0 的迁移。
+将应用使用的 Dougong 包一起升级到同一版本，再运行应用的类型检查和集成测试。
 
-下表索引已有的迁移文档与发布说明；目标版本是否已经发布，请以包管理器中的版本为准。
+| 已发布版本 | 从上一版升级 |
+| --- | --- |
+| 0.15.0 | 将 Host 日志改为单一回调，并在贡献撤回时释放保留的租约。[发布说明与迁移](../reference/release-0.15.0.md) |
+| 0.14.0 | 更新高级记录捕获 API、错误码和自定义 Host 适配器。[迁移步骤](./migrating-to-0.14.md) · [发布说明](../reference/release-0.14.0.md) |
 
-| 目标版本 | 迁移步骤 | 发布说明 |
-| --- | --- | --- |
-| 0.9.0 | [迁移到 0.9.0](./migrating-to-0.9.md) | [0.9.0 Release Notes](../reference/release-0.9.0.md) |
-| 0.10.0 | [迁移到 0.10.0](./migrating-to-0.10.md) | [0.10.0 Release Notes](../reference/release-0.10.0.md) |
-| 0.11.0 | [迁移到 0.11.0](./migrating-to-0.11.md) | [0.11.0 Release Notes](../reference/release-0.11.0.md) |
-| 0.12.0 | [迁移到 0.12.0](./migrating-to-0.12.md) | [0.12.0 Release Notes](../reference/release-0.12.0.md) |
-| 0.13.0 | No declaration migration; optional cancellation and authoring adoption | [0.13.0 release notes](../reference/release-0.13.0.md) |
-| 0.14.0 | [迁移到 0.14.0](./migrating-to-0.14.md) | [0.14.0 Release Notes](../reference/release-0.14.0.md) |
-| 0.15.0 | Host 日志回调与贡献撤回 | [0.15.0 发布说明](../reference/release-0.15.0.md) |
-| 0.16.0 | [迁移到 0.16.0](./migrating-to-0.16.md) | 尚未发布 |
+跟随 `main` 开发的应用可从 0.15.0 开始准备下一版。[0.16 开发版迁移指南](./migrating-to-0.16.md)
+
+早期发布说明和迁移步骤可从归档索引逐项打开。[早期升级文档](https://github.com/Tangerg/dougong/blob/v0.15.0/docs/guide/upgrading.md) · [所有源码标签](https://github.com/Tangerg/dougong/tags)

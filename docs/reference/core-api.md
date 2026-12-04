@@ -34,7 +34,7 @@
 
 `AnyPlugin` 表示类型已擦除的声明边界，不证明配置或 Service 的具体类型。加载器从未知数据进入 Core 时使用 `dougong/advanced` 的 `capturePluginDeclaration`，不会把未知模块断言成一个具体的 `Plugin<...>`。
 
-`PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput>` is the unbranded declaration accepted by `definePlugin`. Context adapters can derive their authoring fields with `Pick<PluginAuthoring<void, Requires, Provides>, "name" | "requires" | "provides">` and their setup result with `ReturnType<PluginAuthoring<void, Requires, Provides>["setup"]>`, then pass the composed Core declaration to `capturePluginDeclaration`. Keep `NoInfer` on callback dependency and provision types so setup cannot invent undeclared contracts. The adapter owns its added context; Core continues to own declaration capture, graph transitions and Lifetime shutdown. It must not cast a callback requiring extra context directly to `Plugin`.
+编写上下文适配器时，可从 `PluginAuthoring` 用 `Pick` 选取 `name`、`requires`、`provides`，用 `ReturnType` 取得 `setup` 的返回类型。保留依赖与提供项上的 `NoInfer`，使回调只能使用已声明的契约。适配器负责提供它扩展的上下文，组合好的声明交给 `capturePluginDeclaration`。
 
 ## Host 与安装
 
@@ -117,13 +117,11 @@ Host 转换期间，未受影响的所有者更新贡献时，新值随下一次
 
 `isCancellationReason` 按原生信号的取消原因身份分类，不把任意同名错误视为取消；带有同一原因的 `AbortError.cause` 数据属性也可建立因果。完整契约见[生命周期与资源](../guide/lifetime.md)。
 
-`isRestoredCancellation(signal, error)` recognizes only a `TRANSITION_FAILED` receipt with the original transaction's `restored` outcome and a direct cause that matches `isCancellationReason`. It does not search arbitrary cause chains or suppress cleanup, restoration, quarantine or independent failures. Pre-execution cancellation retains the original signal reason and uses `isCancellationReason`. This read-only classifier does not stop a Host, release external resources or authorize replacement; applications still join their original lifecycle operations.
+`isRestoredCancellation(signal, error)` 识别由调用方取消、已经恢复的事务。回执须为 [`TRANSITION_FAILED`](./errors.md)，outcome 为 `restored`，直接原因与原信号匹配。执行前取消用 `isCancellationReason` 判断。应用仍须等待原操作结束，再决定能否接管外部资源。
 
 `apply`、`start`、`stop` 成功时 resolve 不可变 `ApplyResult`，只含 `stateRevision` 与 `affectedInstallations`；失败 reject。无变更时保留原修订并返回空的影响列表，不附加固定成功标记。
 
-从上一版 API 更新时，将已删除的 Host inspect 方法替换为 `host.diagnostics.get()`。删除对旧 ApplyResult outcome 字段的判断；await 正常完成后处理成功，catch 中处理失败及结构化 details。不提供别名或兼容适配器。
-
-Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装列表或分组列表会被拒绝。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获冻结结果，循环引用会被拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不能作为资源接管。
+Host 选项可省略。显式传入的 `name` 必须是非空且首尾没有空白的字符串。声明、配置和 Service 提供值记录都接受空原型及其他 realm 的原生 Object 原型。配置捕获冻结结果，循环引用会被拒绝。与 Host 操作和 `context.lifetime` 一样，`context.logger`、`context.events`、`context.contributions` 的函数都可以单独传递；撤销它们的权限归 Instance。它们是 Core 自有的作用域，不能作为资源接管。
 
 宿主通过 `HostOptions.log(record)` 接收日志。`HostLogRecord` 保存级别、消息和业务参数。插件日志的 `instance` 来自原始 `InstanceMetadata`，Core 日志省略这个字段。插件继续调用 `context.logger` 的四个同步方法。应用可通过 `onError` 接收异步错误报告。自定义报告回调失败时，原错误和报告失败一起交给 `log`。同一次报告只调用一次终端日志接收方。Platform 及其他集成可直接将 `host.reportError` 作为错误回调传递。
 

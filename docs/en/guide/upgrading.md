@@ -1,17 +1,12 @@
 # Upgrading
 
-Identify your installed version and target version, then follow each intervening migration guide in version order.
-For example, upgrading from 0.8.3 to 0.12.0 requires the 0.9.0, 0.10.0, 0.11.0 and 0.12.0 migrations in sequence.
+Upgrade the Dougong packages your application uses together, then run your application's type checks and integration tests.
 
-This index lists the available migration documents and release notes. Check your package manager to confirm that your target version has been published.
+| Released version | Upgrading from the preceding release |
+| --- | --- |
+| 0.15.0 | Switch Host logging to one callback and release retained leases when a contribution is withdrawn. [Release notes and migration](../reference/release-0.15.0.md) |
+| 0.14.0 | Update record capture, error-code handling and custom Host adapters. [Migration steps](./migrating-to-0.14.md) · [Release notes](../reference/release-0.14.0.md) |
 
-| Target version | Migration steps | Release notes |
-| --- | --- | --- |
-| 0.9.0 | [Migrating to 0.9.0](./migrating-to-0.9.md) | [0.9.0 release notes](../reference/release-0.9.0.md) |
-| 0.10.0 | [Migrating to 0.10.0](./migrating-to-0.10.md) | [0.10.0 release notes](../reference/release-0.10.0.md) |
-| 0.11.0 | [Migrating to 0.11.0](./migrating-to-0.11.md) | [0.11.0 release notes](../reference/release-0.11.0.md) |
-| 0.12.0 | [Migrating to 0.12.0](./migrating-to-0.12.md) | [0.12.0 release notes](../reference/release-0.12.0.md) |
-| 0.13.0 | No declaration migration; optional cancellation and authoring adoption | [0.13.0 release notes](../reference/release-0.13.0.md) |
-| 0.14.0 | [Migrating to 0.14.0](./migrating-to-0.14.md) | [0.14.0 release notes](../reference/release-0.14.0.md) |
-| 0.15.0 | Host log callback and contribution withdrawal | [0.15.0 release notes](../reference/release-0.15.0.md) |
-| 0.16.0 | [Migrating to 0.16.0](./migrating-to-0.16.md) | Not yet released |
+Applications tracking `main` can prepare for the next release from 0.15.0. [0.16 development migration guide](./migrating-to-0.16.md)
+
+Use the archived upgrade index to open the original release notes and migration instructions. [Earlier upgrade documentation](https://github.com/Tangerg/dougong/blob/v0.15.0/docs/en/guide/upgrading.md) · [All source tags](https://github.com/Tangerg/dougong/tags)
