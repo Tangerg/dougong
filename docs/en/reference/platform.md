@@ -58,9 +58,9 @@ Diagnostics materialize snapshots when read or observed by a subscriber. Consecu
 
 Host diagnostic reads belong to observation. A failed read propagates to its reader or notification reporter; it cannot reject an already committed selection or activation, or prevent disposal from cancelling admitted preparation.
 
-Platform subscribes to Host diagnostics during construction, loading and final admission. Closing an observation drops its references to the callback and subscription handle before invoking withdrawal. A retained diagnostic view can still read its final snapshot.
+Platform holds one Host diagnostics subscription for its lifetime. Pending loaders share observation of their destination Group and Host. Disposal detaches the subscription and preserves the final diagnostic snapshot.
 
-Platform withdraws its diagnostic subscription when preparation ends. An error thrown by withdrawal propagates to the caller. A failure carrying the request's cancellation reason leaves the previously recorded failure intact.
+An error thrown while withdrawing the subscription reaches the caller of disposal. A request cancelled by its caller preserves the Registration’s previous error.
 
 `Platform.status` describes availability, while the same Promise returned by `[Symbol.asyncDispose]()` carries the disposal outcome. After Core removal completes, Platform ends availability and revokes its observation binding; external withdrawal callbacks already read the terminal state through both live status and diagnostics. Failed diagnostic withdrawal rejects that receipt while final notifications still reach subscribers. Repeated disposal preserves the failure without retrying withdrawal. Rejected Core removal retains the original `active` state and selections so the rejection can be handled.
 
@@ -94,6 +94,6 @@ Registration status follows the command executing in Core, including removal dur
 
 An activation waiting in the admission or commit queue can be withdrawn through `AbortSignal` while an earlier command is still waiting on application code.
 
-If another Host command advances the revision during final admission, the Core Plan is obsolete. Platform cancels the policy wait and reports a quarantined Host or a removed Group. If the destination remains available, [`ACTIVATION_STALE`](errors.md) includes the expected and current revisions so a new activation can plan against the current Host.
+Final admission follows the Core Plan’s `revisionSignal`. A concurrent commit, including removal of the destination Group, interrupts the policy wait with `PLAN_STALE` and the two revisions. Quarantine interrupts it with `HOST_QUARANTINED`. A later activation checks the destination again before loading.
 
 Load admission and module loading also observe destination validity. Removing the Group or quarantining the Host ends the wait immediately, even if the adapter never returns. Both report [`PLATFORM_UNAVAILABLE`](errors.md), because the Platform has permanently lost its destination, and remain visible in failure diagnostics. Loading has not yet captured a Core Plan revision, so unrelated Host commits do not invalidate a shared load.

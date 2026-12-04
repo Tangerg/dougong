@@ -500,7 +500,7 @@ it.each(["select", "remove", "dispose"] as const)(
   },
 );
 
-it.each(["revision", "quarantine"] as const)(
+it.each(["revision", "group", "quarantine"] as const)(
   "releases obsolete final admission on Host %s",
   async (change) => {
     const entered = deferred<AbortSignal>();
@@ -516,12 +516,14 @@ it.each(["revision", "quarantine"] as const)(
     });
     const host = createHost();
     const initial = host.change();
+    const group = initial.group("destination");
     initial.install("native", { plugin: native });
     await host.apply(await host.plan(initial));
     await host.start();
     let hold = true;
     const platform = createPlatform({
       id: "stale-admission",
+      group,
       host,
       apiVersion: "1.0.0",
       load: (reference: string) => emptyPlugin(reference),
@@ -538,8 +540,15 @@ it.each(["revision", "quarantine"] as const)(
     const attempt = platform.activate([target]).catch((error: unknown) => error);
     const signal = await entered.promise;
     try {
-      const stop = await host.stop().catch((error: unknown) => error);
-      expect(stop).toMatchObject(
+      let commit;
+      if (change === "group") {
+        const removal = host.change();
+        removal.removeGroup(group);
+        commit = host.apply(await host.plan(removal));
+      } else {
+        commit = host.stop();
+      }
+      expect(await commit.catch((error: unknown) => error)).toMatchObject(
         change === "quarantine"
           ? { code: "HOST_QUARANTINED" }
           : { stateRevision: host.stateRevision },
@@ -547,9 +556,9 @@ it.each(["revision", "quarantine"] as const)(
       const failure = await Promise.race([attempt, nextTurn().then(() => "still reserved")]);
       expect(failure).toMatchObject(
         change === "quarantine"
-          ? { code: "PLATFORM_UNAVAILABLE", details: { stateRevision: host.stateRevision } }
+          ? { code: "HOST_QUARANTINED", details: { stateRevision: host.stateRevision } }
           : {
-              code: "ACTIVATION_STALE",
+              code: "PLAN_STALE",
               details: { expectedRevision: before, stateRevision: host.stateRevision },
             },
       );
@@ -558,7 +567,7 @@ it.each(["revision", "quarantine"] as const)(
       hold = false;
       const retry = await platform.activate([target]).catch((error: unknown) => error);
       expect(retry).toMatchObject(
-        change === "quarantine"
+        change !== "revision"
           ? { code: "PLATFORM_UNAVAILABLE" }
           : { affectedInstallations: [target.id] },
       );
@@ -566,6 +575,7 @@ it.each(["revision", "quarantine"] as const)(
       release.resolve();
       await attempt;
       await platform[Symbol.asyncDispose]();
+      if (change === "group") await host.stop();
     }
   },
 );

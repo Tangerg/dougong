@@ -21,7 +21,7 @@ Contribution IDs describe the committed collection snapshot, not guaranteed avai
 | Code | Meaning and response |
 | --- | --- |
 | `ACTIVATION_FAILED` | Activation execution failed; inspect cause and the structured Core outcome. |
-| `ACTIVATION_STALE` | Core state changed during activation preparation; preview and activate again. |
+| `ACTIVATION_STALE` | An Installation scheduled for reuse changed during loading. Activate again to load its module. |
 | `API_INCOMPATIBLE` | The Artifact requires an incompatible application API range. |
 | `ARTIFACT_DUPLICATE` | The name and revision already exist; use a genuinely new delivery identity. |
 | `ARTIFACT_IDENTITY` | The loaded Plugin identity differs from the Manifest, or Platform cannot identify the committed Artifact for an indirect restart. |

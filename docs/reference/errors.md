@@ -21,7 +21,7 @@
 | 错误码 | 含义与处理 |
 | --- | --- |
 | `ACTIVATION_FAILED` | 激活执行失败；检查 cause 与 Core 的结构化执行结果。 |
-| `ACTIVATION_STALE` | 激活准备期间 Core 状态改变；重新预览与激活。 |
+| `ACTIVATION_STALE` | 加载期间，原计划复用的 Installation 已改变。再次激活以加载其模块。 |
 | `API_INCOMPATIBLE` | Artifact 要求的应用 API 范围不匹配。 |
 | `ARTIFACT_DUPLICATE` | 相同名称与 revision 已存在；使用真正的新发行身份。 |
 | `ARTIFACT_IDENTITY` | 加载的 Plugin 身份与 Manifest 不一致，或 Platform 在间接重启前无法识别已提交的 Artifact。 |

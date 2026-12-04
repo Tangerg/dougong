@@ -112,6 +112,8 @@ Public Plans always describe explicit installation changes. `PlanReport.intent` 
 
 `LIFETIME_BUSY` is removed. A Host change affecting busy work has always rejected with `HOST_BUSY`; branch on `HOST_BUSY` instead.
 
+Handle `PLAN_STALE` and `HOST_QUARANTINED` when final Platform admission is interrupted. `ACTIVATION_STALE` applies when a previously reusable Installation changes while modules are loading.
+
 ## Do not reassign frozen handle members
 
 Members of Host, ChangeSet, snapshot and contribution views, event and contribution operations, Platform, Catalog and Signal are declared as readonly function properties. These objects were always frozen at runtime; reassigning a member is now a type error. Wrap the whole object to change its behavior.

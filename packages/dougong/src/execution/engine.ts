@@ -139,8 +139,9 @@ export class Engine {
       operation.kind === "install" ? [operation.installation] : [],
     );
     try {
-      const revision = this.#plans.validationSignal;
-      const validity = signal === undefined ? revision : AbortSignal.any([revision, signal]);
+      const revision = this.#plans.revision;
+      const validity =
+        signal === undefined ? revision.signal : AbortSignal.any([revision.signal, signal]);
       validity.throwIfAborted();
       const compiled = await compileChange({
         current,
@@ -152,7 +153,7 @@ export class Engine {
       validity.throwIfAborted();
       // Validation is application code; a Contract kind claimed meanwhile still rejects the Plan.
       if (compiled.transition) this.#contracts.assertKinds(compiled.transition.graph.contractKinds);
-      return this.#plans.issue(compiled, newInstallations);
+      return this.#plans.issue(compiled, newInstallations, revision);
     } catch (error) {
       this.#detachUncommitted(newInstallations);
       throw error;
@@ -519,8 +520,8 @@ export class Engine {
     this.#state = Object.freeze({ ...next, revision });
     this.#projectInstallations(previous.graph);
     if (next.phase === "quarantined") {
-      this.#plans.invalidate(quarantinedHost(revision));
       this.#drafts.close(revision);
+      this.#plans.invalidate(quarantinedHost(revision));
     } else {
       this.#plans.invalidate(stalePlan(revision - 1, revision));
     }
@@ -719,7 +720,10 @@ export class Engine {
 
   #notify() {
     if (this.#observationPhase === "closed") return;
-    this.#publisher.invalidate();
+    batchSnapshotNotifications(() => {
+      this.#publisher.invalidate();
+      this.#plans.publish();
+    });
     this.#sealObservationsWhenComplete();
   }
 

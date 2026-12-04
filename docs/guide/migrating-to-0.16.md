@@ -112,6 +112,8 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 `LIFETIME_BUSY` 已移除。影响忙碌工作的 Host 变更一直以 `HOST_BUSY` 拒绝；按 `LIFETIME_BUSY` 分支的代码改为处理 `HOST_BUSY`。
 
+Platform 最终准入被打断时，按 `PLAN_STALE` 和 `HOST_QUARANTINED` 处理。`ACTIVATION_STALE` 用于加载期间原计划复用的 Installation 已改变的情况。
+
 ## 不要重新赋值冻结句柄的成员
 
 Host、ChangeSet、快照与贡献视图、事件与贡献操作、Platform、Catalog 和 Signal 的成员声明为只读函数属性。运行时这些对象一直是冻结的；重新赋值成员现在在类型检查时报错。需要替换行为时包装整个对象。

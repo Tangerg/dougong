@@ -310,6 +310,50 @@ it("rejects stale plans before touching resources", async () => {
   await host.stop();
 });
 
+it("publishes the new revision and retires pending handles before notifying Plan holders", async () => {
+  const host = createHost();
+  const draft = host.change();
+  const pending = draft.install("abandoned", { plugin: provider(1) });
+  const abandoned = await host.plan(draft);
+  const empty = await host.plan(host.change());
+  await host.apply(empty);
+  expect(empty.revisionSignal.aborted).toBe(false);
+
+  const revisions: number[] = [];
+  using _subscription = host.diagnostics.subscribe(() => {
+    host.diagnostics.get();
+  });
+  const observed: string[] = [];
+  const replanned = Promise.withResolvers<Plan>();
+  abandoned.revisionSignal.addEventListener(
+    "abort",
+    () => {
+      observed.push(pending.status);
+      revisions.push(host.diagnostics.get().stateRevision);
+      replanned.resolve(host.plan(host.change()));
+    },
+    { once: true },
+  );
+  await host.start();
+  try {
+    expect(observed).toEqual(["removed"]);
+    expect(revisions).toEqual([host.stateRevision]);
+    expect(abandoned.revisionSignal.reason).toMatchObject({
+      code: "PLAN_STALE",
+      details: {
+        expectedRevision: abandoned.report.baseStateRevision,
+        stateRevision: host.stateRevision,
+      },
+    });
+    const current = await replanned.promise;
+    expect(current.revisionSignal.aborted).toBe(false);
+    expect(current.report.baseStateRevision).toBe(host.stateRevision);
+    await host.apply(current);
+  } finally {
+    await host.stop();
+  }
+});
+
 it("does not execute setup while planning and retains empty change identity", async () => {
   const setup = vi.fn<() => void>();
   const host = createHost();

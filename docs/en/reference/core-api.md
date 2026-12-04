@@ -151,6 +151,8 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 
 `PluginDescriptor.requires` preserves the relationship between requirement kind and optionality: a Service can be optional or required, while an ExtensionPoint always has `optional: false`. The public type retains that guarantee when callers narrow by `kind`.
 
+A Plan exposes `plan.revisionSignal` for work that depends on its base revision. The signal aborts with `PLAN_STALE` on the first superseding commit or `HOST_QUARANTINED` on quarantine. Consuming an empty Plan leaves its revision current. Pass the caller’s cancellation signal to `host.apply`.
+
 `PlanReport.bindings.before/after` show binding differences. `stopOrder` and `prepareOrder` describe shutdown and preparation order; every prepared candidate publishes atomically, so there is no separate publication order. Installation `PlanOperation` entries carry before/after `DeclarationSnapshot` data containing only pluginName and public origin, without configuration payloads. Group operations describe id and parentId. `ImpactReason.previousProvider` and provider preserve provider-change explanations, including removal of an optional dependency's provider.
 
 `BindingReport.optional` also discriminates provider availability: `optional: false` guarantees a string `provider`; only `optional: true` permits `provider: undefined`. Graph construction rejects a missing required Service provider before producing a report. Host diagnostics and Plans share this binding type.

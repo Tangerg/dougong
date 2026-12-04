@@ -1,72 +1,54 @@
 import { createHost, type Host } from "dougong";
-import { describe, expect, it } from "vitest";
-import { createPlatform, type AdmissionRequest } from "../src";
+import { expect, it, vi } from "vitest";
+import { createPlatform } from "../src";
 import { emptyPlugin, select, withDiagnosticsSubscription } from "./fixtures";
 
-async function preparationFixture(
-  phase: AdmissionRequest["operation"],
-  signal: AbortSignal,
-  prepare: () => void,
-  withdraw: () => void,
-) {
-  const host = createHost();
-  let interceptObservation = false;
-  const source = withDiagnosticsSubscription(host, (listener) => {
-    const subscription = host.diagnostics.subscribe(listener);
-    if (!interceptObservation) return subscription;
-    interceptObservation = false;
-    return {
-      [Symbol.dispose]() {
-        subscription[Symbol.dispose]();
-        withdraw();
-      },
-    };
-  });
-  const platform = createPlatform({
-    id: "activation-errors",
-    host: source,
-    apiVersion: "1.0.0",
-    load() {
-      if (phase === "load") prepare();
-      else interceptObservation = true;
-      return emptyPlugin("sample");
-    },
-    authorize({ operation }) {
-      if (phase === "activate" && operation === "activate") prepare();
-    },
-  });
-  const registration = await select(platform, "sample", "one");
-  if (phase === "load") interceptObservation = true;
-  const outcome = platform.activate([registration], { signal }).catch((error: unknown) => error);
-  return { host, platform, registration, outcome };
-}
-
-describe.each(["load", "activate"] as const)("%s preparation failures", (phase) => {
-  it("preserves an independent failure when successful withdrawal cancels the caller", async () => {
+it.each(["load", "activate"] as const)(
+  "preserves a %s adapter failure and holds one Host subscription through disposal",
+  async (phase) => {
+    const host = createHost();
     const controller = new AbortController();
-    const primary = new Error("preparation failed before cancellation");
-    const cancellation = new Error("cancelled while withdrawing observation");
-    const { host, platform, registration, outcome } = await preparationFixture(
-      phase,
-      controller.signal,
-      () => {
-        throw primary;
+    const primary = new Error("preparation failed");
+    const subscribe = vi.fn<Host["diagnostics"]["subscribe"]>((listener) => {
+      const subscription = host.diagnostics.subscribe(listener);
+      return {
+        [Symbol.dispose]() {
+          subscription[Symbol.dispose]();
+          controller.abort();
+        },
+      };
+    });
+    const platform = createPlatform({
+      id: "activation-errors",
+      host: withDiagnosticsSubscription(host, subscribe),
+      apiVersion: "1.0.0",
+      load() {
+        if (phase === "load") throw primary;
+        return emptyPlugin("sample");
       },
-      () => controller.abort(cancellation),
-    );
+      authorize({ operation }) {
+        if (phase === "activate" && operation === "activate") throw primary;
+      },
+    });
+    const registration = await select(platform, "sample", "one");
     try {
-      const rejection: unknown = await outcome;
-      expect(controller.signal.aborted).toBe(true);
+      const rejection: unknown = await platform
+        .activate([registration], {
+          signal: controller.signal,
+        })
+        .catch((error: unknown) => error);
       expect(phase === "load" ? (rejection as Error).cause : rejection).toBe(primary);
-      expect(rejection).not.toBe(cancellation);
       expect(registration.status).toBe("failed");
       expect(host.installation(registration.id)).toBeUndefined();
+      expect(subscribe).toHaveBeenCalledOnce();
+      expect(controller.signal.aborted).toBe(false);
     } finally {
       await platform[Symbol.asyncDispose]();
       await host.stop();
     }
-  });
-});
+    expect(controller.signal.aborted).toBe(true);
+  },
+);
 
 it.each([false, true])(
   "preserves Core preflight cancellation after handoff (previous failure: %s)",

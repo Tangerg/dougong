@@ -73,6 +73,7 @@ export interface PlanReport {
 export declare abstract class Plan {
   protected readonly planIdentity: void;
   readonly report: PlanReport;
+  readonly revisionSignal: AbortSignal;
 }
 export interface PreparedTransition {
   readonly intent: "change" | "start" | "stop";
@@ -100,17 +101,24 @@ export class PlanAuthority {
   readonly #issued = new WeakMap<Plan, "issued" | "consumed">();
   #prepared = new WeakMap<Plan, PreparedTransition | null>();
   #pending = new PendingInstallations();
-  #validation: AbortController | undefined;
+  #revision: AbortController | undefined;
+  readonly #unpublished = new Map<AbortController, DougongError>();
 
-  get validationSignal() {
-    return (this.#validation ??= new AbortController()).signal;
+  get revision() {
+    return (this.#revision ??= new AbortController());
   }
 
   issue(
     { report, transition }: CompiledChange,
     newInstallations: ReadonlyArray<InstallationRecord>,
+    revision: AbortController,
   ): Plan {
-    const plan = Object.freeze({ report } satisfies Readonly<Plan>) as Plan;
+    const superseded = this.#unpublished.get(revision);
+    if (superseded) throw superseded;
+    const plan = Object.freeze({
+      report,
+      revisionSignal: AbortSignal.any([revision.signal]),
+    } satisfies Readonly<Plan>) as Plan;
     for (const record of newInstallations) this.#pending.attach(record);
     this.#issued.set(plan, "issued");
     this.#prepared.set(plan, transition);
@@ -138,11 +146,20 @@ export class PlanAuthority {
 
   // A shared rejection must remain authoritative after it reaches an individual caller.
   invalidate(reason: DougongError) {
-    this.#validation?.abort(Object.freeze(reason));
-    this.#validation = undefined;
+    const previous = this.#revision;
+    this.#revision = undefined;
     this.#pending.retire();
     this.#pending = new PendingInstallations();
     this.#prepared = new WeakMap();
+    if (previous) this.#unpublished.set(previous, Object.freeze(reason));
+  }
+
+  // Invalidation precedes publication. An abort listener may read diagnostics or start a new Plan.
+  publish() {
+    for (const [revision, reason] of this.#unpublished) {
+      this.#unpublished.delete(revision);
+      revision.abort(reason);
+    }
   }
 }
 

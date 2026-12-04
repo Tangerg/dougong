@@ -168,6 +168,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     },
   };
   readonly #hostObservation: HostObservation;
+  readonly #placement = new AbortController();
   #hostSnapshot: HostSnapshot | undefined;
   #executing: CoreCommand<Reference> | undefined;
   readonly #session: PlatformSession<Reference>;
@@ -281,14 +282,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return admittedOperation;
       }, signal);
       const loaded = new Map<Artifact<Reference>, AnyPlugin>();
+      const loading = AbortSignal.any([operation.signal, this.#placement.signal]);
       for (const selection of operation.plan.selections) {
         operation.signal.throwIfAborted();
         if (selection.action !== "reuse") {
           loaded.set(
             selection.artifact,
-            await this.#whileDestinationValid(operation.signal, (signal) =>
-              this.#session.ports.loadModule(selection.artifact, signal),
-            ),
+            await this.#session.ports.loadModule(selection.artifact, loading),
           );
         }
       }
@@ -329,7 +329,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     for (const root of [...roots, ...removing]) this.#assertRegistration(root);
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
-      if (roots.length) this.#assertPlacement();
+      if (roots.length) this.#placementSignal().throwIfAborted();
       plan.assertValid();
     } catch (error) {
       const failure = recordActivationFailure(plan, error);
@@ -360,7 +360,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
   ): Promise<ApplyResult | undefined> {
     const activation = operation.plan;
-    if (activation.selections.size) this.#assertPlacement();
+    if (activation.selections.size) this.#placementSignal().throwIfAborted();
     operation.signal.throwIfAborted();
     activation.assertValid();
     const { host, group, authorize } = this.#session.ports;
@@ -373,15 +373,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const change = removal ?? host.change();
     this.#stageSelections(change, pending, loaded, group);
     const corePlan = await host.plan(change, operation.signal);
-    const admission = this.#admission(pending, corePlan);
-    await this.#whileDestinationValid(
-      operation.signal,
-      async (signal) => {
-        for (const origin of admission)
-          await authorizeArtifact(authorize, origin, "activate", signal);
-      },
-      corePlan,
-    );
+    const signal = AbortSignal.any([operation.signal, corePlan.revisionSignal]);
+    for (const origin of this.#admission(pending, corePlan))
+      await authorizeArtifact(authorize, origin, "activate", signal);
+    signal.throwIfAborted();
     const result = await host.apply(corePlan, operation.handoff());
     this.#commitSelections(activation);
     return result;
@@ -441,47 +436,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       admission.set(registration.id, origin);
     }
     return [...admission.values()];
-  }
-
-  async #whileDestinationValid<T>(
-    caller: AbortSignal,
-    prepare: (signal: AbortSignal) => Promise<T>,
-    plan?: Plan,
-  ) {
-    const { host } = this.#session.ports;
-    const expectedRevision = plan?.report.baseStateRevision;
-    const invalidated = new AbortController();
-    const signal = AbortSignal.any([caller, invalidated.signal]);
-    const check = () => {
-      const failure = this.#placementFailure();
-      if (failure) {
-        invalidated.abort(failure);
-        return;
-      }
-      const stateRevision = host.stateRevision;
-      if (expectedRevision !== undefined && stateRevision !== expectedRevision)
-        invalidated.abort(
-          new PlatformError(activationStaleCode, "Host changed during activation admission", {
-            details: {
-              outcome: "rejected",
-              phase: admissionPhase,
-              expectedRevision,
-              stateRevision,
-            },
-          }),
-        );
-    };
-    // Loading survives unrelated commits. Final admission also needs the exact revision of its Core Plan.
-    const observation = new HostObservation(host.diagnostics, check);
-    try {
-      check();
-      signal.throwIfAborted();
-      const result = await prepare(signal);
-      signal.throwIfAborted();
-      return result;
-    } finally {
-      observation.close();
-    }
   }
 
   async #release(completion: Promise<void>) {
@@ -577,22 +531,22 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       );
   }
 
-  #assertPlacement() {
-    const failure = this.#placementFailure();
-    if (failure) throw failure;
-  }
-
-  #placementFailure() {
+  #placementSignal(): AbortSignal {
+    const { signal } = this.#placement;
+    if (signal.aborted) return signal;
     const { host, group } = this.#session.ports;
+    // Quarantine and removal of this exact Group are permanent for this destination.
+    let failure: PlatformError | undefined;
     if (host.status === "quarantined")
-      return new PlatformError(platformUnavailableCode, "Activation Host is quarantined", {
+      failure = new PlatformError(platformUnavailableCode, "Activation Host is quarantined", {
         details: { outcome: "rejected", phase: admissionPhase, stateRevision: host.stateRevision },
       });
-    if (group && host.group(group.id) !== group)
-      return new PlatformError(platformUnavailableCode, "Platform Group has been removed", {
+    else if (group && host.group(group.id) !== group)
+      failure = new PlatformError(platformUnavailableCode, "Platform Group has been removed", {
         details: { outcome: "rejected", phase: admissionPhase },
       });
-    return undefined;
+    if (failure) this.#placement.abort(Object.freeze(failure));
+    return signal;
   }
 
   // A callback inside planning, admission, setup or cleanup cannot await a command queued behind itself.
@@ -631,6 +585,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #synchronize() {
     if (this.#session.state.phase === "disposed") return;
+    this.#placementSignal();
     const snapshot = this.#session.ports.host.diagnostics.get();
     if (snapshot === this.#hostSnapshot) return;
     this.#hostSnapshot = snapshot;
