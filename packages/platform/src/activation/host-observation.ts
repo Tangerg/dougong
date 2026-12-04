@@ -1,14 +1,22 @@
-import { disposeSymbol, type Host } from "dougong";
-import { assertSynchronous } from "dougong/advanced";
+import type { Host } from "dougong";
+import { captureSynchronousDisposer } from "dougong/advanced";
 
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
 export class HostObservation {
   #synchronize: (() => void) | undefined;
-  #subscription: Disposable | undefined;
+  #unsubscribe: (() => void) | undefined;
 
   constructor(source: Host["diagnostics"], synchronize: () => void) {
     this.#synchronize = synchronize;
-    this.#subscription = source.subscribe(this.synchronize);
+    try {
+      this.#unsubscribe = captureSynchronousDisposer(
+        source.subscribe(this.synchronize),
+        "Host.diagnostics.subscribe() must return a Disposable",
+      );
+    } catch (error) {
+      this.#synchronize = undefined;
+      throw error;
+    }
     Object.freeze(this);
   }
 
@@ -16,11 +24,8 @@ export class HostObservation {
 
   close() {
     this.#synchronize = undefined;
-    const subscription = this.#subscription;
-    this.#subscription = undefined;
-    assertSynchronous(
-      subscription?.[disposeSymbol](),
-      "Host diagnostics withdrawal must be synchronous",
-    );
+    const unsubscribe = this.#unsubscribe;
+    this.#unsubscribe = undefined;
+    unsubscribe?.();
   }
 }

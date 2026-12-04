@@ -14,7 +14,7 @@
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
 | 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `VersionedSnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
-多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。读取时，选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。`onChange` 作为源的快照订阅者，在已持有的租约归还后运行，必须同步完成；它的失败与其他订阅者一样由源报告。关闭句柄会归还选中的全部租约，并释放对源订阅、选择函数和通知回调的引用。同一次发布内递归读取会被拒绝。选择期间如源重新发布或句柄关闭，该次读取会抛错并归还尚未交付的租约。每项资源都会尝试归还一次。单个错误按原值抛出，多个错误按发生顺序放入 `AggregateError`，其中选择或退订的原始错误排在最前。
+多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。读取时，选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。`onChange` 作为源的快照订阅者，在已持有的租约归还后运行，必须同步完成；它的失败与其他订阅者一样由源报告。关闭句柄会归还选中的全部租约，并释放对源订阅、选择函数和通知回调的引用。同一次发布内递归读取会被拒绝。选择期间如源重新发布或句柄关闭，该次读取会抛错并归还尚未交付的租约。每项资源都会尝试归还一次。单个错误按原值抛出，多个错误按发生顺序放入 `AggregateError`，其中选择或退订的原始错误排在最前。 每次选择对同一贡献 ID 只取得一份租约，读取一次值，并使用取得租约时捕获的释放方法。
 
 插件上下文的 `LifetimeContext` 只授予工作与资源登记能力；`child(label)` 返回可以提前释放的 `ChildLifetime`。关闭整个 Instance 始终经过 Engine。
 
@@ -136,6 +136,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 | `SerialQueue` | 顺序执行提交的操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，`settled()` 只等待此前已提交的操作完成；信号可立即撤回仍在排队的操作。操作开始后，由它自己决定结算。 |
 | `capturePlainRecord` | 捕获普通记录的数据字段。插件配置请用 `captureConfiguration`。 |
 | `recordFields<T>()(...keys)` | 从声明类型建立穷尽的允许字段集合，供 `capturePlainRecord` 使用。 |
+| `captureSynchronousDisposer(resource, missing)` | 在取得资源时保存其同步释放方法和接收者，返回无参数释放函数。缺少该方法时抛出带有 `missing` 的 TypeError，释放方法须同步返回。 |
 | `assertSynchronous(value, message)` | 按同一协议拒绝异步返回值，并观察其完成或拒绝，避免留下未处理的拒绝。供同步协议适配边界使用；不会撤回已经开始的工作。 |
 | `walkDependencies(roots, dependencies, events)` | 按输入顺序深度优先遍历依赖。首次进入时调用 `enter(node, parent)`，依赖遍历结束时调用 `leave(node)`。回边触发 `cycle(path)`，路径首尾为同一个节点。 回调须同步完成。遇到失败时，从最深依赖到根依次关闭仍打开的迭代器。 |
 | `captureDataArray(input, label)` | 按下标浅拷贝数组并冻结副本，元素校验由调用方负责。 |

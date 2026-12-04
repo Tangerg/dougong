@@ -119,6 +119,7 @@
       "recordFields",
       "assertSynchronous",
       "captureDataArray",
+      "captureSynchronousDisposer",
       "isTrimmedText",
       "capturePluginDeclaration",
       "onAbort",

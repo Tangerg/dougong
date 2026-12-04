@@ -3,8 +3,8 @@ import {
   DougongError,
   lifetimeDisposedCode,
 } from "../errors/dougong-error.js";
-import { disposeSymbol } from "../lifetime/resource.js";
-import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
+import { captureSynchronousDisposer, disposeSymbol } from "../primitives/disposal-runtime.js";
+import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";
 
@@ -16,7 +16,7 @@ type ContributionSelection<T> = (values: ReadonlyMap<string, T>) => Iterable<str
 
 interface RetainedSelection<T> {
   readonly values: ReadonlyArray<T>;
-  readonly leases: ReadonlyArray<ContributionLease<T>>;
+  readonly releases: ReadonlyArray<() => void>;
 }
 
 type SelectionState<T> = RetainedSelection<T> | "selecting" | undefined;
@@ -25,7 +25,7 @@ interface SelectionBinding<T, Result> {
   readonly source: ContributionView<T>;
   readonly select: ContributionSelection<T>;
   readonly onChange: () => SynchronousResult<Result>;
-  subscription?: Disposable;
+  unsubscribe?: () => void;
   selection: SelectionState<T>;
 }
 
@@ -44,16 +44,25 @@ export function retainContributions<T, Result>(
     onChange,
     selection: undefined,
   };
-  const subscription = source.subscribe<Result | undefined>(() => {
-    const previous = binding;
-    if (!previous) return;
-    binding = { ...previous, selection: undefined };
-    releaseSelection(previous.selection);
-    const { onChange: notify } = previous;
-    return notify();
-  });
-  // A source may publish during subscribe. The returned subscription belongs to the latest binding.
-  binding.subscription = subscription;
+  try {
+    const subscription = source.subscribe<Result | undefined>(() => {
+      const previous = binding;
+      if (!previous) return;
+      binding = { ...previous, selection: undefined };
+      releaseSelection(previous.selection);
+      const { onChange: notify } = previous;
+      return notify();
+    });
+    const unsubscribe = captureSynchronousDisposer(
+      subscription,
+      "ContributionView.subscribe() must return a Disposable",
+    );
+    // Both subscribing and obtaining the disposer can synchronously replace the binding.
+    binding.unsubscribe = unsubscribe;
+  } catch (error) {
+    binding = undefined;
+    throw error;
+  }
 
   return Object.freeze({
     get() {
@@ -65,29 +74,41 @@ export function retainContributions<T, Result>(
       if (current.selection) return current.selection.values;
       current.selection = "selecting";
 
-      const candidates = new Map<string, ContributionLease<T>>();
+      const releases = new Map<string, () => void>();
+      const values = new Map<string, T>();
       try {
         for (const id of current.source.get()) {
+          if (releases.has(id)) continue;
+          let lease: ContributionLease<T>;
           try {
-            candidates.set(id, current.source.retain(id));
+            lease = current.source.retain(id);
           } catch (error) {
             // Withdrawal may seal an entry before its removal has been published.
             if (!(error instanceof DougongError && error.code === contributionUnavailableCode))
               throw error;
+            continue;
           }
+          releases.set(
+            id,
+            captureSynchronousDisposer(
+              lease,
+              "ContributionView.retain() must return a disposable lease",
+            ),
+          );
+          values.set(id, lease.value);
         }
-        const values = new Map(Array.from(candidates, ([id, lease]) => [id, lease.value] as const));
         const selected = new Set<string>();
         const { select } = current;
-        for (const id of select(values)) {
-          if (!candidates.has(id) || selected.has(id))
+        // A JavaScript selector can mutate its input Map. Publication uses the acquired values.
+        for (const id of select(new Map(values))) {
+          if (!releases.has(id) || selected.has(id))
             throw new TypeError("Contribution selection must return distinct offered IDs");
           selected.add(id);
         }
-        for (const [id, lease] of candidates) {
+        for (const [id, release] of releases) {
           if (selected.has(id)) continue;
-          candidates.delete(id);
-          releaseContributionResource(lease);
+          releases.delete(id);
+          release();
         }
         if (!binding)
           throw new DougongError(lifetimeDisposedCode, "Retained contributions are closed");
@@ -97,14 +118,16 @@ export function retainContributions<T, Result>(
             "Contribution source changed during selection",
           );
 
-        const leases = [...selected].map((id) => candidates.get(id)!);
-        const snapshot = Object.freeze(leases.map((lease) => lease.value));
-        current.selection = { values: snapshot, leases };
+        const snapshot = Object.freeze(Array.from(selected, (id) => values.get(id)!));
+        current.selection = {
+          values: snapshot,
+          releases: Array.from(selected, (id) => releases.get(id)!),
+        };
         return snapshot;
       } catch (error) {
         current.selection = undefined;
         throw combineFailures(
-          [error, ...releaseFailures(candidates.values())],
+          [error, ...releaseFailures(releases.values())],
           "Contribution selection and release failed",
         );
       }
@@ -113,29 +136,25 @@ export function retainContributions<T, Result>(
       const current = binding;
       if (!current) return;
       binding = undefined;
-      releaseSelection(current.selection, current.subscription);
+      releaseSelection(current.selection, current.unsubscribe);
     },
   });
 }
 
-function releaseSelection<T>(selection: SelectionState<T>, subscription?: Disposable) {
-  const leases = selection && selection !== "selecting" ? selection.leases : [];
-  const errors = releaseFailures(subscription ? [subscription, ...leases] : leases);
+function releaseSelection<T>(selection: SelectionState<T>, unsubscribe?: () => void) {
+  const releases = selection && selection !== "selecting" ? selection.releases : [];
+  const errors = releaseFailures(unsubscribe ? [unsubscribe, ...releases] : releases);
   if (errors.length) throw combineFailures(errors, "Contribution release failed");
 }
 
-function releaseFailures(resources: Iterable<Disposable>): unknown[] {
+function releaseFailures(releases: Iterable<() => void>): unknown[] {
   const errors: unknown[] = [];
-  for (const resource of resources) {
+  for (const release of releases) {
     try {
-      releaseContributionResource(resource);
+      release();
     } catch (error) {
       errors.push(error);
     }
   }
   return errors;
-}
-
-function releaseContributionResource(resource: Disposable) {
-  assertSynchronous(resource[disposeSymbol](), "Contribution release must be synchronous");
 }

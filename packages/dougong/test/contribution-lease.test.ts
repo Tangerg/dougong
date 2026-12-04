@@ -12,6 +12,56 @@ import {
 } from "../src/index";
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
+it("publishes the acquired value once and releases each offered ID through its original method", () => {
+  const point = extensionPoint<number>("lease/once");
+  let reads = 0;
+  const release = vi.fn<() => void>();
+  const lease = {
+    get value() {
+      return ++reads;
+    },
+    [Symbol.dispose]: release,
+  };
+  const retain = vi.fn<() => typeof lease>(() => lease);
+  const replaced = vi.fn<() => void>();
+  const retained = retainContributions(
+    { ...createHost().contributions(point), get: () => ["item", "item"], retain },
+    (values) => {
+      expect(values.get("item")).toBe(1);
+      (values as Map<string, number>).set("item", 42);
+      lease[Symbol.dispose] = replaced;
+      return ["item"];
+    },
+    () => undefined,
+  );
+  try {
+    expect(retained.get()).toEqual([1]);
+    expect(reads).toBe(1);
+    expect(retain).toHaveBeenCalledOnce();
+  } finally {
+    retained[Symbol.dispose]();
+  }
+  expect(release).toHaveBeenCalledOnce();
+  expect(replaced).not.toHaveBeenCalled();
+});
+
+it("retires a callback retained by a source that fails to supply a subscription", () => {
+  let notify: (() => unknown) | undefined;
+  const onChange = vi.fn<() => void>();
+  const source = {
+    ...createHost().contributions(labels),
+    subscribe(listener: () => unknown) {
+      notify = listener;
+      return {} as Disposable;
+    },
+  };
+  expect(() => retainContributions(source, (values) => values.keys(), onChange)).toThrow(
+    "Disposable",
+  );
+  notify!();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 it.each([false, true])("reports an asynchronous lease release when selected is %s", (selected) => {
   const retained = retainContributions(
     {
@@ -25,7 +75,7 @@ it.each([false, true])("reports an asynchronous lease release when selected is %
   try {
     if (selected) retained.get();
     const release = selected ? () => retained[Symbol.dispose]() : () => retained.get();
-    expect(release).toThrow("Contribution release must be synchronous");
+    expect(release).toThrow("Symbol.dispose must be synchronous");
   } finally {
     retained[Symbol.dispose]();
   }

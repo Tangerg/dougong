@@ -1,7 +1,23 @@
 import { createHost } from "dougong";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
 import { withDiagnosticsSubscription } from "./fixtures";
+
+it("captures the subscription's withdrawal method at creation", async () => {
+  const original = vi.fn<() => void>();
+  const replacement = vi.fn<() => void>();
+  const subscription = { [Symbol.dispose]: original };
+  const platform = createPlatform({
+    id: "captured-withdrawal",
+    host: withDiagnosticsSubscription(createHost(), () => subscription),
+    apiVersion: "1.0.0",
+    load: memoryLoader<string>([]),
+  });
+  subscription[Symbol.dispose] = replacement;
+  await platform[Symbol.asyncDispose]();
+  expect(original).toHaveBeenCalledOnce();
+  expect(replacement).not.toHaveBeenCalled();
+});
 
 it("reports a diagnostics subscription that returns a Promise from synchronous disposal", async () => {
   const host = createHost();
@@ -12,7 +28,7 @@ it("reports a diagnostics subscription that returns a Promise from synchronous d
     load: memoryLoader<string>([]),
   });
   await expect(platform[Symbol.asyncDispose]()).rejects.toThrow(
-    "Host diagnostics withdrawal must be synchronous",
+    "Symbol.dispose must be synchronous",
   );
   expect(platform.status).toBe("disposed");
 });
