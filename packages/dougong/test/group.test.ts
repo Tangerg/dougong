@@ -177,7 +177,7 @@ it("shares committed bindings through an empty Plan and a Group-only commit", as
     const group = change.group("independent");
     const plan = await host.plan(change);
     expect(plan.report.bindings.after).toBe(before.bindings);
-    expect(plan.report.preparations).toEqual([]);
+    expect(plan.report.candidates).toEqual({ action: "prepare", installations: [] });
     await host.apply(plan);
     expect(host.group("independent")).toBe(group);
     expect(host.stateRevision).toBe(before.stateRevision + 1);

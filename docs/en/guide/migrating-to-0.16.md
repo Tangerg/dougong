@@ -114,7 +114,7 @@ Read each string or number in `ConfigurationValidationError.issues[].path` direc
 
 Public Plans describe explicit installation changes. Replace `PlanReport.intent`, `affectedInstallations`, `reasons`, and `ImpactReason` branches with a traversal of `plan.report.impact`. Each Installation has one entry. For a `providerChanged` entry, read `services` for all contracts that caused the restart. The `ApplyResult.affectedInstallations` returned by `host.apply()`, `start()`, and `stop()` still lists Installation IDs.
 
-Use `plan.report.preparations.map(({ id }) => id)` for the former `prepareOrder`. Each entry also carries the candidate origin captured by Core. On a running Host, Platform authorizes its entries in preparation order. On a stopped Host, it authorizes the staged declarations in operation order.
+To migrate `prepareOrder` or `report.preparations`, check `plan.report.candidates.action === "prepare"` and read `plan.report.candidates.installations.map(({ id }) => id)` for the preparation order. The `declare` action lists declarations a stopped Host will commit. Each entry also carries the candidate origin captured by Core. On a running Host, Platform authorizes its entries in preparation order. On a stopped Host, it authorizes the staged declarations in operation order.
 
 ## Update error-code handling
 

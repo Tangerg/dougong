@@ -280,7 +280,10 @@ assert(
   "Unchanged bindings were not projected before and after",
 );
 assert(
-  report.preparations.some(({ id, origin }) => id === "probe" && origin?.revision === "probe-1"),
+  report.candidates.action === "prepare" &&
+    report.candidates.installations.some(
+      ({ id, origin }) => id === "probe" && origin?.revision === "probe-1",
+    ),
   "Preparation order omitted the affected installation",
 );
 assert(

@@ -13,7 +13,8 @@ import type { Group } from "./declarations.js";
 import { installationIds, type GraphDeclaration, type InstallationRecord } from "./installation.js";
 import {
   describeImpact,
-  describeOperations,
+  type DeclarationSnapshot,
+  type PlanOperation,
   type CompiledChange,
   type DirectImpactKind,
   type PlanReport,
@@ -39,12 +40,12 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const { current, operations, contracts, validity } = request;
   if (!operations.length) {
     return {
-      report: describeChange(request, null, new Map()),
+      report: describeChange(request, [], null, new Map()),
       transition: null,
     };
   }
   const draft = new CompositionDraft(current);
-  for (const operation of operations) draft.apply(operation);
+  const planned = operations.map((operation) => Object.freeze(draft.apply(operation)));
   draft.cascadeGroupRemovals();
   const graph = draft.direct.size
     ? await InstallationGraph.build(draft.declarations, contracts, validity)
@@ -59,7 +60,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
     candidateLayers: request.running ? graph.layersFor(affected) : [],
   });
   return {
-    report: describeChange(request, transition, draft.direct),
+    report: describeChange(request, planned, transition, draft.direct),
     transition,
   };
 }
@@ -80,28 +81,54 @@ class CompositionDraft {
     this.#ids = new Set(committed.graph.byId.keys());
   }
 
-  apply(operation: ChangeOperation) {
-    switch (operation.kind) {
+  apply(operation: ChangeOperation): PlanOperation {
+    const { kind } = operation;
+    switch (kind) {
       case "group":
-        return this.#createGroup(operation.group, operation.parent);
-      case "removeGroup":
-        return this.#removeGroup(operation.group);
-      case "install":
-        return this.#install(operation.installation, operation.declaration);
+      case "removeGroup": {
+        const { group } = operation;
+        if (kind === "group") this.#createGroup(group, operation.parent);
+        else this.#removeGroup(group);
+        return { kind, id: group.id, parentId: group.parentId };
+      }
+      case "install": {
+        const { installation, declaration } = operation;
+        this.#install(installation, declaration);
+        return {
+          kind,
+          id: installation.id,
+          before: undefined,
+          after: describeDeclaration(declaration),
+        };
+      }
       case "configure":
       case "replace": {
         const record = operation.installation;
-        const { plugin, origin } = this.#declared(record);
+        const previous = this.#declared(record);
         const declaration =
-          operation.kind === "configure"
-            ? Object.freeze({ plugin, origin, configurationInput: operation.configuration })
+          kind === "configure"
+            ? Object.freeze({
+                plugin: previous.plugin,
+                origin: previous.origin,
+                configurationInput: operation.configuration,
+              })
             : operation.declaration;
         this.declarations.set(record, declaration);
         this.direct.set(record, "updated");
-        return;
+        return {
+          kind,
+          id: record.id,
+          before: describeDeclaration(previous),
+          after: describeDeclaration(declaration),
+        };
       }
-      case "remove":
-        return this.#remove(operation.installation);
+      case "remove": {
+        const record = operation.installation;
+        const previous = this.#declared(record);
+        this.declarations.delete(record);
+        this.direct.set(record, "removed");
+        return { kind, id: record.id, before: describeDeclaration(previous), after: undefined };
+      }
     }
   }
 
@@ -156,12 +183,6 @@ class CompositionDraft {
     this.direct.set(record, "installed");
   }
 
-  #remove(record: InstallationRecord) {
-    this.#declared(record);
-    this.declarations.delete(record);
-    this.direct.set(record, "removed");
-  }
-
   #declared(record: InstallationRecord) {
     const declaration = this.declarations.get(record);
     if (!declaration)
@@ -180,27 +201,36 @@ class CompositionDraft {
 }
 
 function describeChange(
-  { current, operations }: ChangeRequest,
+  { current, running }: ChangeRequest,
+  operations: ReadonlyArray<PlanOperation>,
   transition: PreparedTransition | null,
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): PlanReport {
   const graph = transition?.graph ?? current.graph;
   const affected = transition?.affected ?? new Set<InstallationRecord>();
+  const candidates = running
+    ? (transition?.candidateLayers.flat() ?? [])
+    : Array.from(direct.keys()).filter((record) => graph.declarations.has(record));
   return Object.freeze({
     baseStateRevision: current.revision,
-    operations: describeOperations(operations, current.graph, graph),
+    operations: Object.freeze(operations),
     bindings: Object.freeze({
       before: current.graph.bindings,
       after: graph.bindings,
     }),
     impact: describeImpact(current.graph, graph, affected, direct),
     stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
-    preparations: Object.freeze(
-      (transition?.candidateLayers ?? []).flatMap((layer) =>
-        layer.map((record) =>
+    candidates: Object.freeze({
+      action: running ? "prepare" : "declare",
+      installations: Object.freeze(
+        candidates.map((record) =>
           Object.freeze({ id: record.id, origin: graph.declarationFor(record).origin }),
         ),
       ),
-    ),
+    }),
   });
+}
+
+function describeDeclaration(declaration: GraphDeclaration): DeclarationSnapshot {
+  return Object.freeze({ plugin: declaration.plugin.contracts, origin: declaration.origin });
 }

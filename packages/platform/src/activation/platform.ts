@@ -7,7 +7,7 @@ import {
   type ChangeSet,
   type Group,
   type Host,
-  type Plan,
+  type PlanReport,
   type SnapshotView,
 } from "dougong";
 import {
@@ -353,7 +353,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const corePlan = await host.plan(change, operation.signal);
     const signal = AbortSignal.any([operation.signal, corePlan.revisionSignal]);
     signal.throwIfAborted();
-    for (const origin of this.#admission(pending, corePlan))
+    for (const origin of this.#admission(pending, corePlan.report.candidates))
       await authorizeArtifact(authorize, origin, "activate", signal);
     signal.throwIfAborted();
     const result = await host.apply(corePlan, operation.handoff());
@@ -388,21 +388,18 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     }
   }
 
-  #admission(pending: ReadonlyArray<Selection<Reference>>, { report }: Plan): ArtifactOrigin[] {
-    // A running Host authorizes its preparations in dependency order. A stopped Host commits
-    // declarations without preparing them, so its staged installs and replacements need admission.
-    const candidates = report.preparations.length
-      ? report.preparations
-      : report.operations.flatMap((op) =>
-          "after" in op && op.after ? [{ id: op.id, origin: op.after.origin }] : [],
-        );
+  #admission(
+    pending: ReadonlyArray<Selection<Reference>>,
+    candidates: PlanReport["candidates"],
+  ): ArtifactOrigin[] {
+    if (!candidates.installations.length) return [];
     const owned = new Map(pending.map(({ registration }) => [registration.id, registration.name]));
-    if (report.preparations.length) {
+    if (candidates.action === "prepare") {
       for (const registration of this.#registrations.values())
         if (registration.installation) owned.set(registration.id, registration.name);
     }
     const origins: ArtifactOrigin[] = [];
-    for (const candidate of candidates) {
+    for (const candidate of candidates.installations) {
       const name = owned.get(candidate.id);
       if (name === undefined) continue;
       const origin = readArtifactOrigin(candidate.origin, this.id, name);

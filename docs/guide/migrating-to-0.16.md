@@ -114,7 +114,7 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 公开 Plan 只描述显式安装变更。`PlanReport.intent`、`affectedInstallations`、`reasons` 和 `ImpactReason` 已移除。通过 `plan.report.impact` 遍历每个受影响的安装。条目的 `kind` 为 `providerChanged` 时，读取 `services` 查看所有引起重启的契约。`host.apply()`、`start()` 和 `stop()` 返回的 `ApplyResult.affectedInstallations` 继续列出安装 ID。
 
-原来的 `prepareOrder` 改读 `plan.report.preparations.map(({ id }) => id)`。每一项同时给出 Core 规划时捕获的候选来源。Host 运行时，Platform 按准备顺序准入自己管理的安装。Host 停止时按声明操作顺序准入。
+原来读取 `prepareOrder` 或 `report.preparations` 的代码，先检查 `plan.report.candidates.action === "prepare"`，再用 `plan.report.candidates.installations.map(({ id }) => id)` 读取准备顺序。`declare` 给出停止态将提交的声明。每一项同时给出 Core 规划时捕获的候选来源。Host 运行时，Platform 按准备顺序准入自己管理的安装。Host 停止时按声明操作顺序准入。
 
 ## 更新错误码处理
 

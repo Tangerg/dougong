@@ -183,7 +183,8 @@ it("explains declaration origins, both binding states and publication order with
   ]);
   expect(plan.report.bindings.before).toEqual(plan.report.bindings.after);
   expect(plan.report.stopOrder).toEqual(["consumer", "provider"]);
-  expect(plan.report.preparations).toEqual([
+  expect(plan.report.candidates.action).toBe("prepare");
+  expect(plan.report.candidates.installations).toEqual([
     { id: "provider", origin: { revision: "two" } },
     { id: "consumer", origin: undefined },
   ]);
@@ -285,7 +286,10 @@ it("reports declaration-only changes without claiming runtime stop or publish wo
     },
   ]);
   expect(plan.report.stopOrder).toEqual([]);
-  expect(plan.report.preparations).toEqual([]);
+  expect(plan.report.candidates).toEqual({
+    action: "declare",
+    installations: [{ id: "provider", origin: undefined }],
+  });
   expect(Object.isFrozen(plan.report.bindings)).toBe(true);
   await host.apply(plan);
 });
@@ -551,7 +555,7 @@ it("orders independent Installations by committed declarations even when drafts 
   const change = host.change();
   for (const id of [...committed].reverse()) change.replace(host.installation(id)!, { plugin });
   const plan = await host.plan(change);
-  expect(plan.report.preparations.map(({ id }) => id)).toEqual(committed);
+  expect(plan.report.candidates.installations.map(({ id }) => id)).toEqual(committed);
   await host.apply(plan);
   expect(starts).toEqual([...committed, ...committed]);
   await host.stop();

@@ -176,9 +176,9 @@ An Authorizer approves by returning or resolving with `undefined`. To deny, thro
 If an existing JavaScript policy returns a boolean, change its false branch to throw and
 let its true branch return normally. Any non-undefined result is a policy protocol error.
 `allowPermissions` creates a policy with a fixed list of granted permission names. The default policy grants none. Loading checks happen after dependency waits and immediately before the
-Loader is entered. For a running Host, Platform authorizes each of its Installations in
-`plan.report.preparations` using the candidate origin captured by Core. For a stopped Host,
-it authorizes staged installations and replacements in operation order. A missing or invalid
+Loader is entered. Platform authorizes its Installations using their origins from
+`plan.report.candidates.installations`. Core lists prepared instances in dependency order
+when running and direct declaration changes in operation order when stopped. A missing or invalid
 origin, an incompatible API range or a denial rejects the whole change before setup. Include the affected Registration in the activation to restore its selected Artifact.
 These checks cover the forward deployment. Once Core starts applying the plan, failed setup can
 reconstruct the previously committed revisions during rollback, using their prior admission.

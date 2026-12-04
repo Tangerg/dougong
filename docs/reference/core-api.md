@@ -154,7 +154,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 
 依赖 Plan 基线版本的工作可观察 `plan.revisionSignal`。第一个后续提交以 `PLAN_STALE` 使信号失效，隔离以 `HOST_QUARANTINED` 使其失效。消费空 Plan 时基线仍有效。调用 `host.apply` 时传入调用方自己的取消信号。
 
-`PlanReport.bindings.before/after` 展示绑定前后差异，`stopOrder` 与 `preparations` 分别说明停止与准备顺序；所有候选准备成功后统一原子发布，因此没有单独的发布顺序。安装类 `PlanOperation` 携带 before/after `DeclarationSnapshot`，其中的 `plugin` 是冻结的 `PluginContractDescriptor`，`origin` 给出公开来源。Host 安装快照使用同一份 `plugin`，可以读取 `plugin.name`、按别名声明的 `plugin.requires` 和 `plugin.provides`。读取这些字段不调用配置 schema 的导出器；分组操作只描述 id 与 parentId。每个受影响安装在 `PlanReport.impact` 中占一项。直接变更记录 `installed`、`updated` 或 `removed`。间接重启记录 `providerChanged`，其 `services` 数组按声明顺序列出每份受影响的服务契约及变更前后的提供方。
+`PlanReport.bindings.before/after` 展示绑定前后差异，`stopOrder` 给出停止顺序。`candidates.action` 表示 Host 将提交声明（`declare`）或准备运行实例（`prepare`），`candidates.installations` 按相应顺序列出安装 ID 和来源。所有候选准备成功后统一原子发布，因此没有单独的发布顺序。安装类 `PlanOperation` 携带 before/after `DeclarationSnapshot`，其中的 `plugin` 是冻结的 `PluginContractDescriptor`，`origin` 给出公开来源。Host 安装快照使用同一份 `plugin`，可以读取 `plugin.name`、按别名声明的 `plugin.requires` 和 `plugin.provides`。读取这些字段不调用配置 schema 的导出器；分组操作只描述 id 与 parentId。每个受影响安装在 `PlanReport.impact` 中占一项。直接变更记录 `installed`、`updated` 或 `removed`。间接重启记录 `providerChanged`，其 `services` 数组按声明顺序列出每份受影响的服务契约及变更前后的提供方。
 
 `BindingReport.optional` 同时判别提供者是否可以缺失：`optional: false` 的 `provider` 必为字符串；只有 `optional: true` 才允许 `provider: undefined`。必需 Service 的提供者缺失时，图构建直接拒绝，不会生成这种报告。Host 诊断快照和 Plan 使用同一个绑定类型。
 

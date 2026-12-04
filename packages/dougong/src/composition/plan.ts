@@ -5,14 +5,9 @@ import {
   planStaleCode,
 } from "../errors/dougong-error.js";
 import type { BindingReport, InstallationGraph, InstallationLayers } from "./installation-graph.js";
-import {
-  PendingInstallations,
-  type GraphDeclaration,
-  type InstallationRecord,
-} from "./installation.js";
+import { PendingInstallations, type InstallationRecord } from "./installation.js";
 import type { Group, InstallationOrigin } from "./declarations.js";
 import type { PluginContractDescriptor } from "./plugin.js";
-import type { ChangeOperation } from "./change-set.js";
 
 export type DirectImpactKind = "installed" | "updated" | "removed";
 type ServiceProviderChange = { readonly contract: string } & (
@@ -61,10 +56,13 @@ export interface PlanReport {
   };
   readonly impact: ReadonlyArray<InstallationImpact>;
   readonly stopOrder: ReadonlyArray<string>;
-  readonly preparations: ReadonlyArray<{
-    readonly id: string;
-    readonly origin: InstallationOrigin | undefined;
-  }>;
+  readonly candidates: {
+    readonly action: "declare" | "prepare";
+    readonly installations: ReadonlyArray<{
+      readonly id: string;
+      readonly origin: InstallationOrigin | undefined;
+    }>;
+  };
 }
 export declare abstract class Plan {
   protected readonly planIdentity: void;
@@ -171,48 +169,6 @@ export class PlanAuthority {
   }
 }
 
-export function describeOperations(
-  operations: ReadonlyArray<ChangeOperation>,
-  previous: InstallationGraph,
-  candidate: InstallationGraph,
-): ReadonlyArray<PlanOperation> {
-  return Object.freeze(
-    operations.map((operation): PlanOperation => {
-      switch (operation.kind) {
-        case "install":
-          return Object.freeze({
-            kind: operation.kind,
-            id: operation.installation.id,
-            before: undefined,
-            after: describeDeclaration(candidate.declarationFor(operation.installation)),
-          });
-        case "replace":
-        case "configure":
-          return Object.freeze({
-            kind: operation.kind,
-            id: operation.installation.id,
-            before: describeDeclaration(previous.declarationFor(operation.installation)),
-            after: describeDeclaration(candidate.declarationFor(operation.installation)),
-          });
-        case "remove":
-          return Object.freeze({
-            kind: operation.kind,
-            id: operation.installation.id,
-            before: describeDeclaration(previous.declarationFor(operation.installation)),
-            after: undefined,
-          });
-        case "group":
-        case "removeGroup":
-          return Object.freeze({
-            kind: operation.kind,
-            id: operation.group.id,
-            parentId: operation.group.parentId,
-          });
-      }
-    }),
-  );
-}
-
 export function describeImpact(
   previous: InstallationGraph,
   candidate: InstallationGraph,
@@ -250,8 +206,4 @@ export function describeImpact(
       });
     }),
   );
-}
-
-function describeDeclaration(declaration: GraphDeclaration): DeclarationSnapshot {
-  return Object.freeze({ plugin: declaration.plugin.contracts, origin: declaration.origin });
 }
