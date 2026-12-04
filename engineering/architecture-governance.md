@@ -548,3 +548,27 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 - `pnpm build && pnpm check:api && pnpm check:consumer` 核对发行声明，并通过 Node、Chromium、Firefox、WebKit 运行打包消费者与两种释放符号环境。
 - Node 24.22.0 和 26.10.0 各通过 11 个文件中的 148 项测试。复跑 `pnpm test --coverage.enabled=false packages/dougong/test/{configuration,staging-boundaries,dependency-disposal,lifetime-retention,quarantine-policy,quarantine-operation-failure,execution-cancellation}.test.ts packages/platform/test/{activation,reporter,diagnostic-isolation,retention}.test.ts`。
 - 全库门禁使用 Node 24.22.2 与 pnpm 10.14.0。默认并发的首次运行中，9,000 层依赖图用例耗时 6.51 秒并超时。相同断言在上述两个 Node 最低版本都通过。完整复跑命令为 `VITEST_MAX_WORKERS=2 pnpm check`，沿用仓库的超时和覆盖率门槛。
+
+## 第二十轮
+
+在 `/Users/tangerg/Desktop/dougong` 的本地 `main` 上从 `148f864ccfb0de999a57b3ad4c4f2f2a76b3c24f` 续做，调查、修改、验证与复审均由当前 agent 完成。
+
+| 提交 | 移除的维护路径 | 从真实入口观察到的行为 |
+| --- | --- | --- |
+| `8ee3e82` | Platform 删除逐次加载和授权的 Host 订阅，以及自行比较修订号、构造过期错误的分支。加载共用一个目标观察，最终准入读取 `plan.revisionSignal`。 | ESM 应用挂起授权并提交另一项 Host 命令。应用持有的旧 Plan 和激活调用收到同一个 Core 错误，重新激活后可取得已提交的安装。 |
+| `e70c3da` | 删除 `platform.trigger`。预览与激活都接受事件名或 Registration 数组，共用 Manifest 匹配规则。 | 四个使用事件的示例迁到 `activate(event)`。预览能检查当前事件的依赖闭包，排队中的激活按接纳时的选择执行。 |
+| `a4816db` | 删除计算节点单独维护的刷新深度和临时来源字段。一份有序的刷新记录提供成员身份、环路径与当前输入。 | 构建后的 Reactive 包能从动态环恢复，撤回订阅后停止通知。回归用例验证环外输入变化不会通知环内观察者。 |
+| `5edb615` | 规划版本从验证开始统一持有候选图和待安装身份，删除签发时迟到的身份移交、构造时的临时状态与转发方法。 | 同一 ESM 用例在修复前读到两个 `pending`。修复后，版本失效回调读到正在验证的候选为 `removed`，另一个开放草案仍为 `pending`。隔离时两者均立即退役。 |
+
+### 契约与复扫
+
+- 事件调用改为 `platform.activate("startup")`，相同参数可传给 `platform.preview("startup")`。最终授权期间基线过期返回 `PLAN_STALE`，隔离返回 `HOST_QUARANTINED`。加载过程中准备复用的安装被替换，仍由 Platform 报 `ACTIVATION_STALE`。下次调整修订失效规则只需改 Core。
+- Flame 的 `apps/web` 固定 Core 与 Reactive 0.15.0，Planet 的 `frontend` 固定 Core 0.5.0。两处应用均未引用 Platform 事件入口或按本次变更的错误码分支。仓内示例、包说明、双语参考和迁移指南已迁移。
+- 复核了三个运行包、四个发行入口、示例、文档站和发行工具。Group 的原始父句柄用于拒绝同名替换，快照中的父 ID 用于序列化。贡献的暂存值与已发布值在一次转换内可以不同。打包消费者验证过的归档直接供发行核对。三处各有独立的行为保证。
+- 复查运行源码，Host 诊断订阅和 Manifest 事件匹配分别只有一个建立点。`diagrams/` 与 `examples/dist/` 的 61 个原有文件按路径和 SHA-256 核对。
+
+### 验证与复跑
+
+- `pnpm examples` 跑通 12 个示例。`pnpm check:consumer` 通过 Node ESM、声明、重复安装的 Reactive 副本，以及 Chromium、Firefox、WebKit 的原生和注册释放符号环境。在打包浏览器应用中，事件预览、激活、服务借用和旧 Plan 失效在同一用例内验证。
+- Node 24.22.0 和 26.10.0 各通过 8 个文件、154 项用例。复跑命令为 `pnpm test --coverage.enabled=false --maxWorkers=1 packages/dougong/test/{activation-plan,transaction-boundaries,lifetime-retention}.test.ts packages/platform/test/{activation-error-boundaries,concurrency,destination-validity,lifecycle}.test.ts packages/reactive/test/boundaries.test.ts`。
+- 完整集成门禁在 Node 24.22.2 和 pnpm 10.14.0 上运行 `VITEST_MAX_WORKERS=2 pnpm check`，使用仓库原有的超时和覆盖率门槛。
