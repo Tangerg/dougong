@@ -18,7 +18,7 @@ A shared reader can call `retainContributions(view, select, onChange)`. Its `Ret
 
 A plugin receives a `LifetimeContext` with work and resource registration capabilities. Its `child(label)` returns a `ChildLifetime` the caller may dispose. Only the Engine can stop the entire Instance.
 
-`LifetimeContext.track(start)` calls `start(signal)` synchronously and returns the original Promise, including any operation-specific methods. Shutdown aborts the signal and waits for settlement before releasing ordinary resources. The caller receives operation failures.
+`LifetimeContext.track(start)` calls `start(signal)` synchronously and returns the original Promise, including any operation-specific methods. Shutdown aborts the signal and waits for settlement before releasing ordinary resources. The caller receives operation failures. A native Promise decorated with receipt or retry methods retains its identity. Shutdown joins its actual settlement. Adapt a structural thenable with `Promise.resolve` before tracking it.
 
 `LifetimeContext.acquire(factory)` fulfills with the adopted resource.
 

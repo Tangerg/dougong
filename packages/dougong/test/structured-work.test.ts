@@ -218,6 +218,47 @@ describe("structured work boundaries", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  it.each(["track", "borrow"] as const)(
+    "waits for the original Promise state during %s",
+    async (operation) => {
+      const scope = lifetime();
+      const pending = Promise.withResolvers<void>();
+      const intercepted = vi.fn<() => void>();
+      // oxlint-disable-next-line unicorn/no-thenable -- An SDK can decorate its native Promise receipt.
+      Object.defineProperty(pending.promise, "then", {
+        value(finish: () => void) {
+          intercepted();
+          finish();
+        },
+      });
+      const start = () => pending.promise;
+      const result = operation === "track" ? scope.track(start) : scope.borrow(start);
+      const release = vi.fn<() => void>();
+      scope.defer(release);
+      const closing = scope.stop();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(release).not.toHaveBeenCalled();
+      pending.resolve();
+      await result;
+      await closing;
+      expect(intercepted).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("releases failed admission and accepts a structural receipt through Promise.resolve", async () => {
+    const scope = lifetime();
+    const pending = Promise.withResolvers<number>();
+    // oxlint-disable-next-line unicorn/no-thenable -- Exercise admission of a structural SDK receipt.
+    const structural = { then: pending.promise.then.bind(pending.promise) };
+    expect(() => scope.track(() => structural as Promise<number>)).toThrow(TypeError);
+    expect(scope.snapshot().tasks).toBe(0);
+    const result = scope.track(() => Promise.resolve(structural));
+    pending.resolve(3);
+    await expect(result).resolves.toBe(3);
+    await scope.stop();
+  });
+
   it("rejects forged and unrelated lifetime ownership", async () => {
     const owner = lifetime();
     const other = lifetime();

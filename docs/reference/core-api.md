@@ -18,7 +18,7 @@
 
 插件上下文的 `LifetimeContext` 只授予工作与资源登记能力；`child(label)` 返回可以提前释放的 `ChildLifetime`。关闭整个 Instance 始终经过 Engine。
 
-`LifetimeContext.track(start)` 同步调用 `start(signal)`，返回原 Promise 及其操作方法。退出会取消该信号，并在普通资源清理前等待操作结算。操作失败由调用方接收。
+`LifetimeContext.track(start)` 同步调用 `start(signal)`，返回原 Promise 及其操作方法。退出会取消该信号，并在普通资源清理前等待操作结算。操作失败由调用方接收。带回执或重试方法的原生 Promise 保留身份，退出依据其实际结算。仅实现 `then` 的操作先用 `Promise.resolve` 接入。
 
 `LifetimeContext.acquire(factory)` 返回的 Promise 以实际被接管的资源完成。
 

@@ -34,6 +34,8 @@ Migrate configuration-only calls to `change.update` to `change.configure(install
 
 Read the manifest and revision from `artifact.origin`. Use `request.origin` in an Authorizer, `selection.origin` in an activation preview and `selectedOrigin` in a Registration snapshot. Replace `ArtifactDescriptor` type imports with `ArtifactOrigin`. After a successful installation, `registration.snapshot?.activeOrigin === artifact.origin`. The serialized Core origin keeps its existing fields.
 
+`lifetime.track` accepts native Promises, including those with receipt methods, and joins their actual settlement. To track a structural thenable, use `lifetime.track(signal => Promise.resolve(start(signal)))`. Keep the SDK object separately when its custom methods are needed.
+
 ## Pass the publication owner directly
 
 Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Replace any `LifetimeOwnership` type import with `LifetimeContext`. Omitting the argument registers the publication on the current Instance.

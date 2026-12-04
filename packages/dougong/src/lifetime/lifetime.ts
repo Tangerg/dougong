@@ -87,6 +87,11 @@ class Visibility {
   published = false;
 }
 
+// An SDK may decorate the original Promise. Only its actual settlement releases the obligation.
+function joinSettlement(receipt: Promise<unknown>, release: () => void) {
+  Reflect.apply(Promise.prototype.then, receipt, [release, release]);
+}
+
 export class Lifetime {
   readonly #label: string;
   #cancellation: { readonly signal: AbortSignal; abort?(reason: unknown): void } =
@@ -302,7 +307,7 @@ export class Lifetime {
     try {
       this.#changed();
       const original = start(this.signal);
-      void original.then(settle, settle);
+      joinSettlement(original, settle);
       return original;
     } catch (error) {
       settle();
@@ -387,7 +392,7 @@ export class Lifetime {
     try {
       this.#changed();
       const result = Promise.resolve(callback());
-      void result.then(release, release);
+      joinSettlement(result, release);
       return result;
     } catch (error) {
       release();

@@ -76,6 +76,8 @@ const connection = await lifetime.acquire(async (signal) => openConnection(signa
 
 失败仍以原原因拒绝 Promise。异步结果一律按标准 Promise 语义解析。
 
+`lifetime.track` 直接接受原生 Promise（含带有回执方法的 Promise），并按其实际结算释放资源。手写 thenable 可用 `lifetime.track(signal => Promise.resolve(start(signal)))`。若还需 SDK 专有方法，保留 SDK 返回的对象。
+
 ## 移除资源域选项
 
 `createResourceAuthority`、`ResourceAuthority` 与必填的 `HostOptions.resourceAuthority` 已移除，`createHost()` 可以不带选项调用。删除创建 authority 的代码，并从 `createHost` 的选项中去掉 `resourceAuthority`：
