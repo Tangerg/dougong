@@ -588,4 +588,6 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 
 复扫三个运行包、共享原语、示例、文档、构建和发行入口。Reactive 的依赖传播与 Core 的代次释放具有不同的生命周期。发布所用的注册表回读和 Git 引用核验各自验证独立的外部事实。Flame 的 `apps/web` 使用 Core 和 Reactive 0.15.0，Planet 的 `frontend` 使用 Core 0.5.0；在这两处应用源码中未检出本轮变更的 Plan 或 Registration 读法。
 
-集成复跑使用 Node 24.22.2、pnpm 10.14.0 和 `VITEST_MAX_WORKERS=2 pnpm check`。公开迁移示例见[0.16 迁移指南](../docs/guide/migrating-to-0.16.md)。
+在 Node 24.22.2、pnpm 10.14.0 上，`VITEST_MAX_WORKERS=1 pnpm check` 通过 100 个测试文件、1,290 项测试及覆盖率门槛，随后通过架构检查、12 个示例、声明、Node 和三款浏览器的打包消费者及文档构建。首次双 worker 运行中的 9,000 层交付图用例超过原有 5 秒限制；单独复跑及完整串行门禁均通过。
+
+Node 24.22.0 和 26.10.0 分别通过 24 份依赖图的顺序对照，并从公开包入口验证过期计划的拒绝、注册快照身份以及正常准入与移除。原有 `diagrams/` 和 `examples/dist/` 共 61 个文件的路径与 SHA-256 一致。包 README 和架构参考在 `006783c` 完成复核。公开迁移示例见[0.16 迁移指南](../docs/guide/migrating-to-0.16.md)。
