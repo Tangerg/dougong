@@ -27,24 +27,21 @@ export function batchSnapshotNotifications<Result>(operation: () => SynchronousR
   snapshotNotifications.batch<Result>(operation);
 }
 
-type SnapshotPublisherState<T> =
-  | {
-      readonly phase: "active";
-      readonly read: () => T;
-      readonly report: SnapshotErrorReporter;
-    }
-  | { readonly phase: "disposed" };
+interface SnapshotBinding<T> {
+  // Only the publisher supplies this argument, always from its own cache.
+  read(previous: T | undefined): T;
+  readonly report: SnapshotErrorReporter;
+}
 
 type SnapshotResult<T> =
-  | { readonly outcome: "value"; readonly value: T }
-  | { readonly outcome: "error"; readonly error: RecordedFailure };
+  | { readonly version: number; readonly value: T }
+  | { readonly version: undefined; readonly error: RecordedFailure };
 
 export class SnapshotPublisher<T> implements Disposable {
   readonly #subscriptions = new Set<NotificationSubscription>();
-  #state: SnapshotPublisherState<T>;
+  #binding: SnapshotBinding<T> | undefined;
   #snapshot: SnapshotResult<T>;
   #version = 0;
-  #dirty = false;
   #reading = false;
 
   constructor(read: (previous: T | undefined) => T, report: SnapshotErrorReporter) {
@@ -52,12 +49,8 @@ export class SnapshotPublisher<T> implements Disposable {
     if (typeof report !== "function") {
       throw new TypeError("Snapshot error reporter must be a function");
     }
-    this.#state = {
-      phase: "active",
-      read: () => read(this.#snapshot.outcome === "value" ? this.#snapshot.value : undefined),
-      report,
-    };
-    this.#snapshot = { outcome: "value", value: read(undefined) };
+    this.#binding = { read, report };
+    this.#snapshot = { version: 0, value: read(undefined) };
     Object.freeze(this);
   }
 
@@ -70,33 +63,30 @@ export class SnapshotPublisher<T> implements Disposable {
   invalidate() {
     this.#requireActive();
     this.#version++;
-    this.#dirty = true;
     for (const subscription of this.#subscriptions) subscription.enqueue();
     snapshotNotifications.flush();
   }
 
   [disposeSymbol]() {
-    const state = this.#state;
-    if (state.phase === "disposed") return;
+    const binding = this.#binding;
+    if (!binding) return;
     if (this.#reading) {
       throw new TypeError("Cannot dispose a snapshot publisher while its reader is running");
     }
-    this.#state = { phase: "disposed" };
+    this.#binding = undefined;
     try {
       // Seal the final read before detaching so retained views cannot present stale data as success.
-      this.#materialize(state.read);
+      this.#materialize(binding.read);
     } finally {
-      this.#dirty = false;
       for (const subscription of this.#subscriptions) subscription.close();
     }
   }
 
   #get() {
     if (this.#reading) throw new TypeError("Circular snapshot read");
-    const state = this.#state;
-    if (state.phase === "active") this.#materialize(state.read);
+    if (this.#binding) this.#materialize(this.#binding.read);
     const snapshot = this.#snapshot;
-    if (snapshot.outcome === "error") throw snapshot.error;
+    if (snapshot.version === undefined) throw snapshot.error;
     return snapshot.value;
   }
 
@@ -109,19 +99,19 @@ export class SnapshotPublisher<T> implements Disposable {
     );
   }
 
-  #materialize(read: () => T) {
-    if (!this.#dirty) return;
+  #materialize(read: SnapshotBinding<T>["read"]) {
+    const previous = this.#snapshot;
+    const version = this.#version;
+    if (previous.version === undefined || previous.version === version) return;
     batchSnapshotNotifications(() => {
-      // Commit the read before notification because reading another snapshot can reenter this publisher.
-      this.#dirty = false;
+      // A read can invalidate its own publisher. Its result belongs to the version it started with.
       this.#reading = true;
       try {
-        this.#snapshot = { outcome: "value", value: read() };
+        this.#snapshot = { version, value: read(previous.value) };
       } catch (error) {
-        this.#dirty = true;
-        if (this.#state.phase === "disposed") {
+        if (!this.#binding) {
           // A terminal read cannot retain an obsolete successful value after its final read failed.
-          this.#snapshot = { outcome: "error", error: new RecordedFailure(error) };
+          this.#snapshot = { version: undefined, error: new RecordedFailure(error) };
         }
         throw error;
       } finally {
@@ -131,9 +121,9 @@ export class SnapshotPublisher<T> implements Disposable {
   }
 
   #requireActive() {
-    const state = this.#state;
-    if (state.phase === "disposed") throw new TypeError("Snapshot publisher is disposed");
-    return state;
+    const binding = this.#binding;
+    if (!binding) throw new TypeError("Snapshot publisher is disposed");
+    return binding;
   }
 }
 
