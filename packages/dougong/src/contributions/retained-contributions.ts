@@ -7,6 +7,7 @@ import { captureSynchronousDisposer, disposeSymbol } from "../primitives/disposa
 import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
+import { captureDataArray } from "../primitives/data-array.js";
 import type { ContributionView } from "./contribution-view.js";
 
 export interface RetainedContributions<T> extends Disposable {
@@ -84,7 +85,8 @@ export function retainContributions<T, Result>(
       const releases = new Map<string, () => void>();
       const values = new Map<string, T>();
       try {
-        for (const id of new Set(current.source.get())) {
+        const offered = captureDataArray(current.source.get(), "Contribution source IDs");
+        for (const id of new Set(offered)) {
           const lease = current.source.retain(id);
           if (lease === undefined) continue;
           releases.set(

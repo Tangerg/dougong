@@ -54,8 +54,10 @@ it("publishes the acquired value once and releases each offered ID through its o
   };
   const retain = vi.fn<() => typeof lease>(() => lease);
   const replaced = vi.fn<() => void>();
+  const offered = ["item", "item"];
+  offered[Symbol.iterator] = () => ["other"].values();
   const retained = retainContributions(
-    { ...createHost().contributions(point), get: () => ["item", "item"], retain },
+    { ...createHost().contributions(point), get: () => offered, retain },
     (values) => {
       expect(values.get("item")).toBe(1);
       (values as Map<string, number>).set("item", 42);
@@ -73,6 +75,24 @@ it("publishes the acquired value once and releases each offered ID through its o
   }
   expect(release).toHaveBeenCalledOnce();
   expect(replaced).not.toHaveBeenCalled();
+});
+
+it("rejects a sparse source snapshot before borrowing any contribution", async () => {
+  await using host = await contributingHost();
+  await host.start();
+  const view = host.contributions(labels);
+  const ids = view.get();
+  const offered = [...ids];
+  offered.length = 2;
+  Object.setPrototypeOf(offered, [ids[0], ids[0]]);
+  const retain = vi.fn<typeof view.retain>(view.retain);
+  using reader = retainContributions(
+    { ...view, get: () => offered, retain },
+    (values) => values.keys(),
+    () => undefined,
+  );
+  expect(() => reader.get()).toThrow("index 1");
+  expect(retain).not.toHaveBeenCalled();
 });
 
 it("retires a callback retained by a source that fails to supply a subscription", () => {

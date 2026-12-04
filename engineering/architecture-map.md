@@ -57,7 +57,7 @@ flowchart TD
 | 已提交图、状态修订、活跃 Instance 和隔离 | Core 的 `Engine` | `Host` 统一进入规划、提交、借用或诊断 |
 | Plan 的 Host 身份、基线与消费状态 | Core 的 `PlanAuthority` 登记签发和消费，每个 `PlanRevision` 管理该版本的候选转换及待安装状态。Core 发布修订时通过 `plan.revisionSignal` 通知等待者 | `PlanReport` 只投影数据，按安装投影影响原因，按准备顺序投影候选来源，供调用方检查或留档 |
 | 资源接管、任务、子树、借用与释放义务 | `Lifetime` 及其义务记录，Core 记录对象接管。Instance 绑定 Service 时在实际提供代次登记消费者，成功退出时解除绑定。`Retirements` 据此安排退出顺序 | 释放开始时由唯一的 Promise 接管义务，重入共享结果。隔离时 Engine 直接从仍持有的 Instance 生成未完成清单，超时的义务继续归 Lifetime |
-| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标。每次 Engine 转换通过 `ContributionRegistry` 收集待发布的 Store，Lifetime 撤回资源 | 写入句柄只修改自己登记的记录，贡献借用读取最近一次发布值。插件视图的订阅由其 Lifetime 撤回，`retainContributions` 每轮对同一 ID 取得一份租约，选择与发布读取同一值，释放时调用取得资源时捕获的方法 |
+| 事件和贡献 | `EventHub` 管理监听。`ContributionStore` 拥有贡献当前值、发布值和借用目标。每次 Engine 转换通过 `ContributionRegistry` 收集待发布的 Store，提供方的 Lifetime 决定租约准入并撤回资源 | 写入句柄只修改自己登记的记录，贡献借用读取最近一次发布值。插件视图的订阅由其 Lifetime 撤回。`retainContributions` 先按数组下标捕获发布的 ID，每个不同 ID 只尝试借用一次。选择顺序由选择函数决定 |
 | 发行物及当前选择 | `Catalog` 拥有可选 Artifact，写入由 Platform 当前生命周期准入。`RegistrationRecord` 推进选择修订并投影唯一的注册快照。`ActivationPlan` 捕获各注册在本次激活中的选择或移除修订 | 提交选择时检查不可变名称，入队后在整批写入前复核可用性。预览和激活用同一规则匹配事件。激活按入队顺序从已接纳的选择中规划 |
 | 进行中的激活与完成 | Platform 登记与移除活跃操作。每个操作持有本次取消信号、向 Core 交接的标记和完成回执 | 改选按所涉 Registration 取消准备中的操作。关闭等待已登记操作的回执 |
 | 模块加载与准入 | `createModuleLoader` 按 Artifact 复用 `SharedLoad`，Platform 在构造时捕获应用的加载和准入方法，`authorizeArtifact` 执行准入请求 | `waitForResult` 为每次外部调用提供独立取消信号，`SharedLoad` 在最后一个等待者退出时取消共享工作。最终准入核对计划版本和安装归属，按 `report.candidates.installations` 的顺序授权 |

@@ -1,6 +1,6 @@
 # Migrating from 0.15 to 0.16.0
 
-Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
+When upgrading to 0.16.0, update the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages your application uses together. Run type checks for signature changes and application integration tests for lease, cancellation and lifecycle behavior.
 
 Read the plugin name as `entry.plugin.name` in Host installation snapshots and in a Plan operation’s `before/after` declaration. To obtain the former installation arrays of contract IDs, use `entry.plugin.requires.map(({ id }) => id)` and `entry.plugin.provides.map(({ id }) => id)`. Each requirement also carries its alias, kind and optionality. Plugin instance contexts expose their name as `metadata.pluginName`.
 
@@ -14,6 +14,8 @@ Check the returned lease before reading its value. `retainContributions` skips e
 using lease = view.retain(id);
 if (lease) render(lease.value);
 ```
+
+A custom source's `get()` must supply its published IDs as own array elements. The reader captures all IDs before borrowing the first contribution. The iterable returned by `select` controls display order.
 
 ## Use one declaration for installation and replacement
 

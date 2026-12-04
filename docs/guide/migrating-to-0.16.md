@@ -1,6 +1,6 @@
 # 从 0.15 迁移到 0.16.0
 
-将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
+升级到 0.16.0 时，一起更新应用使用的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive`。用类型检查定位签名变更，再用应用集成测试验证租约、取消和启停时序。
 
 在 Host 安装快照和计划操作的 `before/after` 中，用 `entry.plugin.name` 读取插件名。原安装快照上的契约 ID 数组改为 `entry.plugin.requires.map(({ id }) => id)` 和 `entry.plugin.provides.map(({ id }) => id)`。每个依赖项还提供别名、种类和可选性。插件运行上下文中的 `metadata.pluginName` 继续表示当前实例的插件名。
 
@@ -14,6 +14,8 @@
 using lease = view.retain(id);
 if (lease) render(lease.value);
 ```
+
+自定义来源的 `get()` 应把发布的 ID 逐个写入数组自身的下标。共享读者会在取得第一份租约前捕获全部 ID。展示顺序由 `select` 返回的可迭代对象决定。
 
 ## 首次安装与替换共用一份声明
 
