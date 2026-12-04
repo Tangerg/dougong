@@ -3,6 +3,25 @@ import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
 import { withDiagnosticsSubscription } from "./fixtures";
 
+it("retires a saved notification when the Host supplies no withdrawal method", () => {
+  let notify!: () => void;
+  const source = withDiagnosticsSubscription(createHost(), (listener) => {
+    notify = listener;
+    return {} as Disposable;
+  });
+  const { proxy, revoke } = Proxy.revocable(source, {});
+  expect(() =>
+    createPlatform({
+      id: "missing-withdrawal",
+      host: proxy,
+      apiVersion: "1.0.0",
+      load: memoryLoader<string>([]),
+    }),
+  ).toThrow("Host.diagnostics.subscribe() must return a Disposable");
+  revoke();
+  expect(() => notify()).not.toThrow();
+});
+
 it("captures the subscription's withdrawal method at creation", async () => {
   const original = vi.fn<() => void>();
   const replacement = vi.fn<() => void>();

@@ -293,11 +293,11 @@ function captureSchema(value: unknown, name: string): PluginSchema<unknown, unkn
   return schema;
 }
 
-function bindSchemaMethod<Args extends unknown[], Result>(
-  method: (...args: Args) => Result,
+function bindSchemaMethod<Parameters extends unknown[], Result>(
+  method: (...parameters: Parameters) => Result,
   receiver: unknown,
-): (...args: Args) => Result {
-  return (...args) => Reflect.apply(method, receiver, args);
+): (...parameters: Parameters) => Result {
+  return (...parameters) => Reflect.apply(method, receiver, parameters);
 }
 
 class PluginContracts {
