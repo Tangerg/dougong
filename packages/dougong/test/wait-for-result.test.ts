@@ -122,22 +122,33 @@ describe("waiting for an external result", () => {
     expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
   });
 
-  it("settles completion once when the signal aborts in the next microtask", async () => {
-    const controller = new AbortController();
-    const result = waitForResult(controller.signal, () => Promise.resolve("complete"));
-    const fulfilled = vi.fn<(value: string) => void>(() => {
-      queueMicrotask(() => controller.abort(new Error("retired after completion")));
-    });
-    const rejected = vi.fn<(error: unknown) => void>();
-
-    await result.then(fulfilled, rejected);
-    await setImmediate();
-
-    expect(fulfilled).toHaveBeenCalledExactlyOnceWith("complete");
-    expect(rejected).not.toHaveBeenCalled();
-    expect(controller.signal.aborted).toBe(true);
-    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
-  });
+  it.each(["fulfilled", "rejected", "thrown"] as const)(
+    "releases cancellation as soon as external work is %s",
+    async (outcome) => {
+      const controller = new AbortController();
+      const operation = Promise.withResolvers<string>();
+      const failure = new Error("operation failed");
+      let child!: AbortSignal;
+      const result = waitForResult(controller.signal, (signal) => {
+        child = signal;
+        if (outcome === "thrown") throw failure;
+        return operation.promise;
+      });
+      if (outcome === "fulfilled") operation.resolve("complete");
+      else if (outcome === "rejected") operation.reject(failure);
+      if (outcome === "thrown") controller.abort();
+      else queueMicrotask(() => controller.abort());
+      const observed = await result.then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      expect(observed).toEqual(
+        outcome === "fulfilled" ? { value: "complete" } : { error: failure },
+      );
+      expect(controller.signal.aborted).toBe(true);
+      expect(child.aborted).toBe(false);
+    },
+  );
 
   it("observes a late rejection after the caller has stopped waiting", async () => {
     const controller = new AbortController();

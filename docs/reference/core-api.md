@@ -143,7 +143,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 | `isTrimmedText(value)` | 接受非空且首尾无空白的字符串。身份按精确字符串比较，各层共用这一条规则，避免出现形似的身份。 |
 | `capturePluginDeclaration(input)` | 从未知输入捕获并验证不可变的 `AnyPlugin` 声明，与 `definePlugin` 共用捕获实现；不执行 setup 或 schema，不恢复已擦除的配置和 Service 类型。 |
 | `onAbort(signal, callback)` | 在信号取消时以原始原因调用一次回调，已取消时立即调用。其他监听器截断事件传播时仍会收到取消。返回的函数解除观察。 |
-| `waitForResult(signal, start)` | 在父信号有效时同步调用 `start(operationSignal)`。每次调用取得独立信号。等待期间取消时，操作信号收到 `AbortError`，调用方的 Promise 以父信号的原始原因拒绝。原操作仍负责清理资源，迟到的拒绝会被观察。 |
+| `waitForResult(signal, start)` | 在父信号有效时同步调用 `start(operationSignal)`。每次调用取得独立信号。等待期间取消时，操作信号收到 `AbortError`，调用方的 Promise 以父信号的原始原因拒绝。原操作仍负责清理资源，迟到的拒绝会被观察。 操作完成时先解除父信号订阅，再交付结果或错误。 |
 
 `recordFields` 在编译期要求每个字段都被列出，包括可选字段和联合声明各分支的字段，并拒绝额外字段。元组每项必须是一个确定字段，不能用可能取多个字段名的联合值代替穷尽枚举。不接受无法证明完整性的宽化数组、数字或符号键，以及开放索引签名。它声明允许出现哪些字段；必填性和值的校验仍归对应输入边界。
 

@@ -8,27 +8,29 @@ export function waitForResult<T>(
   if (signal.aborted) return Promise.reject(signal.reason);
   const completion = Promise.withResolvers<Awaited<T>>();
   const controller = new AbortController();
-  let waiting: { completion: typeof completion; controller: AbortController } | undefined = {
-    completion,
-    controller,
-  };
-  const detach = onAbort(signal, (reason) => {
+  let waiting:
+    | { completion: typeof completion; controller: AbortController; detach?: () => void }
+    | undefined = { completion, controller };
+  const finish = () => {
     const current = waiting;
-    if (!current) return;
     waiting = undefined;
+    current?.detach?.();
+    return current;
+  };
+  waiting.detach = onAbort(signal, (reason) => {
+    const current = finish();
+    if (!current) return;
     current.completion.reject(reason);
     current.controller.abort();
   });
+  const reject = (error: unknown) => finish()?.completion.reject(error);
   try {
     void Promise.resolve(start(controller.signal)).then(
-      (value) => waiting?.completion.resolve(value),
-      (error: unknown) => waiting?.completion.reject(error),
+      (value) => finish()?.completion.resolve(value),
+      reject,
     );
   } catch (error) {
-    waiting?.completion.reject(error);
+    reject(error);
   }
-  return completion.promise.finally(() => {
-    waiting = undefined;
-    detach();
-  });
+  return completion.promise;
 }
