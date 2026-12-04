@@ -128,12 +128,12 @@ it("provides callable logging methods without authority to retire the Instance l
   );
 });
 
-it.each(["name", "groups", "installations"] as const)(
-  "rejects an explicitly null %s rather than silently applying an empty/default Host",
-  (field) => {
-    expect(() => createHost({ [field]: null } as never)).toThrow(TypeError);
-  },
-);
+it("rejects an invalid Host name and unknown options at construction", () => {
+  expect(() => createHost({ name: null } as never)).toThrow("Host name must be a non-empty string");
+  expect(() => createHost({ unexpected: null } as never)).toThrow(
+    "Host options: unknown field 'unexpected'",
+  );
+});
 
 it("gives application callbacks only their explicit context", async () => {
   const receivers: unknown[] = [];

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   createHost,
   definePlugin,
@@ -307,11 +307,18 @@ describe("execution cancellation", () => {
 });
 
 describe("execution restoration deadlines", () => {
-  it("quarantines an expired restoration and retains its actual work until late settlement", async () => {
+  beforeEach(() => {
     vi.useFakeTimers();
-    const restorationTimeoutMilliseconds = 10;
-    const shutdownTimeoutMilliseconds = 5;
-    const value = service<number>("restoration-deadline/value");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const restorationTimeoutMilliseconds = 10;
+  const shutdownTimeoutMilliseconds = 5;
+  const value = service<number>("restoration-deadline/value");
+
+  async function cancelReplacement() {
     const candidateEntered = Promise.withResolvers<void>();
     const restorationEntered = Promise.withResolvers<AbortSignal>();
     const releaseRestoration = Promise.withResolvers<void>();
@@ -339,68 +346,100 @@ describe("execution restoration deadlines", () => {
     const initial = host.change();
     initial.install("sample", { plugin: original });
     await host.apply(await host.plan(initial));
+    const controller = new AbortController();
     let outcome: Promise<unknown> | undefined;
-    try {
-      await host.start();
-      const change = host.change();
-      change.replace(host.installation("sample")!, {
-        plugin: definePlugin({
-          name: "replacement",
-          provides: { value },
-          async setup({ lifetime }) {
-            candidateEntered.resolve();
-            await untilCancelled(lifetime.signal);
-            return { value: 99 };
-          },
-        }),
-      });
-      const controller = new AbortController();
-      outcome = host
-        .apply(await host.plan(change), controller.signal)
-        .catch((error: unknown) => error);
-      await candidateEntered.promise;
+    onTestFinished(async () => {
       controller.abort();
-      const restorationSignal = await restorationEntered.promise;
-      expect(restorationSignal.aborted).toBe(false);
-
-      await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds);
-      expect(restorationSignal.aborted).toBe(true);
-      expect(restorationSignal.reason).toBeInstanceOf(DOMException);
-      expect(restorationSignal.reason).toMatchObject({ name: "TimeoutError" });
-      expect(cleanup).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
-      const failure = await outcome;
-      expect(failure).toMatchObject({
-        code: "HOST_QUARANTINED",
-        details: { outcome: "quarantined", phase: "restore" },
-      });
-      expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
-      expect(host.status).toBe("quarantined");
-      expect(host.diagnostics.get().unresolved).toHaveLength(1);
-      expect(cleanup).not.toHaveBeenCalled();
-      const revision = host.stateRevision;
-
       releaseRestoration.resolve();
-      await restorationCleaned.promise;
-      await vi.advanceTimersByTimeAsync(0);
-      expect(host.diagnostics.get().unresolved).toEqual([]);
-      expect(cleanup).toHaveBeenCalledOnce();
-      expect(host.status).toBe("quarantined");
-      expect(host.stateRevision).toBe(revision);
-    } finally {
-      releaseRestoration.resolve();
-      try {
-        await outcome;
-        if (host.status === "running") await host.stop();
-      } finally {
-        vi.useRealTimers();
-      }
-    }
+      await outcome;
+      if (host.status === "running") await host.stop();
+    });
+    await host.start();
+    const change = host.change();
+    change.replace(host.installation("sample")!, {
+      plugin: definePlugin({
+        name: "replacement",
+        provides: { value },
+        async setup({ lifetime }) {
+          candidateEntered.resolve();
+          await untilCancelled(lifetime.signal);
+          return { value: 99 };
+        },
+      }),
+    });
+    outcome = host
+      .apply(await host.plan(change), controller.signal)
+      .catch((error: unknown) => error);
+    await candidateEntered.promise;
+    controller.abort();
+    const restorationSignal = await restorationEntered.promise;
+    expect(controller.signal.aborted).toBe(true);
+    expect(restorationSignal.aborted).toBe(false);
+
+    return {
+      host,
+      controller,
+      outcome,
+      restorationSignal,
+      releaseRestoration,
+      restorationCleaned,
+      cleanup,
+    };
+  }
+
+  it("restores with an independent signal and closes the budget before publishing healthy execution", async () => {
+    const { host, outcome, restorationSignal, releaseRestoration } = await cancelReplacement();
+    await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds / 2);
+    releaseRestoration.resolve();
+    expect(await outcome).toMatchObject({
+      code: "TRANSITION_FAILED",
+      details: { outcome: "restored", phase: "prepare" },
+    });
+    expect(await host.use(value, (current) => current)).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds * 2);
+    expect(restorationSignal.aborted).toBe(false);
+    expect(host.status).toBe("running");
+    expect(host.diagnostics.get().unresolved).toEqual([]);
+  });
+
+  it("quarantines an expired restoration and retains its actual work until late settlement", async () => {
+    const {
+      host,
+      controller,
+      outcome,
+      restorationSignal,
+      releaseRestoration,
+      restorationCleaned,
+      cleanup,
+    } = await cancelReplacement();
+    await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds);
+    expect(restorationSignal.aborted).toBe(true);
+    expect(restorationSignal.reason).toBeInstanceOf(DOMException);
+    expect(restorationSignal.reason).toMatchObject({ name: "TimeoutError" });
+    expect(cleanup).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
+    const failure = await outcome;
+    expect(failure).toMatchObject({
+      code: "HOST_QUARANTINED",
+      details: { outcome: "quarantined", phase: "restore" },
+    });
+    expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
+    expect(host.status).toBe("quarantined");
+    expect(host.diagnostics.get().unresolved).toHaveLength(1);
+    expect(cleanup).not.toHaveBeenCalled();
+    const revision = host.stateRevision;
+
+    releaseRestoration.resolve();
+    await restorationCleaned.promise;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.diagnostics.get().unresolved).toEqual([]);
+    expect(cleanup).toHaveBeenCalledOnce();
+    expect(host.status).toBe("quarantined");
+    expect(host.stateRevision).toBe(revision);
   });
 
   it("does not apply the restoration budget to ordinary startup", async () => {
-    vi.useFakeTimers();
-    const restorationTimeoutMilliseconds = 10;
     const entered = Promise.withResolvers<AbortSignal>();
     const release = Promise.withResolvers<void>();
     const host = createHost({ restorationTimeoutMilliseconds });
@@ -437,83 +476,8 @@ describe("execution restoration deadlines", () => {
       expect(host.status).toBe("running");
     } finally {
       release.resolve();
-      try {
-        await starting;
-        if (host.status === "running") await host.stop();
-      } finally {
-        vi.useRealTimers();
-      }
-    }
-  });
-
-  it("restores with an independent signal and closes the budget before publishing healthy execution", async () => {
-    vi.useFakeTimers();
-    const restorationTimeoutMilliseconds = 10;
-    const value = service<number>("healthy-restoration/value");
-    const candidateEntered = Promise.withResolvers<void>();
-    const restorationEntered = Promise.withResolvers<AbortSignal>();
-    const releaseRestoration = Promise.withResolvers<void>();
-    let generation = 0;
-    const original = definePlugin({
-      name: "original",
-      provides: { value },
-      async setup({ lifetime }) {
-        generation += 1;
-        if (generation > 1) {
-          restorationEntered.resolve(lifetime.signal);
-          await releaseRestoration.promise;
-        }
-        return { value: generation };
-      },
-    });
-    const host = createHost({ restorationTimeoutMilliseconds });
-    const initial = host.change();
-    initial.install("sample", { plugin: original });
-    await host.apply(await host.plan(initial));
-    let outcome: Promise<unknown> | undefined;
-    try {
-      await host.start();
-      const change = host.change();
-      change.replace(host.installation("sample")!, {
-        plugin: definePlugin({
-          name: "replacement",
-          provides: { value },
-          async setup({ lifetime }) {
-            candidateEntered.resolve();
-            await untilCancelled(lifetime.signal);
-            return { value: 99 };
-          },
-        }),
-      });
-      const controller = new AbortController();
-      outcome = host
-        .apply(await host.plan(change), controller.signal)
-        .catch((error: unknown) => error);
-      await candidateEntered.promise;
-      controller.abort();
-      const restorationSignal = await restorationEntered.promise;
-      expect(controller.signal.aborted).toBe(true);
-      expect(restorationSignal.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds / 2);
-      releaseRestoration.resolve();
-      expect(await outcome).toMatchObject({
-        code: "TRANSITION_FAILED",
-        details: { outcome: "restored", phase: "prepare" },
-      });
-      expect(await host.use(value, (current) => current)).toBe(2);
-
-      await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds * 2);
-      expect(restorationSignal.aborted).toBe(false);
-      expect(host.status).toBe("running");
-      expect(host.diagnostics.get().unresolved).toEqual([]);
-    } finally {
-      releaseRestoration.resolve();
-      try {
-        await outcome;
-        if (host.status === "running") await host.stop();
-      } finally {
-        vi.useRealTimers();
-      }
+      await starting;
+      if (host.status === "running") await host.stop();
     }
   });
 });

@@ -34,6 +34,23 @@ async function validateWith(schema: StandardSchemaV1<unknown, unknown>, configur
   );
 }
 
+async function configurationSeenBySetup(result: unknown, input?: unknown) {
+  const received: unknown[] = [];
+  const plugin = definePlugin({
+    name: "configuration",
+    configuration: schemaReturning(result),
+    setup(_context, configuration) {
+      received.push(configuration);
+    },
+  });
+  await using host = createHost();
+  const change = host.change();
+  change.install("configuration", { plugin, configuration: input });
+  await host.apply(await host.plan(change));
+  await host.start();
+  return received;
+}
+
 describe("Plugin configuration validation", () => {
   it.each([false, true])(
     "preserves paired input through installation and replacement (configured: %s)",
@@ -390,34 +407,9 @@ describe("Plugin configuration validation", () => {
         return readIssues();
       }
     }
-    const schema: StandardSchemaV1<unknown, number | undefined> = {
-      "~standard": {
-        version: 1,
-        vendor: "test",
-        validate: () => new AcceptedResult(),
-      },
-    };
-    const received: unknown[] = [];
-    const host = createHost();
-    const initial = host.change();
-    initial.install("configuration", {
-      plugin: definePlugin({
-        name: "configuration",
-        configuration: schema,
-        setup(_context, configuration) {
-          received.push(configuration);
-        },
-      }),
-    });
-    await host.apply(await host.plan(initial));
-    try {
-      await host.start();
-      expect(received).toEqual([value]);
-      expect(readIssues).toHaveBeenCalledOnce();
-      expect(readValue).toHaveBeenCalledOnce();
-    } finally {
-      await host.stop();
-    }
+    expect(await configurationSeenBySetup(new AcceptedResult())).toEqual([value]);
+    expect(readIssues).toHaveBeenCalledOnce();
+    expect(readValue).toHaveBeenCalledOnce();
   });
 
   it.each(["issues", "value"])("propagates a result's failing %s accessor once", async (field) => {
@@ -433,52 +425,13 @@ describe("Plugin configuration validation", () => {
   it("accepts a callable result without invoking it as configuration or validation", async () => {
     const callable = vi.fn<() => void>();
     const result = Object.assign(callable, { value: 7 });
-    const schema: StandardSchemaV1<unknown, number> = {
-      "~standard": {
-        version: 1,
-        vendor: "test",
-        validate: () => result,
-      },
-    };
-    const received: unknown[] = [];
-    const host = createHost();
-    const initial = host.change();
-    initial.install("configuration", {
-      plugin: definePlugin({
-        name: "configuration",
-        configuration: schema,
-        setup(_context, configuration) {
-          received.push(configuration);
-        },
-      }),
-    });
-    await host.apply(await host.plan(initial));
-    try {
-      await host.start();
-      expect(received).toEqual([7]);
-      expect(callable).not.toHaveBeenCalled();
-    } finally {
-      await host.stop();
-    }
+    expect(await configurationSeenBySetup(result)).toEqual([7]);
+    expect(callable).not.toHaveBeenCalled();
   });
 
   it("passes the resolved value through rather than the caller's input", async () => {
-    let received: unknown;
-    const plugin = definePlugin({
-      name: "test.configuration-transform",
-      configuration: schemaReturning({ value: { port: 8080 } }),
-      setup: (_context, configuration) => {
-        received = configuration;
-      },
-    });
-    const host = createHost();
-    const initial = host.change();
-    initial.install("configuration", { plugin, configuration: { port: "8080" } });
-    await host.apply(await host.plan(initial));
-    await host.start();
-
-    expect(received).toEqual({ port: 8080 });
-    await host.stop();
+    const result = { value: { port: 8080 } };
+    expect(await configurationSeenBySetup(result, { port: "8080" })).toEqual([{ port: 8080 }]);
   });
 
   it("copies validation issues so a retained error cannot be edited afterwards", () => {

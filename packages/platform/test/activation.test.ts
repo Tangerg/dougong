@@ -88,7 +88,7 @@ describe("activation compilation", () => {
     await host.stop();
   });
 
-  it("does not leave a successful dependency installed when its root fails", async () => {
+  it("rolls back newly installed dependencies and preserves previously committed ones when the root fails", async () => {
     const root = definePlugin({
       name: "root",
       setup() {
@@ -113,6 +113,16 @@ describe("activation compilation", () => {
     expect(host.installation(registration.id)).toBeUndefined();
     expect(registration.snapshot?.status).toBe("failed");
     expect(registration.snapshot?.error).toBeDefined();
+
+    await platform.activate([dependency]);
+    const installation = dependency.installation;
+    await expect(platform.activate([registration])).rejects.toMatchObject({
+      code: "TRANSITION_FAILED",
+    });
+    expect(dependency.installation).toBe(installation);
+    expect(dependency.snapshot?.status).toBe("installed");
+    expect(dependency.snapshot?.error).toBeUndefined();
+    expect(registration.snapshot?.status).toBe("failed");
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -132,37 +142,6 @@ describe("activation compilation", () => {
     expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
     expect(registration.installation).toBe(installation);
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
-  });
-
-  it("does not mark an unchanged installed dependency as failed when a new root fails", async () => {
-    const root = definePlugin({
-      name: "root",
-      setup() {
-        throw new Error("root failed");
-      },
-    });
-    const { host, platform } = fixture(
-      new Map([
-        ["dependency", emptyPlugin("dependency")],
-        ["root", root],
-      ]),
-    );
-    const dependency = await select(platform, "dependency", "dependency");
-    const registration = await select(platform, "root", "root", {
-      dependencies: { dependency: "*" },
-    });
-    await host.start();
-    await platform.activate([dependency]);
-    const installation = dependency.installation;
-    await expect(platform.activate([registration])).rejects.toMatchObject({
-      code: "TRANSITION_FAILED",
-    });
-    expect(dependency.installation).toBe(installation);
-    expect(dependency.snapshot?.status).toBe("installed");
-    expect(dependency.snapshot?.error).toBeUndefined();
-    expect(registration.snapshot?.status).toBe("failed");
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
