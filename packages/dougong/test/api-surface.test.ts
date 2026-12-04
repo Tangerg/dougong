@@ -143,32 +143,70 @@ describe("public API surface", () => {
     const cyclic = new Error("cyclic");
     cyclic.cause = cyclic;
     expect(new core.RecordedFailure(cyclic).snapshot.cause).toMatchObject({
-      name: "CircularReference",
+      name: "Error",
+      message: "cyclic",
+      repeated: true,
     });
   });
 
-  it("records a deep cause chain without losing its root failure", () => {
+  it("keeps a deep cause chain serializable and marks where capture stopped", () => {
     let error = new Error("root");
     for (let index = 0; index < 12000; index++) {
-      error = new Error("level", { cause: error });
-      error.stack = "loader";
+      error = Object.assign(new Error("level", { cause: error }), { stack: "loader" });
     }
-    let snapshot = core.RecordedFailure.capture(error);
-    let depth = 0;
-    while (snapshot.cause) {
-      snapshot = snapshot.cause;
-      depth++;
-    }
-    expect([depth, snapshot.message]).toEqual([12000, "root"]);
+    const root = core.RecordedFailure.capture(error);
+    expect(root.truncated).toBe(true);
+    let snapshot = JSON.parse(JSON.stringify(root)) as core.ErrorSnapshot;
+    expect(snapshot.cause?.message).toBe("level");
+    while (snapshot.cause) snapshot = snapshot.cause;
+    expect(snapshot.name).toBe("OmittedError");
   });
 
-  it("records a shared error in both the aggregate list and its cause", () => {
-    const failure = new TypeError("initial attempt failed");
-    const aggregate = new AggregateError([failure], "retry failed", { cause: failure });
-    const snapshot = new core.RecordedFailure(aggregate).snapshot;
+  it("expands a shared error only once across the serialized tree", () => {
+    const leaf = new TypeError("initial attempt failed");
+    let reason: Error = leaf;
+    for (let level = 0; level < 14; level++)
+      reason = Object.assign(new AggregateError([reason, reason], "layer"), { stack: "trace" });
+    const root = core.RecordedFailure.capture(new Error("attempt", { cause: reason }));
+    expect(root.truncated).toBeUndefined();
+    expect(JSON.stringify(root).length).toBeLessThan(10000);
+    let branch = root.cause!;
+    for (let level = 0; level < 14; level++) {
+      const [first, repeated] = branch.errors!;
+      expect(repeated).toEqual({ name: first!.name, message: first!.message, repeated: true });
+      branch = first!;
+    }
+    expect(branch).toMatchObject({ name: "TypeError", message: leaf.message });
+  });
 
-    expect(snapshot.cause).toMatchObject({ name: "TypeError", message: "initial attempt failed" });
-    expect(snapshot.errors).toEqual([snapshot.cause]);
+  it("charges nested records, sparse lists and producer fields to the same capture", () => {
+    const large = "x".repeat(100000);
+    const first = new core.RecordedFailure(
+      Object.assign(new Error("inner"), {
+        stack: "s",
+        [core.RecordedFailure.fields]: { body: large },
+      }),
+    );
+    const source = Object.assign(new Error("outer", { cause: first }), {
+      stack: large,
+      [core.RecordedFailure.fields]: { tags: ["second"] },
+    });
+    const snapshot = core.RecordedFailure.capture(source);
+    expect(first.snapshot.truncated).toBe(true);
+    expect(snapshot.truncated).toBe(true);
+    expect(snapshot.cause?.fields?.body?.length).toBeGreaterThan(0);
+    expect(snapshot.fields).toBeUndefined();
+    expect(JSON.stringify(snapshot).length).toBeLessThan(67000);
+    const issues = Array.from({ length: 2000 }, () => ({ message: "invalid", path: ["item"] }));
+    const validation = new core.ConfigurationValidationError(issues);
+    const diagnostic = core.RecordedFailure.capture(validation);
+    expect(diagnostic.truncated).toBe(true);
+    expect(diagnostic.issues!.length).toBeGreaterThan(0);
+    expect(diagnostic.issues!.length).toBeLessThan(issues.length);
+    expect(validation.issues).toHaveLength(issues.length);
+    const sparse = new AggregateError([], "sparse");
+    sparse.errors.length = 100000;
+    expect(core.RecordedFailure.capture(sparse).errors!.length).toBeLessThan(256);
   });
 
   it("keeps both failures when a resource throws while unwinding another failure", () => {
@@ -214,7 +252,6 @@ describe("public API surface", () => {
       expect(JSON.parse(JSON.stringify(snapshot)).issues).toEqual(expectedIssues);
       expect(snapshot.issues).toEqual(expectedIssues);
       expect(failure.issues).toEqual(source === "configuration" ? expectedIssues : issues);
-      expect(Object.is(snapshot.issues, failure.issues)).toBe(source === "configuration");
       expect(Object.isFrozen(snapshot.issues)).toBe(true);
       for (const issue of snapshot.issues!) expect(Object.isFrozen(issue.path)).toBe(true);
     },
@@ -324,5 +361,5 @@ it("preserves the diagnostic tree of a failure nested by another owner", () => {
   const second = new core.RecordedFailure(new AggregateError([first], "shutdown"));
   expect(second.snapshot.errors).toEqual([first.snapshot]);
   const wrapped = new core.RecordedFailure(new Error("outer", { cause: first }));
-  expect(wrapped.snapshot.cause).toBe(first.snapshot);
+  expect(wrapped.snapshot.cause).toEqual(first.snapshot);
 });

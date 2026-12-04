@@ -10,9 +10,9 @@
 
 `details.outcome` 区分 rejected、restored、quarantined。Promise 正常完成即成功，`ApplyResult` 只返回状态修订与影响安装；无须用固定字段再次判断成功。`ErrorSnapshot` 保存可序列化数据。需要可抛出的记录时可以构造 `RecordedFailure`。参数与协议误用可能抛 TypeError；取消服从所属 AbortSignal，并不等于成功提交。
 
-抛出的 `ConfigurationValidationError.issues` 与诊断共享同一份冻结数组。Standard Schema 的直接键和 `{ key }` 段都转换为扁平路径。有限数字保留为数字，非有限数字和 symbol 转成文本。例如 `[{ key: "port" }, 2]` 记录为 `["port", 2]`。
+命令异常保留完整校验问题。诊断按捕获额度复制问题和路径。有限数字键保持数值，其他数字和符号转为文本。例如 `[{ key: "port" }, 2]` 变为 `["port", 2]`。
 
-来自其他 Realm 的原生 Error 可以保留消息和原因链。两个抑制分支均保留，循环引用记录为 `CircularReference`。
+诊断可读取其他 Realm 的原生异常及抑制异常的两个分支。每个异常首次出现时展开，再次遇到时保留名称、消息、可选错误码及 `repeated: true`，循环引用同样处理。整份捕获共用 256 个条目和 65,536 个 UTF-16 码元的应用文本。错误节点、列表项和自定义字段键各占一个条目。因额度省略数据时，根快照带有 `truncated: true`。命令抛出的原始异常保留完整数据。
 
 `ErrorSnapshot` 中的 `error` 与 `suppressed` 总是同时存在或同时缺省。检查 `snapshot.error !== undefined` 后，两条分支均可作为 `ErrorSnapshot` 读取；原错误只提供其中一个字段时，诊断不将它解释为抑制关系。
 

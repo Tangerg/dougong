@@ -1,3 +1,4 @@
+import { DiagnosticData } from "./diagnostic-data.js";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
 import { assertTrimmedText } from "../primitives/text.js";
@@ -57,18 +58,23 @@ export type ErrorDetails = {
   readonly [Field in DetailField]?: DetailValues[(typeof detailKinds)[Field]];
 };
 
-function readDetail(field: DetailField, raw: unknown) {
+function readDetail(field: DetailField, raw: unknown, data: DiagnosticData) {
   switch (detailKinds[field]) {
     case "outcome":
       return outcomes.find((outcome) => outcome === raw);
     case "text":
-      return typeof raw === "string" ? raw : undefined;
+      return typeof raw === "string" ? data.text(raw) : undefined;
     case "revision":
       return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
-    case "path":
-      return Array.isArray(raw) && raw.every((item) => typeof item === "string")
-        ? Object.freeze([...raw])
-        : undefined;
+    case "path": {
+      if (!Array.isArray(raw)) return undefined;
+      const path: string[] = [];
+      for (const item of data.items(raw)) {
+        if (typeof item !== "string") return undefined;
+        path.push(data.text(item));
+      }
+      return Object.freeze(path);
+    }
   }
 }
 
@@ -78,11 +84,12 @@ function isDetailField(key: string): key is DetailField {
 
 // Construction rejects invalid declarations instead of silently dropping a caller's detail.
 function captureDetails(source: object): ErrorDetails {
+  const data = new DiagnosticData();
   const fields: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(source)) {
     if (!isDetailField(key)) throw new TypeError(`Unknown error detail '${key}'`);
     if (raw === undefined) continue;
-    const field = readDetail(key, raw);
+    const field = readDetail(key, raw, data);
     if (field === undefined) throw new TypeError(`Invalid error detail '${key}'`);
     fields[key] = field;
   }
@@ -90,10 +97,10 @@ function captureDetails(source: object): ErrorDetails {
 }
 
 // Diagnostics of a foreign error keep only the readable, valid details.
-export function projectDetails(source: object): ErrorDetails {
+export function projectDetails(source: object, data: DiagnosticData): ErrorDetails {
   const fields: Record<string, unknown> = {};
   for (const key of Object.keys(detailKinds) as DetailField[]) {
-    const field = readDetail(key, (source as Readonly<Record<string, unknown>>)[key]);
+    const field = readDetail(key, (source as Readonly<Record<string, unknown>>)[key], data);
     if (field !== undefined) fields[key] = field;
   }
   return Object.freeze(fields);

@@ -94,7 +94,7 @@ The `onChange` callback of `retainContributions(source, select, onChange)` is th
 
 `Manifest.dependencies` accepts a plain object keyed by Registration name. Convert arrays or Maps to explicit name-to-semver-range records before calling `defineManifest()` or `catalog.add()`.
 
-Declarations, options and configuration must still be plain data records, but Core no longer pays extra for suspicious input: accessor properties are read like ordinary fields, symbol keys and non-enumerable properties are ignored, and configuration has no nesting limit. `ErrorSnapshot` drops its `truncated` field, and diagnostics no longer clip messages, stacks or arrays; a cyclic error chain records `CircularReference`. Branches that refer to the same error each include its diagnostic data. Code that read `truncated` or relied on clipped lengths reads the complete fields directly.
+Declarations, options and configuration must still be plain data records, but Core no longer pays extra for suspicious input: accessor properties are read like ordinary fields, symbol keys and non-enumerable properties are ignored, and configuration has no nesting limit. Read `snapshot.truncated` at the root for omitted diagnostic data. A repeated reference, including a cycle, carries the original name, message, optional code and `repeated: true`. Inspect the original command rejection for full data.
 
 ## Adjust reporting shapes
 

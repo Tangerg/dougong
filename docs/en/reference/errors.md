@@ -10,9 +10,9 @@ If reading a foreign error throws, its diagnostic node is recorded as `Unreadabl
 
 `details.outcome` distinguishes rejected, restored and quarantined execution. Promise resolution communicates success; `ApplyResult` returns only the state revision and affected installations, without a constant success field. `ErrorSnapshot` holds serializable data. Construct a `RecordedFailure` when a throwable record is needed. Argument and protocol misuse can throw TypeError. Cancellation follows the owning AbortSignal and is not a successful commit.
 
-A thrown `ConfigurationValidationError` and its diagnostic snapshot share the frozen `issues` array. Both direct keys and Standard Schema `{ key }` segments become flat paths. Finite numbers stay numeric. Non-finite numbers and symbols become text. For example, `[{ key: "port" }, 2]` becomes `["port", 2]`.
+Command errors retain their complete validation issues. The diagnostic capture copies the issues and their paths within its budget. Finite numeric keys stay numeric. Other numbers and symbols become text. For example, `[{ key: "port" }, 2]` becomes `["port", 2]`.
 
-A native Error from another realm retains its message and causes. When cleanup throws during unwinding, the recorder reads the own data fields `error` and `suppressed` even if the application has renamed the error. Both branches are retained. Cycles are recorded as `CircularReference`.
+Native errors from other realms and both branches of a suppression are captured. Each distinct error is expanded once. Later occurrences, including cycles, carry its name, message, optional code and `repeated: true`. The whole capture shares 256 entries and 65,536 UTF-16 code units of application text. Error nodes, list items and custom field keys each consume an entry. If any data is omitted for size, the root carries `truncated: true`. The original command rejection retains its complete data.
 
 The `error` and `suppressed` fields of `ErrorSnapshot` are either both present or both absent. After checking `snapshot.error !== undefined`, both branches can be read as `ErrorSnapshot` values. If the original error provides only one field, diagnostics do not interpret it as a suppression relationship.
 

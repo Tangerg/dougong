@@ -99,3 +99,26 @@ it.each([false, true])(
     }
   },
 );
+
+it("delivers the loader's complete reason and publishes a bounded Registration snapshot", async () => {
+  const primary = new Error("load error ".repeat(20000));
+  const host = createHost();
+  await using platform = createPlatform({
+    id: "loader-failure",
+    host,
+    apiVersion: "1.0.0",
+    load() {
+      throw primary;
+    },
+  });
+  const registration = await select(platform, "sample", "one");
+  const rejected = await platform.activate([registration]).catch((error: unknown) => error);
+  expect((rejected as Error).cause).toBe(primary);
+  const snapshot = platform.diagnostics.get().registrations.sample!.error!;
+  expect(snapshot).toBe(registration.snapshot?.error);
+  const serialized = JSON.parse(JSON.stringify(snapshot));
+  expect(serialized.truncated).toBe(true);
+  expect(primary.message.startsWith(serialized.cause.message)).toBe(true);
+  expect(serialized.cause.message.length).toBeGreaterThan(0);
+  expect(serialized.cause.message.length).toBeLessThan(primary.message.length);
+});
