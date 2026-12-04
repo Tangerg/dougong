@@ -1,3 +1,4 @@
+import { walkDependencies } from "../primitives/walk-dependencies.js";
 import {
   requiredContract,
   type ContractKind,
@@ -224,47 +225,32 @@ function bindRequirements(
 function dependencyLayers(
   bindings: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>,
 ): InstallationLayers {
-  // A null depth marks the current path. Completed providers already know their longest dependency chain.
-  const depths = new Map<InstallationRecord, number | null>();
-  function enter(record: InstallationRecord) {
-    depths.set(record, null);
-    return { record, requirements: bindings.get(record)!.values(), depth: 0 };
-  }
-
-  for (const record of bindings.keys()) {
-    if (depths.has(record)) continue;
-    const stack = [enter(record)];
-    while (stack.length) {
-      const frame = stack.at(-1)!;
-      const next = frame.requirements.next();
-      if (next.done) {
-        depths.set(frame.record, frame.depth);
-        stack.pop();
-        const parent = stack.at(-1);
-        if (parent) parent.depth = Math.max(parent.depth, frame.depth + 1);
-        continue;
-      }
-      const binding = next.value;
-      if ("point" in binding || !binding.provider) continue;
-      const provider = binding.provider;
-      const depth = depths.get(provider);
-      if (depth === null) {
-        const first = stack.findIndex((entry) => entry.record === provider);
-        const path = stack.slice(first).map((entry) => entry.record.id);
-        path.push(provider.id);
-        path.reverse(); // Bindings walk consumer to provider. Diagnostics trace provider to consumer.
-        throw new DougongError(
-          serviceCycleCode,
-          `Installation dependency cycle: ${path.join(" -> ")}`,
-          {
-            details: { outcome: "rejected", dependencyPath: path },
-          },
-        );
-      }
-      if (depth === undefined) stack.push(enter(provider));
-      else frame.depth = Math.max(frame.depth, depth + 1);
+  function* providersOf(record: InstallationRecord) {
+    for (const binding of bindings.get(record)!) {
+      if ("provider" in binding && binding.provider) yield binding.provider;
     }
   }
+
+  const depths = new Map<InstallationRecord, number>();
+  walkDependencies(bindings.keys(), providersOf, {
+    leave(record) {
+      let depth = 0;
+      for (const provider of providersOf(record))
+        depth = Math.max(depth, depths.get(provider)! + 1);
+      depths.set(record, depth);
+    },
+    cycle(records) {
+      // Bindings walk consumer to provider. Diagnostics trace provider to consumer.
+      const path = records.map((record) => record.id).reverse();
+      throw new DougongError(
+        serviceCycleCode,
+        `Installation dependency cycle: ${path.join(" -> ")}`,
+        {
+          details: { outcome: "rejected", dependencyPath: path },
+        },
+      );
+    },
+  });
 
   // Declarations own the order of peers, independent of traversal or draft staging order.
   const layers: InstallationRecord[][] = [];

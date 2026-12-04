@@ -120,6 +120,7 @@
       "isTrimmedText",
       "capturePluginDeclaration",
       "onAbort",
+      "walkDependencies",
       "waitForResult",
       "batchSnapshotNotifications"
     ],

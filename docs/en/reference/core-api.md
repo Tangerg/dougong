@@ -137,6 +137,7 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 | `capturePlainRecord` | Capture the data fields of a plain record. Use `captureConfiguration` when the input is plugin configuration. |
 | `recordFields<T>()(...keys)` | Build an exhaustive accepted-field set from a declaration type for `capturePlainRecord`. |
 | `assertSynchronous(value, message)` | Reject an asynchronous return through the same protocol while observing its outcome to prevent an unhandled rejection. Use at synchronous adapter boundaries; it cannot revoke work already started. |
+| `walkDependencies(roots, dependencies, events)` | Walk dependencies depth-first in input order. Calls `enter(node, parent)` on first discovery and `leave(node)` after its dependencies. A back edge calls `cycle(path)` with the same node at both ends. |
 | `captureDataArray(input, label)` | Read array elements by index into a frozen copy. The caller validates the elements. |
 | `isTrimmedText(value)` | Accept a non-empty string without surrounding whitespace. Identities compare by exact string, so this one rule keeps look-alike identities out of every layer. |
 | `capturePluginDeclaration(input)` | Capture and validate an immutable `AnyPlugin` from unknown input through the factory used by `definePlugin`; it runs neither setup nor schema and cannot recover erased configuration or Service types. |

@@ -1,3 +1,4 @@
+import { walkDependencies } from "dougong/advanced";
 import { satisfies } from "semver";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import type { Registration, RegistrationRecord, Selection } from "./registration.js";
@@ -72,7 +73,7 @@ export class ActivationPlan<Reference> {
       );
       return false;
     });
-    walk(
+    walkDependencies(
       admitted,
       function* (registration) {
         for (const name of Object.keys(
@@ -139,46 +140,6 @@ export class ActivationPlan<Reference> {
   }
 }
 
-// A delivery graph may be deeper than the JS stack. Only a reported blocker needs a materialized path.
-function walk<T>(
-  roots: Iterable<T>,
-  dependencies: (value: T) => Iterable<T>,
-  events: {
-    readonly enter?: (value: T, parent: T | undefined) => void;
-    readonly leave?: (value: T) => void;
-    readonly cycle?: (path: T[]) => void;
-  },
-) {
-  const visited = new Set<T>();
-  const active = new Map<T, number>();
-  const stack: Array<{ value: T; edges: Iterator<T> }> = [];
-  const enter = (value: T, parent?: T) => {
-    if (visited.has(value)) return;
-    const from = active.get(value);
-    if (from !== undefined) {
-      events.cycle?.([...stack.slice(from).map((frame) => frame.value), value]);
-      return;
-    }
-    events.enter?.(value, parent);
-    active.set(value, stack.length);
-    stack.push({ value, edges: dependencies(value)[Symbol.iterator]() });
-  };
-  for (const root of roots) {
-    enter(root);
-    while (stack.length) {
-      const frame = stack[stack.length - 1]!;
-      const edge = frame.edges.next();
-      if (!edge.done) enter(edge.value, frame.value);
-      else {
-        stack.pop();
-        active.delete(frame.value);
-        visited.add(frame.value);
-        events.leave?.(frame.value);
-      }
-    }
-  }
-}
-
 function validateArtifacts(
   candidate: ReadonlyMap<string, ArtifactOrigin>,
   parents: ReadonlyMap<string, string | undefined>,
@@ -190,7 +151,7 @@ function validateArtifacts(
       path.push(parent);
     return path.reverse();
   };
-  walk(
+  walkDependencies(
     candidate.keys(),
     function* (name) {
       const artifact = candidate.get(name)!;

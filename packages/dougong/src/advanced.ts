@@ -7,3 +7,4 @@ export { onAbort } from "./primitives/abort.js";
 export { waitForResult } from "./primitives/wait-for-result.js";
 export { assertSynchronous } from "./primitives/async-result.js";
 export { capturePluginDeclaration } from "./composition/plugin.js";
+export { walkDependencies } from "./primitives/walk-dependencies.js";
