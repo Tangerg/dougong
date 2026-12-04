@@ -572,3 +572,20 @@ Node 24.22.0 在 `336bbf4` 通过完整 `pnpm check`，101 个文件、1,265 项
 - `pnpm examples` 跑通 12 个示例。`pnpm check:consumer` 通过 Node ESM、声明、重复安装的 Reactive 副本，以及 Chromium、Firefox、WebKit 的原生和注册释放符号环境。在打包浏览器应用中，事件预览、激活、服务借用和旧 Plan 失效在同一用例内验证。
 - Node 24.22.0 和 26.10.0 各通过 8 个文件、154 项用例。复跑命令为 `pnpm test --coverage.enabled=false --maxWorkers=1 packages/dougong/test/{activation-plan,transaction-boundaries,lifetime-retention}.test.ts packages/platform/test/{activation-error-boundaries,concurrency,destination-validity,lifecycle}.test.ts packages/reactive/test/boundaries.test.ts`。
 - 完整集成门禁在 Node 24.22.2 和 pnpm 10.14.0 上运行 `VITEST_MAX_WORKERS=2 pnpm check`，使用仓库原有的超时和覆盖率门槛。
+
+## 第二十一轮
+
+本轮从本地 `main` 的 `d33de98` 开始，沿 Host 规划、安装图、Registration 观察和 Platform 准入四条调用链分批提交。
+
+| 提交 | 移除的维护点 | 可复验的行为 |
+| --- | --- | --- |
+| `4d310b0` | `PlanReport.impact` 按安装携带直接变更或涉及的多个服务，删除并列的安装和原因列表及 `ImpactReason`。 | 同一提供方新增两个不同服务，消费者只有一个条目和一次重启。新增、替换、移除及级联分组通过 77 项测试。 |
+| `38fa05c` | 安装图直接沿已绑定服务计算深度与环路径，删除入度维护、逐层排序和单独的环路径重建。反向索引用于扩展受影响消费者。 | 24 份确定性依赖图在新旧构建上的准备、实际 setup 及停止顺序逐项一致。553 项 Core 用例涵盖 8,000 节点的环和环外分支。 |
+| `ccf8a90` | 单个注册与汇总诊断复用同一份 `RegistrationSnapshot`。删除四个独立状态读口、`RegistrationStatus` 和已移除记录的修订副本。 | 单独先读或从 Platform 读取都得到同一对象，移除后两处均为空，旧快照保留原值。Platform 和示例测试 286 项通过。 |
+| `5d02041` | Core 通过 `preparations` 给出运行中的候选 ID 和来源。停止时由 Plan 的声明操作提供来源。Platform 仅判断自己拥有的安装并执行授权。 | 两个真实提交交错时，旧代码返回 `ARTIFACT_IDENTITY`；修复后保留 `PLAN_STALE` 原始对象，授权次数为零。停止与运行两种顺序、同 ID 原生安装、间接重启和拒绝均经公开入口验证，相关测试 248 项通过。 |
+
+未来调整安装依赖的分层与环路规则时，入口是 `installation-graph.ts` 中的 `dependencyLayers`。调整哪个候选来源将进入 setup 时，Core 编译的 Plan 同时驱动执行与 Platform 准入。Platform 保留本地句柄归属检查，同名安装可属于原生 Host 或另一个 Platform。
+
+复扫三个运行包、共享原语、示例、文档、构建和发行入口。Reactive 的依赖传播与 Core 的代次释放具有不同的生命周期。发布所用的注册表回读和 Git 引用核验各自验证独立的外部事实。Flame 的 `apps/web` 使用 Core 和 Reactive 0.15.0，Planet 的 `frontend` 使用 Core 0.5.0；在这两处应用源码中未检出本轮变更的 Plan 或 Registration 读法。
+
+集成复跑使用 Node 24.22.2、pnpm 10.14.0 和 `VITEST_MAX_WORKERS=2 pnpm check`。公开迁移示例见[0.16 迁移指南](../docs/guide/migrating-to-0.16.md)。
