@@ -73,8 +73,8 @@ it.each([
         code,
       });
       expect(signal.aborted).toBe(true);
-      expect(target.status).toBe("failed");
-      expect(target.error?.code).toBe(code);
+      expect(target.snapshot?.status).toBe("failed");
+      expect(target.snapshot?.error?.code).toBe(code);
       expect(target.installation).toBeUndefined();
       expect(load).toHaveBeenCalledTimes(stage === "loader" ? 1 : 0);
     } finally {

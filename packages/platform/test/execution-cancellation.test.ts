@@ -43,7 +43,7 @@ it("preserves Core quarantine when cancelled setup does not cooperate", async ()
     });
     expect(host.status).toBe("quarantined");
     expect(host.diagnostics.get().unresolved).toHaveLength(1);
-    expect(registration!.activeOrigin).toBeUndefined();
+    expect(registration!.snapshot?.activeOrigin).toBeUndefined();
   } finally {
     release.resolve();
     await cleaned.promise;
@@ -77,8 +77,8 @@ it("keeps the committed activation when its caller cancels during commit notific
     const result = await platform.activate([registration!], { signal: controller.signal });
     expect(controller.signal.aborted).toBe(true);
     expect(result?.stateRevision).toBe(host.stateRevision);
-    expect(registration!.status).toBe("installed");
-    expect(registration!.error).toBeUndefined();
+    expect(registration!.snapshot?.status).toBe("installed");
+    expect(registration!.snapshot?.error).toBeUndefined();
   } finally {
     subscription[Symbol.dispose]();
     await platform[Symbol.asyncDispose]();

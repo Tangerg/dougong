@@ -2,7 +2,7 @@
 
 `@dougongjs/platform` 仅依赖 `dougong` 的正式公开入口。运行值导出 `createPlatform`、`defineManifest`、`memoryLoader`、`importPlugin`、`allowPermissions`、`PlatformError`、`PermissionDeniedError`。
 
-类型导出：`Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationStatus`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
+类型导出：`Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
 
 Catalog 在添加 Artifact 时生成冻结的 `artifact.origin`，包含 `kind`、`platformId`、`revision` 和 `manifest`。预览条目、准入请求和 Core Installation 通过 `origin` 传递这个对象。Registration 快照用 `selectedOrigin` 表达选中来源。加载引用和配置由 Artifact 句柄持有。
 
@@ -37,17 +37,17 @@ Artifact 和 Registration 是由 Catalog、Platform 分别签发的名义句柄�
 
 ## 状态和边界
 
-Platform 状态为 `active/disposing/disposed`。Registration 状态为 `selected/activating/removing/installed/failed/quarantined/removed`，反映选择、正在执行的操作及 Core 执行事实。调用方取消不会覆盖上次实际失败；当前选择激活成功后清除该错误。选择、激活目标及移除列表在入口复制为冻结数组，然后检查每个句柄的归属。
+Platform 状态为 `active/disposing/disposed`。Registration 状态为 `selected/activating/removing/installed/failed/quarantined`，反映选择、正在执行的操作及 Core 执行事实。调用方取消不会覆盖上次实际失败；当前选择激活成功后清除该错误。选择、激活目标及移除列表在入口复制为冻结数组，然后检查每个句柄的归属。
 
 Catalog 的 `add`、`remove` 只在 Platform 为 `active` 时接纳。进入 `disposing` 后，写入同步抛出 `PLATFORM_UNAVAILABLE`，已有 Artifact 仍可查询。Core 接受移除后清空 Catalog；若拒绝移除，原有记录保留，写入随 Platform 一起恢复。
 
 Platform 在登记激活操作时组合调用方信号与操作自己的信号，然后发布激活快照。观察者可以在发布期间撤回请求或关闭 Platform。首个取消来源提供拒绝原因，操作在加载前结束，并完成关闭流程等待的回执。
 
-失败的 Registration 与其诊断快照共享同一份冻结的 `ErrorSnapshot`，JSON 保留消息、错误码和原因链。激活 Promise 向命令调用方传播本次操作的异常。
+通过 `registration.snapshot` 或 `platform.diagnostics.get().registrations[name]` 读取同一份冻结快照。移除注册后，两处均返回 `undefined`。此前保存的快照保留当时的状态、错误及原因。
 
 诊断的 `registrations` 是按名称索引的冻结记录。通过 `snapshot.registrations[name]` 读取，名称不存在时返回 `undefined`。通过 `Object.values(snapshot.registrations)` 枚举。该记录没有原型，允许名称 `__proto__`。
 
-`RegistrationSnapshot` 的 `status` 与 `error` 保持关联：`failed` 必有错误，`selected/installed` 没有错误，`activating/removing/quarantined` 可以保留上次失败。当前快照不包含已移除的 Registration；`execution` 复用 Core `InstallationSnapshot` 的已提交状态范围，或在没有本 Registration 拥有的已提交 Installation 时为 `undefined`。活句柄的独立 getter 不保证跨读取的类型收窄；需要关联判断时，读取并使用同一份快照。
+`RegistrationSnapshot` 的 `status` 与 `error` 保持关联：`failed` 必有错误，`selected/installed` 没有错误，`activating/removing/quarantined` 可以保留上次失败。当前快照不包含已移除的 Registration；`execution` 复用 Core `InstallationSnapshot` 的已提交状态范围，或在没有本 Registration 拥有的已提交 Installation 时为 `undefined`。保存一次读取的快照即可按状态收窄相关字段。
 
 当 `status === "installed"` 时，同一快照的 `activeOrigin` 必为 `ArtifactOrigin`，`execution` 必为 `stopped`、`running` 或 `changing`；类型判别后可以直接读取来源。installed 表示已提交来源与选择一致，不能据此断言执行正在运行。来源与执行状态取自同一 Core Installation 句柄；其他 Registration 状态仍可能保留先前的已提交来源。
 

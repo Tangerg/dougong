@@ -68,13 +68,16 @@ it("reconciles contradictory committed metadata instead of validating dependenci
   const change = host.change();
   change.replace(dependency.installation!, {
     plugin: valuePlugin("native", 1),
-    origin: { ...dependency.activeOrigin!, manifest: { name: dependency.name, version: "1.0.0" } },
+    origin: {
+      ...dependency.snapshot!.activeOrigin!,
+      manifest: { name: dependency.name, version: "1.0.0" },
+    },
   });
   await host.apply(await host.plan(change));
-  expect(dependency.activeOrigin?.manifest.version).toBe("1.0.0");
+  expect(dependency.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
   expect(platform.preview([root]).selections[0]?.action).toBe("update");
   await platform.activate([root]);
-  expect(dependency.activeOrigin?.manifest.version).toBe("2.0.0");
+  expect(dependency.snapshot?.activeOrigin?.manifest.version).toBe("2.0.0");
   expect(await host.use(VALUE, (value) => value.value)).toBe(2);
   await platform[Symbol.asyncDispose]();
   await host.stop();
@@ -91,7 +94,7 @@ it("treats different dependency and trigger orders as the same committed descrip
   });
   await platform.activate([sample]);
   const change = host.change();
-  const origin = sample.activeOrigin!;
+  const origin = sample.snapshot!.activeOrigin!;
   change.replace(sample.installation!, {
     plugin: emptyPlugin("sample"),
     origin: {
@@ -194,7 +197,7 @@ it("does not publish caller cancellation as a selected artifact failure or erase
   await expect(platform.activate([registration])).rejects.toMatchObject({
     code: "MODULE_LOAD_FAILED",
   });
-  const original = registration.error;
+  const original = registration.snapshot?.error;
   const controller = new AbortController();
   const attempt = platform
     .activate([registration], { signal: controller.signal })
@@ -202,11 +205,11 @@ it("does not publish caller cancellation as a selected artifact failure or erase
   await entered.promise;
   controller.abort("caller retired");
   expect(await attempt).toBe("caller retired");
-  expect(registration.error).toBe(original);
-  expect(registration.status).toBe("failed");
+  expect(registration.snapshot?.error).toBe(original);
+  expect(registration.snapshot?.status).toBe("failed");
   resume.resolve();
   await platform.activate([registration]);
-  expect(registration.error).toBeUndefined();
+  expect(registration.snapshot?.error).toBeUndefined();
   await platform[Symbol.asyncDispose]();
 });
 
@@ -276,9 +279,9 @@ it.each(["validation", "admission"] as const)(
       expect(await Promise.race([attempt, nextTurn().then(() => "stuck")])).toBe("withdrawn");
       const independent = await select(platform, "independent", "independent");
       await platform.activate([independent]);
-      expect(pending.status).toBe("selected");
-      expect(pending.error).toBeUndefined();
-      expect(independent.status).toBe("installed");
+      expect(pending.snapshot?.status).toBe("selected");
+      expect(pending.snapshot?.error).toBeUndefined();
+      expect(independent.snapshot?.status).toBe("installed");
     } finally {
       release.reject(new Error("late preparation failed"));
       await attempt;
@@ -317,7 +320,7 @@ it("allows another activation while retired admission is still pending", async (
   expect(await attempt).toBe("retired");
   try {
     await platform.activate([registration]);
-    expect(registration.status).toBe("installed");
+    expect(registration.snapshot?.status).toBe("installed");
     expect(load).toHaveBeenCalledTimes(1);
   } finally {
     resume.resolve();
@@ -347,7 +350,7 @@ it("calls standalone callbacks and shares the Catalog origin through preview, ad
   expect(platform.preview([record]).selections[0]?.origin).toBe(origin);
   expect(platform.diagnostics.get().registrations.sample?.selectedOrigin).toBe(origin);
   await platform.activate([record]);
-  expect(record.activeOrigin).toBe(origin);
+  expect(record.snapshot?.activeOrigin).toBe(origin);
   expect(record.installation?.origin).toBe(origin);
   const requests = platformOptions.authorize.mock.calls.map(([request]) => request);
   expect(requests).toEqual([

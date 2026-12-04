@@ -42,8 +42,8 @@ describe("selection and activation races", () => {
     release.resolve();
     await nextTurn();
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
-    expect(registration.activeOrigin?.revision).toBe("2.0.0");
-    expect(registration.error).toBeUndefined();
+    expect(registration.snapshot?.activeOrigin?.revision).toBe("2.0.0");
+    expect(registration.snapshot?.error).toBeUndefined();
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -83,8 +83,8 @@ describe("selection and activation races", () => {
     release.resolve();
     await secondRun;
     expect(loaded.filter((reference) => reference === "dependency")).toHaveLength(1);
-    expect(dependency.status).toBe("installed");
-    expect(second.status).toBe("installed");
+    expect(dependency.snapshot?.status).toBe("installed");
+    expect(second.snapshot?.status).toBe("installed");
     expect(host.installation(first.id)).toBeUndefined();
     await platform[Symbol.asyncDispose]();
   });
@@ -146,10 +146,10 @@ describe("selection and activation races", () => {
     expect(await first).toBe(controller.signal.reason);
     await platform.activate([registration]);
     expect(calls).toBe(2);
-    expect(registration.status).toBe("installed");
+    expect(registration.snapshot?.status).toBe("installed");
     release.resolve();
     await nextTurn();
-    expect(registration.activeOrigin?.revision).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
     await platform[Symbol.asyncDispose]();
   });
 
@@ -185,7 +185,7 @@ describe("selection and activation races", () => {
     await activation;
     await platform.select([next]);
     expect(registration.selectedArtifact.origin.revision).toBe("2.0.0");
-    expect(registration.activeOrigin?.revision).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform.activate([registration]);
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
@@ -224,8 +224,8 @@ describe("selection and activation races", () => {
       code: "TRANSITION_FAILED",
       details: { outcome: "restored", phase: "prepare" },
     });
-    expect(registration.status).toBe("failed");
-    expect(registration.activeOrigin).toBeUndefined();
+    expect(registration.snapshot?.status).toBe("failed");
+    expect(registration.snapshot?.activeOrigin).toBeUndefined();
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -252,7 +252,7 @@ describe("selection and activation races", () => {
     expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
     release.resolve();
     await nextTurn();
-    expect(registration.status).toBe("removed");
+    expect(registration.snapshot).toBeUndefined();
     expect(host.installation(registration.id)).toBeUndefined();
     expect(setup).not.toHaveBeenCalled();
     await platform[Symbol.asyncDispose]();
@@ -272,7 +272,8 @@ describe("selection and activation races", () => {
     const registration = await select(platform, "sample", "one");
     let disposal: Promise<void> | undefined;
     platform.diagnostics.subscribe(() => {
-      if (registration.status === "activating") disposal = platform[Symbol.asyncDispose]();
+      if (registration.snapshot?.status === "activating")
+        disposal = platform[Symbol.asyncDispose]();
     });
     await expect(platform.activate([registration])).rejects.toMatchObject({ name: "AbortError" });
     await disposal;
@@ -299,7 +300,7 @@ describe("selection and activation races", () => {
     await expect(platform.activate([], { remove: [first] })).rejects.toMatchObject({
       code: "REGISTRATION_UNAVAILABLE",
     });
-    expect(second.status).toBe("selected");
+    expect(second.snapshot?.status).toBe("selected");
     await platform.activate([second]);
     await platform[Symbol.asyncDispose]();
   });
@@ -335,9 +336,9 @@ describe("selection and activation races", () => {
     await host.apply(await host.plan(change));
     gate.resolve();
     expect(await result).toMatchObject({ code: "ACTIVATION_STALE" });
-    expect(dependency.activeOrigin).toBeUndefined();
+    expect(dependency.snapshot?.activeOrigin).toBeUndefined();
     await platform.activate([root]);
-    expect(dependency.activeOrigin?.revision).toBe("1.0.0");
+    expect(dependency.snapshot?.activeOrigin?.revision).toBe("1.0.0");
     await platform[Symbol.asyncDispose]();
   });
 
@@ -394,7 +395,7 @@ it.each([true, false])(
       manifest: { name: "sample", version: "2.0.0", activation: matches ? ["open"] : [] },
     });
     await Promise.all([platform.select([replacement]), platform.activate("open")]);
-    expect(first.activeOrigin?.revision).toBe(matches ? "2.0.0" : undefined);
+    expect(first.snapshot?.activeOrigin?.revision).toBe(matches ? "2.0.0" : undefined);
     expect(host.installation(first.id)).toBe(matches ? first.installation : undefined);
     await platform[Symbol.asyncDispose]();
   },
@@ -437,7 +438,7 @@ it("withdraws a loaded activation while another activation owns the Core handoff
   controller.abort("withdrawn");
   try {
     expect(await Promise.race([attempt, nextTurn().then(() => "blocked")])).toBe("withdrawn");
-    expect(queued.status).toBe("selected");
+    expect(queued.snapshot?.status).toBe("selected");
   } finally {
     releaseAdmission.resolve();
     await applying;

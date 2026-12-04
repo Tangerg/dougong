@@ -54,7 +54,7 @@ it("detaches terminal capabilities after failed withdrawal while the Host retain
 it("detaches terminal handles, diagnostic views and historical failures from live capabilities", async () => {
   const fixture = await createDetachedViews();
   await expectCollected(fixture.references);
-  expect(fixture.registration.status).toBe("removed");
+  expect(fixture.registration.snapshot).toBeUndefined();
   expect(fixture.snapshot?.status).toBe("failed");
   expect(fixture.diagnostics.get().status).toBe("disposed");
   fixture.subscription[Symbol.dispose]();

@@ -55,7 +55,7 @@ it.each(["select", "activate", "dispose"] as const)(
       operation === "select"
         ? platform.registrations()[0]?.selectedArtifact === artifact
         : operation === "activate"
-          ? registration!.status === "installed" &&
+          ? registration!.snapshot?.status === "installed" &&
             host.installation(registration!.id) !== undefined
           : platform.status === "disposed" && host.installation(registration!.id) === undefined;
     await platform[Symbol.asyncDispose]();
@@ -88,7 +88,7 @@ it.each(["after activation", "during notification"] as const)(
     let observed = false;
     let disposing: Promise<void> | undefined;
     const subscription = platform.diagnostics.subscribe(() => {
-      if (!observed && registration.status === "activating") {
+      if (!observed && registration.snapshot?.status === "activating") {
         observed = true;
         if (disposalTiming === "during notification") disposing = platform[Symbol.asyncDispose]();
         publisher.invalidate();
@@ -99,7 +99,7 @@ it.each(["after activation", "during notification"] as const)(
       () => "rejected",
     );
     subscription[Symbol.dispose]();
-    const registrationStatus = registration.status;
+    const registrationStatus = registration.snapshot?.status;
     const disposal = await Promise.race([
       (disposing ?? platform[Symbol.asyncDispose]()).then(() => "settled"),
       nextTurn().then(() => "unfinished"),

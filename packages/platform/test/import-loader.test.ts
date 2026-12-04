@@ -24,19 +24,19 @@ it.each(["selection", "admission"] as const)(
       await activation;
 
       expect(initial.reference).toBe(moduleSpecifier(name, initialVersion));
-      expect(registration.selectionRevision).toBe(1);
-      expect(registration.activeOrigin?.revision).toBe(initialVersion);
+      expect(registration.snapshot?.selectionRevision).toBe(1);
+      expect(registration.snapshot?.activeOrigin?.revision).toBe(initialVersion);
       expect(info.mock.calls.map(([message]) => message)).toEqual([initialVersion]);
       const installation = registration.installation;
 
       const replacement = add(platform, name, reference.href, replacementVersion);
       expect((await platform.select([replacement]))[0]).toBe(registration);
-      expect(registration.selectionRevision).toBe(2);
-      expect(registration.activeOrigin?.revision).toBe(initialVersion);
+      expect(registration.snapshot?.selectionRevision).toBe(2);
+      expect(registration.snapshot?.activeOrigin?.revision).toBe(initialVersion);
       await platform.activate([registration]);
 
       expect(registration.installation).toBe(installation);
-      expect(registration.activeOrigin?.revision).toBe(replacementVersion);
+      expect(registration.snapshot?.activeOrigin?.revision).toBe(replacementVersion);
       expect(info.mock.calls.map(([message]) => message)).toEqual([
         initialVersion,
         replacementVersion,
@@ -70,7 +70,7 @@ it("rejects a mutable JavaScript artifact reference after admission without inst
       cause: expect.any(TypeError),
     });
     expect(registration.installation).toBeUndefined();
-    expect(registration.activeOrigin).toBeUndefined();
+    expect(registration.snapshot?.activeOrigin).toBeUndefined();
     expect(info).not.toHaveBeenCalled();
   } finally {
     resume.resolve();

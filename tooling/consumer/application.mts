@@ -202,7 +202,8 @@ assert(
   "Packed Platform activation did not use the packed core",
 );
 assert(
-  selected.activeOrigin === selectedOrigin && selected.installation?.origin === selectedOrigin,
+  selected.snapshot?.activeOrigin === selectedOrigin &&
+    selected.installation?.origin === selectedOrigin,
   "Execution origin did not commit",
 );
 
@@ -242,7 +243,7 @@ try {
     "Platform replaced a borrowed Core generation",
   );
   assert(
-    selected.activeOrigin?.revision === "remote-content-1",
+    selected.snapshot?.activeOrigin?.revision === "remote-content-1",
     "Rejected activation advanced active origin",
   );
 } finally {
@@ -250,7 +251,7 @@ try {
 }
 assert((await using) === "Hello, remote", "Rejected replacement changed a borrowed instance");
 await platform.activate([selected]);
-const currentOrigin = () => selected.activeOrigin?.revision;
+const currentOrigin = () => selected.snapshot?.activeOrigin?.revision;
 assert(
   currentOrigin() === next.origin.revision &&
     (await host.use(REMOTE, (value) => value.value)) === "replacement",

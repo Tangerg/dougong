@@ -28,7 +28,7 @@ await host.apply(await host.plan(change));
 
 ## 读取 Artifact 的来源
 
-通过 `artifact.origin` 读取清单和修订。Authorizer 读取 `request.origin`，激活预览读取 `selection.origin`，Registration 快照读取 `selectedOrigin`。把 `ArtifactDescriptor` 类型导入改为 `ArtifactOrigin`。成功安装后，`registration.activeOrigin === artifact.origin`。已有 Core 来源数据可直接读取。
+通过 `artifact.origin` 读取清单和修订。Authorizer 读取 `request.origin`，激活预览读取 `selection.origin`，Registration 快照读取 `selectedOrigin`。把 `ArtifactDescriptor` 类型导入改为 `ArtifactOrigin`。成功安装后，`registration.snapshot?.activeOrigin === artifact.origin`。已有 Core 来源数据可直接读取。
 
 ## 直接传入监听与贡献的所有者
 
@@ -167,6 +167,6 @@ subscription[disposeSymbol]();
 
 用 `snapshot.registrations[name]` 读取注册快照，`Object.keys(snapshot.registrations)` 列出名称。键的枚举遵循 JavaScript 对象顺序。需要按选择顺序取得命令句柄时，使用 `platform.registrations()`。用 `platform.catalog.list()` 枚举可用 Artifact 的冻结数组，用 `platform.catalog.get(name, revision)` 查找指定修订。`dougong/advanced` 的 `ReadonlyMapSnapshot` 已移除。
 
-读取错误原因和详情时直接用 `registration.error?.cause` 或 `snapshot.error?.details`。原先的 `registration.error?.snapshot` 改为 `registration.error`。应用可以用 `RecordedFailure.capture(error)` 提取同样的错误数据。
+通过 `registration.snapshot` 读取 `status`、`activeOrigin`、`selectionRevision` 和 `error`。移除后快照为 `undefined`。要保留最后一次修订或错误，在移除前保存快照。将 `RegistrationStatus` 改为 `RegistrationSnapshot["status"]`。激活失败的原因可读 `registration.snapshot?.error?.cause`。应用可以用 `RecordedFailure.capture(error)` 提取自身的错误数据。
 
 在关闭 Platform 之前提交 Catalog 新增与撤回。进入关闭流程后，两项写入都会同步抛出 `PLATFORM_UNAVAILABLE`。

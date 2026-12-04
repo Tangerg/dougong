@@ -21,9 +21,9 @@ describe("Platform lifecycle", () => {
     expect(registrations()).toEqual([registration]);
     expect(preview([registration]).blockers).toEqual([]);
     await activate([registration]);
-    expect(registration.status).toBe("installed");
+    expect(registration.snapshot?.status).toBe("installed");
     await activate([], { remove: [registration] });
-    expect(registration.status).toBe("removed");
+    expect(registration.snapshot).toBeUndefined();
     await dispose();
     expect(platform.status).toBe("disposed");
   });
@@ -38,8 +38,8 @@ describe("Platform lifecycle", () => {
     expect(view.get().status).toBe("disposed");
     expect(view.get().registrations).toEqual({});
     expect(registration.name).toBe("sample");
-    expect(registration.status).toBe("removed");
-    expect(registration.activeOrigin).toBeUndefined();
+    expect(registration.snapshot).toBeUndefined();
+    expect(registration.snapshot?.activeOrigin).toBeUndefined();
     expect(() => registration.selectedArtifact).toThrow(
       expect.objectContaining({ code: "REGISTRATION_UNAVAILABLE" }),
     );
@@ -109,13 +109,13 @@ describe("Platform lifecycle", () => {
     await platform.activate([registration]);
     const removing = platform.activate([], { remove: [registration] });
     await entered.promise;
-    expect(registration.status).toBe("removing");
+    expect(registration.snapshot?.status).toBe("removing");
     expect(platform.diagnostics.get().registrations.sample?.status).toBe("removing");
     release.resolve();
     await removing;
-    expect(registration.status).toBe("removed");
+    expect(registration.snapshot).toBeUndefined();
     expect(registration.name).toBe("sample");
-    expect(registration.error).toBeUndefined();
+    expect(registration.snapshot?.error).toBeUndefined();
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -162,7 +162,7 @@ describe("Platform lifecycle", () => {
       });
       await platform.select([add(platform, "sample", "two", "2.0.0")]);
       await platform.activate([registration]);
-      expect(registration.activeOrigin?.revision).toBe("2.0.0");
+      expect(registration.snapshot?.activeOrigin?.revision).toBe("2.0.0");
       expect(await host.use(VALUE, ({ value }) => value)).toBe(2);
     } finally {
       await platform[Symbol.asyncDispose]();
@@ -188,7 +188,7 @@ describe("Platform lifecycle", () => {
     });
     expect(platform.status).toBe("active");
     expect(host.status).toBe("quarantined");
-    expect(registration.status).toBe("quarantined");
+    expect(registration.snapshot?.status).toBe("quarantined");
     expect(registration.selectedArtifact.origin.manifest.name).toBe("sample");
     const available = platform.catalog.add({
       revision: "new",
@@ -212,10 +212,10 @@ describe("Platform lifecycle", () => {
     await expect(platform.activate([], { remove: [dependency] })).rejects.toMatchObject({
       code: "REGISTRATION_DEPENDENCY_INACTIVE",
     });
-    expect(dependency.status).toBe("installed");
+    expect(dependency.snapshot?.status).toBe("installed");
     await platform.activate([], { remove: [dependency, root] });
-    expect(dependency.status).toBe("removed");
-    expect(root.status).toBe("removed");
+    expect(dependency.snapshot).toBeUndefined();
+    expect(root.snapshot).toBeUndefined();
     await platform[Symbol.asyncDispose]();
   });
 
@@ -279,7 +279,7 @@ describe("Platform lifecycle", () => {
       stateRevision: host.stateRevision,
       affectedInstallations: [registration.installation!.id],
     });
-    expect(registration.status).toBe("installed");
+    expect(registration.snapshot?.status).toBe("installed");
     expect(onError).toHaveBeenCalled();
     await platform[Symbol.asyncDispose]();
   });
@@ -328,9 +328,9 @@ describe("Platform lifecycle", () => {
     expect(host.stateRevision).toBe(before);
     await platform.activate("startup");
     expect(host.stateRevision).toBe(before + 1);
-    expect(one.status).toBe("installed");
-    expect(two.status).toBe("installed");
-    expect(other.status).toBe("selected");
+    expect(one.snapshot?.status).toBe("installed");
+    expect(two.snapshot?.status).toBe("installed");
+    expect(other.snapshot?.status).toBe("selected");
     expect(await platform.activate("missing")).toBeUndefined();
     await platform[Symbol.asyncDispose]();
   });
@@ -431,7 +431,7 @@ it.each(["remove", "dispose"] as const)(
         : platform[Symbol.asyncDispose]();
     try {
       await cleaning.promise;
-      expect(registration.status).toBe("removing");
+      expect(registration.snapshot?.status).toBe("removing");
       expect(platform.diagnostics.get().registrations.sample?.status).toBe("removing");
     } finally {
       holdCleanup.resolve();
@@ -462,6 +462,6 @@ it("lets an activation policy await disposal without joining its own callback", 
   const registration = await select(platform, "sample", "one");
   await expect(platform.activate([registration])).rejects.toMatchObject({ name: "AbortError" });
   await completed.promise;
-  expect(registration.status).toBe("removed");
+  expect(registration.snapshot).toBeUndefined();
   expect(host.installation(registration.id)).toBeUndefined();
 });

@@ -162,7 +162,7 @@ async function verifyResources() {
         "Activation did not invalidate the browser consumer's previous Plan",
       );
       assert(
-        registration.activeOrigin?.revision === artifact.origin.revision &&
+        registration.snapshot?.activeOrigin?.revision === artifact.origin.revision &&
           (await host.use(counterService, (counter) => counter.value)) === 7,
         "Browser activation separated the committed service from its artifact origin",
       );

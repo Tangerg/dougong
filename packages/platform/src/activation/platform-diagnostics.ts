@@ -28,9 +28,9 @@ export function projectPlatformSnapshot<Reference>(
     Object.keys(previous.registrations).length !== facts.registrations.size;
   const registrations: Record<string, RegistrationSnapshot> = Object.create(null);
   for (const [name, registration] of facts.registrations) {
-    const before = previous?.registrations[name];
-    const next = registration.snapshot(before);
-    if (before !== next) changed = true;
+    // The registry holds selected records only. Removal deletes the entry before publication.
+    const next = registration.snapshot!;
+    if (previous?.registrations[name] !== next) changed = true;
     registrations[name] = next;
   }
   if (!changed && previous) return previous;

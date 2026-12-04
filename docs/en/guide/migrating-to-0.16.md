@@ -28,7 +28,7 @@ Migrate configuration-only calls to `change.update` to `change.configure(install
 
 ## Read one Artifact origin
 
-Read the manifest and revision from `artifact.origin`. Use `request.origin` in an Authorizer, `selection.origin` in an activation preview and `selectedOrigin` in a Registration snapshot. Replace `ArtifactDescriptor` type imports with `ArtifactOrigin`. After a successful installation, `registration.activeOrigin === artifact.origin`. The serialized Core origin keeps its existing fields.
+Read the manifest and revision from `artifact.origin`. Use `request.origin` in an Authorizer, `selection.origin` in an activation preview and `selectedOrigin` in a Registration snapshot. Replace `ArtifactDescriptor` type imports with `ArtifactOrigin`. After a successful installation, `registration.snapshot?.activeOrigin === artifact.origin`. The serialized Core origin keeps its existing fields.
 
 ## Pass the publication owner directly
 
@@ -167,6 +167,6 @@ subscription[disposeSymbol]();
 
 Read registration diagnostics with `snapshot.registrations[name]` and enumerate names with `Object.keys(snapshot.registrations)`. Keys follow JavaScript object enumeration order. Use `platform.registrations()` for command handles in selection order. `platform.catalog.list()` returns a frozen array of available Artifacts. Use `platform.catalog.get(name, revision)` for an exact revision. The `ReadonlyMapSnapshot` export from `dougong/advanced` has been removed.
 
-Read `registration.error?.cause` or `snapshot.error?.details` directly. Replace `registration.error?.snapshot` with `registration.error`. To capture the same data from an application error, use `RecordedFailure.capture(error)`.
+Read `status`, `activeOrigin`, `selectionRevision`, and `error` from `registration.snapshot`. Removal makes the snapshot `undefined`. Save the current snapshot before removal to retain the last revision or error. Replace `RegistrationStatus` with `RegistrationSnapshot["status"]`. For an activation failure, read `registration.snapshot?.error?.cause`. Applications can use `RecordedFailure.capture(error)` to record their own failures.
 
 Submit Catalog additions and withdrawals before disposing the Platform. During disposal both commands now throw `PLATFORM_UNAVAILABLE`.

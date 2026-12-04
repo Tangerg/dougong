@@ -48,7 +48,9 @@ it("accepts a whole selection before notifying observers or cancelling supersede
     expect(Object.isFrozen(selected)).toBe(true);
     expect(selected).toEqual(registrations);
     expect(selected.map((registration) => registration.selectedArtifact)).toEqual([left, right]);
-    expect(selected.map((registration) => registration.selectionRevision)).toEqual([2, 2]);
+    expect(selected.map((registration) => registration.snapshot?.selectionRevision)).toEqual([
+      2, 2,
+    ]);
     expect(observed).toEqual([["left@2.0.0", "right@2.0.0"]]);
     expect(cancelled).toEqual(observed);
     expect(platform.catalog.get("right", right.origin.revision)).toBeUndefined();
@@ -82,14 +84,14 @@ it("keeps a pending removal superseded after the original artifact is selected a
     .catch((error: unknown) => error);
   try {
     await entered.promise;
-    expect([root.status, retiring.status]).toEqual(["activating", "removing"]);
+    expect([root.snapshot?.status, retiring.snapshot?.status]).toEqual(["activating", "removing"]);
     await platform.select([next]);
     await platform.select([old]);
     release.resolve();
     expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
     expect(retiring.selectedArtifact).toBe(old);
-    expect(retiring.selectionRevision).toBe(3);
-    expect(retiring.status).toBe("selected");
+    expect(retiring.snapshot?.selectionRevision).toBe(3);
+    expect(retiring.snapshot?.status).toBe("selected");
     expect(root.installation).toBeUndefined();
   } finally {
     release.resolve();
@@ -112,7 +114,7 @@ it("rejects an unavailable member without advancing any selected revision", asyn
       code: "ARTIFACT_UNAVAILABLE",
     });
     expect(registration.selectedArtifact).toBe(original);
-    expect(registration.selectionRevision).toBe(1);
+    expect(registration.snapshot?.selectionRevision).toBe(1);
     expect(platform.registrations()).toEqual([registration]);
     expect(platform.diagnostics.get()).toBe(before);
     expect(changed).not.toHaveBeenCalled();
@@ -134,7 +136,7 @@ it("rechecks the complete captured batch when the selection enters its queue", a
   try {
     await expect(selecting).rejects.toMatchObject({ code: "ARTIFACT_UNAVAILABLE" });
     expect(registration.selectedArtifact).toBe(original);
-    expect(registration.selectionRevision).toBe(1);
+    expect(registration.snapshot?.selectionRevision).toBe(1);
     expect(platform.registrations()).toEqual([registration]);
     expect(platform.diagnostics.get()).toBe(before);
   } finally {
@@ -200,7 +202,7 @@ it("rejects unowned Artifact identities without reading their fields", async () 
 });
 
 it("materializes an unobserved selection history only when its snapshot is requested", async () => {
-  const snapshot = vi.spyOn(RegistrationRecord.prototype, "snapshot");
+  const snapshot = vi.spyOn(RegistrationRecord.prototype, "snapshot", "get");
   const { platform } = fixture();
   const count = 256;
   try {

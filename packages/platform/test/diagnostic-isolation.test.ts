@@ -20,7 +20,8 @@ it("projects selection changes and keeps earlier snapshots of the bound installa
     const snapshot = () => platform.diagnostics.get().registrations.sample!;
     const installed = registration.selectedArtifact;
     const original = snapshot();
-    const origin = registration.activeOrigin;
+    expect(registration.snapshot).toBe(original);
+    const origin = original.activeOrigin;
     await platform.select([add(platform, "sample", "sample", "2.0.0")]);
     expect(snapshot()).toMatchObject({ status: "selected", activeOrigin: origin });
     await host.start();
@@ -31,6 +32,10 @@ it("projects selection changes and keeps earlier snapshots of the bound installa
       execution: "running",
       activeOrigin: origin,
     });
+    expect(registration.snapshot).toBe(snapshot());
+    await platform.activate([], { remove: [registration] });
+    expect(registration.snapshot).toBeUndefined();
+    expect(platform.diagnostics.get().registrations.sample).toBeUndefined();
     expect(original).toMatchObject({
       status: "installed",
       execution: "stopped",
@@ -64,7 +69,7 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
     const [registration] = await platform.select([artifact]);
 
     expect(registration.selectedArtifact).toBe(artifact);
-    expect(registration.status).toBe("selected");
+    expect(registration.snapshot?.status).toBe("selected");
     expect(report).toHaveBeenCalledWith(failure);
     expect(() => platform.diagnostics.get()).toThrow(failure);
 
@@ -110,8 +115,8 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
 
     expect(result?.stateRevision).toBe(host.stateRevision);
     expect(host.installation(registration.id)).toBe(registration.installation);
-    expect(registration.status).toBe("installed");
-    expect(registration.error).toBeUndefined();
+    expect(registration.snapshot?.status).toBe("installed");
+    expect(registration.snapshot?.error).toBeUndefined();
     expect(report).toHaveBeenCalledWith(failure);
     expect(() => platform.diagnostics.get()).toThrow(failure);
 

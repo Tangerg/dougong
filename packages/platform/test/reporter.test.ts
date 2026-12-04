@@ -94,7 +94,7 @@ it.each(["Host", "Platform"] as const)(
       expect(reportError).toHaveBeenCalledTimes(reports);
       expect(logError).toHaveBeenCalledTimes(reports);
       expect(host.stateRevision).toBe(revision);
-      expect(registration.status).toBe("installed");
+      expect(registration.snapshot?.status).toBe("installed");
     } finally {
       subscription[Symbol.dispose]();
       await platform[Symbol.asyncDispose]();

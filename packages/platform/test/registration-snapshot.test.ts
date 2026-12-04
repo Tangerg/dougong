@@ -22,7 +22,7 @@ it("pairs installed origins with stopped, changing and running execution", async
   const { host, platform } = fixture(new Map([["stable", plugin]]));
   const registration = await select(platform, "sample", "stable");
   await platform.activate([registration]);
-  const origin = registration.activeOrigin;
+  const origin = registration.snapshot?.activeOrigin;
   const snapshots: RegistrationSnapshot[] = [];
   using _subscription = platform.diagnostics.subscribe(() => {
     const snapshot = platform.diagnostics.get().registrations.sample;
@@ -176,8 +176,8 @@ it("preserves a selected revision's failure when its previous execution is quara
   await expect(platform.activate([registration])).rejects.toMatchObject({
     code: "MODULE_LOAD_FAILED",
   });
-  const previousError = registration.error;
-  const previousOrigin = registration.activeOrigin;
+  const previousError = registration.snapshot?.error;
+  const previousOrigin = registration.snapshot?.activeOrigin;
   expect(previousError).toBeDefined();
   expect(previousOrigin).toBeDefined();
   const snapshots: RegistrationSnapshot[] = [];

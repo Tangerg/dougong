@@ -23,7 +23,7 @@ describe("Registration installation authority", () => {
     await host.start();
     await first.activate([owned]);
     expect(foreign.installation).toBeUndefined();
-    expect(foreign.activeOrigin).toBeUndefined();
+    expect(foreign.snapshot?.activeOrigin).toBeUndefined();
     expect(second.diagnostics.get().registrations.sample?.execution).toBeUndefined();
     expect(second.preview([foreign]).selections[0]?.action).toBe("install");
     await expect(second.activate([foreign])).rejects.toMatchObject({
@@ -59,7 +59,7 @@ describe("Registration installation authority", () => {
     const loser = 1 - winner;
     expect(registrations[winner]!.installation).toBeDefined();
     expect(registrations[loser]!.installation).toBeUndefined();
-    expect(registrations[loser]!.activeOrigin).toBeUndefined();
+    expect(registrations[loser]!.snapshot?.activeOrigin).toBeUndefined();
     await platforms[loser]![Symbol.asyncDispose]();
     expect(await host.use(VALUE, (value) => value.value)).toBe(winner + 1);
     await platforms[winner]![Symbol.asyncDispose]();
@@ -84,7 +84,7 @@ describe("Registration installation authority", () => {
     await host.apply(await host.plan(replacementChange));
     expect(previous.status).toBe("removed");
     expect(registration.installation).toBeUndefined();
-    expect(registration.activeOrigin).toBeUndefined();
+    expect(registration.snapshot?.activeOrigin).toBeUndefined();
     expect(platform.diagnostics.get().registrations.sample).toMatchObject({
       status: "selected",
       activeOrigin: undefined,

@@ -24,10 +24,10 @@ it.each([
     const caller = new AbortController();
     const signal = AbortSignal.any([caller.signal, AbortSignal.timeout(60_000)]);
     let disposing: Promise<void> | undefined;
-    const disposingStatuses: string[] = [];
+    const disposingStatuses: Array<string | undefined> = [];
     using _subscription = platform.diagnostics.subscribe(() => {
-      if (platform.status === "disposing") disposingStatuses.push(registration.status);
-      if (platform.status !== "active" || registration.status !== "activating") return;
+      if (platform.status === "disposing") disposingStatuses.push(registration.snapshot?.status);
+      if (platform.status !== "active" || registration.snapshot?.status !== "activating") return;
       if (first === "caller") caller.abort(callerFailure);
       disposing = platform[Symbol.asyncDispose]();
       if (first === "disposal") caller.abort(callerFailure);

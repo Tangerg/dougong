@@ -12,17 +12,17 @@ describe("Catalog and selection ownership", () => {
     expect(platform.diagnostics.get().registrations).toEqual({});
     const [registration] = await platform.select([artifact]);
     expect(registration.selectedArtifact).toBe(artifact);
-    expect(registration.selectionRevision).toBe(1);
-    expect(registration.activeOrigin).toBeUndefined();
+    expect(registration.snapshot?.selectionRevision).toBe(1);
+    expect(registration.snapshot?.activeOrigin).toBeUndefined();
     expect(host.installation(registration.id)).toBeUndefined();
     await host.start();
     await platform.activate([registration]);
-    expect(registration.status).toBe("installed");
-    expect(registration.activeOrigin?.revision).toBe("1.0.0");
+    expect(registration.snapshot?.status).toBe("installed");
+    expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
     platform.catalog.remove(artifact);
     expect(platform.catalog.get("sample", "1.0.0")).toBeUndefined();
     expect(registration.selectedArtifact).toBe(artifact);
-    expect(registration.activeOrigin?.manifest.version).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform[Symbol.asyncDispose]();
     await host.stop();
@@ -165,9 +165,9 @@ describe("Catalog and selection ownership", () => {
     const [registration] = await platform.select([one]);
     const coreRevision = host.stateRevision;
     expect((await platform.select([one]))[0]).toBe(registration);
-    expect(registration.selectionRevision).toBe(1);
+    expect(registration.snapshot?.selectionRevision).toBe(1);
     expect((await platform.select([two]))[0]).toBe(registration);
-    expect(registration.selectionRevision).toBe(2);
+    expect(registration.snapshot?.selectionRevision).toBe(2);
     expect(registration.selectedArtifact).toBe(two);
     expect(host.stateRevision).toBe(coreRevision);
     await platform[Symbol.asyncDispose]();
@@ -224,12 +224,12 @@ describe("Catalog and selection ownership", () => {
     const { host, platform } = fixture(new Map([["sample", emptyPlugin("sample")]]));
     const registration = await select(platform, "sample", "sample");
     await platform.activate([registration]);
-    expect(registration.status).toBe("installed");
+    expect(registration.snapshot?.status).toBe("installed");
     expect(registration.installation?.status).toBe("stopped");
     await host.start();
     expect(registration.installation?.status).toBe("running");
     await host.stop();
-    expect(registration.activeOrigin?.revision).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
     await platform[Symbol.asyncDispose]();
   });
 
@@ -256,8 +256,8 @@ describe("Catalog and selection ownership", () => {
       const change = host.change();
       change.replace(registration.installation!, { plugin: emptyPlugin("sample"), origin });
       await host.apply(await host.plan(change));
-      expect(registration.activeOrigin).toBeUndefined();
-      expect(registration.status).toBe("selected");
+      expect(registration.snapshot?.activeOrigin).toBeUndefined();
+      expect(registration.snapshot?.status).toBe("selected");
       expect(platform.diagnostics.get().registrations.sample?.activeOrigin).toBeUndefined();
     }
     await platform[Symbol.asyncDispose]();

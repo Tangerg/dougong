@@ -109,11 +109,8 @@ function verifyRegistrationIdentity(registration: Registration<string>) {
     id: registration.id,
     name: registration.name,
     selectedArtifact: registration.selectedArtifact,
-    selectionRevision: registration.selectionRevision,
-    activeOrigin: registration.activeOrigin,
     installation: registration.installation,
-    status: registration.status,
-    error: registration.error,
+    snapshot: registration.snapshot,
   } satisfies Readonly<Registration<string>>;
   // @ts-expect-error Even every public field together does not identify the issued Registration.
   platform.activate([fields]);
@@ -259,8 +256,10 @@ function inspectRegistrationSnapshot(
   if (snapshot.execution === undefined) {
     expectTypeOf(snapshot.activeOrigin).toEqualTypeOf<undefined>();
   }
-  if (registration.status === "failed") {
-    expectTypeOf(registration.error).toEqualTypeOf<ErrorSnapshot | undefined>();
+  const current = registration.snapshot;
+  expectTypeOf(current).toEqualTypeOf<RegistrationSnapshot | undefined>();
+  if (current?.status === "failed") {
+    expectTypeOf(current.error).toEqualTypeOf<ErrorSnapshot>();
   }
   for (const status of ["activating", "removing"] as const) {
     const retained: RegistrationSnapshot = {

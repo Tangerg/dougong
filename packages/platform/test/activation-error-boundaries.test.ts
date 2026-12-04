@@ -38,7 +38,7 @@ it.each(["load", "activate"] as const)(
         })
         .catch((error: unknown) => error);
       expect(phase === "load" ? (rejection as Error).cause : rejection).toBe(primary);
-      expect(registration.status).toBe("failed");
+      expect(registration.snapshot?.status).toBe("failed");
       expect(host.installation(registration.id)).toBeUndefined();
       expect(subscribe).toHaveBeenCalledOnce();
       expect(controller.signal.aborted).toBe(false);
@@ -84,13 +84,13 @@ it.each([false, true])(
     const revision = host.stateRevision;
     try {
       if (previousFailure) await platform.activate([registration]).catch((error: unknown) => error);
-      const previous = registration.error;
+      const previous = registration.snapshot?.error;
       expect(Boolean(previous)).toBe(previousFailure);
       await expect(platform.activate([registration], { signal: controller.signal })).rejects.toBe(
         cancellation,
       );
-      expect(registration.error).toBe(previous);
-      expect(registration.status).toBe(previousFailure ? "failed" : "selected");
+      expect(registration.snapshot?.error).toBe(previous);
+      expect(registration.snapshot?.status).toBe(previousFailure ? "failed" : "selected");
       expect(host.stateRevision).toBe(revision);
       expect(host.installation(registration.id)).toBeUndefined();
     } finally {

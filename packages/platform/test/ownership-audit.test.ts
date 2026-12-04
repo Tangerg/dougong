@@ -47,9 +47,9 @@ it("does not mark an installed selected root as failed because another root fail
   await expect(platform.activate([good, bad])).rejects.toMatchObject({
     code: "MODULE_LOAD_FAILED",
   });
-  expect(good.status).toBe("installed");
-  expect(good.error).toBeUndefined();
-  expect(bad.status).toBe("failed");
+  expect(good.snapshot?.status).toBe("installed");
+  expect(good.snapshot?.error).toBeUndefined();
+  expect(bad.snapshot?.status).toBe("failed");
   await platform[Symbol.asyncDispose]();
 });
 
@@ -68,10 +68,10 @@ it("does not accept a different artifact name as the selected revision's active 
     },
   });
   await host.apply(await host.plan(change));
-  expect(sample.activeOrigin).toBeUndefined();
+  expect(sample.snapshot?.activeOrigin).toBeUndefined();
   expect(platform.preview([sample]).selections[0]?.action).toBe("update");
   await platform.activate([sample]);
-  expect(sample.activeOrigin?.manifest.name).toBe("sample");
+  expect(sample.snapshot?.activeOrigin?.manifest.name).toBe("sample");
   await platform[Symbol.asyncDispose]();
 });
 
@@ -246,8 +246,8 @@ it("records one immutable diagnostic for selections rejected by the same atomic 
   const first = await select(platform, "first", "first");
   const second = await select(platform, "second", "second");
   await expect(platform.activate([first, second])).rejects.toBe(failure);
-  expect(first.error?.message).toBe("access denied");
-  expect(second.error).toBe(first.error);
+  expect(first.snapshot?.error?.message).toBe("access denied");
+  expect(second.snapshot?.error).toBe(first.snapshot?.error);
   expect(message).toHaveBeenCalledTimes(1);
   await platform[Symbol.asyncDispose]();
 });

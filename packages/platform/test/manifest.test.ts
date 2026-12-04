@@ -144,8 +144,8 @@ describe("manifest declarations", () => {
     ).toEqual(Object.keys(dependencies));
     for (const name of Object.keys(dependencies)) await select(platform, name, name);
     await platform.activate([root]);
-    expect(root.activeOrigin?.manifest).toBe(manifest);
-    expect(host.installation(root.id)?.origin).toBe(root.activeOrigin);
+    expect(root.snapshot?.activeOrigin?.manifest).toBe(manifest);
+    expect(host.installation(root.id)?.origin).toBe(root.snapshot?.activeOrigin);
     await platform[Symbol.asyncDispose]();
   });
 
@@ -224,7 +224,7 @@ describe("loaders and permission policy", () => {
     const { platform } = fixture();
     const registration = await select(platform, "reader", "reader", { permissions: ["disk:read"] });
     await expect(platform.activate([registration])).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(registration.error?.fields).toEqual({
+    expect(registration.snapshot?.error?.fields).toEqual({
       manifestName: "reader",
       denied: ["disk:read"],
     });

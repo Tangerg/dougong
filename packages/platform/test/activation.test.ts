@@ -77,7 +77,7 @@ describe("activation compilation", () => {
     expect(host.stateRevision).toBe(before + 1);
     expect(order).toEqual(["load:dependency", "load:root", "setup:dependency", "setup:root"]);
     expect(await host.use(VALUE, (value) => value.value)).toBe(5);
-    expect(dependency.status).toBe("installed");
+    expect(dependency.snapshot?.status).toBe("installed");
     expect(platform.preview([registration]).selections.map((item) => item.action)).toEqual([
       "reuse",
       "reuse",
@@ -111,8 +111,8 @@ describe("activation compilation", () => {
     });
     expect(host.installation(dependency.id)).toBeUndefined();
     expect(host.installation(registration.id)).toBeUndefined();
-    expect(registration.status).toBe("failed");
-    expect(registration.error).toBeDefined();
+    expect(registration.snapshot?.status).toBe("failed");
+    expect(registration.snapshot?.error).toBeDefined();
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -129,7 +129,7 @@ describe("activation compilation", () => {
       code: "MODULE_LOAD_FAILED",
     });
     expect(registration.selectedArtifact).toBe(next);
-    expect(registration.activeOrigin?.manifest.version).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
     expect(registration.installation).toBe(installation);
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform[Symbol.asyncDispose]();
@@ -160,9 +160,9 @@ describe("activation compilation", () => {
       code: "TRANSITION_FAILED",
     });
     expect(dependency.installation).toBe(installation);
-    expect(dependency.status).toBe("installed");
-    expect(dependency.error).toBeUndefined();
-    expect(registration.status).toBe("failed");
+    expect(dependency.snapshot?.status).toBe("installed");
+    expect(dependency.snapshot?.error).toBeUndefined();
+    expect(registration.snapshot?.status).toBe("failed");
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -204,7 +204,7 @@ describe("activation compilation", () => {
     });
     expect(admitted).toEqual(["1.0.0", "2.0.0"]);
     expect(registration.selectedArtifact.origin.manifest.version).toBe("2.0.0");
-    expect(registration.activeOrigin?.manifest.version).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
     expect(registration.installation).toBe(installation);
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform[Symbol.asyncDispose]();
@@ -238,7 +238,7 @@ describe("activation compilation", () => {
     await platform.activate([registration]);
     await platform.select([add(platform, "sample", "two", "2.0.0")]);
     await platform.activate([registration]);
-    expect(registration.activeOrigin?.manifest.version).toBe("2.0.0");
+    expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("2.0.0");
     expect(observations.some((item) => item.committed === "2.0.0")).toBe(true);
     expect(observations.every((item) => item.committed === item.projected)).toBe(true);
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
@@ -275,8 +275,8 @@ describe("activation compilation", () => {
     const before = host.stateRevision;
     await platform.activate([consumer]);
     expect(host.stateRevision).toBe(before + 1);
-    expect(dependency.activeOrigin?.manifest.version).toBe("2.0.0");
-    expect(consumer.activeOrigin?.manifest.version).toBe("2.0.0");
+    expect(dependency.snapshot?.activeOrigin?.manifest.version).toBe("2.0.0");
+    expect(consumer.snapshot?.activeOrigin?.manifest.version).toBe("2.0.0");
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
@@ -297,7 +297,7 @@ describe("activation compilation", () => {
     expect(preview.removals).toEqual([{ registrationId: old.id, selectionRevision: 1 }]);
     await platform.activate([next], { remove: [old] });
     expect(host.stateRevision).toBe(before + 1);
-    expect(old.status).toBe("removed");
+    expect(old.snapshot).toBeUndefined();
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
     await platform[Symbol.asyncDispose]();
     await host.stop();
@@ -324,7 +324,7 @@ describe("activation compilation", () => {
       },
     });
     expect(load).not.toHaveBeenCalled();
-    expect(dependency.status).toBe("selected");
+    expect(dependency.snapshot?.status).toBe("selected");
     await platform[Symbol.asyncDispose]();
   });
 
@@ -348,17 +348,17 @@ describe("activation compilation", () => {
     );
     const root = await select(platform, "root", "root", { dependencies: { dependency: "*" } });
     expect(platform.preview([root]).blockers).toHaveLength(1);
-    expect(root.error).toBeUndefined();
+    expect(root.snapshot?.error).toBeUndefined();
     await expect(platform.activate([root])).rejects.toMatchObject({
       code: "REGISTRATION_DEPENDENCY_MISSING",
     });
-    expect(root.status).toBe("failed");
-    expect(root.error?.details?.dependencyPath).toEqual(["root", "dependency"]);
-    expect(platform.diagnostics.get().registrations.root?.error).toBe(root.error);
+    expect(root.snapshot?.status).toBe("failed");
+    expect(root.snapshot?.error?.details?.dependencyPath).toEqual(["root", "dependency"]);
+    expect(platform.diagnostics.get().registrations.root?.error).toBe(root.snapshot?.error);
     await select(platform, "dependency", "dependency");
     await platform.activate([root]);
-    expect(root.status).toBe("installed");
-    expect(root.error).toBeUndefined();
+    expect(root.snapshot?.status).toBe("installed");
+    expect(root.snapshot?.error).toBeUndefined();
     await platform[Symbol.asyncDispose]();
   });
 
@@ -514,7 +514,7 @@ describe("activation compilation", () => {
         deny = false;
         await change();
         expect(setup).toHaveBeenCalledTimes(2);
-        expect(registration.activeOrigin?.revision).toBe("1.0.0");
+        expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
       } finally {
         await platform[Symbol.asyncDispose]();
         await host.stop();
@@ -562,7 +562,7 @@ describe("activation compilation", () => {
       expect(provider.installation).toBeUndefined();
       expect(setup).toHaveBeenCalledTimes(generations);
       await platform.activate([provider, registration]);
-      expect(registration.activeOrigin?.revision).toBe("1.0.0");
+      expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
       await platform[Symbol.asyncDispose]();
       await host.stop();
     },
@@ -623,8 +623,8 @@ describe("activation compilation", () => {
     const failure = await platform.activate([registration]).catch((error: unknown) => error);
     expect(failure).toMatchObject({ code: "MODULE_LOAD_FAILED" });
     expect((failure as Error).cause).toBe(reason);
-    expect(registration.status).toBe("failed");
-    expect(registration.error?.cause).toMatchObject({
+    expect(registration.snapshot?.status).toBe("failed");
+    expect(registration.snapshot?.error?.cause).toMatchObject({
       message: "delivery failed",
       cause: { name: "UnreadableError" },
     });
@@ -648,7 +648,7 @@ describe("activation compilation", () => {
     const json = JSON.stringify(platform.diagnostics.get());
     expect(json).not.toContain("privateResource");
     const stored = JSON.parse(json).registrations.sample.error;
-    expect(stored).toEqual(registration.error);
+    expect(stored).toEqual(registration.snapshot?.error);
     expect(stored).toMatchObject({
       name: "PlatformError",
       code: "MODULE_LOAD_FAILED",

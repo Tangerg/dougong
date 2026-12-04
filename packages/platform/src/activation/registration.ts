@@ -41,8 +41,6 @@ type RegistrationStateSnapshot =
     }
   | (ExecutionProjection & SelectionProgress);
 
-export type RegistrationStatus = RegistrationStateSnapshot["status"] | "removed";
-
 export type { Registration };
 
 export type RegistrationSnapshot = {
@@ -95,17 +93,12 @@ export class Selection<Reference> {
   }
 }
 
-type RegistrationState<Reference> =
-  | {
-      readonly phase: "selected";
-      readonly port: RegistrationPort<Reference>;
-      readonly selection: Selection<Reference>;
-      readonly installation: Installation | undefined;
-    }
-  | {
-      readonly phase: "removed";
-      readonly revision: number;
-    };
+interface SelectedRegistration<Reference> {
+  readonly port: RegistrationPort<Reference>;
+  selection: Selection<Reference>;
+  installation?: Installation;
+  snapshot?: RegistrationSnapshot;
+}
 
 class Registration<Reference> {
   readonly #record: RegistrationRecord<Reference>;
@@ -124,20 +117,11 @@ class Registration<Reference> {
   get selectedArtifact() {
     return this.#record.selectedArtifact;
   }
-  get selectionRevision() {
-    return this.#record.selectionRevision;
-  }
-  get activeOrigin() {
-    return this.#record.activeOrigin;
-  }
   get installation() {
     return this.#record.installation;
   }
-  get status() {
-    return this.#record.status;
-  }
-  get error() {
-    return this.#record.error;
+  get snapshot() {
+    return this.#record.snapshot;
   }
 }
 
@@ -146,7 +130,7 @@ export class RegistrationRecord<Reference> {
   readonly name: string;
   readonly #platformId: string;
   readonly facade: Registration<Reference>;
-  #state: RegistrationState<Reference>;
+  #state: SelectedRegistration<Reference> | undefined;
 
   constructor(
     platformId: string,
@@ -157,10 +141,8 @@ export class RegistrationRecord<Reference> {
     this.name = artifact.origin.manifest.name;
     this.id = `platform:${encodeURIComponent(platformId)}/${encodeURIComponent(this.name)}`;
     this.#state = {
-      phase: "selected",
       selection: new Selection(this, artifact, 1),
       port,
-      installation: undefined,
     };
     this.facade = new Registration(this);
     Object.freeze(this);
@@ -174,63 +156,40 @@ export class RegistrationRecord<Reference> {
     return this.selection.artifact;
   }
 
-  get selectionRevision() {
-    const state = this.#state;
-    return state.phase === "selected" ? state.selection.revision : state.revision;
-  }
-
   // The bound identity drives this Registration only while Core still commits it.
   get installation() {
-    const state = this.#state;
-    if (state.phase === "selected" && committedStatus(state.installation) !== undefined)
-      return state.installation;
-    return undefined;
+    const bound = this.#state?.installation;
+    return committedStatus(bound) === undefined ? undefined : bound;
   }
 
   bindInstallation(installation: Installation) {
-    this.#state = { ...this.#requireSelected(), installation };
+    this.#requireSelected().installation = installation;
   }
 
   get activeOrigin() {
     return readArtifactOrigin(this.installation?.origin, this.#platformId, this.name);
   }
 
-  get error() {
-    const state = this.#state;
-    return state.phase === "selected" ? state.selection.error : undefined;
-  }
-
-  get status(): RegistrationStatus {
-    const state = this.#state;
-    return state.phase === "removed" ? "removed" : this.#projectState(state).status;
-  }
-
   select(artifact: Artifact<Reference>) {
     const state = this.#requireSelected();
-    if (state.selection.artifact === artifact) return;
-    this.#state = {
-      ...state,
-      selection: new Selection(this, artifact, state.selection.revision + 1),
-    };
-    return state.selection;
+    const previous = state.selection;
+    if (previous.artifact === artifact) return;
+    state.selection = new Selection(this, artifact, previous.revision + 1);
+    return previous;
   }
 
   remove() {
-    const state = this.#state;
-    if (state.phase === "removed") return;
-    this.#state = {
-      phase: "removed",
-      revision: state.selection.revision,
-    };
+    this.#state = undefined;
   }
 
-  snapshot(previous?: RegistrationSnapshot): RegistrationSnapshot {
-    const state = this.#requireSelected();
+  get snapshot(): RegistrationSnapshot | undefined {
+    const state = this.#state;
+    if (!state) return undefined;
+    const previous = state.snapshot;
     const selectedOrigin = state.selection.artifact.origin;
     const projection = this.#projectState(state);
     if (
       previous &&
-      previous.selectedOrigin === selectedOrigin &&
       previous.selectionRevision === state.selection.revision &&
       previous.activeOrigin === projection.activeOrigin &&
       previous.status === projection.status &&
@@ -238,18 +197,16 @@ export class RegistrationRecord<Reference> {
       previous.error === projection.error
     )
       return previous;
-    return Object.freeze({
+    return (state.snapshot = Object.freeze({
       id: this.id,
       name: this.name,
       selectedOrigin,
       selectionRevision: state.selection.revision,
       ...projection,
-    });
+    }));
   }
 
-  #projectState(
-    state: Extract<RegistrationState<Reference>, { readonly phase: "selected" }>,
-  ): RegistrationStateSnapshot {
+  #projectState(state: SelectedRegistration<Reference>): RegistrationStateSnapshot {
     const { selection } = state;
     const { error } = selection;
     const execution = committedStatus(state.installation);
@@ -274,7 +231,7 @@ export class RegistrationRecord<Reference> {
 
   #requireSelected() {
     const state = this.#state;
-    if (state.phase === "removed")
+    if (!state)
       throw new PlatformError(
         registrationUnavailableCode,
         `Registration '${this.name}' is removed`,

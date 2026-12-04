@@ -2,7 +2,7 @@
 
 `@dougongjs/platform` depends only on formal `dougong` public entrypoints. Runtime exports are `createPlatform`, `defineManifest`, `memoryLoader`, `importPlugin`, `allowPermissions`, `PlatformError` and `PermissionDeniedError`.
 
-Type exports: `Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationStatus`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
+Type exports: `Platform`, `PlatformOptions`, `PlatformStatus`, `Registration`, `RegistrationSnapshot`, `PlatformSnapshot`, `Artifact`, `ArtifactInput`, `ArtifactOrigin`, `Catalog`, `Manifest`, `ManifestInput`, `Loader`, `Authorizer`, `AdmissionRequest`, `ActivationOptions`, `ActivationPreviewOptions`, `ActivationPreview`, `ActivationBlocker`, `PlatformErrorCode`
 
 Catalog creates one immutable `artifact.origin` with `kind`, `platformId`, `revision` and `manifest`. The preview selection, admission request and Core Installation publish this object through `origin`. The Registration snapshot exposes the selected identity as `selectedOrigin`. Loader references and configuration stay on the Artifact handle.
 
@@ -37,17 +37,17 @@ Artifact and Registration are nominal handles issued by Catalog and Platform res
 
 ## States and boundaries
 
-Platform states are `active/disposing/disposed`. Registration states are `selected/activating/removing/installed/failed/quarantined/removed`, reflecting selection, active operations and Core execution facts. An aborted caller does not replace the last real failure; a successful activation of the current selection clears it. Platform freezes a copy of each selection, activation root and removal array before checking handle ownership.
+Platform states are `active/disposing/disposed`. Registration states are `selected/activating/removing/installed/failed/quarantined`, reflecting selection, active operations and Core execution facts. An aborted caller does not replace the last real failure; a successful activation of the current selection clears it. Platform freezes a copy of each selection, activation root and removal array before checking handle ownership.
 
 Catalog accepts `add` and `remove` while Platform is `active`. During `disposing`, writes throw `PLATFORM_UNAVAILABLE` synchronously and existing Artifacts remain readable. Successful Core removal clears the Catalog. If Core rejects removal, the same entries remain and writes resume when Platform becomes active again.
 
 Platform composes the caller and operation signals when it registers an activation, then publishes the activation snapshot. An observer can withdraw the request or dispose of Platform during publication. The first cancellation supplies the rejection reason. The operation ends before loading and settles the receipt awaited by disposal.
 
-A failed Registration and its snapshot share one frozen `ErrorSnapshot`. JSON preserves its message, code and causes. The activation Promise rejects with the operation’s error.
+Read one immutable projection through `registration.snapshot` or `platform.diagnostics.get().registrations[name]`. Both return the same object for the current state and return `undefined` after removal. Earlier snapshots keep their values, including a recorded failure and its causes.
 
 The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`. An absent name yields `undefined`.
 
-`RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Independent live-handle getters do not support narrowing across reads; use one captured snapshot for correlated decisions.
+`RegistrationSnapshot` correlates `status` with `error`: `failed` carries a recorded failure, `selected/installed` have no error, and `activating/removing/quarantined` may retain a previous failure. Current snapshots omit removed Registrations. `execution` uses Core's committed `InstallationSnapshot` status domain, or is `undefined` when this Registration owns no committed Installation. Capture one snapshot to narrow related fields together.
 
 When `status === "installed"`, the same snapshot has an `ArtifactOrigin` in `activeOrigin` and `stopped`, `running` or `changing` execution. Type narrowing makes the origin directly readable. Installed means the committed origin matches the selection; it does not imply running execution. Origin and execution come from the same Core Installation handle. Other Registration states may still retain the previous committed origin.
 

@@ -2,11 +2,7 @@ export { PlatformError, type PlatformErrorCode } from "./errors/platform-error.j
 export { defineManifest, type Manifest, type ManifestInput } from "./artifacts/manifest.js";
 export type { Artifact, ArtifactInput, ArtifactOrigin } from "./artifacts/artifact.js";
 export type { Catalog } from "./catalog/catalog.js";
-export type {
-  Registration,
-  RegistrationSnapshot,
-  RegistrationStatus,
-} from "./activation/registration.js";
+export type { Registration, RegistrationSnapshot } from "./activation/registration.js";
 export { importPlugin, memoryLoader, type Loader } from "./loaders/loader.js";
 export {
   PermissionDeniedError,
