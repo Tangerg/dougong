@@ -44,7 +44,7 @@ it("rejects creation in a subtree removed by the same change in either command o
 });
 
 it("consumes an authorized Plan permanently invalidated by a new Contract kind before effects", async () => {
-  const host = createHost();
+  await using host = createHost();
   await host.start();
   const value = service<number>("authority/new-kind");
   const setup = vi.fn<() => { value: number }>(() => ({ value: 1 }));
@@ -61,11 +61,10 @@ it("consumes an authorized Plan permanently invalidated by a new Contract kind b
   expect(pending.status).toBe("removed");
   expect(host.stateRevision).toBe(plan.report.baseStateRevision);
   expect(setup).not.toHaveBeenCalled();
-  await host.stop();
 });
 
 it("validates a candidate's own staged Contract kind even after a competing durable claim", async () => {
-  const host = createHost();
+  await using host = createHost();
   await host.start();
   const staged = event<void>("authority/staged-kind");
   const competing = extensionPoint<number>(staged.id);
@@ -92,7 +91,6 @@ it("validates a candidate's own staged Contract kind even after a competing dura
   });
   expect(host.status).toBe("running");
   expect(view.get().length).toBe(0);
-  await host.stop();
 });
 
 it("provides callable logging methods without authority to retire the Instance logger", async () => {
@@ -137,7 +135,7 @@ it("gives application callbacks only their explicit context", async () => {
   const report = function (this: unknown) {
     receivers.push(this);
   };
-  const host = createHost({ onError: report, log: report });
+  await using host = createHost({ onError: report, log: report });
   const initial = host.change();
   initial.install("owner", {
     plugin: definePlugin({
@@ -155,7 +153,6 @@ it("gives application callbacks only their explicit context", async () => {
   await host.start();
   expect(receivers.length).toBeGreaterThan(1);
   expect(receivers.every((receiver) => receiver === undefined)).toBe(true);
-  await host.stop();
 });
 
 it("rechecks durable Contract kinds before issuing a Plan after asynchronous validation", async () => {
@@ -208,7 +205,7 @@ it.each(["start", "change"] as const)(
         await resumed.promise;
       },
     });
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(host, { name: "old", setup() {} });
     const old = host.installation("old");
     if (command === "change") await host.start();
@@ -228,7 +225,6 @@ it.each(["start", "change"] as const)(
     expect(host.status).toBe(command === "start" ? "stopped" : "running");
     expect(host.installation("old")).toBe(old);
     expect(released).toHaveBeenCalledTimes(1);
-    await host.stop();
   },
 );
 

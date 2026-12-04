@@ -115,7 +115,7 @@ it.each(["validation", "admission", "setup", "release"] as const)(
         if (phase === "release") lifetime.defer(probe);
       },
     });
-    const host = createHost();
+    await using host = createHost();
     platform = createPlatform({
       id: "reentry",
       host,
@@ -130,12 +130,11 @@ it.each(["validation", "admission", "setup", "release"] as const)(
     await platform.activate([registration]);
     await platform[Symbol.asyncDispose]();
     expect(outcome).toMatchObject({ code: "PLATFORM_BUSY", details: { outcome: "rejected" } });
-    await host.stop();
   },
 );
 
 it("does not pin withdrawn artifact references or loaded plugins for a live Platform", async () => {
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "cache-lifetime",
     host: createHost(),
     apiVersion: "1.0.0",
@@ -157,7 +156,6 @@ it("does not pin withdrawn artifact references or loaded plugins for a live Plat
   }
   await expectCollected(await retired());
   expect(platform.status).toBe("active");
-  await platform[Symbol.asyncDispose]();
 });
 
 it("detaches an aborted caller while a different caller still waits on a shared module", async () => {
@@ -234,7 +232,7 @@ it("records one immutable diagnostic for selections rejected by the same atomic 
     message: { get: message },
     stack: { value: "policy" },
   });
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "batch",
     host: createHost(),
     apiVersion: "1.0.0",
@@ -249,5 +247,4 @@ it("records one immutable diagnostic for selections rejected by the same atomic 
   expect(first.snapshot?.error?.message).toBe("access denied");
   expect(second.snapshot?.error).toBe(first.snapshot?.error);
   expect(message).toHaveBeenCalledTimes(1);
-  await platform[Symbol.asyncDispose]();
 });

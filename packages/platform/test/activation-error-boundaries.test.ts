@@ -53,7 +53,7 @@ it.each(["load", "activate"] as const)(
 it.each([false, true])(
   "preserves Core preflight cancellation after handoff (previous failure: %s)",
   async (previousFailure) => {
-    const host = createHost();
+    await using host = createHost();
     const controller = new AbortController();
     const cancellation = new Error("cancelled before Core admission");
     const primary = new Error("previous module load failed");
@@ -67,7 +67,7 @@ it.each([false, true])(
       },
     });
     let rejectLoad = previousFailure;
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "preflight-cancellation",
       host: forwardedHost,
       apiVersion: "1.0.0",
@@ -82,21 +82,16 @@ it.each([false, true])(
     const registration = await select(platform, "sample", "one");
     await host.start();
     const revision = host.stateRevision;
-    try {
-      if (previousFailure) await platform.activate([registration]).catch((error: unknown) => error);
-      const previous = registration.snapshot?.error;
-      expect(Boolean(previous)).toBe(previousFailure);
-      await expect(platform.activate([registration], { signal: controller.signal })).rejects.toBe(
-        cancellation,
-      );
-      expect(registration.snapshot?.error).toBe(previous);
-      expect(registration.snapshot?.status).toBe(previousFailure ? "failed" : "selected");
-      expect(host.stateRevision).toBe(revision);
-      expect(host.installation(registration.id)).toBeUndefined();
-    } finally {
-      await platform[Symbol.asyncDispose]();
-      await host.stop();
-    }
+    if (previousFailure) await platform.activate([registration]).catch((error: unknown) => error);
+    const previous = registration.snapshot?.error;
+    expect(Boolean(previous)).toBe(previousFailure);
+    await expect(platform.activate([registration], { signal: controller.signal })).rejects.toBe(
+      cancellation,
+    );
+    expect(registration.snapshot?.error).toBe(previous);
+    expect(registration.snapshot?.status).toBe(previousFailure ? "failed" : "selected");
+    expect(host.stateRevision).toBe(revision);
+    expect(host.installation(registration.id)).toBeUndefined();
   },
 );
 

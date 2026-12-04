@@ -81,12 +81,11 @@ describe("Plugin declaration contracts", () => {
     for (let index = 0; index < 10_000; index++) {
       composed = definePlugin({ ...composed, name: "composed" });
     }
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("composed", { plugin: composed, configuration: 1 });
     await host.apply(await host.plan(initial));
     await host.start();
     expect(validate).toHaveBeenCalledExactlyOnceWith(1);
-    await host.stop();
   });
 });

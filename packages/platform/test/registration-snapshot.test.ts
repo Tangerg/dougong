@@ -121,7 +121,7 @@ it("retains the previous failure during activation and clears it only after comm
   const entered = deferred();
   const resume = deferred();
   let attempts = 0;
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "retry",
     host: createHost(),
     apiVersion: "1.0.0",
@@ -156,7 +156,6 @@ it("retains the previous failure during activation and clears it only after comm
     execution: "stopped",
     error: undefined,
   });
-  await platform[Symbol.asyncDispose]();
 });
 
 it("preserves a selected revision's failure when its previous execution is quarantined", async () => {

@@ -11,7 +11,7 @@ it("captures plugin declarations and configuration before external mutation", as
   const configuration = { port: 1 };
   const setup = vi.fn<(_context: unknown, _configuration: unknown) => void>();
   const plugin = definePlugin({ name: "capture", requires: requirements, setup });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("a", { plugin, configuration });
   await host.apply(await host.plan(initial));
@@ -20,7 +20,6 @@ it("captures plugin declarations and configuration before external mutation", as
   await host.start();
   expect(setup.mock.calls[0]?.[0]).toMatchObject({ dependencies: { input: undefined } });
   expect(setup.mock.calls[0]?.[1]).toEqual({ port: 1 });
-  await host.stop();
 });
 
 it("reuses an owned declaration while independently capturing each mutable input", () => {
@@ -48,7 +47,7 @@ it("captures update configuration when staged and validator output when planned"
       seen.push(configuration);
     },
   });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("a", { plugin, configuration: { input: 1 } });
   await host.apply(await host.plan(initial));
@@ -62,7 +61,6 @@ it("captures update configuration when staged and validator output when planned"
   await host.apply(plan);
   expect(seen).toEqual([{ value: 1 }, { value: 1 }]);
   expect(Object.isFrozen(seen[1])).toBe(true);
-  await host.stop();
 });
 
 it("replaces source atomically with implementation and preserves it for configuration-only updates", async () => {
@@ -112,28 +110,24 @@ it.each(["omitted", "replacement-undefined", "configuration-undefined"] as const
       },
     });
     const origin = { revision: "original" };
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("configured", { plugin: original, configuration: "captured", origin });
     await host.apply(await host.plan(initial));
-    try {
-      await host.start();
-      const installation = host.installation("configured")!;
-      const change = host.change();
-      if (mode === "omitted") change.replace(installation, { plugin: replacement });
-      else if (mode === "replacement-undefined")
-        change.replace(installation, { plugin: replacement, configuration: undefined });
-      else change.configure(installation, undefined);
-      const plan = await host.plan(change);
-      expect(plan.report.operations[0]?.kind).toBe(
-        mode === "configuration-undefined" ? "configure" : "replace",
-      );
-      await host.apply(plan);
-      expect(received).toEqual(["captured", "default"]);
-      expect(installation.origin).toEqual(mode === "configuration-undefined" ? origin : undefined);
-    } finally {
-      await host.stop();
-    }
+    await host.start();
+    const installation = host.installation("configured")!;
+    const change = host.change();
+    if (mode === "omitted") change.replace(installation, { plugin: replacement });
+    else if (mode === "replacement-undefined")
+      change.replace(installation, { plugin: replacement, configuration: undefined });
+    else change.configure(installation, undefined);
+    const plan = await host.plan(change);
+    expect(plan.report.operations[0]?.kind).toBe(
+      mode === "configuration-undefined" ? "configure" : "replace",
+    );
+    await host.apply(plan);
+    expect(received).toEqual(["captured", "default"]);
+    expect(installation.origin).toEqual(mode === "configuration-undefined" ? origin : undefined);
   },
 );
 
@@ -152,18 +146,14 @@ it("accepts the same cross-realm Contract identity for provisions, requirements 
     requires: { value: token },
     setup: ({ dependencies }) => received(dependencies.value),
   });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("provider", { plugin: provider });
   initial.install("consumer", { plugin: consumer });
   await host.apply(await host.plan(initial));
-  try {
-    await host.start();
-    expect(received).toHaveBeenCalledExactlyOnceWith(7);
-    expect(await host.use(token, (value) => value)).toBe(7);
-  } finally {
-    await host.stop();
-  }
+  await host.start();
+  expect(received).toHaveBeenCalledExactlyOnceWith(7);
+  expect(await host.use(token, (value) => value)).toBe(7);
 });
 
 it("runs a foreign-realm Plugin with its own declarations, configuration and provided values", async () => {
@@ -182,26 +172,21 @@ it("runs a foreign-realm Plugin with its own declarations, configuration and pro
       { token },
     ),
   );
-  const host = createHost();
+  await using host = createHost();
   const change = host.change();
   change.install("provider", { plugin, configuration: { input: 7 } });
   await host.apply(await host.plan(change));
-  try {
-    await host.start();
-    expect(await host.use(token, (value) => value)).toBe(8);
-  } finally {
-    await host.stop();
-  }
+  await host.start();
+  expect(await host.use(token, (value) => value)).toBe(8);
 });
 
 it("captures optional token identity only once during use", async () => {
   const token = service<number>("capture/optional");
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, { name: "a", provides: { token }, setup: () => ({ token: 7 }) });
   await host.start();
   const wrapper = optional(token);
   expect(await host.use(wrapper, (value) => value)).toBe(7);
-  await host.stop();
 });
 
 it("preserves Standard Schema options and method identity through capture", () => {

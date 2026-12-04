@@ -96,7 +96,7 @@ describe("Host execution", () => {
           await gate.promise;
         },
       });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("a", { plugin: make("a") });
     initial.install("b", { plugin: make("b") });
@@ -105,7 +105,6 @@ describe("Host execution", () => {
     await vi.waitFor(() => expect(entered).toBe(2));
     gate.resolve();
     await starting;
-    await host.stop();
   });
 
   it("cancels and joins sibling preparation after a failure", async () => {
@@ -146,14 +145,13 @@ describe("Host execution", () => {
         return { output: dependencies.lifetime };
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("provider", { plugin: provider(3) });
     initial.install("consumer", { plugin: consumer });
     await host.apply(await host.plan(initial));
     await host.start();
     expect(await read(host, output)).toBe(3);
-    await host.stop();
   });
 
   it("rebuilds only changed providers and their transitive consumers", async () => {
@@ -173,7 +171,7 @@ describe("Host execution", () => {
         count.other++;
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("provider", { plugin: provider(1, () => count.provider++) });
     initial.install("consumer", { plugin: consumer });
@@ -200,7 +198,6 @@ describe("Host execution", () => {
     expect(plan.report.bindings.after).toBe(host.diagnostics.get().bindings);
     expect(count).toEqual({ provider: 2, consumer: 2, other: 1 });
     expect(await read(host, output)).toBe(3);
-    await host.stop();
   });
 
   it("rebinds optional dependencies on provider appearance and removal", async () => {
@@ -212,7 +209,7 @@ describe("Host execution", () => {
         return { output: dependencies.value ?? 0 };
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("consumer", { plugin: consumer });
     await host.apply(await host.plan(initial));
@@ -228,7 +225,6 @@ describe("Host execution", () => {
     expect(await read(host, output)).toBe(0);
     expect(await host.use(optional(value), (result) => result)).toBeUndefined();
     expect(installed.status).toBe("removed");
-    await host.stop();
   });
 
   it("rejects conflicts, missing providers, cycles and cross-kind identities before setup", async () => {
@@ -278,7 +274,7 @@ describe("Host execution", () => {
         return { sender: { send: () => events.emit(ping, undefined) } };
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("emitter", { plugin: emitter });
     await host.apply(await host.plan(initial));
@@ -309,7 +305,6 @@ describe("Host execution", () => {
     await host.use(sender, (service) => service.send());
     expect(received).not.toHaveBeenCalled();
     expect(host.installation("first")).toBeUndefined();
-    await host.stop();
   });
 
   it("rejects preparation-time event emission", async () => {
@@ -321,7 +316,7 @@ describe("Host execution", () => {
   });
 
   it("returns Busy without changing or consuming an approved plan", async () => {
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("a", { plugin: provider(1) });
     await host.apply(await host.plan(initial));
@@ -347,11 +342,10 @@ describe("Host execution", () => {
     await using;
     await host.apply(plan);
     expect(await read(host, value)).toBe(2);
-    await host.stop();
   });
 
   it("does not deadlock a callback that requests its own shutdown", async () => {
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("a", { plugin: provider(1) });
     await host.apply(await host.plan(initial));
@@ -359,7 +353,6 @@ describe("Host execution", () => {
     await host.use(value, async () => {
       await expect(host.stop()).rejects.toMatchObject({ code: "HOST_BUSY" });
     });
-    await host.stop();
   });
 
   it("keeps failed cleanup quarantined and cannot duplicate unfreed resources", async () => {
@@ -394,7 +387,7 @@ describe("Host execution", () => {
   });
 
   it("restores old declarations and source on activation failure", async () => {
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("a", { plugin: provider(1), origin: { version: "1" } });
     await host.apply(await host.plan(initial));
@@ -417,7 +410,6 @@ describe("Host execution", () => {
     await replace(host, "a", provider(3));
     expect(handle.origin).toBeUndefined();
     expect(await read(host, value)).toBe(3);
-    await host.stop();
   });
 
   it("quarantines when restoration cannot reestablish the old graph", async () => {
@@ -473,7 +465,7 @@ describe("Host execution", () => {
         starts();
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("consumer", { plugin: consumer });
     await host.apply(await host.plan(initial));
@@ -495,12 +487,11 @@ describe("Host execution", () => {
     remove.remove(installed);
     await host.apply(await host.plan(remove));
     expect(view.get().length).toBe(0);
-    await host.stop();
   });
 
   it("keeps observer failures outside the committed outcome", async () => {
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({ onError: report });
+    await using host = createHost({ onError: report });
     const initial = host.change();
     initial.install("a", { plugin: provider(1) });
     await host.apply(await host.plan(initial));
@@ -511,12 +502,11 @@ describe("Host execution", () => {
     expect(await read(host, value)).toBe(1);
     expect(report).toHaveBeenCalled();
     subscription[Symbol.dispose]();
-    await host.stop();
   });
 
   it("observes failing asynchronous error reporters through the terminal logger", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
-    const host = createHost({
+    await using host = createHost({
       log,
       onError: async () => {
         throw new Error("report");
@@ -533,7 +523,6 @@ describe("Host execution", () => {
         details: [],
       }),
     );
-    await host.stop();
   });
 
   it.each(["throw", "reject"] as const)(

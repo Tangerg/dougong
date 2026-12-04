@@ -285,7 +285,7 @@ describe("structured lifetime", () => {
     const listener = vi.fn<() => void>();
     const notified = vi.fn<() => void>();
     let emit!: (value: string) => Promise<void>;
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(host, {
       name: "emitter",
       setup({ events }) {
@@ -313,7 +313,6 @@ describe("structured lifetime", () => {
     expect(notified).not.toHaveBeenCalled();
     await emit("after");
     expect(listener).not.toHaveBeenCalled();
-    await host.stop();
   });
 
   it("uses standard Disposable for early event and contribution release", async () => {
@@ -436,7 +435,7 @@ describe("structured lifetime", () => {
 
   it("settles apply only after contribution publication and coalesces a complete batch", async () => {
     const items = extensionPoint<string>("batch");
-    const host = createHost();
+    await using host = createHost();
     await host.start();
     const view = host.contributions(items);
     const sizes: number[] = [];
@@ -464,7 +463,6 @@ describe("structured lifetime", () => {
       "second",
     ]);
     expect(sizes).toEqual([2]);
-    await host.stop();
   });
 
   it("qualifies contribution keys without collisions", async () => {

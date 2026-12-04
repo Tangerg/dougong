@@ -200,7 +200,7 @@ it.each(["cleanup", "restore", "stop"] as const)(
 );
 
 it("retains a Group's committed first change while a subsequent candidate rolls back", async () => {
-  const host = createHost();
+  await using host = createHost();
   await host.start();
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
@@ -247,13 +247,12 @@ it("retains a Group's committed first change while a subsequent candidate rolls 
   expect(host.installation("first")?.status).toBe("running");
   expect(host.installation("second")).toBeUndefined();
   expect(host.stateRevision).toBe(revision + 1);
-  await host.stop();
 });
 
 it.each(["install", "create", "remove"] as const)(
   "rejects concurrent child %s execution and then rejects its stale base revision",
   async (kind) => {
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     const groupParent = initial.group("parent");
     initial.group("child", groupParent);
@@ -294,7 +293,6 @@ it.each(["install", "create", "remove"] as const)(
     expect(host.group("child")).toBe(child);
     expect(host.group("nested")).toBeUndefined();
     expect(host.installation("dynamic")).toBeUndefined();
-    await host.stop();
   },
 );
 
@@ -438,7 +436,7 @@ it("reports late setup failure and refreshes unresolved ownership after the dead
 });
 
 it("validates the first declaration in its Plan and starts from the committed output", async () => {
-  const host = createHost();
+  await using host = createHost();
   const validate = vi.fn<() => { value: number }>(() => ({ value: 42 }));
   const received: number[] = [];
   const plugin = definePlugin({
@@ -461,11 +459,10 @@ it("validates the first declaration in its Plan and starts from the committed ou
   await host.start();
   expect(received).toEqual([42, 42]);
   expect(validate).toHaveBeenCalledOnce();
-  await host.stop();
 });
 
 it("consumes a stale Plan and detaches the Installation identities it can no longer commit", async () => {
-  const host = createHost();
+  await using host = createHost();
   const change = host.change();
   const candidate = change.install("candidate", {
     plugin: definePlugin({ name: "plan.stale-candidate", setup() {} }),
@@ -476,7 +473,6 @@ it("consumes a stale Plan and detaches the Installation identities it can no lon
   await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_STALE" });
   expect(host.installation("candidate")).toBeUndefined();
   await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
-  await host.stop();
 });
 
 it.each([false, true])(
@@ -667,7 +663,7 @@ it("opens contribution publication before announcing an admitted transition to o
   let changeContributions!: () => void;
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "owner",
     setup({ contributions }) {
@@ -715,7 +711,6 @@ it("opens contribution publication before announcing an admitted transition to o
   }
   expect(view.get()).toEqual(["owner/current", "owner/later"]);
   await expect(view.use("owner/current", (value) => value)).resolves.toBe(2);
-  await host.stop();
 });
 
 it("keeps the revision authority's shared rejection stable across planning callers", async () => {

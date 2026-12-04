@@ -14,7 +14,7 @@ it("publishes committed Host availability only with the matching contribution sn
         return { value: current };
       },
     });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("provider", { plugin: plugin(1) });
   await host.apply(await host.plan(initial));
@@ -42,7 +42,6 @@ it("publishes committed Host availability only with the matching contribution sn
   await Promise.all(readings);
   expect(observations).toEqual([[2, 2]]);
   subscription[Symbol.dispose]();
-  await host.stop();
 });
 
 it.each(["startup", "change"] as const)(
@@ -153,7 +152,7 @@ it("keeps dependency and group membership committed while a Plan validates", asy
     requires: { value: capability },
     setup() {},
   });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   const groupConsumers = initial.group("consumers");
   initial.group("empty", groupConsumers);
@@ -196,12 +195,11 @@ it("keeps dependency and group membership committed while a Plan validates", asy
   ]);
   await host.apply(plan);
   expect(host.stateRevision).toBe(revision + 1);
-  await host.stop();
 });
 
 it("reports committed removal observer failures without changing the transition outcome", async () => {
   const report = vi.fn<(error: unknown) => void>();
-  const host = createHost({ onError: report });
+  await using host = createHost({ onError: report });
   await installPlugin(host, { name: "audit.terminal", setup() {} }, "owner");
   const installation = host.installation("owner")!;
   await host.start();
@@ -220,12 +218,11 @@ it("reports committed removal observer failures without changing the transition 
     affectedInstallations: ["owner"],
   });
   expect(report).toHaveBeenCalledExactlyOnceWith(failure);
-  await host.stop();
 });
 
 it("rejects the stale concurrent removal Plan without releasing one Installation twice", async () => {
   const cleanup = vi.fn<() => void>();
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(
     host,
     {
@@ -247,5 +244,4 @@ it("rejects the stale concurrent removal Plan without releasing one Installation
   expect(results[0]?.status).toBe("fulfilled");
   expect(results[1]).toMatchObject({ status: "rejected", reason: { code: "PLAN_STALE" } });
   expect(cleanup).toHaveBeenCalledOnce();
-  await host.stop();
 });

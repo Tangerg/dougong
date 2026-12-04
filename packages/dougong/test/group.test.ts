@@ -5,7 +5,7 @@ import { stagePlugin } from "../../../shared/test-support/plugins";
 it("groups installation ownership without creating another capability namespace", async () => {
   const serviceA = service<number>("group/a"),
     serviceB = service<number>("group/b");
-  const host = createHost();
+  await using host = createHost();
   const change = host.change();
   const parent = change.group("parent"),
     child = change.group("child", parent),
@@ -61,13 +61,12 @@ it("groups installation ownership without creating another capability namespace"
   expect(
     snapshot.installations.filter((item) => item.groupId === "child").map((item) => item.id),
   ).toEqual(["nested"]);
-  await host.stop();
 });
 
 it("removes descendants in one plan and preserves unrelated Instances", async () => {
   const stopped = vi.fn<() => void>(),
     otherStarted = vi.fn<() => void>();
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   const groupRoot = initial.group("root");
   const groupChild = initial.group("child", groupRoot);
@@ -94,7 +93,6 @@ it("removes descendants in one plan and preserves unrelated Instances", async ()
   expect(stopped).toHaveBeenCalledOnce();
   expect(otherStarted).toHaveBeenCalledOnce();
   expect(host.diagnostics.get().groups).toEqual([]);
-  await host.stop();
 });
 
 it("plans overlapping Group removals once for each affected Installation", async () => {
@@ -160,62 +158,54 @@ it("shares committed bindings through an empty Plan and a Group-only commit", as
     setup: () => ({ value: 1 }),
   });
   const consumer = definePlugin({ name: "consumer", requires: { value }, setup() {} });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("provider", { plugin: provider });
   initial.install("consumer", { plugin: consumer });
   await host.apply(await host.plan(initial));
   await host.start();
-  try {
-    const before = host.diagnostics.get();
-    const empty = await host.plan(host.change());
-    expect(empty.report.bindings.before).toBe(before.bindings);
-    expect(empty.report.bindings.after).toBe(before.bindings);
-    await host.apply(empty);
-    expect(host.diagnostics.get()).toBe(before);
+  const before = host.diagnostics.get();
+  const empty = await host.plan(host.change());
+  expect(empty.report.bindings.before).toBe(before.bindings);
+  expect(empty.report.bindings.after).toBe(before.bindings);
+  await host.apply(empty);
+  expect(host.diagnostics.get()).toBe(before);
 
-    const change = host.change();
-    const group = change.group("independent");
-    const plan = await host.plan(change);
-    expect(plan.report.bindings.after).toBe(before.bindings);
-    expect(plan.report.candidates).toEqual({ action: "prepare", installations: [] });
-    await host.apply(plan);
-    expect(host.group("independent")).toBe(group);
-    expect(host.stateRevision).toBe(before.stateRevision + 1);
-    expect(host.diagnostics.get().bindings).toBe(before.bindings);
-    expect(host.diagnostics.get().installations).toEqual(before.installations);
-    expect(await host.use(value, (current) => current)).toBe(1);
-  } finally {
-    await host.stop();
-  }
+  const change = host.change();
+  const group = change.group("independent");
+  const plan = await host.plan(change);
+  expect(plan.report.bindings.after).toBe(before.bindings);
+  expect(plan.report.candidates).toEqual({ action: "prepare", installations: [] });
+  await host.apply(plan);
+  expect(host.group("independent")).toBe(group);
+  expect(host.stateRevision).toBe(before.stateRevision + 1);
+  expect(host.diagnostics.get().bindings).toBe(before.bindings);
+  expect(host.diagnostics.get().installations).toEqual(before.installations);
+  expect(await host.use(value, (current) => current)).toBe(1);
 });
 
 it("preserves other Plans when a Group-only change is cancelled before commit", async () => {
-  const host = createHost();
+  await using host = createHost();
   await host.start();
-  try {
-    const revision = host.stateRevision;
-    const accepted = host.change();
-    const group = accepted.group("accepted");
-    const acceptedPlan = await host.plan(accepted);
-    const cancelled = host.change();
-    cancelled.group("cancelled");
-    const cancelledPlan = await host.plan(cancelled);
-    const controller = new AbortController();
-    const reason = new Error("Group change withdrawn");
-    {
-      using _subscription = host.diagnostics.subscribe(() => {
-        if (host.status === "changing") controller.abort(reason);
-      });
-      await expect(host.apply(cancelledPlan, controller.signal)).rejects.toBe(reason);
-    }
-    expect(host.stateRevision).toBe(revision);
-    expect(host.group("cancelled")).toBeUndefined();
-    await host.apply(acceptedPlan);
-    expect(host.group("accepted")).toBe(group);
-  } finally {
-    await host.stop();
+  const revision = host.stateRevision;
+  const accepted = host.change();
+  const group = accepted.group("accepted");
+  const acceptedPlan = await host.plan(accepted);
+  const cancelled = host.change();
+  cancelled.group("cancelled");
+  const cancelledPlan = await host.plan(cancelled);
+  const controller = new AbortController();
+  const reason = new Error("Group change withdrawn");
+  {
+    using _subscription = host.diagnostics.subscribe(() => {
+      if (host.status === "changing") controller.abort(reason);
+    });
+    await expect(host.apply(cancelledPlan, controller.signal)).rejects.toBe(reason);
   }
+  expect(host.stateRevision).toBe(revision);
+  expect(host.group("cancelled")).toBeUndefined();
+  await host.apply(acceptedPlan);
+  expect(host.group("accepted")).toBe(group);
 });
 
 it("rejects late plans targeting removed Group identity", async () => {

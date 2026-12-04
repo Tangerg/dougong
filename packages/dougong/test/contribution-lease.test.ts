@@ -136,7 +136,7 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   let child!: ChildLifetime;
   let grandchild!: ChildLifetime;
   let released = false;
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(
     host,
     {
@@ -169,7 +169,6 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   await closing;
   expect(released).toBe(true);
   observer[Symbol.dispose]();
-  await host.stop();
 });
 
 async function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
@@ -252,7 +251,7 @@ it("refuses to adopt a lease as a resource of any Lifetime", async () => {
 it("keeps only selected registration leases and refreshes the same ID after republishing", async () => {
   let replace!: () => void;
   const shared = { title: "same value" };
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   for (const id of ["first", "second"])
     initial.install(id, {
@@ -287,7 +286,6 @@ it("keeps only selected registration leases and refreshes the same ID after repu
   expect(retained.get()).toEqual([{ title: "replacement" }]);
   expect(retained.get()).not.toBe(first);
   retained[Symbol.dispose]();
-  await host.stop();
 });
 
 it("releases in-flight leases when a selector closes the retained view", async () => {
@@ -457,7 +455,7 @@ it.each(["dispose", "publish", "select"] as const)(
 it("reports a change callback that escapes the notification instead of dropping its result", async () => {
   const onError = vi.fn<(error: unknown) => void>();
   const failure = new Error("asynchronous change callback");
-  const host = createHost({ onError });
+  await using host = createHost({ onError });
   await installPlugin(
     host,
     {
@@ -492,7 +490,6 @@ it("reports a change callback that escapes the notification instead of dropping 
     expect.objectContaining({ message: "Snapshot subscribers must be synchronous" }),
   );
   retained[Symbol.dispose]();
-  await host.stop();
 });
 
 it("releases the source subscription and application callbacks while the closed handle is retained", async () => {

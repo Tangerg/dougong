@@ -165,7 +165,7 @@ describe("execution cancellation", () => {
         return { value: 99 };
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("sample", { plugin: original });
     await host.apply(await host.plan(initial));
@@ -190,7 +190,6 @@ describe("execution cancellation", () => {
     expect(host.status).toBe("running");
     expect(host.stateRevision).toBe(revision + 1);
     await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
-    await host.stop();
   });
 
   it("retains a prepared provider until its cancelled consumer finishes cleanup", async () => {
@@ -279,7 +278,7 @@ describe("execution cancellation", () => {
 
   it("keeps a committed outcome when a publication observer cancels the caller", async () => {
     const controller = new AbortController();
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(host, { name: "sample", setup() {} });
     const subscription = host.diagnostics.subscribe(() => {
       if (host.status === "running") controller.abort();
@@ -289,7 +288,6 @@ describe("execution cancellation", () => {
     expect(host.status).toBe("running");
     expect(host.installation("sample")?.status).toBe("running");
     subscription[Symbol.dispose]();
-    await host.stop();
   });
 });
 

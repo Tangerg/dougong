@@ -104,7 +104,7 @@ it("keeps an entered event callback borrowed until it settles before closing its
   const listener = vi.fn<() => Promise<void>>(() => finish.promise);
   let child!: ChildLifetime;
   let emit!: () => Promise<void>;
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(
     host,
     {
@@ -127,7 +127,6 @@ it("keeps an entered event callback borrowed until it settles before closing its
   await closed;
   await emit();
   expect(listener).toHaveBeenCalledOnce();
-  await host.stop();
 });
 
 it("closes incoming subscriptions before diagnostics can reenter shutdown", async () => {
@@ -135,7 +134,7 @@ it("closes incoming subscriptions before diagnostics can reenter shutdown", asyn
   const notice = event<void>("boundary.diagnostic-event");
   let item!: Contribution<number>;
   const listener = vi.fn<() => void>();
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   stagePlugin(
     initial,
@@ -173,7 +172,6 @@ it("closes incoming subscriptions before diagnostics can reenter shutdown", asyn
   expect(value).toBeGreaterThan(0);
   expect(listener).not.toHaveBeenCalled();
   subscription[Symbol.dispose]();
-  await host.stop();
 });
 
 it("closes all descendant event entrances before cancellation and while tasks settle", async () => {
@@ -274,7 +272,7 @@ it("owns frozen Contract identities after normalizing structural declarations", 
   });
   mutable.id = "mutated";
   optionalToken.service.id = "also-mutated";
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("provider", { plugin: provider });
   initial.install("consumer", { plugin: consumer });
@@ -285,7 +283,6 @@ it("owns frozen Contract identities after normalizing structural declarations", 
   expect(consumer.requires?.maybe.service.id).toBe("boundary.optional");
   expect(Object.isFrozen(consumer.requires?.maybe.service)).toBe(true);
   expect(Object.isFrozen(mutable)).toBe(false);
-  await host.stop();
 });
 
 it("allows a cancelling parent task to await its child's disposal", async () => {

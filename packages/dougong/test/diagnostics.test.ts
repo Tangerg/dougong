@@ -3,7 +3,7 @@ import { createHost, definePlugin, type HostSnapshot, type LifetimeContext } fro
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("publishes one starting snapshot before an empty Host commits", async () => {
-  const host = createHost();
+  await using host = createHost();
   const snapshots: HostSnapshot[] = [];
   using subscription = host.diagnostics.subscribe(() => {
     snapshots.push(host.diagnostics.get());
@@ -14,11 +14,10 @@ it("publishes one starting snapshot before an empty Host commits", async () => {
   expect(snapshots.map(({ status }) => status)).toEqual(["starting", "running"]);
   expect(host.diagnostics.get()).toBe(snapshots[1]);
   subscription[Symbol.dispose]();
-  await host.stop();
 });
 
 it("separates planning from the visible startup transition", async () => {
-  const host = createHost();
+  await using host = createHost();
   let validating: HostSnapshot | undefined;
   let preparing: HostSnapshot | undefined;
   const plugin = definePlugin({
@@ -52,7 +51,6 @@ it("separates planning from the visible startup transition", async () => {
   expect(snapshots.filter(({ status }) => status === "starting")).toEqual([preparing]);
   expect(host.diagnostics.get().status).toBe("running");
   subscription[Symbol.dispose]();
-  await host.stop();
 });
 
 it("caches immutable projections while resource changes do not advance stateRevision", async () => {

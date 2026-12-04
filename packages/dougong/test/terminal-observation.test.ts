@@ -64,7 +64,7 @@ it("seals terminal views after delivering the final committed snapshot", async (
 
 it("keeps stopped Host views active across restart", async () => {
   const items = extensionPoint<number>("terminal-observation/restart");
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "owner",
     setup({ contributions }) {
@@ -81,7 +81,6 @@ it("keeps stopped Host views active across restart", async () => {
   expect(diagnostics.get().status).toBe("running");
   expect(contributions.get()).toEqual(["owner/item"]);
   await expect(contributions.use("owner/item", (value) => value)).resolves.toEqual(1);
-  await host.stop();
 });
 
 it("delivers late shutdown progress before sealing observation without a new revision", async () => {

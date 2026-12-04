@@ -190,7 +190,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ log: logger.log });
+    await using host = createHost({ log: logger.log });
     const change = host.change();
     change.install(plugin.name, { plugin });
     await host.apply(await host.plan(change));
@@ -210,7 +210,6 @@ describe("observe composition", () => {
     source.notify();
     await tick();
     expect(trace).toEqual(["start:1", "stop:1"]);
-    await host.stop();
   });
 
   it("stops permanently when the previous resources cannot be released", async () => {
@@ -281,7 +280,7 @@ describe("observe composition", () => {
         });
       },
     });
-    const host = createHost({ log: logger.log });
+    await using host = createHost({ log: logger.log });
     const change = host.change();
     change.install(plugin.name, { plugin });
     await host.apply(await host.plan(change));
@@ -297,7 +296,6 @@ describe("observe composition", () => {
     source.notify();
     await tick();
     expect(trace).toEqual(["start:1", "stop:1", "start:2", "stop:2"]);
-    await host.stop();
   });
 
   it("releases source, observer and value after an observation stops", async () => {
@@ -405,7 +403,7 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   const cleaning = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const seen: string[] = [];
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "observe.latest",
     setup(context) {
@@ -429,7 +427,6 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   release.resolve();
   await tick();
   expect(seen).toEqual(["A", "C"]);
-  await host.stop();
 });
 
 it("keeps failed unsubscription owned after a source read stops the drain", async () => {
@@ -504,7 +501,7 @@ it.each(["bridge", "observe"] as const)(
         });
       },
     };
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(host, {
       name: "owner",
       setup({ lifetime }) {
@@ -520,6 +517,5 @@ it.each(["bridge", "observe"] as const)(
     await tick();
     expect(subscribed).toBe(false);
     expect(host.diagnostics.get().installations[0]?.lifetime).toEqual(before);
-    await host.stop();
   },
 );

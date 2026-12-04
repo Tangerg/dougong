@@ -136,7 +136,7 @@ describe("lifetime retention", () => {
   it("releases a retired consumer while both of its Services remain published by the same provider", async () => {
     const first = service<number>("retention/first");
     const second = service<number>("retention/second");
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(host, {
       name: "provider",
       provides: { first, second },
@@ -159,12 +159,8 @@ describe("lifetime retention", () => {
       await host.apply(await host.plan(remove));
       return new WeakRef(consumer);
     }
-    try {
-      await expectCollected({ consumer: await runConsumer() });
-      expect(await host.use(first, (value) => value)).toBe(1);
-    } finally {
-      await host.stop();
-    }
+    await expectCollected({ consumer: await runConsumer() });
+    expect(await host.use(first, (value) => value)).toBe(1);
   });
 
   it("does not retain a Host through a removed Installation", async () => {
@@ -611,7 +607,7 @@ async function abandonedInstallation(planned: boolean) {
 }
 
 it("keeps stale Plan reports and pending identities without retaining their plugin payload", async () => {
-  const host = createHost();
+  await using host = createHost();
   const { plan, pending, reference } = await retainedCandidate(host);
   // A separate in-flight validation still holds the old base. It does not own other plans.
   const entered = Promise.withResolvers<void>();
@@ -652,7 +648,6 @@ it("keeps stale Plan reports and pending identities without retaining their plug
   await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_STALE" });
   expect(pending.status).toBe("removed");
   await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
-  await host.stop();
 });
 
 async function retainedCandidate(host: Host) {

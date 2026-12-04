@@ -34,7 +34,7 @@ it.each(["historical failure", "prototype", "constructor"])(
       provides: { value },
       setup: () => ({ value: 1 }),
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("owner", { plugin: original });
     await host.apply(await host.plan(initial));
@@ -67,14 +67,13 @@ it.each(["historical failure", "prototype", "constructor"])(
     expect(host.status).toBe("running");
     expect(await host.use(value, (current) => current)).toBe(1);
     expect(installation.status).toBe("running");
-    await host.stop();
   },
 );
 
 it("keeps committed membership and revision behind a parent removal transaction", async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   const groupChild = initial.group("child");
   initial.install(
@@ -112,13 +111,12 @@ it("keeps committed membership and revision behind a parent removal transaction"
   expect(host.stateRevision).toBe(revision + 1);
   expect(host.group("child")).toBe(child);
   expect(host.diagnostics.get().installations).toEqual([]);
-  await host.stop();
 });
 
 it("includes empty descendants in an explicitly planned subtree removal", async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   const groupParent = initial.group("parent");
   initial.group("empty", groupParent);
@@ -152,7 +150,6 @@ it("includes empty descendants in an explicitly planned subtree removal", async 
   expect(host.group("parent")).toBeUndefined();
   expect(host.group("empty")).toBeUndefined();
   expect(child).toMatchObject({ id: "empty", parentId: "parent" });
-  await host.stop();
 });
 
 it.each([false, true])(
@@ -162,7 +159,7 @@ it.each([false, true])(
     const resume = Promise.withResolvers<void>();
     const oldService = service<number>("owned/old");
     const nextService = service<number>("owned/next");
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(
       host,
       {
@@ -214,7 +211,6 @@ it.each([false, true])(
     expect(host.stateRevision).toBe(revision);
     expect(await host.use(oldService, (value) => value)).toBe(1);
     subscription?.[Symbol.dispose]();
-    await host.stop();
   },
 );
 
@@ -222,7 +218,7 @@ it("captures ContributionStore identity independently of a mutable input token",
   const original = extensionPoint<number>("owned/items");
   const mutable = { ...original };
   let retainedContext!: PluginContext<{}>;
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(
     host,
     {
@@ -240,7 +236,6 @@ it("captures ContributionStore identity independently of a mutable input token",
   const second = retainedContext.contributions.add(original, "second", 2);
   expect(await host.contributions(original).use("owner/second", (value) => [value])).toEqual([2]);
   second[Symbol.dispose]();
-  await host.stop();
 });
 
 it("preserves independent sibling failures even when one is an AbortError", async () => {
@@ -273,7 +268,7 @@ it.each([false, true])(
     const report = vi.fn<(error: unknown) => void>();
     const entered = Promise.withResolvers<void>();
     let task!: Task;
-    const host = createHost({ onError: report });
+    await using host = createHost({ onError: report });
     await installPlugin(
       host,
       {
@@ -296,7 +291,6 @@ it.each([false, true])(
     await disposed;
     await started;
     expect(report).toHaveBeenCalledExactlyOnceWith(failure);
-    await host.stop();
   },
 );
 

@@ -10,7 +10,7 @@ it("does not grant Event listeners the hub, root Lifetime, or detach authority a
   const notice = event<void>("authority/notice");
   let retainedContext!: PluginContext<{}>;
   let receiver: unknown = null;
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "owner",
     setup(context) {
@@ -20,13 +20,9 @@ it("does not grant Event listeners the hub, root Lifetime, or detach authority a
       });
     },
   });
-  try {
-    await host.start();
-    await retainedContext.events.emit(notice);
-    expect(receiver).toBeUndefined();
-  } finally {
-    await host.stop();
-  }
+  await host.start();
+  await retainedContext.events.emit(notice);
+  expect(receiver).toBeUndefined();
 });
 
 it("does not expose a mutable subscription binding to snapshot observers or their reporter", () => {
@@ -237,7 +233,7 @@ it.each(["event", "contribution"] as const)(
   "does not reserve a contract kind when an invalid %s registration is rejected",
   async (kind) => {
     let retainedContext!: PluginContext<{}>;
-    const host = createHost();
+    await using host = createHost();
     await installPlugin(host, {
       name: "owner",
       setup(context) {
@@ -248,20 +244,16 @@ it.each(["event", "contribution"] as const)(
     const id = "authority/unclaimed";
     const notice = event<void>(id);
     const commands = extensionPoint<number>(id);
-    try {
-      const invalid =
-        kind === "event"
-          ? () => retainedContext.events.on(notice, null as never)
-          : () => retainedContext.contributions.add(commands, "", 0);
-      const valid =
-        kind === "event"
-          ? () => retainedContext.contributions.add(commands, "entry", 1)
-          : () => retainedContext.events.on(notice, () => undefined);
-      expect(invalid).toThrow(TypeError);
-      expect(valid).not.toThrow();
-    } finally {
-      await host.stop();
-    }
+    const invalid =
+      kind === "event"
+        ? () => retainedContext.events.on(notice, null as never)
+        : () => retainedContext.contributions.add(commands, "", 0);
+    const valid =
+      kind === "event"
+        ? () => retainedContext.contributions.add(commands, "entry", 1)
+        : () => retainedContext.events.on(notice, () => undefined);
+    expect(invalid).toThrow(TypeError);
+    expect(valid).not.toThrow();
   },
 );
 

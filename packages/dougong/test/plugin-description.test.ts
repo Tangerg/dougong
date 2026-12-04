@@ -31,7 +31,7 @@ it("shares captured contracts between the plan, both installations and explicit 
       expect(dependencies.items.get()).toEqual([]);
     },
   });
-  const host = createHost();
+  await using host = createHost();
   const change = host.change();
   change.install("first", { plugin });
   change.install("second", { plugin });
@@ -41,15 +41,11 @@ it("shares captured contracts between the plan, both installations and explicit 
   const contracts = operation.after.plugin;
   await host.apply(plan);
   await host.start();
-  try {
-    for (const installation of host.diagnostics.get().installations)
-      expect(installation.plugin).toBe(contracts);
-    expect(exportSchema).not.toHaveBeenCalled();
-    expect(describePlugin(plugin).requires).toBe(contracts.requires);
-    expect(exportSchema).toHaveBeenCalledTimes(2);
-  } finally {
-    await host.stop();
-  }
+  for (const installation of host.diagnostics.get().installations)
+    expect(installation.plugin).toBe(contracts);
+  expect(exportSchema).not.toHaveBeenCalled();
+  expect(describePlugin(plugin).requires).toBe(contracts.requires);
+  expect(exportSchema).toHaveBeenCalledTimes(2);
 });
 
 it("derives immutable contract descriptions without running setup", () => {
@@ -113,17 +109,13 @@ it("describes schema absence without claiming a required typed configuration is 
   });
   expect(describePlugin(plugin).configuration).toEqual({ status: "schemaAbsent" });
   expect(received).not.toHaveBeenCalled();
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("configured", { plugin, configuration: { port: 8080 } });
   await host.apply(await host.plan(initial));
-  try {
-    await host.start();
-    expect(received).toHaveBeenCalledExactlyOnceWith({ port: 8080 });
-    expect(Object.isFrozen(received.mock.calls[0]![0])).toBe(true);
-  } finally {
-    await host.stop();
-  }
+  await host.start();
+  expect(received).toHaveBeenCalledExactlyOnceWith({ port: 8080 });
+  expect(Object.isFrozen(received.mock.calls[0]![0])).toBe(true);
 });
 
 it("calls standard JSON Schema exporters with their receivers only on explicit description", () => {
@@ -227,7 +219,7 @@ it("keeps schema export separate from Plan validation and execution", async () =
       setup(configuration);
     },
   });
-  const host = createHost();
+  await using host = createHost();
   await host.start();
   const change = host.change();
   change.install("configured", { plugin, configuration: "42" });
@@ -242,7 +234,6 @@ it("keeps schema export separate from Plan validation and execution", async () =
   expect(describePlugin(plugin).configuration).toMatchObject({ status: "available" });
   expect(input).toHaveBeenCalledOnce();
   expect(output).toHaveBeenCalledOnce();
-  await host.stop();
 });
 
 it("keeps validation and descriptions bound to the declared schema until the Plugin is replaced", async () => {
@@ -285,28 +276,24 @@ it("keeps validation and descriptions bound to the declared schema until the Plu
   standard.validate = () => ({ value: 77 });
   converter.input = () => ({ title: "second" });
   const next = definePlugin({ ...plugin, configuration: schema });
-  const host = createHost();
+  await using host = createHost();
   const change = host.change();
   const installation = change.install("sample", { plugin, configuration: "4" });
   await host.apply(await host.plan(change));
   await host.start();
-  try {
-    expect(describePlugin(plugin).configuration).toMatchObject({
-      vendor: "first",
-      input: { title: "first" },
-    });
-    expect(describePlugin(next).configuration).toMatchObject({
-      vendor: "second",
-      input: { title: "second" },
-    });
-    const replacement = host.change();
-    replacement.replace(installation, { plugin: next, configuration: "4" });
-    await host.apply(await host.plan(replacement));
-    expect(seen).toEqual([5, 77]);
-    expect(lookups).toBe(2);
-  } finally {
-    await host.stop();
-  }
+  expect(describePlugin(plugin).configuration).toMatchObject({
+    vendor: "first",
+    input: { title: "first" },
+  });
+  expect(describePlugin(next).configuration).toMatchObject({
+    vendor: "second",
+    input: { title: "second" },
+  });
+  const replacement = host.change();
+  replacement.replace(installation, { plugin: next, configuration: "4" });
+  await host.apply(await host.plan(replacement));
+  expect(seen).toEqual([5, 77]);
+  expect(lookups).toBe(2);
 });
 
 it("rejects a malformed optional JSON Schema protocol at declaration capture", () => {

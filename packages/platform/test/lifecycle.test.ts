@@ -226,7 +226,7 @@ describe("Platform lifecycle", () => {
     await host.apply(await host.plan(initial));
     const group = host.group("extensions")!;
     const load = vi.fn<() => ReturnType<typeof emptyPlugin>>(() => emptyPlugin("sample"));
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "group",
       host,
       group,
@@ -245,7 +245,6 @@ describe("Platform lifecycle", () => {
     });
     expect(load).toHaveBeenCalledTimes(calls);
     await platform.activate([], { remove: [registration] });
-    await platform[Symbol.asyncDispose]();
   });
 
   it("rejects an uncommitted or foreign Group at construction", () => {
@@ -265,7 +264,7 @@ describe("Platform lifecycle", () => {
   it("reports observer failures without changing committed results", async () => {
     const onError = vi.fn<(error: unknown) => void>();
     const host = createHost({ onError });
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "observer",
       host,
       apiVersion: "1.0.0",
@@ -281,7 +280,6 @@ describe("Platform lifecycle", () => {
     });
     expect(registration.snapshot?.status).toBe("installed");
     expect(onError).toHaveBeenCalled();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("captures options instead of following later replacement of the caller's record", async () => {
@@ -293,13 +291,12 @@ describe("Platform lifecycle", () => {
       apiVersion: "1.0.0",
       load: memoryLoader([["one", emptyPlugin("sample")]]),
     };
-    const platform = createPlatform(options);
+    await using platform = createPlatform(options);
     options.host = second;
     const registration = await select(platform, "sample", "one");
     await platform.activate([registration]);
     expect(first.installation(registration.id)).toBeDefined();
     expect(second.installation(registration.id)).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
   });
 
   it.each(["", " event", "event ", null])(

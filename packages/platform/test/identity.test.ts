@@ -5,8 +5,8 @@ import { fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("Registration installation authority", () => {
   it("never adopts another Platform's installation through a matching id and revision", async () => {
-    const host = createHost();
-    const first = createPlatform({
+    await using host = createHost();
+    await using first = createPlatform({
       id: "shared-name",
       host,
       apiVersion: "1.0.0",
@@ -33,12 +33,10 @@ describe("Registration installation authority", () => {
     await second[Symbol.asyncDispose]();
     expect(host.installation(owned.id)).toBe(owned.installation);
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
-    await first[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("lets Core arbitrate concurrent attempts at the same installation identity", async () => {
-    const host = createHost();
+    await using host = createHost();
     const platforms = [1, 2].map((value) =>
       createPlatform({
         id: "race",
@@ -63,7 +61,6 @@ describe("Registration installation authority", () => {
     await platforms[loser]![Symbol.asyncDispose]();
     expect(await host.use(VALUE, (value) => value.value)).toBe(winner + 1);
     await platforms[winner]![Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("does not reuse, update or remove a new Core identity that inherited the same id and origin data", async () => {

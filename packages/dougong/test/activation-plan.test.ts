@@ -26,85 +26,81 @@ const provider = (number: number) =>
   });
 
 it("reports the exact declarations and provider identities for each change kind", async () => {
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "consumer",
     requires: { value: optional(value) },
     setup() {},
   });
-  try {
-    await host.start();
-    const install = host.change();
-    const installation = install.install("provider", { plugin: provider(1) });
-    const installing = await host.plan(install);
-    expect(installing.report.operations).toEqual([
-      {
-        kind: "install",
-        id: "provider",
-        before: undefined,
-        after: { plugin: providerContracts, origin: undefined },
-      },
-    ]);
-    expect(installing.report.impact).toEqual([
-      { installation: "provider", kind: "installed" },
-      {
-        installation: "consumer",
-        kind: "providerChanged",
-        services: [{ contract: value.id, provider: "provider" }],
-      },
-    ]);
-    await host.apply(installing);
+  await host.start();
+  const install = host.change();
+  const installation = install.install("provider", { plugin: provider(1) });
+  const installing = await host.plan(install);
+  expect(installing.report.operations).toEqual([
+    {
+      kind: "install",
+      id: "provider",
+      before: undefined,
+      after: { plugin: providerContracts, origin: undefined },
+    },
+  ]);
+  expect(installing.report.impact).toEqual([
+    { installation: "provider", kind: "installed" },
+    {
+      installation: "consumer",
+      kind: "providerChanged",
+      services: [{ contract: value.id, provider: "provider" }],
+    },
+  ]);
+  await host.apply(installing);
 
-    const update = host.change();
-    update.replace(installation, { plugin: provider(2), origin: { revision: "next" } });
-    const updating = await host.plan(update);
-    expect(updating.report.operations).toEqual([
-      {
-        kind: "replace",
-        id: "provider",
-        before: { plugin: providerContracts, origin: undefined },
-        after: { plugin: providerContracts, origin: { revision: "next" } },
-      },
-    ]);
-    expect(updating.report.impact).toEqual([
-      { installation: "provider", kind: "updated" },
-      {
-        installation: "consumer",
-        kind: "providerChanged",
-        services: [{ contract: value.id, previousProvider: "provider", provider: "provider" }],
-      },
-    ]);
-    await host.apply(updating);
+  const update = host.change();
+  update.replace(installation, { plugin: provider(2), origin: { revision: "next" } });
+  const updating = await host.plan(update);
+  expect(updating.report.operations).toEqual([
+    {
+      kind: "replace",
+      id: "provider",
+      before: { plugin: providerContracts, origin: undefined },
+      after: { plugin: providerContracts, origin: { revision: "next" } },
+    },
+  ]);
+  expect(updating.report.impact).toEqual([
+    { installation: "provider", kind: "updated" },
+    {
+      installation: "consumer",
+      kind: "providerChanged",
+      services: [{ contract: value.id, previousProvider: "provider", provider: "provider" }],
+    },
+  ]);
+  await host.apply(updating);
 
-    const remove = host.change();
-    remove.remove(installation);
-    const removing = await host.plan(remove);
-    expect(removing.report.operations).toEqual([
-      {
-        kind: "remove",
-        id: "provider",
-        before: { plugin: providerContracts, origin: { revision: "next" } },
-        after: undefined,
-      },
-    ]);
-    expect(removing.report.impact).toEqual([
-      { installation: "provider", kind: "removed" },
-      {
-        installation: "consumer",
-        kind: "providerChanged",
-        services: [{ contract: value.id, previousProvider: "provider" }],
-      },
-    ]);
-    await host.apply(removing);
-  } finally {
-    await host.stop();
-  }
+  const remove = host.change();
+  remove.remove(installation);
+  const removing = await host.plan(remove);
+  expect(removing.report.operations).toEqual([
+    {
+      kind: "remove",
+      id: "provider",
+      before: { plugin: providerContracts, origin: { revision: "next" } },
+      after: undefined,
+    },
+  ]);
+  expect(removing.report.impact).toEqual([
+    { installation: "provider", kind: "removed" },
+    {
+      installation: "consumer",
+      kind: "providerChanged",
+      services: [{ contract: value.id, previousProvider: "provider" }],
+    },
+  ]);
+  await host.apply(removing);
 });
 
 it("reports both changed Services on the one Installation that restarts", async () => {
   const other = service<number>("plan/other");
   const observed: Array<[number | undefined, number | undefined]> = [];
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "reader",
     requires: { value: optional(value), other: optional(other) },
@@ -113,33 +109,29 @@ it("reports both changed Services on the one Installation that restarts", async 
     },
   });
   await host.start();
-  try {
-    const change = host.change();
-    stagePlugin(change, {
-      name: "writer",
-      provides: { value, other },
-      setup: () => ({ value: 1, other: 2 }),
-    });
-    const plan = await host.plan(change);
-    expect(plan.report.impact).toEqual([
-      { installation: "writer", kind: "installed" },
-      {
-        installation: "reader",
-        kind: "providerChanged",
-        services: [
-          { contract: value.id, provider: "writer" },
-          { contract: other.id, provider: "writer" },
-        ],
-      },
-    ]);
-    expect((await host.apply(plan)).affectedInstallations).toEqual(["writer", "reader"]);
-    expect(observed).toEqual([
-      [undefined, undefined],
-      [1, 2],
-    ]);
-  } finally {
-    await host.stop();
-  }
+  const change = host.change();
+  stagePlugin(change, {
+    name: "writer",
+    provides: { value, other },
+    setup: () => ({ value: 1, other: 2 }),
+  });
+  const plan = await host.plan(change);
+  expect(plan.report.impact).toEqual([
+    { installation: "writer", kind: "installed" },
+    {
+      installation: "reader",
+      kind: "providerChanged",
+      services: [
+        { contract: value.id, provider: "writer" },
+        { contract: other.id, provider: "writer" },
+      ],
+    },
+  ]);
+  expect((await host.apply(plan)).affectedInstallations).toEqual(["writer", "reader"]);
+  expect(observed).toEqual([
+    [undefined, undefined],
+    [1, 2],
+  ]);
 });
 
 it("explains declaration origins, both binding states and publication order without configuration values", async () => {
@@ -148,7 +140,7 @@ it("explains declaration origins, both binding states and publication order with
     requires: { value: optional(value) },
     setup() {},
   });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("provider", {
     plugin: provider(1),
@@ -201,7 +193,6 @@ it("explains declaration origins, both binding states and publication order with
     after: undefined,
   });
   await host.apply(removal);
-  await host.stop();
 });
 
 it("uses the same bindings to explain, inject and retire a consumer with several aliases", async () => {
@@ -319,7 +310,7 @@ it("captures normalized configuration once and consumes only the issuing Host pl
 
 it("rejects stale plans before touching resources", async () => {
   const dispose = vi.fn<() => void>();
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "a",
     provides: { value },
@@ -344,11 +335,10 @@ it("rejects stale plans before touching resources", async () => {
   });
   expect(dispose).toHaveBeenCalledOnce();
   expect(await host.use(value, (result) => result)).toBe(2);
-  await host.stop();
 });
 
 it("publishes the new revision and retires pending handles before notifying Plan holders", async () => {
-  const host = createHost();
+  await using host = createHost();
   const draft = host.change();
   const pending = draft.install("abandoned", { plugin: provider(1) });
   const abandoned = await host.plan(draft);
@@ -372,28 +362,24 @@ it("publishes the new revision and retires pending handles before notifying Plan
     { once: true },
   );
   await host.start();
-  try {
-    expect(observed).toEqual(["removed"]);
-    expect(revisions).toEqual([host.stateRevision]);
-    expect(abandoned.revisionSignal.reason).toMatchObject({
-      code: "PLAN_STALE",
-      details: {
-        expectedRevision: abandoned.report.baseStateRevision,
-        stateRevision: host.stateRevision,
-      },
-    });
-    const current = await replanned.promise;
-    expect(current.revisionSignal.aborted).toBe(false);
-    expect(current.report.baseStateRevision).toBe(host.stateRevision);
-    await host.apply(current);
-  } finally {
-    await host.stop();
-  }
+  expect(observed).toEqual(["removed"]);
+  expect(revisions).toEqual([host.stateRevision]);
+  expect(abandoned.revisionSignal.reason).toMatchObject({
+    code: "PLAN_STALE",
+    details: {
+      expectedRevision: abandoned.report.baseStateRevision,
+      stateRevision: host.stateRevision,
+    },
+  });
+  const current = await replanned.promise;
+  expect(current.revisionSignal.aborted).toBe(false);
+  expect(current.report.baseStateRevision).toBe(host.stateRevision);
+  await host.apply(current);
 });
 
 it("does not execute setup while planning and retains empty change identity", async () => {
   const setup = vi.fn<() => void>();
-  const host = createHost();
+  await using host = createHost();
   const change = host.change();
   stagePlugin(change, { name: "a", setup });
   const plan = await host.plan(change);
@@ -407,7 +393,6 @@ it("does not execute setup while planning and retains empty change identity", as
   expect(host.stateRevision).toBe(revision);
   await host.start();
   expect(setup).toHaveBeenCalledOnce();
-  await host.stop();
 });
 
 it("restores using captured configuration without rerunning its validator", async () => {
@@ -420,7 +405,7 @@ it("restores using captured configuration without rerunning its validator", asyn
       started.push("old");
     },
   });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("a", { plugin: old });
   await host.apply(await host.plan(initial));
@@ -439,7 +424,6 @@ it("restores using captured configuration without rerunning its validator", asyn
   });
   expect(started).toEqual(["old", "old"]);
   expect(validate).toHaveBeenCalledOnce();
-  await host.stop();
 });
 
 it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
@@ -491,7 +475,7 @@ it("rejects changes to Installations that are not committed", async () => {
 
 it("reports validation failure without changing the running generation", async () => {
   const stop = vi.fn<() => void>();
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "a",
     provides: { value },
@@ -507,11 +491,10 @@ it("reports validation failure without changing the running generation", async (
   await expect(host.plan(change)).rejects.toMatchObject({ code: "SERVICE_CONFLICT" });
   expect(host.diagnostics.get()).toBe(before);
   expect(stop).not.toHaveBeenCalled();
-  await host.stop();
 });
 
 it("orders independent Installations by committed declarations even when drafts are staged out of order", async () => {
-  const host = createHost();
+  await using host = createHost();
   const starts: string[] = [];
   const plugin = definePlugin({
     name: "ordered",
@@ -537,5 +520,4 @@ it("orders independent Installations by committed declarations even when drafts 
   expect(plan.report.candidates.installations.map(({ id }) => id)).toEqual(committed);
   await host.apply(plan);
   expect(starts).toEqual([...committed, ...committed]);
-  await host.stop();
 });

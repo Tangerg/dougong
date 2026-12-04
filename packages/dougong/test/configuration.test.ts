@@ -79,26 +79,22 @@ describe("Plugin configuration validation", () => {
       const declaration: InstallationDeclaration<typeof parsed | typeof unconfigured> = configured
         ? { plugin: parsed, configuration: "42" }
         : { plugin: unconfigured };
-      const host = createHost();
+      await using host = createHost();
       const change = host.change();
       const installation = change.install("selected", declaration);
 
-      try {
-        await host.apply(await host.plan(change));
-        await host.start();
-        expect(installation.status).toBe("running");
-        expect(received).toEqual(configured ? [42] : [undefined]);
+      await host.apply(await host.plan(change));
+      await host.start();
+      expect(installation.status).toBe("running");
+      expect(received).toEqual(configured ? [42] : [undefined]);
 
-        const replacement = configured
-          ? { plugin: unconfigured }
-          : { plugin: parsed, configuration: "43" };
-        const update = host.change();
-        update.replace(installation, replacement);
-        await host.apply(await host.plan(update));
-        expect(received).toEqual(configured ? [42, undefined] : [undefined, 43]);
-      } finally {
-        await host.stop();
-      }
+      const replacement = configured
+        ? { plugin: unconfigured }
+        : { plugin: parsed, configuration: "43" };
+      const update = host.change();
+      update.replace(installation, replacement);
+      await host.apply(await host.plan(update));
+      expect(received).toEqual(configured ? [42, undefined] : [undefined, 43]);
     },
   );
 
@@ -122,7 +118,7 @@ describe("Plugin configuration validation", () => {
         setup(value);
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const change = host.change();
     change.install("own-output", { plugin, configuration: "input" });
     let plan;
@@ -139,12 +135,8 @@ describe("Plugin configuration validation", () => {
       else Reflect.deleteProperty(Object.prototype, "configuration");
     }
     await host.apply(plan);
-    try {
-      await host.start();
-      expect(setup).toHaveBeenCalledWith("validated");
-    } finally {
-      await host.stop();
-    }
+    await host.start();
+    expect(setup).toHaveBeenCalledWith("validated");
   });
 
   it("keeps the validated output across restarts and releases the staging input", async () => {
@@ -167,24 +159,20 @@ describe("Plugin configuration validation", () => {
         received.push(value);
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     const installation = initial.install("summary", {
       plugin,
       configuration: { field: "private" },
     });
     await host.apply(await host.plan(initial));
-    try {
-      await host.start();
-      await expectCollected({ validatedInput });
-      await host.stop();
-      await host.start();
-      expect(installation.status).toBe("running");
-      expect(received).toEqual([1, 1]);
-      expect(validations).toBe(1);
-    } finally {
-      await host.stop();
-    }
+    await host.start();
+    await expectCollected({ validatedInput });
+    await host.stop();
+    await host.start();
+    expect(installation.status).toBe("running");
+    expect(received).toEqual([1, 1]);
+    expect(validations).toBe(1);
   });
 
   it.each([
@@ -242,20 +230,16 @@ describe("Plugin configuration validation", () => {
         received(configuration);
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const change = host.change();
     change.install("configured", { plugin, configuration: "input" });
     const plan = await host.plan(change);
     output.nested.count = 9;
     output.values.push(3);
-    try {
-      await host.apply(plan);
-      await host.start();
-      expect(validate).toHaveBeenCalledExactlyOnceWith("input");
-      expect(received).toHaveBeenCalledExactlyOnceWith({ nested: { count: 1 }, values: [1, 2] });
-    } finally {
-      await host.stop();
-    }
+    await host.apply(plan);
+    await host.start();
+    expect(validate).toHaveBeenCalledExactlyOnceWith("input");
+    expect(received).toHaveBeenCalledExactlyOnceWith({ nested: { count: 1 }, values: [1, 2] });
   });
 
   it("rejects cycles but permits shared data", () => {
@@ -378,21 +362,17 @@ describe("Plugin configuration validation", () => {
         },
       };
       const setup = vi.fn<() => void>();
-      const host = createHost();
+      await using host = createHost();
       const initial = host.change();
       initial.install("configuration", {
         plugin: definePlugin({ name: "configuration", configuration: schema, setup }),
       });
-      try {
-        await expect(host.plan(initial)).rejects.toMatchObject({
-          code: "CONFIGURATION_INVALID",
-          issues: [{ message: "Configuration must be rejected" }],
-        });
-        expect(setup).not.toHaveBeenCalled();
-        expect(issues).toHaveBeenCalledOnce();
-      } finally {
-        await host.stop();
-      }
+      await expect(host.plan(initial)).rejects.toMatchObject({
+        code: "CONFIGURATION_INVALID",
+        issues: [{ message: "Configuration must be rejected" }],
+      });
+      expect(setup).not.toHaveBeenCalled();
+      expect(issues).toHaveBeenCalledOnce();
     },
   );
 

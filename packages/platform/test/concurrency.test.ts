@@ -16,8 +16,8 @@ describe("selection and activation races", () => {
   it("rejects a late old selection even when the Host revision has not changed", async () => {
     const entered = deferred();
     const release = deferred();
-    const host = createHost();
-    const platform = createPlatform({
+    await using host = createHost();
+    await using platform = createPlatform({
       id: "selection",
       host,
       apiVersion: "1.0.0",
@@ -44,8 +44,6 @@ describe("selection and activation races", () => {
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
     expect(registration.snapshot?.activeOrigin?.revision).toBe("2.0.0");
     expect(registration.snapshot?.error).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("does not cancel another activation's shared dependency load", async () => {
@@ -53,7 +51,7 @@ describe("selection and activation races", () => {
     const release = deferred();
     const loaded: string[] = [];
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "sharing",
       host,
       apiVersion: "1.0.0",
@@ -86,20 +84,19 @@ describe("selection and activation races", () => {
     expect(dependency.snapshot?.status).toBe("installed");
     expect(second.snapshot?.status).toBe("installed");
     expect(host.installation(first.id)).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("coalesces concurrent requests without constructing duplicate generations", async () => {
     const entered = deferred();
     const release = deferred();
     const setup = vi.fn<() => void>(() => undefined);
-    const host = createHost();
+    await using host = createHost();
     const load = vi.fn<() => Promise<AnyPlugin>>(async () => {
       entered.resolve();
       await release.promise;
       return definePlugin({ name: "sample", setup });
     });
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "concurrent",
       host,
       apiVersion: "1.0.0",
@@ -115,8 +112,6 @@ describe("selection and activation races", () => {
     await Promise.all([first, second]);
     expect(load).toHaveBeenCalledTimes(1);
     expect(setup).toHaveBeenCalledTimes(1);
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("can retry immediately after the only waiter cancels a non-cooperative load", async () => {
@@ -124,7 +119,7 @@ describe("selection and activation races", () => {
     const release = deferred();
     let calls = 0;
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "retry",
       host,
       apiVersion: "1.0.0",
@@ -150,7 +145,6 @@ describe("selection and activation races", () => {
     release.resolve();
     await nextTurn();
     expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
-    await platform[Symbol.asyncDispose]();
   });
 
   it("refuses a new choice while the final activation can call user code", async () => {
@@ -165,8 +159,8 @@ describe("selection and activation races", () => {
         return { value: { value: 1 } };
       },
     });
-    const host = createHost();
-    const platform = createPlatform({
+    await using host = createHost();
+    await using platform = createPlatform({
       id: "commit",
       host,
       apiVersion: "1.0.0",
@@ -189,8 +183,6 @@ describe("selection and activation races", () => {
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform.activate([registration]);
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("cancels handed-off setup and reports Core's restored outcome", async () => {
@@ -203,8 +195,8 @@ describe("selection and activation races", () => {
         await release.promise;
       },
     });
-    const host = createHost();
-    const platform = createPlatform({
+    await using host = createHost();
+    await using platform = createPlatform({
       id: "late-cancel",
       host,
       apiVersion: "1.0.0",
@@ -226,8 +218,6 @@ describe("selection and activation races", () => {
     });
     expect(registration.snapshot?.status).toBe("failed");
     expect(registration.snapshot?.activeOrigin).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("cancels loading before removal and never commits a late module", async () => {
@@ -235,7 +225,7 @@ describe("selection and activation races", () => {
     const release = deferred();
     const setup = vi.fn<() => void>();
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "remove-load",
       host,
       apiVersion: "1.0.0",
@@ -255,7 +245,6 @@ describe("selection and activation races", () => {
     expect(registration.snapshot).toBeUndefined();
     expect(host.installation(registration.id)).toBeUndefined();
     expect(setup).not.toHaveBeenCalled();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("cancels before admission if a loading observer disposes the Platform", async () => {
@@ -284,7 +273,7 @@ describe("selection and activation races", () => {
 
   it("rejects a removed selection handle without touching its replacement", async () => {
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "identity",
       host,
       apiVersion: "1.0.0",
@@ -302,7 +291,6 @@ describe("selection and activation races", () => {
     });
     expect(second.snapshot?.status).toBe("selected");
     await platform.activate([second]);
-    await platform[Symbol.asyncDispose]();
   });
 
   it("does not silently reload code when Core state changes after a reuse preview", async () => {
@@ -313,7 +301,7 @@ describe("selection and activation races", () => {
       ["dependency", emptyPlugin("dependency")],
       ["root", emptyPlugin("root")],
     ]);
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "core-change",
       host,
       apiVersion: "1.0.0",
@@ -339,7 +327,6 @@ describe("selection and activation races", () => {
     expect(dependency.snapshot?.activeOrigin).toBeUndefined();
     await platform.activate([root]);
     expect(dependency.snapshot?.activeOrigin?.revision).toBe("1.0.0");
-    await platform[Symbol.asyncDispose]();
   });
 
   it("rechecks active registrations outside the admitted closure after loading", async () => {

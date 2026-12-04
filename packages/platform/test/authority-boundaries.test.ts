@@ -16,11 +16,11 @@ import { installPlugin } from "../../../shared/test-support/plugins";
 it.each(["load", "activate"] as const)(
   "fails closed when a JavaScript policy returns a decision value during %s admission",
   async (phase) => {
-    const host = createHost();
+    await using host = createHost();
     const setup = vi.fn<() => void>();
     const plugin = definePlugin({ name: "sample", setup });
     const load = vi.fn<() => typeof plugin>(() => plugin);
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "invalid-policy",
       host,
       apiVersion: "1.0.0",
@@ -33,15 +33,10 @@ it.each(["load", "activate"] as const)(
     });
     const registration = await select(platform, "sample", "one");
     await host.start();
-    try {
-      await expect(platform.activate([registration])).rejects.toThrow("Authorizer");
-      expect(load).toHaveBeenCalledTimes(phase === "load" ? 0 : 1);
-      expect(setup).not.toHaveBeenCalled();
-      expect(registration.installation).toBeUndefined();
-    } finally {
-      await platform[Symbol.asyncDispose]();
-      await host.stop();
-    }
+    await expect(platform.activate([registration])).rejects.toThrow("Authorizer");
+    expect(load).toHaveBeenCalledTimes(phase === "load" ? 0 : 1);
+    expect(setup).not.toHaveBeenCalled();
+    expect(registration.installation).toBeUndefined();
   },
 );
 
@@ -120,7 +115,7 @@ it("rejects a quarantined destination before requesting admission or evaluating 
   });
   const authorize = vi.fn<() => void>();
   const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "destination",
     host,
     apiVersion: "1.0.0",
@@ -137,7 +132,6 @@ it("rejects a quarantined destination before requesting admission or evaluating 
   expect(load).not.toHaveBeenCalled();
   await platform.activate([], { remove: [registration] });
   expect(platform.registrations()).toEqual([]);
-  await platform[Symbol.asyncDispose]();
 });
 
 it("rechecks the destination Group after asynchronous admission and before executing the loader", async () => {
@@ -149,7 +143,7 @@ it("rechecks the destination Group after asynchronous admission and before execu
   const entered = deferred();
   const resume = deferred();
   const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "destination",
     host,
     group,
@@ -169,14 +163,13 @@ it("rechecks the destination Group after asynchronous admission and before execu
   resume.resolve();
   expect(await attempt).toMatchObject({ code: "PLATFORM_UNAVAILABLE" });
   expect(load).not.toHaveBeenCalled();
-  await platform[Symbol.asyncDispose]();
 });
 
 it("does not publish caller cancellation as a selected artifact failure or erase a prior real failure", async () => {
   const entered = deferred();
   const resume = deferred();
   let first = true;
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "retry",
     host: createHost(),
     apiVersion: "1.0.0",
@@ -207,7 +200,6 @@ it("does not publish caller cancellation as a selected artifact failure or erase
   resume.resolve();
   await platform.activate([registration]);
   expect(registration.snapshot?.error).toBeUndefined();
-  await platform[Symbol.asyncDispose]();
 });
 
 it("cannot hide a denied permission by replacing the request array's filter", () => {
@@ -336,7 +328,7 @@ it("calls standalone callbacks and shares the Catalog origin through preview, ad
       expect(this).toBeUndefined();
     }),
   };
-  const platform = createPlatform({
+  await using platform = createPlatform({
     id: "adapters",
     host: createHost(),
     apiVersion: "1.0.0",
@@ -367,7 +359,6 @@ it("calls standalone callbacks and shares the Catalog origin through preview, ad
     expect(request.origin).not.toHaveProperty("configuration");
   }
   expect(platformOptions.load).toHaveBeenCalledOnce();
-  await platform[Symbol.asyncDispose]();
 });
 
 it("keeps the captured callbacks for loading and final authorization", async () => {
@@ -382,21 +373,14 @@ it("keeps the captured callbacks for loading and final authorization", async () 
   const replacementLoad = vi.fn<typeof loadModule>(loadModule);
   const host = createHost();
   const options = { id: "adapters", host, apiVersion: "1.0.0", load, authorize };
-  const platform = createPlatform(options);
+  await using platform = createPlatform(options);
   const registration = await select(platform, "sample", "sample");
   options.load = replacementLoad;
 
-  try {
-    await expect(platform.activate([registration])).rejects.toBe(refusal);
-    expect(authorize.mock.calls.map(([request]) => request.operation)).toEqual([
-      "load",
-      "activate",
-    ]);
-    expect(load).toHaveBeenCalledOnce();
-    expect(replacementAuthorize).not.toHaveBeenCalled();
-    expect(replacementLoad).not.toHaveBeenCalled();
-    expect(registration.installation).toBeUndefined();
-  } finally {
-    await platform[Symbol.asyncDispose]();
-  }
+  await expect(platform.activate([registration])).rejects.toBe(refusal);
+  expect(authorize.mock.calls.map(([request]) => request.operation)).toEqual(["load", "activate"]);
+  expect(load).toHaveBeenCalledOnce();
+  expect(replacementAuthorize).not.toHaveBeenCalled();
+  expect(replacementLoad).not.toHaveBeenCalled();
+  expect(registration.installation).toBeUndefined();
 });

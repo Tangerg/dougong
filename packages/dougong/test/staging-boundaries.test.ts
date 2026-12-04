@@ -6,7 +6,7 @@ it.each(["install", "replace", "configure"])(
   "refuses %s staging when input normalization has already consumed the draft",
   async (operation) => {
     const original = definePlugin({ name: "staging.declaration", setup() {} });
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("owner", { plugin: original });
     await host.apply(await host.plan(initial));
@@ -47,7 +47,6 @@ it.each(["install", "replace", "configure"])(
     expect(host.diagnostics.get().installations).toHaveLength(1);
     expect(installation.status).toBe("running");
     await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
-    await host.stop();
   },
 );
 

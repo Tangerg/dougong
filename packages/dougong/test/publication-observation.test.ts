@@ -6,7 +6,7 @@ import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins
 it("publishes dynamic contribution membership and Lifetime ownership before notifying either view", async () => {
   const point = extensionPoint<number>("items");
   let add!: () => Contribution<number>;
-  const host = createHost();
+  await using host = createHost();
   await installPlugin(host, {
     name: "owner",
     setup({ contributions }) {
@@ -14,23 +14,19 @@ it("publishes dynamic contribution membership and Lifetime ownership before noti
     },
   });
   await host.start();
-  try {
-    const items = host.contributions(point);
-    const seen: Array<readonly [number, number]> = [];
-    const observe = () => {
-      const { lifetime } = host.diagnostics.get().installations[0]!;
-      seen.push([lifetime!.publications, items.get().length]);
-    };
-    using _diagnostics = host.diagnostics.subscribe(observe);
-    using _items = items.subscribe(observe);
-    const contribution = add();
-    contribution[Symbol.dispose]();
-    expect(seen).toContainEqual([1, 1]);
-    expect(seen).toContainEqual([0, 0]);
-    for (const [publications, members] of seen) expect(publications).toBe(members);
-  } finally {
-    await host.stop();
-  }
+  const items = host.contributions(point);
+  const seen: Array<readonly [number, number]> = [];
+  const observe = () => {
+    const { lifetime } = host.diagnostics.get().installations[0]!;
+    seen.push([lifetime!.publications, items.get().length]);
+  };
+  using _diagnostics = host.diagnostics.subscribe(observe);
+  using _items = items.subscribe(observe);
+  const contribution = add();
+  contribution[Symbol.dispose]();
+  expect(seen).toContainEqual([1, 1]);
+  expect(seen).toContainEqual([0, 0]);
+  for (const [publications, members] of seen) expect(publications).toBe(members);
 });
 
 it("broadcasts to available owners while a sealed listener waits for its dependent to stop", async () => {
@@ -89,7 +85,7 @@ it("broadcasts to available owners while a sealed listener waits for its depende
 it("rejects unissued owners before either publication can escape to the root", async () => {
   const notice = event<void>("notice");
   const point = extensionPoint<number>("items");
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("owner", {
     plugin: definePlugin({
@@ -104,10 +100,6 @@ it("rejects unissued owners before either publication can escape to the root", a
     }),
   });
   await host.apply(await host.plan(initial));
-  try {
-    await host.start();
-    expect(host.diagnostics.get().installations[0]!.lifetime!.publications).toBe(0);
-  } finally {
-    await host.stop();
-  }
+  await host.start();
+  expect(host.diagnostics.get().installations[0]!.lifetime!.publications).toBe(0);
 });

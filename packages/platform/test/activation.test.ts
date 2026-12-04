@@ -10,7 +10,7 @@ describe("activation compilation", () => {
     const load = vi.fn<() => void>();
     const authorize = vi.fn<() => void>();
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "preview",
       host,
       apiVersion: "1.0.0",
@@ -30,7 +30,6 @@ describe("activation compilation", () => {
     expect(load).not.toHaveBeenCalled();
     expect(authorize).not.toHaveBeenCalled();
     expect(host.installation(registration.id)).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("loads a dependency closure and commits all installations once", async () => {
@@ -57,8 +56,8 @@ describe("activation compilation", () => {
       ["dependency", dependencyPlugin],
       ["root", root],
     ]);
-    const host = createHost();
-    const platform = createPlatform({
+    await using host = createHost();
+    await using platform = createPlatform({
       id: "closure",
       host,
       apiVersion: "1.0.0",
@@ -84,8 +83,6 @@ describe("activation compilation", () => {
     ]);
     await platform.activate([registration]);
     expect(host.stateRevision).toBe(before + 1);
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("rolls back newly installed dependencies and preserves previously committed ones when the root fails", async () => {
@@ -154,10 +151,10 @@ describe("activation compilation", () => {
         throw new Error("new setup failed");
       },
     });
-    const host = createHost();
+    await using host = createHost();
     const admitted: string[] = [];
     let permitted = "1.0.0";
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "restore",
       host,
       apiVersion: "1.0.0",
@@ -186,12 +183,10 @@ describe("activation compilation", () => {
     expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
     expect(registration.installation).toBe(installation);
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
-    await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("projects committed source data even before Platform's Host subscriber runs", async () => {
-    const host = createHost();
+    await using host = createHost();
     let platform: Platform<string>;
     const observations: Array<{ committed: unknown; projected: unknown }> = [];
     host.diagnostics.subscribe(() => {
@@ -222,7 +217,6 @@ describe("activation compilation", () => {
     expect(observations.every((item) => item.committed === item.projected)).toBe(true);
     expect(await host.use(VALUE, (value) => value.value)).toBe(2);
     await platform[Symbol.asyncDispose]();
-    await host.stop();
   });
 
   it("validates the final manifest dependency graph for batch version upgrades", async () => {
@@ -284,7 +278,7 @@ describe("activation compilation", () => {
 
   it("preflights contradictory closure removals before loading", async () => {
     const load = vi.fn<() => void>();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "contradiction",
       host: createHost(),
       apiVersion: "1.0.0",
@@ -304,7 +298,6 @@ describe("activation compilation", () => {
     });
     expect(load).not.toHaveBeenCalled();
     expect(dependency.snapshot?.status).toBe("selected");
-    await platform[Symbol.asyncDispose]();
   });
 
   it("returns all structural blockers in a data-only preview", async () => {
@@ -385,7 +378,7 @@ describe("activation compilation", () => {
     const loaded: string[] = [];
     let allowed = true;
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "admission",
       host,
       apiVersion: "1.0.0",
@@ -411,7 +404,6 @@ describe("activation compilation", () => {
     expect(loaded).toEqual(["dependency"]);
     expect(host.installation(dependency.id)).toBeUndefined();
     expect(host.installation(root.id)).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("reauthorizes cached code before a new generation is committed", async () => {
@@ -420,7 +412,7 @@ describe("activation compilation", () => {
     const host = createHost();
     let allowActivation = false;
     const operations: string[] = [];
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "policy",
       host,
       apiVersion: "1.0.0",
@@ -438,13 +430,12 @@ describe("activation compilation", () => {
     await platform.activate([registration]);
     expect(load).toHaveBeenCalledTimes(1);
     expect(operations).toEqual(["load", "activate", "activate"]);
-    await platform[Symbol.asyncDispose]();
   });
 
   it.each(["update", "remove"] as const)(
     "authorizes the committed consumer revision before a provider %s restarts it",
     async (command) => {
-      const host = createHost();
+      await using host = createHost();
       const setup = vi.fn<() => void>();
       const consumer = definePlugin({
         name: "consumer",
@@ -458,7 +449,7 @@ describe("activation compilation", () => {
       ]);
       const admitted: string[] = [];
       let deny = false;
-      const platform = createPlatform({
+      await using platform = createPlatform({
         id: "rebind",
         host,
         apiVersion: "1.0.0",
@@ -479,39 +470,34 @@ describe("activation compilation", () => {
         command === "update"
           ? platform.activate([provider])
           : platform.activate([], { remove: [provider] });
-      try {
-        admitted.length = 0;
-        deny = true;
-        const before = host.stateRevision;
-        await expect(change()).rejects.toThrow("consumer denied");
-        expect(admitted).toEqual(
-          command === "update" ? ["provider/2.0.0", "consumer/1.0.0"] : ["consumer/1.0.0"],
-        );
-        expect(host.stateRevision).toBe(before);
-        expect(setup).toHaveBeenCalledTimes(1);
-        expect(await host.use(VALUE, (value) => value.value)).toBe(1);
-        deny = false;
-        await change();
-        expect(setup).toHaveBeenCalledTimes(2);
-        expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
-      } finally {
-        await platform[Symbol.asyncDispose]();
-        await host.stop();
-      }
+      admitted.length = 0;
+      deny = true;
+      const before = host.stateRevision;
+      await expect(change()).rejects.toThrow("consumer denied");
+      expect(admitted).toEqual(
+        command === "update" ? ["provider/2.0.0", "consumer/1.0.0"] : ["consumer/1.0.0"],
+      );
+      expect(host.stateRevision).toBe(before);
+      expect(setup).toHaveBeenCalledTimes(1);
+      expect(await host.use(VALUE, (value) => value.value)).toBe(1);
+      deny = false;
+      await change();
+      expect(setup).toHaveBeenCalledTimes(2);
+      expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
     },
   );
 
   it.each([false, true])(
     "admits each owned candidate once in Core order (running=%s)",
     async (running) => {
-      const host = createHost();
+      await using host = createHost();
       const admitted: string[] = [];
       const reader = definePlugin({
         name: "reader",
         requires: { value: optional(VALUE) },
         setup() {},
       });
-      const platform = createPlatform({
+      await using platform = createPlatform({
         id: "planned-order",
         host,
         apiVersion: "1.0.0",
@@ -525,29 +511,24 @@ describe("activation compilation", () => {
           if (operation === "activate") admitted.push(origin.manifest.name);
         },
       });
-      try {
-        const unowned = await select(platform, "native", "unused");
-        const native = host.change();
-        native.install(unowned.id, { plugin: reader });
-        await host.apply(await host.plan(native));
-        if (running) await host.start();
+      const unowned = await select(platform, "native", "unused");
+      const native = host.change();
+      native.install(unowned.id, { plugin: reader });
+      await host.apply(await host.plan(native));
+      if (running) await host.start();
 
-        const consumer = await select(platform, "reader", "reader");
-        const writer = await select(platform, "writer", "writer");
-        await platform.activate([consumer, writer]);
-        expect(admitted).toEqual(running ? ["writer", "reader"] : ["reader", "writer"]);
-        expect(unowned.installation).toBeUndefined();
-        if (!running) await host.start();
-        expect(await host.use(VALUE, (value) => value.value)).toBe(2);
-      } finally {
-        await platform[Symbol.asyncDispose]();
-        await host.stop();
-      }
+      const consumer = await select(platform, "reader", "reader");
+      const writer = await select(platform, "writer", "writer");
+      await platform.activate([consumer, writer]);
+      expect(admitted).toEqual(running ? ["writer", "reader"] : ["reader", "writer"]);
+      expect(unowned.installation).toBeUndefined();
+      if (!running) await host.start();
+      expect(await host.use(VALUE, (value) => value.value)).toBe(2);
     },
   );
 
   it("rejects an already retired plan before reading a later committed origin", async () => {
-    const host = createHost();
+    await using host = createHost();
     const consumer = definePlugin({
       name: "consumer",
       requires: { value: optional(VALUE) },
@@ -556,7 +537,7 @@ describe("activation compilation", () => {
     let beforeDelivery: (() => Promise<void>) | undefined;
     let stale: unknown;
     const authorize = vi.fn<() => void>();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "retired",
       host: {
         ...host,
@@ -586,26 +567,21 @@ describe("activation compilation", () => {
       ),
       authorize,
     });
-    try {
-      const reader = await select(platform, "consumer", "reader");
-      const writer = await select(platform, "provider", "writer");
-      await host.start();
-      await platform.activate([reader]);
-      beforeDelivery = async () => {
-        const change = host.change();
-        change.replace(reader.installation!, { plugin: consumer });
-        await host.apply(await host.plan(change));
-        authorize.mockClear();
-      };
-      const rejection = platform.activate([writer]);
-      await expect(rejection).rejects.toMatchObject({ code: "PLAN_STALE" });
-      await expect(rejection).rejects.toBe(stale);
-      expect(authorize).not.toHaveBeenCalled();
-      expect(writer.installation).toBeUndefined();
-    } finally {
-      await platform[Symbol.asyncDispose]();
-      await host.stop();
-    }
+    const reader = await select(platform, "consumer", "reader");
+    const writer = await select(platform, "provider", "writer");
+    await host.start();
+    await platform.activate([reader]);
+    beforeDelivery = async () => {
+      const change = host.change();
+      change.replace(reader.installation!, { plugin: consumer });
+      await host.apply(await host.plan(change));
+      authorize.mockClear();
+    };
+    const rejection = platform.activate([writer]);
+    await expect(rejection).rejects.toMatchObject({ code: "PLAN_STALE" });
+    await expect(rejection).rejects.toBe(stale);
+    expect(authorize).not.toHaveBeenCalled();
+    expect(writer.installation).toBeUndefined();
   });
 
   it.each([
@@ -666,7 +642,7 @@ describe("activation compilation", () => {
     },
   ])("rejects invalid loaded declarations", async (declaration) => {
     const host = createHost();
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "invalid-module",
       host,
       apiVersion: "1.0.0",
@@ -677,7 +653,6 @@ describe("activation compilation", () => {
       code: "MODULE_INVALID",
     });
     expect(host.installation(registration.id)).toBeUndefined();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("rejects a valid Plugin with a different authorized identity", async () => {
@@ -718,7 +693,7 @@ describe("activation compilation", () => {
 
   it("preserves Loader failure causes and keeps diagnostics serializable", async () => {
     const reason = { privateResource: () => undefined };
-    const platform = createPlatform({
+    await using platform = createPlatform({
       id: "failure",
       host: createHost(),
       apiVersion: "1.0.0",
@@ -741,7 +716,6 @@ describe("activation compilation", () => {
       message: "Failed to load Artifact 'sample'",
       cause: { name: "NonError", message: "Non-Error object omitted" },
     });
-    await platform[Symbol.asyncDispose]();
   });
 });
 

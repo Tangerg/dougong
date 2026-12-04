@@ -17,17 +17,13 @@ it("publishes the actual schema output through the declared Service", async () =
     provides: { count },
     setup: (_context, configuration) => ({ count: configuration + 1 }),
   });
-  const host = createHost();
+  await using host = createHost();
   const initial = host.change();
   initial.install("parsed", { plugin, configuration: "42" });
   await host.apply(await host.plan(initial));
-  try {
-    await host.start();
-    expect(await host.use(count, (value) => value)).toBe(43);
-    expect(validate).toHaveBeenCalledExactlyOnceWith("42");
-  } finally {
-    await host.stop();
-  }
+  await host.start();
+  expect(await host.use(count, (value) => value)).toBe(43);
+  expect(validate).toHaveBeenCalledExactlyOnceWith("42");
 });
 
 it("captures an unknown module declaration through the same validation owner", () => {
@@ -54,16 +50,12 @@ it.each(["defined", "captured"] as const)(
     };
     const plugin =
       ingress === "defined" ? definePlugin(declaration) : capturePluginDeclaration(declaration);
-    const host = createHost();
+    await using host = createHost();
     const initial = host.change();
     initial.install("checked", { plugin, configuration: 42 });
     await host.apply(await host.plan(initial));
-    try {
-      await host.start();
-      expect(await host.use(count, (value) => value)).toBe(43);
-    } finally {
-      await host.stop();
-    }
+    await host.start();
+    expect(await host.use(count, (value) => value)).toBe(43);
   },
 );
 
