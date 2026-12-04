@@ -1,4 +1,4 @@
-import { expectTypeOf } from "vitest";
+import { assertType, expectTypeOf } from "vitest";
 import type * as reactive from "@dougongjs/reactive";
 import { batch, computed, observe, signal } from "@dougongjs/reactive";
 
@@ -7,7 +7,7 @@ type NarrowOwner = {
   child(label: "known"): AsyncDisposable;
   readonly spawn: reactive.ObservationOwner["spawn"];
 };
-expectTypeOf<NarrowOwner extends reactive.ObservationOwner ? true : false>().toEqualTypeOf<false>();
+expectTypeOf<NarrowOwner>().not.toExtend<reactive.ObservationOwner>();
 
 interface Entity {
   readonly id: string;
@@ -17,18 +17,10 @@ interface User extends Entity {
   readonly email: string;
 }
 
-expectTypeOf<
-  reactive.Signal<User> extends reactive.Signal<Entity> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  reactive.Signal<Entity> extends reactive.Signal<User> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  reactive.ReadonlySignal<User> extends reactive.ReadonlySignal<Entity> ? true : false
->().toEqualTypeOf<true>();
-expectTypeOf<
-  reactive.ReadonlySignal<Entity> extends reactive.ReadonlySignal<User> ? true : false
->().toEqualTypeOf<false>();
+expectTypeOf<reactive.Signal<User>>().not.toExtend<reactive.Signal<Entity>>();
+expectTypeOf<reactive.Signal<Entity>>().not.toExtend<reactive.Signal<User>>();
+expectTypeOf<reactive.ReadonlySignal<User>>().toExtend<reactive.ReadonlySignal<Entity>>();
+expectTypeOf<reactive.ReadonlySignal<Entity>>().not.toExtend<reactive.ReadonlySignal<User>>();
 
 type MinimalChild = AsyncDisposable & { readonly value: string };
 expectTypeOf<
@@ -137,8 +129,7 @@ observe(observationOwner, count, async () => {});
 // @ts-expect-error Structural Promise results cannot escape the synchronous observer boundary.
 observe(observationOwner, count, structuralResult);
 // @ts-expect-error An explicitly declared observer cannot return an async result either.
-const asynchronousObserver: reactive.Observer<number, MinimalChild> = async () => {};
-void asynchronousObserver;
+assertType<reactive.Observer<number, MinimalChild>>(async () => {});
 // @ts-expect-error Explicit void cannot discard an asynchronous batch result.
 batch<void>(async () => {});
 // @ts-expect-error Explicit void cannot discard an asynchronous computed result.
@@ -241,8 +232,7 @@ frozenSignal.get = () => 2;
 // @ts-expect-error A computed signal is a frozen view of its node.
 computed(() => 1).subscribe = frozenSignal.subscribe;
 // Structural sources from other libraries remain valid Readable inputs.
-const structuralReadable: reactive.Readable<number> = {
+assertType<reactive.Readable<number>>({
   get: () => 1,
   subscribe: frozenSignal.subscribe,
-};
-void structuralReadable;
+});

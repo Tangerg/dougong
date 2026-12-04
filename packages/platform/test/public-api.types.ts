@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { expectTypeOf } from "vitest";
+import { assertType, expectTypeOf } from "vitest";
 import {
   createHost,
   definePlugin,
@@ -25,8 +25,7 @@ import {
 } from "@dougongjs/platform";
 
 // @ts-expect-error Denials must throw or reject so a false result cannot open admission.
-const invalidPolicy: Authorizer = () => false;
-void invalidPolicy;
+assertType<Authorizer>(() => false);
 
 const policy = {
   allowed: true,
@@ -35,10 +34,8 @@ const policy = {
   },
 };
 // @ts-expect-error An unbound method cannot require a receiver.
-const unbound: Authorizer = policy.check;
-const bound: Authorizer = policy.check.bind(policy);
-void unbound;
-void bound;
+assertType<Authorizer>(policy.check);
+assertType<Authorizer>(policy.check.bind(policy));
 
 expectTypeOf<PlatformSnapshot["registrations"][string]>().toEqualTypeOf<
   RegistrationSnapshot | undefined
@@ -51,14 +48,13 @@ expectTypeOf<ActivationBlocker["code"]>().toEqualTypeOf<
   | "REGISTRATION_CYCLE"
 >();
 // @ts-expect-error Module loading is deferred beyond the metadata preview.
-const loadingBlocker: ActivationBlocker["code"] = "MODULE_LOAD_FAILED";
+assertType<ActivationBlocker["code"]>("MODULE_LOAD_FAILED");
 // @ts-expect-error Module validation is deferred beyond the metadata preview.
-const validationBlocker: ActivationBlocker["code"] = "MODULE_INVALID";
+assertType<ActivationBlocker["code"]>("MODULE_INVALID");
 // @ts-expect-error Permission admission is deferred beyond the metadata preview.
-const permissionBlocker: ActivationBlocker["code"] = "PERMISSION_DENIED";
+assertType<ActivationBlocker["code"]>("PERMISSION_DENIED");
 // @ts-expect-error Command admission failures are not delivery dependency blockers.
-const busyBlocker: ActivationBlocker["code"] = "PLATFORM_BUSY";
-void [loadingBlocker, validationBlocker, permissionBlocker, busyBlocker];
+assertType<ActivationBlocker["code"]>("PLATFORM_BUSY");
 
 const plugin = definePlugin({ name: "types", setup() {} });
 // @ts-expect-error memoryLoader takes declarations produced by Core.
@@ -88,8 +84,7 @@ const artifact: Artifact<string> = platform.catalog.add({
   reference: "module",
 });
 
-const registrations: Promise<readonly [Registration<string>]> = platform.select([artifact]);
-void registrations;
+assertType<Promise<readonly [Registration<string>]>>(platform.select([artifact]));
 expectTypeOf(platform.select([])).toEqualTypeOf<Promise<readonly []>>();
 const artifacts: ReadonlyArray<Artifact<string>> = [artifact];
 expectTypeOf(platform.select(artifacts)).toEqualTypeOf<
@@ -141,8 +136,7 @@ importPlatform.catalog.add({
 });
 
 // @ts-expect-error A string Loader cannot accept arbitrary reference values.
-const unsafePlatform: Platform<unknown> = platform;
-void unsafePlatform;
+assertType<Platform<unknown>>(platform);
 
 platform.catalog.add({
   revision: "bad",
@@ -262,19 +256,18 @@ function inspectRegistrationSnapshot(
     expectTypeOf(current.error).toEqualTypeOf<ErrorSnapshot>();
   }
   for (const status of ["activating", "removing"] as const) {
-    const retained: RegistrationSnapshot = {
+    assertType<RegistrationSnapshot>({
       ...snapshot,
       status,
       execution: "running",
       error: failure,
-    };
-    const clear: RegistrationSnapshot = {
+    });
+    assertType<RegistrationSnapshot>({
       ...snapshot,
       status,
       execution: "running",
       error: undefined,
-    };
-    void [retained, clear];
+    });
   }
   const activeOrigin: ArtifactOrigin = {
     kind: "artifact",
@@ -289,8 +282,7 @@ function inspectRegistrationSnapshot(
     error: undefined,
   } as const;
   for (const execution of ["stopped", "running", "changing"] as const) {
-    const healthy: RegistrationSnapshot = { ...installed, execution };
-    void healthy;
+    assertType<RegistrationSnapshot>({ ...installed, execution });
   }
   const failed: RegistrationSnapshot = {
     ...snapshot,
@@ -313,88 +305,63 @@ function inspectRegistrationSnapshot(
     execution: "quarantined",
     error: failure,
   };
-  const quarantineWithoutOrigin: RegistrationSnapshot = {
+  assertType<RegistrationSnapshot>({
     ...quarantined,
     activeOrigin: undefined,
     error: undefined,
-  };
-  const executionWithoutOrigin: RegistrationSnapshot = { ...selected, activeOrigin: undefined };
-  const uncommitted: RegistrationSnapshot = {
+  });
+  assertType<RegistrationSnapshot>({ ...selected, activeOrigin: undefined });
+  assertType<RegistrationSnapshot>({
     ...selected,
     activeOrigin: undefined,
     execution: undefined,
-  };
-  void [
-    failed,
-    selected,
-    quarantined,
-    quarantineWithoutOrigin,
-    executionWithoutOrigin,
-    uncommitted,
-  ];
+  });
+  void [failed, selected, quarantined];
 
   // @ts-expect-error Failed snapshots always carry the recorded failure.
-  const missingError: RegistrationSnapshot = { ...failed, error: undefined };
+  assertType<RegistrationSnapshot>({ ...failed, error: undefined });
   // @ts-expect-error Healthy selections cannot retain an activation failure.
-  const selectedError: RegistrationSnapshot = { ...selected, error: failure };
+  assertType<RegistrationSnapshot>({ ...selected, error: failure });
   // @ts-expect-error An installed selection has no unresolved activation failure.
-  const installedError: RegistrationSnapshot = {
+  assertType<RegistrationSnapshot>({
     ...installed,
     execution: "running",
     error: failure,
-  };
+  });
   // @ts-expect-error A matching installed selection always has committed origin data.
-  const missingOrigin: RegistrationSnapshot = {
+  assertType<RegistrationSnapshot>({
     ...installed,
     execution: "running",
     activeOrigin: undefined,
-  };
+  });
   // @ts-expect-error A matching installed selection always has committed execution state.
-  const missingExecution: RegistrationSnapshot = { ...installed, execution: undefined };
+  assertType<RegistrationSnapshot>({ ...installed, execution: undefined });
   // @ts-expect-error Quarantined execution has its own Registration status.
-  const quarantinedInstallation: RegistrationSnapshot = { ...installed, execution: "quarantined" };
+  assertType<RegistrationSnapshot>({ ...installed, execution: "quarantined" });
   // @ts-expect-error Quarantined execution cannot retain selected status.
-  const quarantinedSelection: RegistrationSnapshot = { ...selected, execution: "quarantined" };
+  assertType<RegistrationSnapshot>({ ...selected, execution: "quarantined" });
   // @ts-expect-error Quarantined execution takes precedence over a recorded activation failure.
-  const quarantinedFailure: RegistrationSnapshot = { ...failed, execution: "quarantined" };
+  assertType<RegistrationSnapshot>({ ...failed, execution: "quarantined" });
   // @ts-expect-error Quarantined execution takes precedence over an activation operation.
-  const quarantinedActivation: RegistrationSnapshot = { ...quarantined, status: "activating" };
+  assertType<RegistrationSnapshot>({ ...quarantined, status: "activating" });
   // @ts-expect-error Quarantined execution takes precedence over a removal operation.
-  const quarantinedRemoval: RegistrationSnapshot = { ...quarantined, status: "removing" };
+  assertType<RegistrationSnapshot>({ ...quarantined, status: "removing" });
   // @ts-expect-error Quarantined status requires a quarantined Core execution.
-  const runningQuarantine: RegistrationSnapshot = { ...quarantined, execution: "running" };
+  assertType<RegistrationSnapshot>({ ...quarantined, execution: "running" });
   // @ts-expect-error An absent Core execution cannot be quarantined.
-  const uncommittedQuarantine: RegistrationSnapshot = {
+  assertType<RegistrationSnapshot>({
     ...quarantined,
     activeOrigin: undefined,
     execution: undefined,
-  };
+  });
   // @ts-expect-error An absent Core installation cannot supply a committed Artifact origin.
-  const originWithoutExecution: RegistrationSnapshot = { ...selected, execution: undefined };
+  assertType<RegistrationSnapshot>({ ...selected, execution: undefined });
   // @ts-expect-error Removed identities are absent from the current registration snapshot.
-  const removed: RegistrationSnapshot = { ...snapshot, status: "removed" };
+  assertType<RegistrationSnapshot>({ ...snapshot, status: "removed" });
   // @ts-expect-error A pending identity is not committed execution.
-  const pendingExecution: RegistrationSnapshot = { ...snapshot, execution: "pending" };
+  assertType<RegistrationSnapshot>({ ...snapshot, execution: "pending" });
   // @ts-expect-error A removed identity is not committed execution.
-  const removedExecution: RegistrationSnapshot = { ...snapshot, execution: "removed" };
-  void [
-    missingError,
-    selectedError,
-    installedError,
-    missingOrigin,
-    missingExecution,
-    quarantinedInstallation,
-    quarantinedSelection,
-    quarantinedFailure,
-    quarantinedActivation,
-    quarantinedRemoval,
-    runningQuarantine,
-    uncommittedQuarantine,
-    originWithoutExecution,
-    removed,
-    pendingExecution,
-    removedExecution,
-  ];
+  assertType<RegistrationSnapshot>({ ...snapshot, execution: "removed" });
 }
 void inspectRegistrationSnapshot;
 

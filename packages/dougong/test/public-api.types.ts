@@ -1,5 +1,5 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
-import { expectTypeOf } from "vitest";
+import { assertType, expectTypeOf } from "vitest";
 import * as core from "dougong";
 import {
   batchSnapshotNotifications,
@@ -82,12 +82,10 @@ type PlainOptional = {
   readonly service: core.Service<unknown>;
 };
 
-expectTypeOf<PlainService extends core.Service<unknown> ? true : false>().toEqualTypeOf<false>();
-expectTypeOf<
-  PlainOptional extends core.OptionalService<unknown> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<PlainService extends core.Requirement ? true : false>().toEqualTypeOf<false>();
-expectTypeOf<PlainOptional extends core.Requirement ? true : false>().toEqualTypeOf<false>();
+expectTypeOf<PlainService>().not.toExtend<core.Service<unknown>>();
+expectTypeOf<PlainOptional>().not.toExtend<core.OptionalService<unknown>>();
+expectTypeOf<PlainService>().not.toExtend<core.Requirement>();
+expectTypeOf<PlainOptional>().not.toExtend<core.Requirement>();
 // @ts-expect-error Requirement is an identity union, not a value-typed Contract.
 expectTypeOf<core.Requirement<string>>();
 
@@ -99,8 +97,8 @@ interface User extends Entity {
   readonly email: string;
 }
 
-expectTypeOf<core.Service<User>>().toMatchTypeOf<core.Requirement>();
-expectTypeOf<core.OptionalService<User>>().toMatchTypeOf<core.Requirement>();
+expectTypeOf<core.Service<User>>().toExtend<core.Requirement>();
+expectTypeOf<core.OptionalService<User>>().toExtend<core.Requirement>();
 expectTypeOf<core.Provisions>().toEqualTypeOf<
   Readonly<Record<string, Extract<core.Requirement, { readonly kind: "service" }>>>
 >();
@@ -109,47 +107,23 @@ expectTypeOf<core.ResolvedRequirement<core.Service<User>>>().toEqualTypeOf<User>
 expectTypeOf<core.ProvidedServices<{ readonly user: core.Service<User> }>>().toEqualTypeOf<{
   readonly user: User;
 }>();
-expectTypeOf<
-  core.Service<User> extends core.Service<Entity> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.Service<Entity> extends core.Service<User> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.ExtensionPoint<User> extends core.ExtensionPoint<Entity> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.ExtensionPoint<Entity> extends core.ExtensionPoint<User> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<core.Event<User> extends core.Event<Entity> ? true : false>().toEqualTypeOf<false>();
-expectTypeOf<core.Event<Entity> extends core.Event<User> ? true : false>().toEqualTypeOf<false>();
-expectTypeOf<
-  core.OptionalService<User> extends core.OptionalService<Entity> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.OptionalService<Entity> extends core.OptionalService<User> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.Contribution<User> extends core.Contribution<Entity> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.Contribution<Entity> extends core.Contribution<User> ? true : false
->().toEqualTypeOf<true>();
+expectTypeOf<core.Service<User>>().not.toExtend<core.Service<Entity>>();
+expectTypeOf<core.Service<Entity>>().not.toExtend<core.Service<User>>();
+expectTypeOf<core.ExtensionPoint<User>>().not.toExtend<core.ExtensionPoint<Entity>>();
+expectTypeOf<core.ExtensionPoint<Entity>>().not.toExtend<core.ExtensionPoint<User>>();
+expectTypeOf<core.Event<User>>().not.toExtend<core.Event<Entity>>();
+expectTypeOf<core.Event<Entity>>().not.toExtend<core.Event<User>>();
+expectTypeOf<core.OptionalService<User>>().not.toExtend<core.OptionalService<Entity>>();
+expectTypeOf<core.OptionalService<Entity>>().not.toExtend<core.OptionalService<User>>();
+expectTypeOf<core.Contribution<User>>().not.toExtend<core.Contribution<Entity>>();
+expectTypeOf<core.Contribution<Entity>>().toExtend<core.Contribution<User>>();
 expectTypeOf<ReturnType<core.ContributionView<User>["get"]>>().toEqualTypeOf<
   ReadonlyArray<string>
 >();
-expectTypeOf<
-  core.ContributionView<User> extends core.ContributionView<Entity> ? true : false
->().toEqualTypeOf<true>();
-expectTypeOf<
-  core.ContributionView<Entity> extends core.ContributionView<User> ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  SnapshotPublisher<User> extends SnapshotPublisher<Entity> ? true : false
->().toEqualTypeOf<true>();
-expectTypeOf<
-  SnapshotPublisher<Entity> extends SnapshotPublisher<User> ? true : false
->().toEqualTypeOf<false>();
+expectTypeOf<core.ContributionView<User>>().toExtend<core.ContributionView<Entity>>();
+expectTypeOf<core.ContributionView<Entity>>().not.toExtend<core.ContributionView<User>>();
+expectTypeOf<SnapshotPublisher<User>>().toExtend<SnapshotPublisher<Entity>>();
+expectTypeOf<SnapshotPublisher<Entity>>().not.toExtend<SnapshotPublisher<User>>();
 
 const CONFIGURATION = core.service<string>("surface/configuration");
 const configured = core.definePlugin({
@@ -163,9 +137,7 @@ const configured = core.definePlugin({
 });
 const plugins: readonly core.AnyPlugin[] = [configured];
 expectTypeOf(plugins[0]).toEqualTypeOf<core.AnyPlugin | undefined>();
-expectTypeOf<
-  core.AnyPlugin extends Parameters<typeof core.definePlugin>[0] ? true : false
->().toEqualTypeOf<false>();
+expectTypeOf<core.AnyPlugin>().not.toExtend<Parameters<typeof core.definePlugin>[0]>();
 
 const schema: StandardSchemaV1<string, number> = {
   "~standard": {
@@ -182,12 +154,8 @@ const parsed = core.definePlugin({
     void value.toFixed();
   },
 });
-expectTypeOf<
-  core.Installation<typeof parsed> extends core.Installation ? true : false
->().toEqualTypeOf<false>();
-expectTypeOf<
-  core.Installation extends core.Installation<typeof parsed> ? true : false
->().toEqualTypeOf<false>();
+expectTypeOf<core.Installation<typeof parsed>>().not.toExtend<core.Installation>();
+expectTypeOf<core.Installation>().not.toExtend<core.Installation<typeof parsed>>();
 function verifyIssuedIdentities(
   host: core.Host,
   change: core.ChangeSet,
@@ -207,7 +175,7 @@ function verifyIssuedIdentities(
 void verifyIssuedIdentities;
 
 type ManagedInstallation = Pick<core.Installation, "id" | "status" | "origin">;
-expectTypeOf<core.Installation<typeof parsed>>().toMatchTypeOf<ManagedInstallation>();
+expectTypeOf<core.Installation<typeof parsed>>().toExtend<ManagedInstallation>();
 // @ts-expect-error Installation's only parameter is its Plugin declaration.
 expectTypeOf<core.Installation<number>>();
 
@@ -369,12 +337,10 @@ const parsedBroadInput = core.definePlugin({
     expectTypeOf(configuration).toEqualTypeOf<number>();
   },
 });
-expectTypeOf<typeof parsed extends typeof parsedBroadInput ? true : false>().toEqualTypeOf<false>();
-expectTypeOf<
-  core.Plugin<number, {}, {}, string> extends core.Plugin<number, {}, {}, string | number>
-    ? true
-    : false
->().toEqualTypeOf<false>();
+expectTypeOf<typeof parsed>().not.toExtend<typeof parsedBroadInput>();
+expectTypeOf<core.Plugin<number, {}, {}, string>>().not.toExtend<
+  core.Plugin<number, {}, {}, string | number>
+>();
 
 function verifyOverlappingSchemaInputs(
   plugin: typeof parsed | typeof parsedBroadInput,
@@ -708,7 +674,7 @@ type NarrowLogger = {
   warn(message: string): void;
   error(message: string): void;
 };
-expectTypeOf<NarrowLogger extends core.Logger ? true : false>().toEqualTypeOf<false>();
+expectTypeOf<NarrowLogger>().not.toExtend<core.Logger>();
 
 function verifyLoggerReturns() {
   const synchronousMethod: () => void = () => undefined;
@@ -746,14 +712,14 @@ const verifyResultTypes = (lifetime: core.LifetimeContext, values: core.Contribu
   >();
 };
 void verifyResultTypes;
-expectTypeOf<core.ChildLifetime>().toMatchTypeOf<AsyncDisposable>();
+expectTypeOf<core.ChildLifetime>().toExtend<AsyncDisposable>();
 // @ts-expect-error An Instance's shutdown authority belongs to its Engine.
 expectTypeOf<core.LifetimeContext[typeof Symbol.asyncDispose]>();
 
 type NarrowLifetime = Omit<core.LifetimeContext, "child"> & {
   readonly child: (label: "known") => core.ChildLifetime;
 };
-expectTypeOf<NarrowLifetime extends core.LifetimeContext ? true : false>().toEqualTypeOf<false>();
+expectTypeOf<NarrowLifetime>().not.toExtend<core.LifetimeContext>();
 expectTypeOf<core.EventArguments<void>>().toEqualTypeOf<[payload?: void]>();
 
 const descriptiveSchema: StandardSchemaV1<string, number> & StandardJSONSchemaV1<string, number> = {
@@ -783,7 +749,7 @@ if (description.configuration.status === "available") {
 function verifyPluginDescriptorTypes() {
   type DescribedRequirement = core.PluginDescriptor["requires"][number];
 
-  const requirements: ReadonlyArray<DescribedRequirement> = [
+  assertType<ReadonlyArray<DescribedRequirement>>([
     { alias: "required", id: "description/required", kind: "service", optional: false },
     { alias: "optional", id: "description/optional", kind: "service", optional: true },
     {
@@ -792,15 +758,15 @@ function verifyPluginDescriptorTypes() {
       kind: "extensionPoint",
       optional: false,
     },
-  ];
+  ]);
 
   // @ts-expect-error Only Services can be optional requirements.
-  const optionalExtensionPoint: DescribedRequirement = {
+  assertType<DescribedRequirement>({
     alias: "invalid",
     id: "description/invalid",
     kind: "extensionPoint",
     optional: true,
-  };
+  });
 
   function readRequirement(requirement: DescribedRequirement) {
     if (requirement.kind === "extensionPoint") {
@@ -810,15 +776,11 @@ function verifyPluginDescriptorTypes() {
     }
   }
 
-  const absent: core.PluginConfigurationDescriptor = { status: "schemaAbsent" };
+  assertType<core.PluginConfigurationDescriptor>({ status: "schemaAbsent" });
   // @ts-expect-error Schema absence no longer claims that no configuration exists.
-  const obsolete: core.PluginConfigurationDescriptor = { status: "none" };
+  assertType<core.PluginConfigurationDescriptor>({ status: "none" });
 
-  void requirements;
-  void optionalExtensionPoint;
   void readRequirement;
-  void absent;
-  void obsolete;
 }
 void verifyPluginDescriptorTypes;
 
@@ -827,20 +789,18 @@ const plannedDeclaration: core.DeclarationSnapshot = {
   origin: undefined,
 };
 // @ts-expect-error Required Service bindings always identify their provider in an executable graph.
-const missingRequiredProvider: core.BindingReport = {
+assertType<core.BindingReport>({
   installation: "planned",
   contract: "planned/value",
   optional: false,
   provider: undefined,
-};
-const unresolvedOptionalProvider: core.BindingReport = {
+});
+assertType<core.BindingReport>({
   installation: "planned",
   contract: "planned/value",
   optional: true,
   provider: undefined,
-};
-void missingRequiredProvider;
-void unresolvedOptionalProvider;
+});
 
 function verifyBindingProvider(binding: core.BindingReport) {
   if (binding.optional) {
@@ -851,36 +811,31 @@ function verifyBindingProvider(binding: core.BindingReport) {
 }
 void verifyBindingProvider;
 
-const missingInstalledDeclaration: core.PlanOperation = {
+assertType<core.PlanOperation>({
   kind: "install",
   id: "planned",
   before: undefined,
   // @ts-expect-error Installation requires the declaration that will be installed.
   after: undefined,
-};
-const retainedRemovedDeclaration: core.PlanOperation = {
+});
+assertType<core.PlanOperation>({
   kind: "remove",
   id: "planned",
   before: plannedDeclaration,
   // @ts-expect-error Removal cannot have a declaration after the change.
   after: plannedDeclaration,
-};
+});
 type ChangedServices = Extract<core.InstallationImpact, { kind: "providerChanged" }>["services"];
 // @ts-expect-error Each changed binding identifies its Service.
-const missingChangedContract: ChangedServices = [{ provider: "provider" }];
+assertType<ChangedServices>([{ provider: "provider" }]);
 // @ts-expect-error A changed binding identifies at least one actual provider.
-const missingChangedProviders: ChangedServices = [{ contract: "planned/value" }];
-const providerOnDirectReason: core.InstallationImpact = {
+assertType<ChangedServices>([{ contract: "planned/value" }]);
+assertType<core.InstallationImpact>({
   installation: "planned",
   kind: "updated",
   // @ts-expect-error Direct declaration changes carry no indirect Service changes.
   services: [],
-};
-void missingInstalledDeclaration;
-void retainedRemovedDeclaration;
-void missingChangedContract;
-void missingChangedProviders;
-void providerOnDirectReason;
+});
 
 expectTypeOf<core.InstallationImpact["kind"]>().toEqualTypeOf<
   "installed" | "updated" | "removed" | "providerChanged"
@@ -1119,32 +1074,26 @@ function rejectUnprovenAcquisition<ResourceType extends core.Resource>(
 void rejectUnprovenAcquisition;
 
 const projectedError: core.ErrorSnapshot = { name: "Error", message: "release failed" };
-const registeredObligation: core.UnresolvedObligation = {
+assertType<core.UnresolvedObligation>({
   kind: "cleanup",
   id: 1,
   error: projectedError,
-};
-const shutdownObligation: core.UnresolvedObligation = {
+});
+assertType<core.UnresolvedObligation>({
   kind: "shutdown",
   error: projectedError,
-};
+});
 // @ts-expect-error A shutdown deadline has no ordinary registration identity.
-const inventedShutdownIdentity: core.UnresolvedObligation = {
+assertType<core.UnresolvedObligation>({
   kind: "shutdown",
   id: 0,
   error: projectedError,
-};
+});
 // @ts-expect-error A registered release obligation must retain its own identity.
-const missingRegistrationIdentity: core.UnresolvedObligation = {
+assertType<core.UnresolvedObligation>({
   kind: "cleanup",
   error: projectedError,
-};
-void [
-  registeredObligation,
-  shutdownObligation,
-  inventedShutdownIdentity,
-  missingRegistrationIdentity,
-];
+});
 
 function verifyObligationIdentity(obligation: core.UnresolvedObligation) {
   if (obligation.kind === "shutdown") {
@@ -1155,21 +1104,20 @@ function verifyObligationIdentity(obligation: core.UnresolvedObligation) {
 }
 void verifyObligationIdentity;
 
-const suppressionPair: core.ErrorSnapshot = {
+assertType<core.ErrorSnapshot>({
   name: "SuppressedError",
   message: "release failed while another error was pending",
   error: projectedError,
   suppressed: projectedError,
-};
+});
 // @ts-expect-error Suppression diagnostics always retain both failures.
-const missingSuppressed: core.ErrorSnapshot = { name: "Error", message: "", error: projectedError };
+assertType<core.ErrorSnapshot>({ name: "Error", message: "", error: projectedError });
 // @ts-expect-error The suppressed failure cannot exist without its paired primary failure.
-const missingPrimary: core.ErrorSnapshot = {
+assertType<core.ErrorSnapshot>({
   name: "Error",
   message: "",
   suppressed: projectedError,
-};
-void [suppressionPair, missingSuppressed, missingPrimary];
+});
 
 function verifySuppressionPair(snapshot: core.ErrorSnapshot) {
   if (snapshot.error !== undefined) {
@@ -1198,7 +1146,7 @@ const lifetimeSnapshot: core.LifetimeSnapshot = {
   unresolved: [],
   children: [],
 };
-const installationSnapshots: ReadonlyArray<core.InstallationSnapshot> = [
+assertType<ReadonlyArray<core.InstallationSnapshot>>([
   { ...installationSnapshotFields, status: "running", generation: 1, lifetime: lifetimeSnapshot },
   { ...installationSnapshotFields, status: "changing", generation: 1, lifetime: lifetimeSnapshot },
   { ...installationSnapshotFields, status: "changing", generation: undefined, lifetime: undefined },
@@ -1209,42 +1157,35 @@ const installationSnapshots: ReadonlyArray<core.InstallationSnapshot> = [
     generation: undefined,
     lifetime: undefined,
   },
-];
+]);
 // @ts-expect-error Running diagnostics always project an existing Instance.
-const missingRunningInstance: core.InstallationSnapshot = {
+assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   status: "running",
   generation: undefined,
   lifetime: undefined,
-};
+});
 // @ts-expect-error Generation and Lifetime must come from the same existing Instance.
-const partialChangingInstance: core.InstallationSnapshot = {
+assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   status: "changing",
   generation: 1,
   lifetime: undefined,
-};
-const pendingSnapshot: core.InstallationSnapshot = {
+});
+assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   // @ts-expect-error Pending identities are not members of the committed diagnostic collection.
   status: "pending",
   generation: undefined,
   lifetime: undefined,
-};
-const removedSnapshot: core.InstallationSnapshot = {
+});
+assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   // @ts-expect-error Removed identities are not members of the committed diagnostic collection.
   status: "removed",
   generation: undefined,
   lifetime: undefined,
-};
-void [
-  installationSnapshots,
-  missingRunningInstance,
-  partialChangingInstance,
-  pendingSnapshot,
-  removedSnapshot,
-];
+});
 
 function verifyInstallationSnapshot(snapshot: core.InstallationSnapshot) {
   if (snapshot.status === "running") {
@@ -1378,28 +1319,21 @@ function verifyPluginAuthoring() {
 
   function rejectStructuralBypasses() {
     // @ts-expect-error Authoring annotations have the same required declaration fields.
-    const missing: core.PluginAuthoring<void, { text: typeof text }> = {
+    assertType<core.PluginAuthoring<void, { text: typeof text }>>({
       name: "direct.requires",
       setup() {},
-    };
+    });
     // @ts-expect-error A direct annotation cannot invent a provision absent at runtime.
-    const provider: core.PluginAuthoring<void, {}, { text: typeof text }> = {
+    assertType<core.PluginAuthoring<void, {}, { text: typeof text }>>({
       name: "direct.provides",
       setup: () => ({ text: "text" }),
-    };
+    });
     // @ts-expect-error A direct annotation cannot independently choose declaration and output branches.
-    const uncertain: core.PluginAuthoring<
-      void,
-      {},
-      { text: typeof text } | { count: typeof count }
-    > = {
+    assertType<core.PluginAuthoring<void, {}, { text: typeof text } | { count: typeof count }>>({
       name: "direct.union",
       provides: { text },
       setup() {},
-    };
-    void missing;
-    void provider;
-    void uncertain;
+    });
   }
   void rejectStructuralBypasses;
 
@@ -1413,11 +1347,10 @@ function verifyPluginAuthoring() {
       setup: (_context, value) => ({ count: value + 1 }),
     });
     // @ts-expect-error Authoring annotations cannot erase the required transformation.
-    const declaration: core.PluginAuthoring<number, {}, {}, string> = {
+    assertType<core.PluginAuthoring<number, {}, {}, string>>({
       name: "direct.schema",
       setup() {},
-    };
-    void declaration;
+    });
   }
   void rejectInventedTransformations;
 
@@ -1477,7 +1410,7 @@ function verifyPluginAuthoring() {
           setup: () => ({ count: 1 }),
         });
   }
-  expectTypeOf<ReturnType<typeof defineSelectedPlugin>>().toMatchTypeOf<core.AnyPlugin>();
+  expectTypeOf<ReturnType<typeof defineSelectedPlugin>>().toExtend<core.AnyPlugin>();
 
   const dependent = core.definePlugin({
     name: "valid.dependencies",
@@ -1528,10 +1461,9 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   // @ts-expect-error A raw replacement still needs authoring proof when its input happens to match.
   change.replace(installation, { plugin: raw, configuration: 42 });
   // @ts-expect-error Only a captured declaration has an installable Plugin type.
-  const uncaptured: core.Plugin<number, {}, { count: typeof count }> = raw;
+  assertType<core.Plugin<number, {}, { count: typeof count }>>(raw);
   // @ts-expect-error Widening an unchecked literal cannot manufacture a captured declaration.
-  const erased: core.AnyPlugin = raw;
-  void [uncaptured, erased];
+  assertType<core.AnyPlugin>(raw);
 
   const wrongOutput = {
     name: "raw.output",
