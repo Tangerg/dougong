@@ -29,8 +29,7 @@ export interface CompositionState {
 
 // Planning sees whether the committed graph runs, never how execution reached that state.
 interface ChangeRequest {
-  readonly current: CompositionState;
-  readonly running: boolean;
+  readonly current: CompositionState & { readonly phase: "running" | "stopped" };
   readonly operations: ReadonlyArray<ChangeOperation>;
   readonly contracts: ContractRegistry;
   readonly validity: AbortSignal;
@@ -40,7 +39,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const { current, operations, contracts, validity } = request;
   if (!operations.length) {
     return {
-      report: describeChange(request, [], null, new Map()),
+      report: describeChange(current, [], null, new Map()),
       transition: null,
     };
   }
@@ -50,17 +49,17 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const graph = draft.direct.size
     ? await InstallationGraph.build(draft.declarations, contracts, validity)
     : current.graph;
-  const affected = current.graph.affectedByTransitionTo(graph, [...draft.direct.keys()]);
+  const affected = current.graph.affectedByTransitionTo(graph, draft.direct.keys());
   const transition: PreparedTransition = Object.freeze({
     intent: "change",
     groups: draft.groups,
     graph,
     affected,
-    previousLayers: request.running ? current.graph.layersFor(affected) : [],
-    candidateLayers: request.running ? graph.layersFor(affected) : [],
+    previousLayers: current.phase === "running" ? current.graph.layersFor(affected) : [],
+    candidateLayers: current.phase === "running" ? graph.layersFor(affected) : [],
   });
   return {
-    report: describeChange(request, planned, transition, draft.direct),
+    report: describeChange(current, planned, transition, draft.direct),
     transition,
   };
 }
@@ -201,13 +200,14 @@ class CompositionDraft {
 }
 
 function describeChange(
-  { current, running }: ChangeRequest,
+  current: ChangeRequest["current"],
   operations: ReadonlyArray<PlanOperation>,
   transition: PreparedTransition | null,
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): PlanReport {
   const graph = transition?.graph ?? current.graph;
   const affected = transition?.affected ?? new Set<InstallationRecord>();
+  const running = current.phase === "running";
   const candidates = running
     ? (transition?.candidateLayers.flat() ?? [])
     : Array.from(direct.keys()).filter((record) => graph.declarations.has(record));

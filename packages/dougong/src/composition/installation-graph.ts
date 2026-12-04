@@ -128,22 +128,18 @@ export class InstallationGraph {
   }
 
   // Use both graphs because replacing a Service affects both its old consumers and its new consumers.
-  affectedByTransitionTo(other: InstallationGraph, changed: ReadonlyArray<InstallationRecord>) {
-    const affected = new Set<InstallationRecord>();
-    this.#expand(changed, affected);
-    other.#expand(changed, affected);
-    return affected;
+  affectedByTransitionTo(other: InstallationGraph, changed: Iterable<InstallationRecord>) {
+    const previous = new Set(changed);
+    const next = new Set(previous);
+    this.#includeDependents(previous);
+    other.#includeDependents(next);
+    for (const record of next) previous.add(record);
+    return previous;
   }
 
-  #expand(changed: ReadonlyArray<InstallationRecord>, affected: Set<InstallationRecord>) {
-    const queue = [...changed];
-    const visited = new Set<InstallationRecord>();
-    for (let index = 0; index < queue.length; index++) {
-      const installation = queue[index]!;
-      if (visited.has(installation)) continue;
-      visited.add(installation);
-      affected.add(installation);
-      for (const dependent of this.#dependents.get(installation) ?? []) queue.push(dependent);
+  #includeDependents(affected: Set<InstallationRecord>) {
+    for (const record of affected) {
+      for (const dependent of this.#dependents.get(record) ?? []) affected.add(dependent);
     }
   }
 }

@@ -145,7 +145,6 @@ export class Engine {
       validity.throwIfAborted();
       const compiled = await compileChange({
         current,
-        running: current.phase === "running",
         operations,
         contracts: this.#contracts,
         validity,
