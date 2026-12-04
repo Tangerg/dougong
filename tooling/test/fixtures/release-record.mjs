@@ -3,36 +3,13 @@ import filesystem, { appendFileSync, readFileSync, writeFileSync } from "node:fs
 import { syncBuiltinESMExports } from "node:module";
 import { join, resolve } from "node:path";
 import { inspectReleaseRepository } from "../../release/release-repository.mjs";
-import { versionedManifest } from "../../release/release-request.mjs";
+import { ReleaseRequest } from "../../release/release-request.mjs";
 import { ReleaseSession } from "../../release/release-session.mjs";
 import { installReleaseFixture } from "../release-command-fixture.mjs";
 
-const scenario = process.argv[2];
-const version = "1.1.0";
+const scenario = process.env.DOUGONG_RECORD_SCENARIO;
 const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
-const packages = ["reactive", "dougong", "platform"].map((name) => {
-  const directory = `packages/${name}`;
-  const original = readFileSync(join(directory, "package.json"));
-  return {
-    directory,
-    name,
-    original,
-    currentVersion: "1.0.0",
-    versioned: versionedManifest(original, version),
-  };
-});
-const request = {
-  version,
-  packages,
-  manifestFiles: packages.map(({ directory }) => `${directory}/package.json`),
-  resumeCommand: "fixture",
-  assertVersionedManifests() {
-    for (const { directory, versioned } of packages) {
-      if (!readFileSync(join(directory, "package.json")).equals(versioned))
-        throw new Error("Fixture manifest changed");
-    }
-  },
-};
+const request = new ReleaseRequest();
 const session = new ReleaseSession();
 const observation = {};
 const observeIndex = () => {
@@ -40,7 +17,7 @@ const observeIndex = () => {
 };
 try {
   const repository = await inspectReleaseRepository(session, request);
-  session.replaceManifests(packages, repository.source);
+  session.replaceManifests(request.packages, repository.source);
   if (
     ["after-effect-failure", "readback-failure", "head-after-record", "ref-after-record"].includes(
       scenario,

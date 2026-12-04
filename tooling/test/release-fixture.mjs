@@ -9,7 +9,7 @@ export const releaseTestTimeout = 30_000;
 
 export async function executeRelease(
   commandArguments,
-  { stage = "single attempt", cwd: workingDirectory, env: environment },
+  { stage = "single attempt", cwd: workingDirectory, env: environment, expectedSignal },
 ) {
   let execution;
   let output;
@@ -29,6 +29,15 @@ export async function executeRelease(
   const { stdout = "", stderr = "" } = output;
   const status = execution?.child?.exitCode ?? null;
   const killed = execution?.child?.killed ?? false;
+  const signal = execution?.child?.signalCode ?? null;
+  if (
+    expectedSignal &&
+    !killed &&
+    status === null &&
+    signal === expectedSignal &&
+    failure?.signal === signal
+  )
+    return { status, signal, stdout, stderr };
   // A signal handler can exit normally after the timeout has killed the command.
   if (killed || (failure && typeof failure.code !== "number")) {
     const diagnostics = {

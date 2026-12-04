@@ -24,11 +24,14 @@ import {
 import { cleanReleaseGit, installReleaseFixture } from "../release-command-fixture.mjs";
 
 const workspace = process.cwd();
-const visibility = process.env.DOUGONG_RELEASE_VISIBILITY;
-const readMilliseconds = Number(process.env.DOUGONG_RELEASE_READ_MILLISECONDS ?? 0);
-const tagReadMilliseconds = Number(process.env.DOUGONG_RELEASE_TAG_READ_MILLISECONDS ?? 0);
-const terminationBoundary = process.env.DOUGONG_RELEASE_TERMINATION_BOUNDARY ?? "registry-wait";
-const terminationSignal = process.env.DOUGONG_RELEASE_TERMINATION_SIGNAL;
+const scenario = JSON.parse(process.env.DOUGONG_RELEASE_FIXTURE);
+const {
+  visibility,
+  registryReadMilliseconds: readMilliseconds,
+  registryTagReadMilliseconds: tagReadMilliseconds,
+  terminationBoundary,
+  terminationSignal,
+} = scenario;
 const nativeDelay = timers.setTimeout;
 const nativeSetTimeout = commandTimers.setTimeout;
 const nativeClearTimeout = commandTimers.clearTimeout;
@@ -149,7 +152,7 @@ function signalProbe(execute, options, boundary) {
         workspace,
         stage,
         boundary,
-        descendant: process.env.DOUGONG_RELEASE_SIGNAL_DESCENDANT === "true",
+        descendant: scenario.signalDescendant,
       }),
     ],
     options,
@@ -159,8 +162,8 @@ function signalProbe(execute, options, boundary) {
 installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) => {
   if (commandDeadlines.size > 1) throw new Error("Release commands must share one active deadline");
   const timeoutMilliseconds = commandDeadlines.values().next().value;
-  const race = process.env.DOUGONG_RELEASE_CONCURRENT_EDIT;
-  const git = process.env.DOUGONG_RELEASE_REAL_GIT;
+  const race = scenario.concurrentEdit;
+  const git = scenario.realGit;
   if (race && git && !injected) {
     const runGit = (...commandArguments) => {
       const result = nativeSpawn(git, commandArguments, { cwd: workspace, stdio: "pipe" });
@@ -281,20 +284,20 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
     }
     if (
       terminationRequested &&
-      process.env.DOUGONG_RELEASE_FAIL_RESTORATION_SOURCE_QUERY === "true" &&
+      scenario.failRestorationSourceQuery &&
       commandArguments[0] === "rev-parse"
     ) {
       return { status: 1, stderr: "Fixture restoration source query failed" };
     }
-    if (process.env.DOUGONG_RELEASE_REAL_GIT) {
+    if (scenario.realGit) {
       const interrupt =
         (recording || (commandArguments[0] === "diff" && commandArguments.includes("--cached"))) &&
-        commandArguments[0] === process.env.DOUGONG_RELEASE_INTERRUPT;
-      if (interrupt && process.env.DOUGONG_RELEASE_INTERRUPT_AFTER !== "true") {
+        commandArguments[0] === scenario.interruptAt;
+      if (interrupt && !scenario.interruptAfter) {
         return { status: 1 };
       }
       const result = nativeSpawn(
-        process.env.DOUGONG_RELEASE_REAL_GIT,
+        scenario.realGit,
         [...options.gitConfigurationArguments, ...commandArguments],
         { ...options, stdio: "pipe" },
       );
@@ -310,7 +313,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
         ++sourceComparisons === 2
       ) {
         const git = (args, directory = workspace) => {
-          const result = nativeSpawn(process.env.DOUGONG_RELEASE_REAL_GIT, args, {
+          const result = nativeSpawn(scenario.realGit, args, {
             cwd: directory,
             stdio: ["ignore", "pipe", "pipe"],
             encoding: "utf8",
@@ -376,8 +379,8 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
     if (name === "pnpm") {
       if (commandArguments.length !== 3 || commandArguments[1] !== "--pack-destination")
         process.exit(99);
-      if (process.env.DOUGONG_RELEASE_REAL_PNPM) {
-        return nativeSpawn(process.env.DOUGONG_RELEASE_REAL_PNPM, commandArguments, {
+      if (scenario.pnpm) {
+        return nativeSpawn(scenario.pnpm, commandArguments, {
           ...options,
           stdio: "pipe",
           env: { ...process.env, ...options.env, COREPACK_ENABLE_NETWORK: "0" },
@@ -390,7 +393,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
       const manifestPath = join(source, "package/package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
       if (basename(options.cwd) === "dougong") {
-        Object.assign(manifest, JSON.parse(process.env.DOUGONG_RELEASE_PACKED_OVERRIDES));
+        Object.assign(manifest, scenario.packedOverrides);
       }
       writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
     } else {
@@ -413,10 +416,9 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
       }
     }
     const archive = join(stage, basename(name === "pnpm" ? options.cwd : source) + ".tgz");
-    const prefix = name === "npm" ? process.env.DOUGONG_RELEASE_PUBLISHED_ARCHIVE_PREFIX : "";
     const packed = nativeSpawn(
       "tar",
-      ["-czf", archive, "-C", source, "--", ...readdirSync(source).map((entry) => prefix + entry)],
+      ["-czf", archive, "-C", source, "--", ...readdirSync(source)],
       { stdio: "pipe", env: { ...process.env, COPYFILE_DISABLE: "1" } },
     );
     if (packed.error || packed.status !== 0) process.exit(99);
@@ -493,7 +495,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
       return declaration.name === manifest.name;
     });
     if (!directory) return { status: 1, stderr: "Unknown package identity" };
-    if (directory === process.env.DOUGONG_RELEASE_PUBLISH_FAILURE) {
+    if (directory === scenario.publishFailure) {
       return { status: 1, stderr: "Fixture publication failed" };
     }
     const reference = `${manifest.name}@${manifest.version}`;
@@ -520,7 +522,7 @@ installReleaseFixture((name, commandArguments, options, nativeSpawn, execute) =>
   }
 
   if (name === "npm" && commandArguments[0] === "whoami") {
-    const oversized = process.env.DOUGONG_RELEASE_OVERSIZED_IDENTITY === "true";
+    const oversized = scenario.oversizedIdentity;
     return { status: 0, stdout: oversized ? "x".repeat(2 ** 21) : "fixture" };
   }
   process.exit(99);

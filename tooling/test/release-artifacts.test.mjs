@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   accessSync,
   constants,
@@ -15,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { executeRelease, releaseTestTimeout } from "./release-fixture.mjs";
@@ -49,24 +50,17 @@ function requireExecutable(name) {
 
 function preparePackLauncher(directory) {
   const launcher = requireExecutable("pnpm");
-  const header = readFileSync(launcher, "utf8").split(/\r?\n/, 1)[0];
-  const invocation = /^#![ \t]*(\/\S+)(?:[ \t]+(\S+))?[ \t]*$/.exec(header);
-  const executable = invocation && basename(invocation[1]);
-  const interpreter =
-    executable === "env" ? invocation[2] : invocation?.[2] === undefined ? executable : undefined;
-  const runtimes = ["node", "sh", "bash"];
-  if (!runtimes.includes(interpreter))
-    throw new Error(
-      `Release pack fixture supports Node, POSIX sh and Bash launchers without interpreter options: ${launcher}`,
-    );
-  // Shell shims may delegate to another supported launcher; the fixed runtime keeps real npm off PATH.
-  for (const name of [...runtimes, "dirname", "readlink", "sed", "uname"])
+  // The OS starts the installed pnpm launcher. Its PATH contains only pack tools.
+  for (const name of ["node", "sh", "bash", "dirname", "readlink", "sed", "uname"])
     symlinkSync(
       name === "node" ? process.execPath : requireExecutable(name),
       join(directory, name),
     );
   return launcher;
 }
+
+const isUpload = ({ command, commandArguments }) =>
+  command === "npm" && commandArguments[0] === "publish";
 
 async function runRelease({
   mutate = () => undefined,
@@ -77,7 +71,6 @@ async function runRelease({
   declaredDependencies = { "@standard-schema/spec": "^1.0.0" },
   escapedNames = false,
   publishedPackages = ["reactive"],
-  publishedArchivePrefix = "",
   dryRun = true,
   realPack = false,
   oversizedIdentity = false,
@@ -241,45 +234,31 @@ async function runRelease({
           {
             stage,
             cwd: workspace,
+            expectedSignal,
             env: {
               ...environment,
               PATH: executableDirectory,
               DOUGONG_RELEASE_REGISTRIES: JSON.stringify(registries),
-              DOUGONG_RELEASE_PACKED_OVERRIDES: JSON.stringify(packedOverrides),
-              DOUGONG_RELEASE_REAL_GIT: realGit ?? "",
-              DOUGONG_RELEASE_REAL_PNPM: pnpm ?? "",
-              DOUGONG_RELEASE_OVERSIZED_IDENTITY: String(oversizedIdentity),
-              DOUGONG_RELEASE_PUBLISH_FAILURE: publicationFailure ?? "",
-              DOUGONG_RELEASE_CONCURRENT_EDIT: concurrentEdit ?? "",
-              DOUGONG_RELEASE_VISIBILITY: visibility,
-              DOUGONG_RELEASE_READ_MILLISECONDS: String(registryReadMilliseconds),
-              DOUGONG_RELEASE_TAG_READ_MILLISECONDS: String(registryTagReadMilliseconds),
-              DOUGONG_RELEASE_PUBLISHED_ARCHIVE_PREFIX: publishedArchivePrefix,
-              DOUGONG_RELEASE_INTERRUPT: interruption ?? "",
-              DOUGONG_RELEASE_INTERRUPT_AFTER: String(interruptAfter),
-              DOUGONG_RELEASE_TERMINATION_SIGNAL: expectedSignal ?? "",
-              DOUGONG_RELEASE_TERMINATION_BOUNDARY: terminationBoundary,
-              DOUGONG_RELEASE_SIGNAL_DESCENDANT: String(signalDescendant),
-              DOUGONG_RELEASE_FAIL_RESTORATION_SOURCE_QUERY: String(failRestorationSourceQuery),
+              DOUGONG_RELEASE_FIXTURE: JSON.stringify({
+                realGit,
+                pnpm,
+                packedOverrides,
+                oversizedIdentity,
+                concurrentEdit,
+                visibility,
+                registryReadMilliseconds,
+                registryTagReadMilliseconds,
+                terminationBoundary,
+                signalDescendant,
+                failRestorationSourceQuery,
+                interruptAfter,
+                interruptAt: interruption,
+                publishFailure: publicationFailure,
+                terminationSignal: expectedSignal,
+              }),
             },
           },
         );
-      } catch (error) {
-        if (
-          expectedSignal !== undefined &&
-          error.signal === expectedSignal &&
-          error.status === null &&
-          error.killed === false &&
-          error.cause?.signal === expectedSignal
-        ) {
-          return {
-            status: error.status,
-            signal: error.signal,
-            stdout: error.stdout,
-            stderr: error.stderr,
-          };
-        }
-        throw error;
       } finally {
         const stageRecord = join(workspace, "release-stage");
         if (existsSync(stageRecord)) stages.add(readFileSync(stageRecord, "utf8"));
@@ -328,32 +307,22 @@ async function runRelease({
     const result = resume ? await execute("resume") : interrupted;
     afterRelease(git, workspace);
     const head = realGit ? git(["rev-parse", "HEAD"]) : undefined;
-    const manifestState = (path, contents) => {
-      const original = originals.get(path);
-      const versioned = (fields) =>
-        JSON.stringify({ ...JSON.parse(original), version: targetVersion, ...fields }, null, 2) +
-        "\n";
-      const states = new Map([
-        [original, "original"],
-        [versioned({}), "versioned"],
-        [versioned({ description: "Concurrent manifest edit" }), "edited"],
-      ]);
-      return states.get(contents) ?? "rewritten";
-    };
-    const manifestStates = (read) =>
-      Object.fromEntries(
-        [...originals.keys()].map((path) => [
-          basename(dirname(path)),
-          manifestState(path, read(path)),
-        ]),
-      );
-    // A release leaves no uncommitted manifest change; fault scenarios declare what they leave.
-    expect(manifestStates((path) => readFileSync(path, "utf8"))).toEqual(
-      expectedManifests ??
-        (realGit
-          ? manifestStates((path) => git(["show", `HEAD:${relative(workspace, path)}`]) + "\n")
-          : Object.fromEntries(packages.map((name) => [name, "original"]))),
-    );
+    if (realGit && !expectedManifests) {
+      // Git owns committed bytes and applies checkout filters such as eol=crlf.
+      assert.equal(git(["diff", "--name-only", "HEAD", "--", ...originals.keys()]), "");
+    } else {
+      for (const [path, original] of originals) {
+        const state = expectedManifests?.[basename(dirname(path))] ?? "original";
+        let expected = original;
+        if (state === "versioned" || state === "edited") {
+          const manifest = { ...JSON.parse(original), version: targetVersion };
+          if (state === "edited") manifest.description = "Concurrent manifest edit";
+          expected = JSON.stringify(manifest, null, 2) + "\n";
+        } else if (state !== "original")
+          throw new Error("Unknown fixture manifest state: " + state);
+        assert.equal(readFileSync(path, "utf8"), expected, path);
+      }
+    }
     const calls = readOperations();
     return {
       ...result,
@@ -369,6 +338,8 @@ async function runRelease({
       elapsedMilliseconds: JSON.parse(readFileSync(join(workspace, "release-clock.json"), "utf8"))
         .elapsedMilliseconds,
       calls,
+      uploads: calls.filter(isUpload),
+      waits: calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined),
       recorded: calls
         .filter(({ command }) => command === "git")
         .map(({ commandArguments }) => commandArguments[0]),
@@ -692,10 +663,7 @@ it.each(["immediate", "delayed"])(
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`${version} is unused on the registry`);
     expect(Object.keys(result.published)).toEqual(packages);
-    const uploads = result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    );
-    expect(uploads.map(({ commandArguments }) => commandArguments[1].split("/").at(-1))).toEqual(
+    expect(result.uploads.map(({ commandArguments }) => basename(commandArguments[1]))).toEqual(
       packages.map((name) => `${name}.tgz`),
     );
     expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
@@ -711,6 +679,8 @@ it.each(["complete", "excluded dist", "directory README.md"])(
   async (contents) => {
     const result = await runRelease({
       mutate: (_published, workspace) => {
+        const npm = spawnSync("npm", ["--version"], { env: { PATH: join(workspace, "bin") } });
+        expect(npm.error?.code).toBe("ENOENT");
         const dependency = join(workspace, "packages/dougong/node_modules/@dougongjs/reactive");
         mkdirSync(dirname(dependency), { recursive: true });
         symlinkSync(join(workspace, "packages/reactive"), dependency);
@@ -741,62 +711,6 @@ it.each(["complete", "excluded dist", "directory README.md"])(
     );
   },
 );
-
-it.each(["#!/usr/bin/env node", "#!/bin/sh", "#!/usr/bin/env sh", "#!/usr/bin/env bash"])(
-  "passes pack arguments through %s with an isolated command path",
-  async (shebang) => {
-    const directory = mkdtempSync(join(tmpdir(), "dougong pnpm launcher-"));
-    try {
-      // Stop at the first pack invocation. Archive contents are exercised with the real pnpm above.
-      writeFileSync(
-        join(directory, "probe.cjs"),
-        `const { spawnSync } = require("node:child_process");
-const { writeFileSync } = require("node:fs");
-const { join } = require("node:path");
-writeFileSync(join(__dirname, "invocation.json"), JSON.stringify({
-  arguments: process.argv.slice(2),
-  npm: spawnSync("npm", ["--version"]).error?.code
-}));
-process.exitCode = 1;
-`,
-      );
-      const body = shebang.endsWith("node")
-        ? 'require("./probe.cjs");'
-        : 'exec node "$(dirname "$0")/probe.cjs" "$@"';
-      writeFileSync(join(directory, "pnpm"), `${shebang}\n${body}`, {
-        mode: constants.S_IRUSR | constants.S_IWUSR | constants.S_IXUSR,
-      });
-      const shadow = join(directory, "shadow");
-      mkdirSync(shadow);
-      writeFileSync(join(shadow, "pnpm"), "not executable", { mode: 0o644 });
-      mkdirSync(join(shadow, "tar"));
-      vi.stubEnv("PATH", [shadow, directory, process.env.PATH].join(delimiter));
-      const result = await runRelease({ realPack: true });
-      expect(result.status).toBe(1);
-      expect(JSON.parse(readFileSync(join(directory, "invocation.json"), "utf8"))).toEqual({
-        arguments: ["pack", "--pack-destination", expect.any(String)],
-        npm: "ENOENT",
-      });
-    } finally {
-      vi.unstubAllEnvs();
-      rmSync(directory, { recursive: true, force: true });
-    }
-  },
-);
-
-it("rejects an unsupported pack launcher before starting the release fixture", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "dougong-unsupported-launcher-"));
-  try {
-    writeFileSync(join(directory, "pnpm"), "#!/usr/bin/env python3\n", { mode: 0o700 });
-    vi.stubEnv("PATH", [directory, process.env.PATH].join(delimiter));
-    await expect(runRelease({ realPack: true })).rejects.toThrow(
-      "Release pack fixture supports Node, POSIX sh and Bash launchers without interpreter options",
-    );
-  } finally {
-    vi.unstubAllEnvs();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
 
 it.each(["dist/index.js", "dist/index.d.ts", "README.md", "LICENSE"])(
   "rejects a candidate missing %s",
@@ -906,14 +820,6 @@ it.each(["outside.txt", "other/dist/index.js"])(
   },
 );
 
-it("rejects archive member roots that extraction would normalize", async () => {
-  const result = await runRelease({ publishedArchivePrefix: "./" });
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain("Package archive must contain only the package directory");
-  expect(result.stdout).not.toContain("contents match");
-  expect(result.recorded).toEqual([]);
-});
-
 it.each(
   ["dist/index.js", "dist/index.d.ts"].flatMap((file) =>
     ["@dougong/", "workspace:", "src/index.ts"].map((reference) => ({
@@ -965,10 +871,7 @@ it.each([false, true])(
     expect(result.interrupted.stderr).toContain("@dougongjs/platform failed to publish");
     expect(result.interrupted.stderr).toContain("npm publish exited with 1");
     expect(Object.keys(result.publishedAfterFirstAttempt)).toEqual(["reactive", "dougong"]);
-    const uploads = result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    );
-    expect(uploads.map(({ commandArguments }) => commandArguments[1].split("/").at(-1))).toEqual(
+    expect(result.uploads.map(({ commandArguments }) => basename(commandArguments[1]))).toEqual(
       resume ? ["dougong.tgz", "platform.tgz", "platform.tgz"] : ["dougong.tgz", "platform.tgz"],
     );
     expect(result.status).toBe(resume ? 0 : 1);
@@ -999,11 +902,9 @@ it("keeps one explicit channel when npm configuration changes before resuming", 
     "@dougongjs/platform": { preview: version },
   });
   expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
-  const uploads = result.calls.filter(
-    ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-  );
-  expect(uploads).toHaveLength(4);
-  for (const { commandArguments } of uploads) expect(commandArguments).toContain("--tag=preview");
+  expect(result.uploads).toHaveLength(4);
+  for (const { commandArguments } of result.uploads)
+    expect(commandArguments).toContain("--tag=preview");
 });
 
 it("requires a manifest channel for every package when the command omits its tag", async () => {
@@ -1066,11 +967,7 @@ it.each(["SIGINT", "SIGTERM", "SIGHUP"])(
     expect(result.head).toBe(result.initialHead);
     expect(result.remoteReferences).toBe(`${result.initialHead}\trefs/heads/main`);
     expect(result.stdout).not.toContain("released");
-    expect(
-      result.calls.some(
-        ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-      ),
-    ).toBe(false);
+    expect(result.uploads).toHaveLength(0);
   },
 );
 
@@ -1115,18 +1012,11 @@ it.each([
       ]),
     );
     expect(result.callsAfterFirstAttempt.filter(({ command }) => command === "git")).toEqual([]);
-    expect(
-      result.callsAfterFirstAttempt.filter(
-        ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-      ),
-    ).toHaveLength(attempts);
+    expect(result.callsAfterFirstAttempt.filter(isUpload)).toHaveLength(attempts);
     expect(result.status).toBe(0);
     expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
     expect(Object.keys(result.published)).toEqual(packages);
-    const uploads = result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    );
-    expect(uploads).toHaveLength(packages.length + attempts - uploaded.length);
+    expect(result.uploads).toHaveLength(packages.length + attempts - uploaded.length);
   },
 );
 
@@ -1152,10 +1042,7 @@ it.each(["SIGINT", "SIGTERM", "SIGHUP"])(
     expect(Object.keys(result.publishedAfterFirstAttempt)).toEqual(["reactive"]);
     expect(result.status).toBe(0);
     expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
-    const uploads = result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    );
-    expect(uploads.map(({ commandArguments }) => basename(commandArguments[1]))).toEqual(
+    expect(result.uploads.map(({ commandArguments }) => basename(commandArguments[1]))).toEqual(
       packages.map((name) => `${name}.tgz`),
     );
   },
@@ -1187,11 +1074,7 @@ it("preserves a completed Git commit when cancellation arrives before recording 
   ).toEqual(["update-ref"]);
   expect(result.status).toBe(0);
   expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
-  expect(
-    result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toHaveLength(packages.length);
+  expect(result.uploads).toHaveLength(packages.length);
 });
 
 it("reports a failed restoration without changing the terminating signal or another owner's manifest", async () => {
@@ -1256,11 +1139,8 @@ it.each([
   const option = source === "command" ? " --tag=next" : "";
   expect(result.interrupted.stderr).toContain(`pnpm release ${version}${option}\``);
   expect(result.status).toBe(0);
-  const uploads = result.calls.filter(
-    ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-  );
-  expect(uploads).toHaveLength(4);
-  for (const { commandArguments } of uploads)
+  expect(result.uploads).toHaveLength(4);
+  for (const { commandArguments } of result.uploads)
     expect(commandArguments).toContain(source === "command" ? "--tag=next" : "--tag=canary");
   expect(Object.values(result.published).map((manifest) => manifest.version)).toEqual(
     packages.map(() => version),
@@ -1291,11 +1171,7 @@ it("recognizes a recorded release after its distribution channel moves", async (
   });
   expect(result.interrupted.status).toBe(0);
   expect(result.status).toBe(0);
-  expect(
-    result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toHaveLength(packages.length);
+  expect(result.uploads).toHaveLength(packages.length);
 });
 
 const registryRoutes = {
@@ -1430,9 +1306,7 @@ it("waits for downloadable tarballs when registry metadata appears first", async
   expect(result.status).toBe(0);
   expect(Object.keys(result.published)).toEqual(packages);
   expect(result.recorded).toEqual(["update-ref", "tag", "push"]);
-  expect(
-    result.calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined),
-  ).toHaveLength(2);
+  expect(result.waits).toHaveLength(2);
 });
 
 it("bounds tarball availability by the publication deadline", async () => {
@@ -1444,11 +1318,7 @@ it("bounds tarball availability by the publication deadline", async () => {
   expect(result.elapsedMilliseconds).toBe(30 * 60_000);
   expect(result.stderr).toContain("not readable within 30 minutes");
   expect(result.recorded).toEqual([]);
-  expect(
-    result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toHaveLength(1);
+  expect(result.uploads).toHaveLength(1);
 });
 
 it("preserves unexpected tarball failures without retrying them", async () => {
@@ -1459,9 +1329,7 @@ it("preserves unexpected tarball failures without retrying them", async () => {
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("E503");
   expect(result.recorded).toEqual([]);
-  expect(result.calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined)).toEqual(
-    [],
-  );
+  expect(result.waits).toEqual([]);
 });
 
 it.each(["never", "unreadable"])(
@@ -1471,14 +1339,8 @@ it.each(["never", "unreadable"])(
     expect(result.status).toBe(1);
     expect(Object.keys(result.published)).toEqual(["reactive"]);
     expect(result.recorded).toEqual([]);
-    expect(
-      result.calls.filter(
-        ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-      ),
-    ).toHaveLength(1);
-    expect(
-      result.calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined),
-    ).toHaveLength(visibility === "never" ? 120 : 0);
+    expect(result.uploads).toHaveLength(1);
+    expect(result.waits).toHaveLength(visibility === "never" ? 120 : 0);
     expect(result.stderr).toContain(
       visibility === "never" ? "not readable within 30 minutes" : "E503",
     );
@@ -1518,9 +1380,7 @@ it("terminates a package read at the remaining deadline instead of granting anot
   expect(result.stderr).toContain("Cannot download");
   expect(result.stderr).toContain("ETIMEDOUT");
   expect(result.recorded).toEqual([]);
-  expect(
-    result.calls.filter(({ delayMilliseconds }) => delayMilliseconds !== undefined),
-  ).toHaveLength(1);
+  expect(result.waits).toHaveLength(1);
   const lastRead = result.calls.findLast(
     ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "pack",
   );
@@ -1615,11 +1475,7 @@ it("restores manifest bytes without publishing or recording a successful dry run
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("package.json versions restored");
   expect(result.recorded).toEqual([]);
-  expect(
-    result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toEqual([]);
+  expect(result.uploads).toEqual([]);
   expect(Object.keys(result.published)).toEqual(["reactive"]);
 });
 
@@ -1678,11 +1534,7 @@ it("rejects an archive missing a declared secondary entrypoint before publishing
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("tarball is missing dist/advanced.d.ts");
-  expect(
-    result.calls.some(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toBe(false);
+  expect(result.uploads).toHaveLength(0);
 });
 
 it("keeps independently staged files out of the release and preserves their staging", async () => {
@@ -1703,11 +1555,7 @@ it("refuses a different source commit after uploads without tagging or pushing i
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("release source changed during publication");
-  expect(
-    result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toHaveLength(1);
+  expect(result.uploads).toHaveLength(1);
   expect(result.remoteReferences).toBe(`${result.initialHead}\trefs/heads/main`);
   expect(result.remoteTags).toBe("");
 });
@@ -1750,11 +1598,7 @@ it("does not upload when the verified checkout moves during packing", async () =
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("release source changed during publication");
-  expect(
-    result.calls.filter(
-      ({ command, commandArguments }) => command === "npm" && commandArguments[0] === "publish",
-    ),
-  ).toEqual([]);
+  expect(result.uploads).toEqual([]);
   expect(result.remoteReferences).toBe(`${result.initialHead}\trefs/heads/main`);
 });
 

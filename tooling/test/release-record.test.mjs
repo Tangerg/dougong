@@ -57,17 +57,14 @@ async function recordRelease(scenario, inspect) {
     git(["clone", "--bare", workspace, remote]);
     git(["remote", "add", "origin", remote]);
     writeFileSync(join(workspace, ".git/info/exclude"), "/record-observation.json\n");
-    let result;
-    try {
-      result = await executeRelease([fixture, scenario], { cwd: workspace, env: environment });
-    } catch (error) {
-      if (
-        !(scenario === "cancel-before-record" && error.signal === "SIGTERM") &&
-        !(scenario === "cancel-during-record" && error.signal === "SIGINT")
-      )
-        throw error;
-      result = { status: error.status, signal: error.signal, stderr: error.stderr };
-    }
+    const expectedSignal = { "cancel-before-record": "SIGTERM", "cancel-during-record": "SIGINT" }[
+      scenario
+    ];
+    const result = await executeRelease([fixture, "1.1.0", "--tag=latest"], {
+      cwd: workspace,
+      env: { ...environment, DOUGONG_RECORD_SCENARIO: scenario },
+      expectedSignal,
+    });
     const observation = JSON.parse(
       readFileSync(join(workspace, "record-observation.json"), "utf8"),
     );
