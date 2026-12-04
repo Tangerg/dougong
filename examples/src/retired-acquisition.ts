@@ -1,5 +1,5 @@
 import { asyncDisposeSymbol, type LifetimeContext } from "dougong";
-import { abandonOnAbort } from "./abandon-on-abort.ts";
+import { waitForResult } from "dougong/advanced";
 
 export type AcquisitionResult<T> =
   | { readonly status: "acquired"; readonly value: T }
@@ -48,12 +48,15 @@ export function acquireForLifetime<T>(
   start: () => PromiseLike<T>,
   dispose: (value: Awaited<T>) => unknown,
 ): Promise<AcquisitionResult<Awaited<T>>> {
-  return abandonOnAbort(generation.signal, () => {
-    const operation = operations.spawn((signal) =>
-      handoff(generation, operations, signal, start, dispose),
-    );
-
-    // The operation Task owns reporting; rethrowing its projected outcome would report the failure twice.
-    return operation.result.catch((error: unknown) => ({ status: "failed", error }) as const);
-  });
+  const signal = generation.signal;
+  // A generation retired before the next microtask must never submit a Task to operations.
+  return Promise.resolve().then(() =>
+    waitForResult(signal, () => {
+      const operation = operations.spawn((signal) =>
+        handoff(generation, operations, signal, start, dispose),
+      );
+      // The Task reports its failure. The waiting generation receives it as data.
+      return operation.result.catch((error: unknown) => ({ status: "failed", error }) as const);
+    }),
+  );
 }
