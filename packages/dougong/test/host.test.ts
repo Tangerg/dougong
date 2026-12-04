@@ -698,6 +698,41 @@ describe("Host execution", () => {
   );
 });
 
+it("excludes an acyclic consumer and its other provider from a cycle witness", async () => {
+  const left = service<number>("cycle/left");
+  const right = service<number>("cycle/right");
+  const ready = service<number>("cycle/ready");
+  const host = createHost();
+  const change = host.change();
+  change.install("reader", {
+    plugin: definePlugin({ name: "reader", requires: { ready, left }, setup() {} }),
+  });
+  change.install("ready", {
+    plugin: definePlugin({ name: "ready", provides: { ready }, setup: () => ({ ready: 1 }) }),
+  });
+  change.install("left", {
+    plugin: definePlugin({
+      name: "left",
+      requires: { right },
+      provides: { left },
+      setup: () => ({ left: 1 }),
+    }),
+  });
+  change.install("right", {
+    plugin: definePlugin({
+      name: "right",
+      requires: { left },
+      provides: { right },
+      setup: () => ({ right: 1 }),
+    }),
+  });
+  await expect(host.plan(change)).rejects.toMatchObject({
+    code: "SERVICE_CYCLE",
+    details: { dependencyPath: ["left", "right", "left"] },
+  });
+  expect(host.diagnostics.get().installations).toEqual([]);
+});
+
 it("reports the concrete Service cycle even in a dependency graph deeper than the call stack", async () => {
   const count = 8_000;
   const tokens = Array.from({ length: count }, (_, index) => service<void>(`chain/${index}`));
