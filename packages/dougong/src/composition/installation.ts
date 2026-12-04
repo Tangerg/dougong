@@ -56,16 +56,16 @@ interface InstallationProjection {
 }
 
 // Pending identities share only an inert status cell, never the Host or a candidate declaration.
-export class PendingInstallations {
-  readonly #projection: { status: "pending" | "removed"; origin: undefined } = {
-    status: "pending",
-    origin: undefined,
-  };
-  attach(installation: InstallationRecord) {
-    installation.projectFrom(this.#projection);
+export class PendingInstallations implements InstallationProjection {
+  readonly origin = undefined;
+  #status: "pending" | "removed" = "pending";
+
+  get status() {
+    return this.#status;
   }
+
   retire() {
-    this.#projection.status = "removed";
+    this.#status = "removed";
   }
 }
 
@@ -75,9 +75,10 @@ export class InstallationRecord {
   readonly id: string;
   readonly group: Group | undefined;
   readonly facade: Installation;
-  #projection: InstallationProjection = { status: "pending", origin: undefined };
+  #projection: InstallationProjection;
 
-  constructor(id: string, group: Group | undefined) {
+  constructor(id: string, group: Group | undefined, pending: PendingInstallations) {
+    this.#projection = pending;
     this.id = id;
     this.group = group;
     const record = this;

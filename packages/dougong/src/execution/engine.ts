@@ -139,7 +139,7 @@ export class Engine {
       operation.kind === "install" ? [operation.installation] : [],
     );
     try {
-      const revision = this.#plans.revision;
+      const revision = this.#plans.begin(newInstallations);
       const validity =
         signal === undefined ? revision.signal : AbortSignal.any([revision.signal, signal]);
       validity.throwIfAborted();
@@ -153,7 +153,7 @@ export class Engine {
       validity.throwIfAborted();
       // Validation is application code; a Contract kind claimed meanwhile still rejects the Plan.
       if (compiled.transition) this.#contracts.assertKinds(compiled.transition.graph.contractKinds);
-      return this.#plans.issue(compiled, newInstallations, revision);
+      return this.#plans.issue(compiled, revision);
     } catch (error) {
       this.#detachUncommitted(newInstallations);
       throw error;

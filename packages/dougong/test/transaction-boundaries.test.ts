@@ -518,6 +518,18 @@ it.each([false, true])(
       }),
       configuration: null,
     });
+    const unpublished = host.change().install("draft", {
+      plugin: definePlugin({ name: "draft", setup() {} }),
+    });
+    const observer = await host.plan(host.change());
+    let statuses: string[] | undefined;
+    observer.revisionSignal.addEventListener(
+      "abort",
+      () => {
+        statuses = [candidate.status, unpublished.status];
+      },
+      { once: true },
+    );
     const planning = host.plan(change);
     await validating.promise;
     await host.stop().catch((error: unknown) => {
@@ -532,6 +544,7 @@ it.each([false, true])(
             details: { expectedRevision: revision, stateRevision: host.stateRevision },
           },
     );
+    expect(statuses).toEqual(["removed", quarantine ? "removed" : "pending"]);
     expect(candidate.status).toBe("removed");
   },
 );

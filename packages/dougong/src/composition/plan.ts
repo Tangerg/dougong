@@ -95,33 +95,47 @@ export function stalePlan(expectedRevision: number, stateRevision: number) {
   });
 }
 
-// Issued Plans outlive invalidation so a stale Plan stays distinguishable from a foreign one.
-// Replacing the prepared map at each revision drops every superseded graph without retaining Plans.
-export class PlanAuthority {
-  readonly #issued = new WeakMap<Plan, "issued" | "consumed">();
-  #prepared = new WeakMap<Plan, PreparedTransition | null>();
-  #pending = new PendingInstallations();
-  #revision: AbortController | undefined;
-  readonly #unpublished = new Map<AbortController, DougongError>();
+class PlanRevision {
+  readonly pending = new PendingInstallations();
+  readonly #controller = new AbortController();
+  #entries: WeakMap<Plan, PreparedTransition | null> | DougongError = new WeakMap();
 
-  get revision() {
-    return (this.#revision ??= new AbortController());
+  get signal() {
+    return this.#controller.signal;
   }
 
-  issue(
-    { report, transition }: CompiledChange,
-    newInstallations: ReadonlyArray<InstallationRecord>,
-    revision: AbortController,
-  ): Plan {
-    const superseded = this.#unpublished.get(revision);
-    if (superseded) throw superseded;
+  get prepared() {
+    if (this.#entries instanceof DougongError) throw this.#entries;
+    return this.#entries;
+  }
+
+  retire(reason: DougongError) {
+    this.#entries = Object.freeze(reason);
+    this.pending.retire();
+    return () => this.#controller.abort(reason);
+  }
+}
+
+// Issuance survives revision retirement so stale and foreign Plans remain distinguishable.
+export class PlanAuthority {
+  readonly #issued = new WeakMap<Plan, "issued" | "consumed">();
+  #current: PlanRevision | undefined;
+  readonly #unpublished = new Set<() => void>();
+
+  begin(installations: ReadonlyArray<InstallationRecord>) {
+    const revision = (this.#current ??= new PlanRevision());
+    for (const record of installations) record.projectFrom(revision.pending);
+    return revision;
+  }
+
+  issue({ report, transition }: CompiledChange, revision: PlanRevision): Plan {
+    const prepared = revision.prepared;
     const plan = Object.freeze({
       report,
       revisionSignal: AbortSignal.any([revision.signal]),
     } satisfies Readonly<Plan>) as Plan;
-    for (const record of newInstallations) this.#pending.attach(record);
     this.#issued.set(plan, "issued");
-    this.#prepared.set(plan, transition);
+    prepared.set(plan, transition);
     return plan;
   }
 
@@ -131,7 +145,7 @@ export class PlanAuthority {
       throw new DougongError(planForeignCode, "Plan was not issued by this Host");
     if (issued === "consumed")
       throw new DougongError(planConsumedCode, "Plan has already been consumed");
-    const prepared = this.#prepared.get(plan);
+    const prepared = this.#current?.prepared.get(plan);
     if (prepared === undefined) {
       this.consume(plan);
       throw stalePlan(plan.report.baseStateRevision, revision);
@@ -141,24 +155,22 @@ export class PlanAuthority {
 
   consume(plan: Plan) {
     this.#issued.set(plan, "consumed");
-    this.#prepared.delete(plan);
+    this.#current?.prepared.delete(plan);
   }
 
   // A shared rejection must remain authoritative after it reaches an individual caller.
   invalidate(reason: DougongError) {
-    const previous = this.#revision;
-    this.#revision = undefined;
-    this.#pending.retire();
-    this.#pending = new PendingInstallations();
-    this.#prepared = new WeakMap();
-    if (previous) this.#unpublished.set(previous, Object.freeze(reason));
+    const revision = this.#current;
+    if (!revision) return;
+    this.#current = undefined;
+    this.#unpublished.add(revision.retire(reason));
   }
 
   // Invalidation precedes publication. An abort listener may read diagnostics or start a new Plan.
   publish() {
-    for (const [revision, reason] of this.#unpublished) {
-      this.#unpublished.delete(revision);
-      revision.abort(reason);
+    for (const notify of this.#unpublished) {
+      this.#unpublished.delete(notify);
+      notify();
     }
   }
 }

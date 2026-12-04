@@ -68,9 +68,8 @@ export class ChangeSets {
   }
 
   createInstallation(id: string, group: Group | undefined) {
-    const record = new InstallationRecord(id, group);
+    const record = new InstallationRecord(id, group, this.#pending);
     this.#installations.set(record.facade, record);
-    this.#pending.attach(record);
     return record;
   }
 

@@ -151,7 +151,16 @@ async function verifyResources() {
         reference,
       });
       const [registration] = await platform.select([artifact]);
-      await platform.activate([registration]);
+      const baseline = await host.plan(host.change());
+      assert(
+        platform.preview("startup").selections[0]?.registrationId === registration.id,
+        "Event preview missed the selected Registration",
+      );
+      await platform.activate("startup");
+      assert(
+        baseline.revisionSignal.aborted && baseline.revisionSignal.reason?.code === "PLAN_STALE",
+        "Activation did not invalidate the browser consumer's previous Plan",
+      );
       assert(
         registration.activeOrigin?.revision === artifact.origin.revision &&
           (await host.use(counterService, (counter) => counter.value)) === 7,
