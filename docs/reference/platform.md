@@ -45,7 +45,7 @@ Platform 在登记激活操作时组合调用方信号与操作自己的信号�
 
 通过 `registration.snapshot` 或 `platform.diagnostics.get().registrations[name]` 读取同一份冻结快照。移除注册后，两处均返回 `undefined`。此前保存的快照保留当时的状态、错误及原因。
 
-Platform 在构造时从同一个 `host.diagnostics` 绑定 `version` 和 `subscribe`。自定义 Host 适配器应在这条连接上推进版本并发送通知，现有 Platform 会持续观察最初绑定的视图。
+Platform 在构造时绑定 Host 的 `change`、`plan`、`apply`、`group`，并从同一个 `host.diagnostics` 绑定 `version` 和 `subscribe`。自定义适配器应持续提供该 Host 的实时 `status` 和 `stateRevision`。激活与释放均使用这条连接。
 
 诊断的 `registrations` 是按名称索引的冻结记录。通过 `snapshot.registrations[name]` 读取，名称不存在时返回 `undefined`。通过 `Object.values(snapshot.registrations)` 枚举。该记录没有原型，允许名称 `__proto__`。
 

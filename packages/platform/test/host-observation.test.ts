@@ -3,6 +3,41 @@ import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
 import { select, withDiagnosticsSubscription } from "./fixtures";
 
+it("commits and removes Installations through the Host attached at construction", async () => {
+  await using first = createHost();
+  await using second = createHost();
+  const adapter = {
+    change: first.change,
+    plan: first.plan,
+    apply: first.apply,
+    group: first.group,
+    reportError: first.reportError,
+    diagnostics: first.diagnostics,
+    get status() {
+      return first.status;
+    },
+    get stateRevision() {
+      return first.stateRevision;
+    },
+  };
+  const plugin = definePlugin({ name: "attached", setup() {} });
+  await using platform = createPlatform({
+    id: "command-binding",
+    host: adapter,
+    apiVersion: "1.0.0",
+    load: memoryLoader([["entry", plugin]]),
+  });
+  const registration = await select(platform, "attached", "entry");
+  Object.assign(adapter, { change: second.change, plan: second.plan, apply: second.apply });
+  await platform.activate([registration]);
+  expect(registration.snapshot?.status).toBe("installed");
+  expect(first.installation(registration.id)).toBe(registration.installation);
+  expect(second.installation(registration.id)).toBeUndefined();
+  await platform[Symbol.asyncDispose]();
+  expect(first.installation(registration.id)).toBeUndefined();
+  expect(second.stateRevision).toBe(0);
+});
+
 it("reads revisions from the same diagnostic source that delivers notifications", async () => {
   await using host = createHost();
   const original = host.diagnostics;

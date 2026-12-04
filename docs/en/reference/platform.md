@@ -45,7 +45,7 @@ Platform composes the caller and operation signals when it registers an activati
 
 Read one immutable projection through `registration.snapshot` or `platform.diagnostics.get().registrations[name]`. Both return the same object for the current state and return `undefined` after removal. Earlier snapshots keep their values, including a recorded failure and its causes.
 
-Platform binds `version` and `subscribe` from the same `host.diagnostics` view at construction. A custom Host adapter advances the version and sends notifications on that connection for the lifetime of the Platform.
+At construction Platform binds the Host's `change`, `plan`, `apply` and `group` methods and the diagnostic view's `version` and `subscribe` methods. A custom adapter supplies live `status` and `stateRevision` readings for that Host. Activation and disposal use the same connection.
 
 The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`. An absent name yields `undefined`.
 

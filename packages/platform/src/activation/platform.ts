@@ -86,7 +86,7 @@ export interface Platform<Reference> extends AsyncDisposable {
 
 interface PlatformPorts<Reference> {
   readonly loadModule: ReturnType<typeof createModuleLoader<Reference>>;
-  readonly host: Host;
+  readonly host: PlatformOptions<Reference>["host"];
   readonly authorize: Authorizer;
   readonly group: Group | undefined;
 }
@@ -171,8 +171,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #session: PlatformSession<Reference>;
 
   constructor(options: PlatformOptions<Reference>) {
-    const { id, apiVersion, host, group, load, authorize, reportError } =
-      capturePlatformOptions(options);
+    const { id, apiVersion, host, group, load, authorize } = capturePlatformOptions(options);
     this.id = id;
     this.apiVersion = apiVersion;
     const ports = Object.freeze({
@@ -186,7 +185,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.catalog = this.#catalog.facade;
     this.#publisher = new SnapshotPublisher<PlatformSnapshot>(
       (previous) => this.#snapshot(previous),
-      reportError,
+      host.reportError,
     );
     this.#hostObservation = new HostObservation(host.diagnostics, () => {
       if (this.#session.state.phase === "disposed") return;
@@ -345,7 +344,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     activation.assertValid();
     const { host, group, authorize } = this.#session.ports;
     const pending = [...activation.selections].filter((selection) => selection.action !== "reuse");
-    const removal = stageRemovals(host, activation.removals);
+    const removal = stageRemovals(host.change, activation.removals);
     if (!pending.length && !removal) {
       this.#commitSelections(activation);
       return undefined;
@@ -420,7 +419,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const ports = this.#session.ports;
     const selections = Array.from(this.#registrations.values(), (record) => record.selection);
     try {
-      const change = stageRemovals(ports.host, selections);
+      const change = stageRemovals(ports.host.change, selections);
       if (change) await ports.host.apply(await ports.host.plan(change));
     } catch (error) {
       this.#session.state = activeSession(ports);
@@ -587,12 +586,15 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 }
 
-function stageRemovals<Reference>(host: Host, selections: Iterable<Selection<Reference>>) {
+function stageRemovals<Reference>(
+  createChange: Host["change"],
+  selections: Iterable<Selection<Reference>>,
+) {
   let change: ChangeSet | undefined;
   for (const { registration } of selections) {
     const installation = registration.installation;
     if (!installation) continue;
-    change ??= host.change();
+    change ??= createChange();
     change.remove(installation);
   }
   return change;

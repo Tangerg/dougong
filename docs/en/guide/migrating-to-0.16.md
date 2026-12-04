@@ -108,6 +108,8 @@ Read successive quarantine failures from `host.diagnostics.get().error?.errors` 
 
 A Host diagnostics adapter must forward `version: host.diagnostics.version` alongside `get` and `subscribe`. This version counts invalidations, including activity between graph commits. Continue to use `host.stateRevision` to identify a committed graph.
 
+If an adapter switched Hosts by replacing command methods, dispose the original Platform and call `createPlatform({ id, apiVersion, host, load })` with the new Host. An existing Platform uses the commands bound at attachment to commit and remove its Installations.
+
 Read `const snapshot = host.diagnostics.get()` once. Replace `host.explain(id)` with `snapshot.bindings.filter(row => row.installation === id)`. Replace a group snapshot's `installations` array with `snapshot.installations.filter(row => row.groupId === group.id).map(row => row.id)`.
 
 To display contributions after quarantine, keep the view returned by `host.contributions(point)` while the Host is healthy and read its final IDs with `view.get()`. Requesting a view after quarantine now throws `HOST_QUARANTINED` synchronously.
