@@ -8,17 +8,24 @@ export interface Readable<T> {
   subscribe<Result>(listener: () => SynchronousResult<Result>): Disposable;
 }
 
-export function requireReadable<T>(source: Readable<T>, operation: string): Readable<T> {
-  if (typeof source?.get !== "function" || typeof source.subscribe !== "function")
-    throw new TypeError(`${operation} expects a readable source`);
-  return source;
+export interface CapturedReadable<T> {
+  get(): T;
+  subscribe(listener: () => void): () => void;
 }
 
-export function subscribeTo<T>(source: Readable<T>, listener: () => void): () => void {
-  return captureSynchronousDisposer(
-    source.subscribe(listener),
-    "Readable.subscribe() must return a Disposable",
-  );
+export function captureReadable<T>(source: Readable<T>, operation: string): CapturedReadable<T> {
+  const get = source?.get;
+  const subscribe = source?.subscribe;
+  if (typeof get !== "function" || typeof subscribe !== "function")
+    throw new TypeError(`${operation} expects a readable source`);
+  return {
+    get: () => Reflect.apply(get, source, []),
+    subscribe: (listener) =>
+      captureSynchronousDisposer(
+        Reflect.apply(subscribe, source, [listener]),
+        "Readable.subscribe() must return a Disposable",
+      ),
+  };
 }
 
 export function asyncDisposerOf(handle: AsyncDisposable, message: string): () => PromiseLike<void> {

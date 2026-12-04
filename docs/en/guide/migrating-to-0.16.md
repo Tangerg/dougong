@@ -164,6 +164,10 @@ await host.start();
 
 The first nonempty apply advances the revision from zero to one. Handle schema and graph failures at `plan()`. Start and restart reuse the validated output. Parent handles express an acyclic tree directly, retiring the constructor errors `GROUP_CYCLE` and `GROUP_MISSING`.
 
+## Replace a reactive connection
+
+`bridge` and `observe` bind `get`, `subscribe` and the owner methods they use when they attach. If an application used to overwrite these methods to switch sources or parent Lifetimes, reconnect explicitly. Close an observation with `await observation[asyncDisposeSymbol]()`, then call `observe(nextOwner, nextSource, observer)`. A bridge closes with its owner. Give a bridge a child Lifetime when it needs to be replaced independently.
+
 ## Use the standard disposal types
 
 Remove imports of `Disposable` and `AsyncDisposable` from `dougong` and `@dougongjs/reactive`. The TypeScript `ESNext.Disposable` library supplies both global types. Keep importing the runtime keys `disposeSymbol` and `asyncDisposeSymbol` for use across supported browsers.

@@ -21,6 +21,30 @@ class Owner implements BridgeOwner, AsyncDisposable {
 }
 
 describe("Readable bridge", () => {
+  it("keeps its source and owner binding when the initial read replaces their methods", async () => {
+    const owner = new Owner();
+    const input = new ControlledReadable(1);
+    const source: Readable<number> = {
+      get() {
+        owner.defer = () => {
+          throw new Error("wrong owner");
+        };
+        source.subscribe = () => {
+          throw new Error("wrong subscription");
+        };
+        return input.get();
+      },
+      subscribe: (listener) => input.subscribe(listener),
+    };
+    const local = bridge(owner, source);
+    source.get = () => 99;
+    input.value = 2;
+    input.notify();
+    expect(local.get()).toBe(2);
+    await owner[Symbol.asyncDispose]();
+    expect(input.subscriptionsDisposed).toBe(1);
+  });
+
   it("reports a subscription whose synchronous disposer returns a Promise", async () => {
     const owner = new Owner();
     bridge(owner, {

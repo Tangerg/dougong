@@ -2,8 +2,8 @@ import { onAbort } from "./abort.js";
 import {
   asyncDisposeSymbol,
   asyncDisposerOf,
-  subscribeTo,
-  requireReadable,
+  captureReadable,
+  type CapturedReadable,
   type Readable,
 } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
@@ -26,16 +26,14 @@ export type Observer<T, Child extends AsyncDisposable, Result = void> = (
 
 type Release = () => PromiseLike<void>;
 
-const observationLifetimeLabel = "observation";
-
 interface ObservationGeneration<T> {
   disposal: Release | Promise<void>;
   observed: { readonly value: T } | undefined;
 }
 
 interface ObservationBinding<T, Child extends AsyncDisposable> {
-  readonly owner: ObservationOwner<Child>;
-  readonly source: Readable<T>;
+  readonly createChild: () => Child;
+  readonly read: () => T;
   readonly observer: (value: T, lifetime: Child) => unknown;
 }
 
@@ -53,42 +51,32 @@ class Observation<T, Child extends AsyncDisposable> {
   #wakeDrain: (() => void) | undefined;
   #disposePromise: Promise<void> | undefined;
 
-  constructor(
-    owner: ObservationOwner<Child>,
-    source: Readable<T>,
-    observer: ObservationBinding<T, Child>["observer"],
-  ) {
-    this.#binding = { owner, source, observer };
+  constructor(binding: ObservationBinding<T, Child>) {
+    this.#binding = binding;
   }
 
-  start() {
+  start(subscribe: CapturedReadable<T>["subscribe"], spawn: ObservationOwner<Child>["spawn"]) {
     this.#starting = true;
     try {
-      this.#attach();
+      this.#requireBinding();
+      this.#unsubscribe = subscribe(() => this.#invalidate());
+      this.#createCurrent();
+      this.#requireBinding();
+      // Inline spawn must not stop the observation before its cancellation handle has been captured.
+      const runner = spawn((signal) => Promise.resolve().then(() => this.#drain(signal)));
+      const cancel = asyncDisposerOf(
+        runner,
+        "ObservationOwner.spawn() must return an ObservationTask",
+      );
+      // Once cancellation is available, rollback owns the runner even if its result is malformed.
+      this.#drainTask = cancel;
+      void Promise.resolve(runner.result).then(
+        () => this.#releaseDrainTask(cancel),
+        () => this.#releaseDrainTask(cancel),
+      );
     } finally {
       this.#starting = false;
     }
-  }
-
-  #attach() {
-    const { source } = this.#requireBinding();
-    this.#unsubscribe = subscribeTo(source, () => this.#invalidate());
-
-    this.#createCurrent();
-
-    const { owner } = this.#requireBinding();
-    // Inline spawn must not stop the observation before its cancellation handle has been captured.
-    const runner = owner.spawn((signal) => Promise.resolve().then(() => this.#drain(signal)));
-    const cancel = asyncDisposerOf(
-      runner,
-      "ObservationOwner.spawn() must return an ObservationTask",
-    );
-    // Once cancellation is available, rollback owns the runner even if its result is malformed.
-    this.#drainTask = cancel;
-    void Promise.resolve(runner.result).then(
-      () => this.#releaseDrainTask(cancel),
-      () => this.#releaseDrainTask(cancel),
-    );
   }
 
   attachOwnerCleanup(cleanup: Release) {
@@ -189,7 +177,7 @@ class Observation<T, Child extends AsyncDisposable> {
   async #replaceCurrent(signal: AbortSignal) {
     const binding = this.#binding;
     if (!binding || signal.aborted) return;
-    const beforeCleanup = binding.source.get();
+    const beforeCleanup = binding.read();
     // Notifications can preserve the value; compare again before tearing down its live resources.
     const observed = this.#current?.observed;
     if (observed && Object.is(beforeCleanup, observed.value)) return;
@@ -207,8 +195,8 @@ class Observation<T, Child extends AsyncDisposable> {
   }
 
   #createCurrent(signal?: AbortSignal) {
-    const { owner, source, observer } = this.#requireBinding();
-    const child = owner.child(observationLifetimeLabel);
+    const { createChild, read, observer } = this.#requireBinding();
+    const child = createChild();
     const generation: ObservationGeneration<T> = {
       disposal: asyncDisposerOf(child, "ObservationOwner.child() must return an AsyncDisposable"),
       observed: undefined,
@@ -216,7 +204,7 @@ class Observation<T, Child extends AsyncDisposable> {
     this.#current = generation;
     // Creating a child can synchronously change the source, so subscribe before ownership and read afterward.
     if (!this.#binding || signal?.aborted) return;
-    const value = source.get();
+    const value = read();
     if (!this.#binding || signal?.aborted) return;
     const result = observer(value, child);
     assertSynchronous(result, "Observers must be synchronous; use owner.spawn() for async work");
@@ -269,24 +257,27 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
   source: Readable<T>,
   observer: Observer<T, Child, Result>,
 ): AsyncDisposable {
-  const readable = requireReadable(source, "observe()");
+  const readable = captureReadable(source, "observe()");
   if (typeof observer !== "function") throw new TypeError("Observer must be a function");
-  if (
-    typeof owner?.defer !== "function" ||
-    typeof owner.child !== "function" ||
-    typeof owner.spawn !== "function"
-  )
+  const defer = owner?.defer;
+  const child = owner?.child;
+  const spawn = owner?.spawn;
+  if (typeof defer !== "function" || typeof child !== "function" || typeof spawn !== "function")
     throw new TypeError("observe() expects an observation owner");
-  const observation = new Observation(owner, readable, observer);
+  const observation = new Observation<T, Child>({
+    createChild: () => Reflect.apply(child, owner, ["observation"]),
+    read: readable.get,
+    observer,
+  });
   // A retained cleanup must not capture this factory's scope, which holds the owner.
   let close: Release = observation.dispose.bind(observation);
   try {
     close = asyncDisposerOf(
-      owner.defer(close),
+      Reflect.apply(defer, owner, [close]),
       "ObservationOwner.defer() must return an AsyncDisposable",
     );
     observation.attachOwnerCleanup(close);
-    observation.start();
+    observation.start(readable.subscribe, (task) => Reflect.apply(spawn, owner, [task]));
     return observation.handle;
   } catch (error) {
     // Roll back the owner's registration as well as the subscription; failed cleanup stays owned.

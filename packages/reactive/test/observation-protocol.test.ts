@@ -51,6 +51,34 @@ function manualLifetime(dispose: () => void | PromiseLike<void>): AsyncDisposabl
   return child;
 }
 
+it("uses the attached reader, task owner and child factory for each generation", async () => {
+  const release = vi.fn<() => void>();
+  const owner = { ...manualOwner(manualLifetime(release)) };
+  const input = new ControlledReadable(1);
+  const source: Readable<number> = {
+    get: () => input.get(),
+    subscribe(listener) {
+      owner.spawn = () => {
+        throw new Error("wrong task owner");
+      };
+      return input.subscribe(listener);
+    },
+  };
+  const seen: number[] = [];
+  const observation = observe(owner, source, (value) => seen.push(value));
+  source.get = () => 99;
+  owner.child = () => {
+    throw new Error("wrong child owner");
+  };
+  input.value = 2;
+  input.notify();
+  await tick();
+  await observation[Symbol.asyncDispose]();
+  expect(seen).toEqual([1, 2]);
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(input.subscriptionsDisposed).toBe(1);
+});
+
 it("keeps the captured Task completion authoritative until observation disposal", async () => {
   const child = asyncDisposable(async () => undefined);
   const baseOwner = manualOwner(child);
