@@ -47,7 +47,11 @@ let propagating = false;
 const pendingSlots = new Set<ListenerSlot>();
 const pendingInvalidations = new Set<ListenerSlot>();
 let activeSources: Set<ReactiveNode> | undefined;
-const refreshing: ComputedNode<unknown>[] = [];
+// Insertion order is the active read path. Each entry names the inputs being validated or collected.
+const refreshing = new Map<
+  ComputedNode<unknown>,
+  ReadonlyMap<ReactiveNode, Dependency> | ReadonlySet<ReactiveNode>
+>();
 
 class ReactiveSubscription implements Disposable {
   #dispose: (() => void) | undefined;
@@ -210,8 +214,6 @@ class ComputedNode<T> implements ReactiveNode {
   readonly #dependencies = new Map<ReactiveNode, Dependency>();
   #result: Outcome<T> | undefined;
   #checkedAt = -1;
-  #evaluationDepth: number | undefined;
-  #sources: Set<ReactiveNode> | undefined;
   #invalidatedAt = -1;
   #version = 0;
 
@@ -230,26 +232,26 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   refresh() {
-    if (this.#evaluationDepth !== undefined) {
-      if (activeSources) this.#collectCycleInputs(this.#evaluationDepth, activeSources);
+    if (refreshing.has(this)) {
+      if (activeSources) this.#collectCycleInputs(activeSources);
       throw new TypeError("Circular computed signal");
     }
-    this.#evaluationDepth = refreshing.length;
-    refreshing.push(this);
+    refreshing.set(this, this.#dependencies);
     try {
       this.#refresh();
     } finally {
-      refreshing.pop();
-      this.#evaluationDepth = undefined;
+      refreshing.delete(this);
     }
   }
 
   // A back edge cannot be subscribed to. Track the writable inputs that can break the cycle,
   // including cached edges that were being validated before a calculation read back into them.
-  #collectCycleInputs(start: number, sources: Set<ReactiveNode>) {
+  #collectCycleInputs(sources: Set<ReactiveNode>) {
     const inputs = new Set<ReactiveNode>();
-    for (const node of refreshing.slice(start)) {
-      for (const input of node.#sources ?? node.#dependencies.keys()) inputs.add(input);
+    let inCycle = false;
+    for (const [node, dependencies] of refreshing) {
+      if (node === this) inCycle = true;
+      if (inCycle) for (const input of dependencies.keys()) inputs.add(input);
     }
     for (const input of inputs) {
       if (input instanceof ComputedNode) {
@@ -340,7 +342,7 @@ class ComputedNode<T> implements ReactiveNode {
     for (const [node, dependency] of this.#dependencies) {
       // An old edge may now be cyclic. Reevaluate the actual branch before recording a failure.
       if (node instanceof ComputedNode) {
-        if (node.#evaluationDepth !== undefined) return true;
+        if (refreshing.has(node)) return true;
         node.refresh();
       }
       if (dependency.version !== node.version) return true;
@@ -350,7 +352,7 @@ class ComputedNode<T> implements ReactiveNode {
 
   #evaluate(sources: Set<ReactiveNode>): Outcome<T> {
     const previous = activeSources;
-    this.#sources = sources;
+    refreshing.set(this, sources);
     activeSources = sources;
 
     try {
@@ -362,7 +364,6 @@ class ComputedNode<T> implements ReactiveNode {
       return { outcome: "error", error };
     } finally {
       activeSources = previous;
-      this.#sources = undefined;
     }
   }
 

@@ -129,6 +129,29 @@ it("can recover from a conditional cycle through previously cached computations"
   expect(right.get()).toBe(2);
 });
 
+it("keeps inputs read above a cycle out of its recovery subscriptions", () => {
+  const outside = signal(0);
+  const cyclic = signal(true);
+  const left = computed((): number => (cyclic.get() ? right.get() : 7));
+  const right = computed(() => left.get());
+  const recover = computed(() => {
+    try {
+      return right.get();
+    } catch {
+      return -1;
+    }
+  });
+  const outer = computed(() => outside.get() + recover.get());
+  expect(outer.get()).toBe(-1);
+  const seen: number[] = [];
+  using _subscription = recover.subscribe(() => seen.push(recover.get()));
+  outside.set(1);
+  expect(seen).toEqual([]);
+  cyclic.set(false);
+  expect(seen).toEqual([7]);
+  expect(outer.get()).toBe(8);
+});
+
 it("preserves a caught failure as a stable value through an observed computed chain", () => {
   const value = signal(0);
   const failure = new Error("temporarily unavailable");
