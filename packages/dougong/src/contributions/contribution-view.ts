@@ -13,7 +13,7 @@ export interface ContributionView<T> extends SnapshotView<ReadonlyArray<string>>
     id: string,
     callback: (value: T) => Awaitable<Result>,
   ) => Promise<Awaited<Result>>;
-  readonly retain: (id: string) => ContributionLease<T>;
+  readonly retain: (id: string) => ContributionLease<T> | undefined;
 }
 
 export interface ContributionSource<T> extends Pick<ContributionView<T>, "use" | "retain"> {

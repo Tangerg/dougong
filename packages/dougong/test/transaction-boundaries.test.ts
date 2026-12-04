@@ -717,7 +717,7 @@ it("opens contribution publication before announcing an admitted transition to o
     expect(view.get()).toBe(before);
     await expect(view.use("owner/current", (value) => value)).resolves.toBe(0);
     using lease = view.retain("owner/current");
-    expect(lease.value).toBe(0);
+    expect(lease?.value).toBe(0);
     await expect(view.use("owner/later", (value) => value)).rejects.toMatchObject({
       code: "CONTRIBUTION_UNAVAILABLE",
     });

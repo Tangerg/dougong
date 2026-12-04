@@ -6,6 +6,15 @@
 
 `definePlugin` 在声明时捕获 Standard Schema 的 `vendor`、`validate` 和 JSON Schema 导出方法。需要更换这些方法时，用新的 `configuration` 调用 `definePlugin`，再用 `change.replace(installation, { plugin, configuration: input })` 发布。需要调用供应商专有方法时保留原 schema 对象；`plugin.configuration` 提供冻结的标准协议。
 
+## 处理暂不可借用的贡献
+
+将直接读取租约的代码改为先判断返回值。条目暂不可借用时，`retainContributions` 自动略过它。自定义来源也应从 `retain(id)` 返回 `undefined` 来表达缺项，其他错误会传给读取方。
+
+```ts
+using lease = view.retain(id);
+if (lease) render(lease.value);
+```
+
 ## 首次安装与替换共用一份声明
 
 首次安装把 ID 放在第一个参数，可选 Group 放在第三个参数。插件、配置和来源放在同一份声明里，安装和替换都接受它。原来保存的 `InstallationArguments<P>` 元组、`InstallationOptions<P>` 和 `InstallationReplacement<P>` 改用 `InstallationDeclaration<P>`。泛型调用方可以直接转发声明对象。

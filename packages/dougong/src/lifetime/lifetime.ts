@@ -402,8 +402,8 @@ export class Lifetime {
 
   // A lease is the foreground obligation of a borrow whose holder, not a callback, decides its end.
   // Shutdown joins it, so its holder must release it when the leased publication is withdrawn.
-  lease<Handle extends Disposable>(create: (release: () => void) => Handle): Handle {
-    this.#requireActive();
+  tryLease<Handle extends Disposable>(create: (release: () => void) => Handle): Handle | undefined {
+    if (!this.acceptsWork) return undefined;
     let hold: (() => void) | undefined = this.#hold();
     const handle = create(() => {
       const end = hold;

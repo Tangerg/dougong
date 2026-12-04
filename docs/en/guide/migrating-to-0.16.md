@@ -6,6 +6,15 @@ Read the plugin name as `entry.plugin.name` in Host installation snapshots and i
 
 `definePlugin` captures the Standard Schema vendor, validator and JSON Schema exporters when the Plugin is declared. To update them, declare a Plugin with the new `configuration` schema and publish it with `change.replace(installation, { plugin, configuration: input })`. Keep the original schema to call vendor-specific methods. The Plugin exposes the frozen standard protocol through `plugin.configuration`.
 
+## Handle an unavailable contribution
+
+Check the returned lease before reading its value. `retainContributions` skips entries that are unavailable. A custom source also returns `undefined` from `retain(id)` for an unavailable entry. Other failures propagate to the reader.
+
+```ts
+using lease = view.retain(id);
+if (lease) render(lease.value);
+```
+
 ## Use one declaration for installation and replacement
 
 Move the installation ID to the first argument and the optional Group to the third. Put the Plugin, its configuration and its origin in the declaration passed to either command. Replace stored `InstallationArguments<P>` tuples, `InstallationOptions<P>` and `InstallationReplacement<P>` with `InstallationDeclaration<P>`. Pass a declaration object directly to a generic adapter.

@@ -131,21 +131,25 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     this.#releaseIfUnused();
   }
 
-  use<Result>(id: string, callback: (value: T) => Awaitable<Result>): Promise<Awaited<Result>> {
-    const { owner, value } = this.#requirePublished(id);
-    return owner.borrow(() => callback(value));
-  }
-
-  retain(id: string): ContributionLease<T> {
-    const { owner, value } = this.#requirePublished(id);
-    return owner.lease((release) => Object.freeze({ value, [disposeSymbol]: release }));
-  }
-
-  #requirePublished(id: string) {
-    const claim = this.#claims.get(id);
-    if (!claim || typeof claim.publication !== "object")
+  async use<Result>(
+    id: string,
+    callback: (value: T) => Awaitable<Result>,
+  ): Promise<Awaited<Result>> {
+    const lease = this.retain(id);
+    if (!lease)
       throw new DougongError(contributionUnavailableCode, `Contribution '${id}' is not available`);
-    return { owner: claim.owner, value: claim.publication.value };
+    try {
+      return await callback(lease.value);
+    } finally {
+      lease[disposeSymbol]();
+    }
+  }
+
+  retain(id: string): ContributionLease<T> | undefined {
+    const claim = this.#claims.get(id);
+    if (!claim || typeof claim.publication !== "object") return undefined;
+    const { value } = claim.publication;
+    return claim.owner.tryLease((release) => Object.freeze({ value, [disposeSymbol]: release }));
   }
 
   get snapshot() {

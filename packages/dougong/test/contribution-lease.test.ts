@@ -133,7 +133,7 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   await host.apply(await host.plan(initial));
   await host.start();
   const view = host.contributions(labels);
-  const lease = view.retain(view.get()[0]!);
+  const lease = view.retain(view.get()[0]!)!;
   const snapshots: string[][] = [];
   const observer = view.subscribe(() => {
     snapshots.push([...view.get()]);
@@ -172,7 +172,7 @@ it("lends a contribution value synchronously until the lease is released", async
   await host.start();
   const view = host.contributions(labels);
   const [id] = view.get();
-  const lease = view.retain(id!);
+  const lease = view.retain(id!)!;
   expect(lease.value).toEqual({ title: "Ready" });
   expect(Object.isFrozen(lease)).toBe(true);
 
@@ -187,14 +187,32 @@ it("lends a contribution value synchronously until the lease is released", async
   expect(view.get()).toEqual([]);
 });
 
-it("rejects a lease for an unpublished contribution without holding its owner", async () => {
+it("can select from the last published IDs while their provider is stopping", async () => {
   const host = await contributingHost();
   await host.start();
   const view = host.contributions(labels);
-  expect(() => view.retain("producer/missing")).toThrowError(
-    expect.objectContaining({ code: "CONTRIBUTION_UNAVAILABLE" }),
+  using reader = retainContributions(
+    view,
+    (offers) => offers.keys(),
+    () => {},
   );
+  const observed: unknown[] = [];
+  let borrowing: Promise<unknown> | undefined;
+  using _subscription = host.diagnostics.subscribe(() => {
+    if (host.status !== "stopping" || observed.length) return;
+    const [id] = view.get();
+    if (!id) return;
+    borrowing = view.use(id, (value) => value).catch((error: unknown) => error);
+    try {
+      observed.push({ id, values: reader.get(), lease: view.retain(id) });
+    } catch (error) {
+      observed.push(error);
+    }
+  });
   await host.stop();
+  expect(observed).toEqual([{ id: "producer/title", values: [], lease: undefined }]);
+  expect(await borrowing).toMatchObject({ code: "CONTRIBUTION_UNAVAILABLE" });
+  expect(view.retain("producer/missing")).toBeUndefined();
 });
 
 it("refuses to adopt a lease as a resource of any Lifetime", async () => {
@@ -204,7 +222,7 @@ it("refuses to adopt a lease as a resource of any Lifetime", async () => {
   });
   await host.start();
   const view = host.contributions(labels);
-  const lease = view.retain(view.get()[0]!);
+  const lease = view.retain(view.get()[0]!)!;
   expect(() => owner.use(lease)).toThrow("cannot be adopted");
   lease[Symbol.dispose]();
   await host.stop();
@@ -380,6 +398,7 @@ it.each(["dispose", "publish", "select"] as const)(
         },
         retain(id) {
           const lease = source.retain(id);
+          if (!lease) return undefined;
           return {
             value: lease.value,
             [Symbol.dispose]() {

@@ -20,7 +20,7 @@ if (id !== undefined) {
 }
 ```
 
-`get()` 返回按发布顺序排列的冻结 ID 数组，每个 ID 都包含所有者标识。保留快照不会保留处理函数。原来用 `get().values()` 或按键取值的代码，应枚举这些 ID，通过 `const title = await commands.use(id, command => command.title)` 等借用投影展示字段，执行时再借用当前值。`use` 借用当前已发布的条目，不可用时返回 rejected Promise。条目的值更新或被替换，即使 ID 不变，也发布新的快照。Host 切换期间，快照停在上一次发布，发生变化的条目直到发布才能借用。
+`get()` 返回按发布顺序排列的冻结 ID 数组，每个 ID 都包含所有者标识。保留快照不会保留处理函数。原来用 `get().values()` 或按键取值的代码，应枚举这些 ID，通过 `const title = await commands.use(id, command => command.title)` 等借用投影展示字段，执行时再借用当前值。`use` 借用当前已发布的条目，不可用时返回 rejected Promise。条目的值更新或被替换，即使 ID 不变，也发布新的快照。Host 切换期间，仍接纳借用的提供方继续提供上次发布的值，待提交后切换到更新值。
 
 `host.diagnostics.get()` 是读取 Host 稳定快照的唯一入口。订阅不会立即重放，通知没有载荷，回调中调用 `get()` 读取。取消订阅时，从 `dougong` 导入 `disposeSymbol` 并调用 `subscription[disposeSymbol]()`。错误诊断使用有界的 `RecordedFailure`，不保留插件异常里的任意资源图。
 

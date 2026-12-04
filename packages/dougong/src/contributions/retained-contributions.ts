@@ -7,7 +7,7 @@ import { captureSynchronousDisposer, disposeSymbol } from "../primitives/disposa
 import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
-import type { ContributionLease, ContributionView } from "./contribution-view.js";
+import type { ContributionView } from "./contribution-view.js";
 
 export interface RetainedContributions<T> extends Disposable {
   readonly get: () => ReadonlyArray<T>;
@@ -84,17 +84,9 @@ export function retainContributions<T, Result>(
       const releases = new Map<string, () => void>();
       const values = new Map<string, T>();
       try {
-        for (const id of current.source.get()) {
-          if (releases.has(id)) continue;
-          let lease: ContributionLease<T>;
-          try {
-            lease = current.source.retain(id);
-          } catch (error) {
-            // Withdrawal may seal an entry before its removal has been published.
-            if (!(error instanceof DougongError && error.code === contributionUnavailableCode))
-              throw error;
-            continue;
-          }
+        for (const id of new Set(current.source.get())) {
+          const lease = current.source.retain(id);
+          if (lease === undefined) continue;
           releases.set(
             id,
             captureSynchronousDisposer(

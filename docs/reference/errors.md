@@ -16,7 +16,7 @@
 
 `ErrorSnapshot` 中的 `error` 与 `suppressed` 总是同时存在或同时缺省。检查 `snapshot.error !== undefined` 后，两条分支均可作为 `ErrorSnapshot` 读取；原错误只提供其中一个字段时，诊断不将它解释为抑制关系。
 
-贡献视图的 ID 来自已提交集合的快照，不保证借用瞬间仍可用。已有贡献更新后等待批次发布时，`view.get()` 仍可能包含其 ID，而 `view.use()` 会以 `CONTRIBUTION_UNAVAILABLE` 拒绝。等待 `view.subscribe()` 的发布通知后重新读取并借用；不要把暂未发布等同于永久删除，也不要忙重试。若所有者已经封闭，借用还可能以 `LIFETIME_DISPOSED` 拒绝，此时应按所属 Lifetime 或 Host 的退出状态处理。
+贡献视图列出最近一次发布的 ID。提供方仍可借用时，待发布的更新继续对外提供上次发布的值。条目尚未发布、已撤回或提供方已封闭时，`view.retain(id)` 返回 `undefined`，`view.use(id, callback)` 以 `CONTRIBUTION_UNAVAILABLE` 拒绝。订阅发布通知后可重新读取。若读取方自己的视图已关闭，两个入口都报告 `LIFETIME_DISPOSED`。
 
 从 `host.diagnostics.get().error?.errors` 读取隔离期间报告的各次失败。迟到的失败追加到同一列表，每次失败保留自己的原因链。先前取得的快照继续持有原列表和条目。整个隔离记录共用一份诊断额度。
 
@@ -33,7 +33,7 @@
 | `CHANGE_FOREIGN` | ChangeSet 不属于该 Host。 |
 | `CONFIGURATION_INVALID` | Standard Schema 验证失败，读取 issues 修正输入。 |
 | `CONTRACT_CONFLICT` | 同一 Contract ID 被赋予不同契约类别。 |
-| `CONTRIBUTION_UNAVAILABLE` | 贡献尚未发布、更新后等待批次发布，或已经撤销。等待发布通知后重新读取可用集合，再决定是否借用。 |
+| `CONTRIBUTION_UNAVAILABLE` | 借用的贡献尚未发布、已撤回或提供方已封闭，或选择期间来源再次发布。收到发布通知后重新读取。 |
 | `EVENT_BEFORE_COMMIT` | 候选 setup 尚未提交，不能向外广播事件。 |
 | `GROUP_CONFLICT` | 分组 ID 或声明重复冲突。 |
 | `GROUP_FOREIGN` | Group 句柄不属于该 Host。 |

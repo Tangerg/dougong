@@ -16,7 +16,7 @@ Native errors from other realms and both branches of a suppression are captured.
 
 The `error` and `suppressed` fields of `ErrorSnapshot` are either both present or both absent. After checking `snapshot.error !== undefined`, both branches can be read as `ErrorSnapshot` values. If the original error provides only one field, diagnostics do not interpret it as a suppression relationship.
 
-Contribution IDs describe the committed collection snapshot, not guaranteed availability at the moment of borrowing. While an existing contribution update awaits batch publication, `view.get()` can still contain its ID and `view.use()` rejects with `CONTRIBUTION_UNAVAILABLE`. Reread and borrow after a publication notification from `view.subscribe()`; pending publication does not mean permanent removal and does not justify a busy retry loop. A closed owner can also reject borrowing with `LIFETIME_DISPOSED`; handle that according to the owning Lifetime or Host's shutdown state.
+Contribution IDs reflect the last publication. While an update is pending and its provider accepts borrows, the previously published value remains available. An unpublished or withdrawn entry, or a provider closed to new work, yields `undefined` from `view.retain(id)` and `CONTRIBUTION_UNAVAILABLE` from `view.use(id, callback)`. Read again on the next publication. A closed reader view reports `LIFETIME_DISPOSED` from either operation.
 
 Read `host.diagnostics.get().error?.errors` for the failures reported during a quarantine. Each additional failure is appended to that list, including its own nested causes. Earlier snapshots keep their original list and entries. The list shares the diagnostic capture budget across updates.
 
@@ -33,7 +33,7 @@ Read `host.diagnostics.get().error?.errors` for the failures reported during a q
 | `CHANGE_FOREIGN` | The ChangeSet belongs to another Host. |
 | `CONFIGURATION_INVALID` | Standard Schema validation failed; inspect issues and correct the input. |
 | `CONTRACT_CONFLICT` | The same Contract ID was used for incompatible contract kinds. |
-| `CONTRIBUTION_UNAVAILABLE` | The contribution has not been published, an update awaits batch publication, or it was withdrawn. Reread the available collection after a publication notification before borrowing again. |
+| `CONTRIBUTION_UNAVAILABLE` | The requested contribution is unpublished, withdrawn or closed to borrows, or its source published again during selection. Reread the view after publication. |
 | `EVENT_BEFORE_COMMIT` | Candidate setup cannot emit externally before commit. |
 | `GROUP_CONFLICT` | Group identity or declarations conflict. |
 | `GROUP_FOREIGN` | The Group handle belongs to another Host. |
