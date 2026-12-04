@@ -9,6 +9,7 @@ import {
   recordFields,
   SerialQueue,
   SnapshotPublisher,
+  walkDependencies,
 } from "dougong/advanced";
 expectTypeOf(core.createHost()).toEqualTypeOf<core.Host>();
 
@@ -1639,3 +1640,9 @@ function verifyFrozenOutputMembers(
   contributing.add = replacement;
 }
 void verifyFrozenOutputMembers;
+
+function verifyDependencyVisitors() {
+  // @ts-expect-error Dependency traversal must finish each visitor before opening the next edge.
+  walkDependencies([0], () => [], { enter: async () => {} });
+}
+void verifyDependencyVisitors;

@@ -84,8 +84,12 @@ export class ActivationPlan<Reference> {
         }
       },
       {
-        enter: (registration, parent) => parents.set(registration.name, parent?.name),
-        leave: (registration) => selections.add(registration.selection),
+        enter(registration, parent) {
+          parents.set(registration.name, parent?.name);
+        },
+        leave(registration) {
+          selections.add(registration.selection);
+        },
       },
     );
     this.selections = selections;
@@ -181,14 +185,15 @@ function validateArtifacts(
       }
     },
     {
-      cycle: (path) =>
+      cycle(path) {
         blockers.push(
           blocker(
             registrationCycleCode,
             `Registration dependency cycle: ${path.join(" -> ")}`,
             path,
           ),
-        ),
+        );
+      },
     },
   );
 }
