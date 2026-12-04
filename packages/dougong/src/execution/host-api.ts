@@ -3,7 +3,7 @@ import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Logger } from "../observation/logger.js";
 import type { Service, OptionalService, ExtensionPoint } from "../contracts/contracts.js";
 import type { ContributionView } from "../contributions/contribution-view.js";
-import type { SnapshotView } from "../observation/snapshot-view.js";
+import type { VersionedSnapshotView } from "../observation/snapshot-view.js";
 import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import type { Plan } from "../composition/plan.js";
@@ -33,7 +33,7 @@ export interface Host {
   readonly name: string;
   readonly status: HostStatus;
   readonly stateRevision: number;
-  readonly diagnostics: SnapshotView<HostSnapshot>;
+  readonly diagnostics: VersionedSnapshotView<HostSnapshot>;
   readonly reportError: (error: unknown) => void;
   readonly change: () => ChangeSet;
   readonly plan: (change: ChangeSet, signal?: AbortSignal) => Promise<Plan>;

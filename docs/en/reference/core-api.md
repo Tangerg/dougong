@@ -12,7 +12,7 @@ The main `dougong` package is the actual kernel. Its default surface exposes one
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `VersionedSnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 A shared reader can call `retainContributions(view, select, onChange)`. Its `RetainedContributions` handle keeps a stable array until the source publishes. The selector returns the IDs to keep, in display order. `onChange` runs as the source's snapshot subscriber after the held leases are returned, so it must finish synchronously; the source reports its failures like any subscriber's. Disposing the handle returns all selected leases and releases the source subscription, selector and change callback. A recursive read of a selection in progress is rejected. If the source publishes again or the handle closes during selection, that read throws and returns its temporary leases. Each release is attempted once even if another throws. A single failure is rethrown unchanged. Multiple failures are collected in an `AggregateError`, with the original selection or unsubscribe error first.
 
@@ -131,7 +131,7 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 
 | Primitive | Responsibility |
 | --- | --- |
-| `SnapshotPublisher` | Publish immutable snapshots. |
+| `SnapshotPublisher` | The reader receives its last successful value, initially `undefined`. Its `VersionedSnapshotView` exposes `version()`, which changes on invalidation before batched delivery. Reading the version leaves the snapshot lazy. |
 | `batchSnapshotNotifications` | Group publications in one synchronous callback and deliver their notifications when it returns. A returned Promise cannot extend the boundary. |
 | `SerialQueue` | Runs operations in order. `run(operation, signal)` returns `Promise<Awaited<T>>`; `settled()` joins only the operations submitted before it. The optional signal withdraws a waiting operation immediately. Once invoked, the operation owns its settlement. |
 | `capturePlainRecord` | Capture the data fields of a plain record. Use `captureConfiguration` when the input is plugin configuration. |

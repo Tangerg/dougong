@@ -1,4 +1,4 @@
-import { disposeSymbol, type HostSnapshot, type SnapshotView } from "dougong";
+import { disposeSymbol, type Host } from "dougong";
 import { assertSynchronous } from "dougong/advanced";
 
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
@@ -6,7 +6,7 @@ export class HostObservation {
   #synchronize: (() => void) | undefined;
   #subscription: Disposable | undefined;
 
-  constructor(source: SnapshotView<HostSnapshot>, synchronize: () => void) {
+  constructor(source: Host["diagnostics"], synchronize: () => void) {
     this.#synchronize = synchronize;
     this.#subscription = source.subscribe(this.synchronize);
     Object.freeze(this);

@@ -12,7 +12,7 @@
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `VersionedSnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。读取时，选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。`onChange` 作为源的快照订阅者，在已持有的租约归还后运行，必须同步完成；它的失败与其他订阅者一样由源报告。关闭句柄会归还选中的全部租约，并释放对源订阅、选择函数和通知回调的引用。同一次发布内递归读取会被拒绝。选择期间如源重新发布或句柄关闭，该次读取会抛错并归还尚未交付的租约。每项资源都会尝试归还一次。单个错误按原值抛出，多个错误按发生顺序放入 `AggregateError`，其中选择或退订的原始错误排在最前。
 
@@ -131,7 +131,7 @@ Host 只在选项缺省时使用默认值；显式传入 null 的名字、安装
 
 | 原语 | 职责 |
 | --- | --- |
-| `SnapshotPublisher` | 发布不可变快照。 |
+| `SnapshotPublisher` | 读取函数接收上次成功的快照，首次为 `undefined`。其 `VersionedSnapshotView` 提供 `version()`，每次失效时即更新，早于批量通知。读取版本无需构造快照。 |
 | `batchSnapshotNotifications` | 在一个同步回调中批量发布，回调结束后统一投递通知。返回 Promise 不能延长此次发布边界。 |
 | `SerialQueue` | 顺序执行提交的操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，`settled()` 只等待此前已提交的操作完成；信号可立即撤回仍在排队的操作。操作开始后，由它自己决定结算。 |
 | `capturePlainRecord` | 捕获普通记录的数据字段。插件配置请用 `captureConfiguration`。 |

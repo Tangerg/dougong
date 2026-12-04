@@ -516,3 +516,30 @@ function captureUncaught() {
     },
   };
 }
+
+it("exposes invalidation before delivery and passes the last successful snapshot to the reader", () => {
+  const reads: Array<number | undefined> = [];
+  using publisher = new SnapshotPublisher<number>(
+    (previous) => {
+      reads.push(previous);
+      return (previous ?? 0) + 1;
+    },
+    () => {},
+  );
+  const versions: number[] = [];
+  using _subscription = publisher.view.subscribe(() => {
+    versions.push(publisher.view.version());
+  });
+  const initial = publisher.view.version();
+  batchSnapshotNotifications(() => {
+    publisher.invalidate();
+    publisher.invalidate();
+    expect(publisher.view.version()).toBe(initial + 2);
+    expect(reads).toEqual([undefined]);
+    expect(versions).toEqual([]);
+  });
+  expect(versions).toEqual([initial + 2]);
+  expect(publisher.view.get()).toBe(2);
+  expect(reads).toEqual([undefined, 1]);
+  expect(publisher.view.version()).toBe(initial + 2);
+});

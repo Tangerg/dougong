@@ -8,6 +8,11 @@ export interface SnapshotView<T> {
   readonly subscribe: <Result>(listener: () => SynchronousResult<Result>) => Disposable;
 }
 
+// Invalidation is observable before queued notifications, even when the snapshot has never been read.
+export interface VersionedSnapshotView<T> extends SnapshotView<T> {
+  readonly version: () => number;
+}
+
 type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;
 
 class SnapshotNotificationQueue {
@@ -72,26 +77,33 @@ export class SnapshotPublisher<T> implements Disposable {
   readonly #subscriptions = new Set<SnapshotSubscription>();
   #state: SnapshotPublisherState<T>;
   #snapshot: SnapshotResult<T>;
+  #version = 0;
   #dirty = false;
   #reading = false;
 
-  constructor(read: () => T, report: SnapshotErrorReporter) {
+  constructor(read: (previous: T | undefined) => T, report: SnapshotErrorReporter) {
     if (typeof read !== "function") throw new TypeError("Snapshot reader must be a function");
     if (typeof report !== "function") {
       throw new TypeError("Snapshot error reporter must be a function");
     }
-    this.#state = { phase: "active", read, report };
-    this.#snapshot = { outcome: "value", value: read() };
+    this.#state = {
+      phase: "active",
+      read: () => read(this.#snapshot.outcome === "value" ? this.#snapshot.value : undefined),
+      report,
+    };
+    this.#snapshot = { outcome: "value", value: read(undefined) };
     Object.freeze(this);
   }
 
-  readonly view: SnapshotView<T> = Object.freeze({
+  readonly view: VersionedSnapshotView<T> = Object.freeze({
+    version: () => this.#version,
     get: () => this.#get(),
     subscribe: (listener: () => void) => this.#subscribe(listener),
   });
 
   invalidate() {
     this.#requireActive();
+    this.#version++;
     this.#dirty = true;
     snapshotNotifications.enqueue(this.#subscriptions);
   }

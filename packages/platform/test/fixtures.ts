@@ -13,7 +13,7 @@ export function withDiagnosticsSubscription(
   host: Host,
   subscribe: Host["diagnostics"]["subscribe"],
 ): Host {
-  const diagnostics = { get: () => host.diagnostics.get(), subscribe };
+  const diagnostics = { ...host.diagnostics, subscribe };
   return new Proxy(host, {
     get(target, property, receiver) {
       return property === "diagnostics" ? diagnostics : Reflect.get(target, property, receiver);

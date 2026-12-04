@@ -98,6 +98,8 @@ Declarations, options and configuration must still be plain data records, but Co
 
 ## Adjust reporting shapes
 
+A Host diagnostics adapter must forward `version: host.diagnostics.version` alongside `get` and `subscribe`. This version counts invalidations, including activity between graph commits. Continue to use `host.stateRevision` to identify a committed graph.
+
 Read `const snapshot = host.diagnostics.get()` once. Replace `host.explain(id)` with `snapshot.bindings.filter(row => row.installation === id)`. Replace a group snapshot's `installations` array with `snapshot.installations.filter(row => row.groupId === group.id).map(row => row.id)`.
 
 To display contributions after quarantine, keep the view returned by `host.contributions(point)` while the Host is healthy and read its final IDs with `view.get()`. Requesting a view after quarantine now throws `HOST_QUARANTINED` synchronously.

@@ -7,7 +7,6 @@ import {
   type ChangeSet,
   type Group,
   type Host,
-  type HostSnapshot,
   type Plan,
   type SnapshotView,
 } from "dougong";
@@ -168,7 +167,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
   readonly #hostObservation: HostObservation;
   readonly #placement = new AbortController();
-  #hostSnapshot: HostSnapshot | undefined;
+  #hostVersion: number;
   #executing: CoreCommand<Reference> | undefined;
   readonly #session: PlatformSession<Reference>;
 
@@ -186,10 +185,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#session = new PlatformSession(ports);
     this.#catalog = new ArtifactCatalog(id, apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
-    this.#hostSnapshot = host.diagnostics.get();
-    let previous: PlatformSnapshot | undefined;
-    this.#publisher = new SnapshotPublisher(
-      () => (previous = this.#snapshot(previous)),
+    this.#hostVersion = host.diagnostics.version();
+    this.#publisher = new SnapshotPublisher<PlatformSnapshot>(
+      (previous) => this.#snapshot(previous),
       reportError,
     );
     this.#hostObservation = new HostObservation(host.diagnostics, this.#synchronize.bind(this));
@@ -433,7 +431,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#commitRemovals(selections);
     this.#catalog.clear();
     this.#session.state = { phase: "disposed", completion };
-    this.#hostSnapshot = undefined;
     try {
       batchSnapshotNotifications(() => {
         // Foreign withdrawal can synchronously read both the boundary and its snapshot.
@@ -581,9 +578,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #synchronize() {
     if (this.#session.state.phase === "disposed") return;
     this.#placementSignal();
-    const snapshot = this.#session.ports.host.diagnostics.get();
-    if (snapshot === this.#hostSnapshot) return;
-    this.#hostSnapshot = snapshot;
+    const version = this.#session.ports.host.diagnostics.version();
+    if (version === this.#hostVersion) return;
+    this.#hostVersion = version;
     this.#publish();
   }
 

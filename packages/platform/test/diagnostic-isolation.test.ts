@@ -3,8 +3,8 @@ import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
 import { add, deferred, emptyPlugin, fixture, nextTurn, select } from "./fixtures";
 
-function withDiagnosticReader(host: Host, read: Host["diagnostics"]["get"]): Host {
-  const diagnostics = { get: read, subscribe: host.diagnostics.subscribe };
+function withDiagnosticVersion(host: Host, version: Host["diagnostics"]["version"]): Host {
+  const diagnostics = { ...host.diagnostics, version };
   return new Proxy(host, {
     get(target, property, receiver) {
       return property === "diagnostics" ? diagnostics : Reflect.get(target, property, receiver);
@@ -52,9 +52,9 @@ it("keeps a committed selection independent of a failed diagnostic read", async 
   const host = createHost({ onError: report });
   const failure = new Error("Host diagnostic projection is unavailable");
   let unreadable = false;
-  const source = withDiagnosticReader(host, () => {
+  const source = withDiagnosticVersion(host, () => {
     if (unreadable) throw failure;
-    return host.diagnostics.get();
+    return host.diagnostics.version();
   });
   const platform = createPlatform({
     id: "selection-diagnostic-isolation",
@@ -91,9 +91,9 @@ it("preserves Core's activation outcome when diagnostics fail after setup", asyn
   const host = createHost({ onError: report });
   const failure = new Error("Host diagnostics failed during commit");
   let unreadable = false;
-  const source = withDiagnosticReader(host, () => {
+  const source = withDiagnosticVersion(host, () => {
     if (unreadable) throw failure;
-    return host.diagnostics.get();
+    return host.diagnostics.version();
   });
   const plugin = definePlugin({
     name: "sample",
@@ -135,9 +135,9 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
   const host = createHost({ onError: report });
   const failure = new Error("Host diagnostics failed before cancellation");
   let unreadable = false;
-  const source = withDiagnosticReader(host, () => {
+  const source = withDiagnosticVersion(host, () => {
     if (unreadable) throw failure;
-    return host.diagnostics.get();
+    return host.diagnostics.version();
   });
   const entered = deferred();
   const loading = deferred<ReturnType<typeof emptyPlugin>>();
@@ -179,4 +179,38 @@ it("cancels admitted loading and completes disposal while a diagnostic reader is
     await cleanup;
     await host.stop();
   }
+});
+
+it("reads Registration state inside an earlier Host listener without materializing Host diagnostics", async () => {
+  const host = createHost();
+  const get = vi.fn<Host["diagnostics"]["get"]>(() => {
+    throw new Error("whole Host snapshot requested");
+  });
+  const diagnostics = { ...host.diagnostics, get };
+  const source = new Proxy(host, {
+    get(target, property, receiver) {
+      return property === "diagnostics" ? diagnostics : Reflect.get(target, property, receiver);
+    },
+  });
+  const observed: string[] = [];
+  using _subscription = host.diagnostics.subscribe(() => {
+    const execution = platform.diagnostics.get().registrations.sample?.execution;
+    if (execution) observed.push(execution);
+  });
+  await using platform = createPlatform({
+    id: "registration-reader",
+    apiVersion: "1.0.0",
+    host: source,
+    load: memoryLoader([["sample", emptyPlugin("sample")]]),
+  });
+  const registration = await select(platform, "sample", "sample");
+  await platform.activate([registration]);
+  await host.start();
+  expect(observed).toContain("changing");
+  expect(observed.at(-1)).toBe("running");
+  const snapshot = platform.diagnostics.get();
+  expect(snapshot.registrations.sample).toBe(registration.snapshot);
+  expect(platform.diagnostics.get()).toBe(snapshot);
+  await host.stop();
+  expect(get).not.toHaveBeenCalled();
 });

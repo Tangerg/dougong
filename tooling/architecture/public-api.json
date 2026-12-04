@@ -104,6 +104,7 @@
       "EventOperations",
       "Logger",
       "SnapshotView",
+      "VersionedSnapshotView",
       "ErrorSnapshot",
       "ErrorDetails"
     ]
