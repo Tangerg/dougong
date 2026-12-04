@@ -3,8 +3,7 @@ import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureConfigurationRecord, type ConfigurationValue } from "./configuration.js";
-import { requireCapturedPlugin, type AnyPlugin } from "./plugin.js";
-import { requiredContract } from "../contracts/contracts.js";
+import { requireCapturedPlugin, type AnyPlugin, type PluginContractDescriptor } from "./plugin.js";
 
 export interface PluginDescriptionOptions {
   readonly jsonSchemaTarget?: StandardJSONSchemaV1.Target;
@@ -21,15 +20,7 @@ export type PluginConfigurationDescriptor =
       readonly output: Readonly<Record<string, ConfigurationValue>>;
     };
 
-export interface PluginDescriptor {
-  readonly name: string;
-  readonly requires: ReadonlyArray<
-    { readonly alias: string; readonly id: string } & (
-      | { readonly kind: "service"; readonly optional: boolean }
-      | { readonly kind: "extensionPoint"; readonly optional: false }
-    )
-  >;
-  readonly provides: ReadonlyArray<{ readonly alias: string; readonly id: string }>;
+export interface PluginDescriptor extends PluginContractDescriptor {
   readonly configuration: PluginConfigurationDescriptor;
 }
 
@@ -62,27 +53,7 @@ export function describePlugin(
       output: captureJSONSchema(schema.jsonSchema.output(exportOptions)),
     });
   }
-  return Object.freeze({
-    name: declaration.name,
-    requires: Object.freeze(
-      Object.entries(declaration.requires).map(([alias, requirement]) => {
-        const token = requiredContract(requirement);
-        return Object.freeze({
-          alias,
-          id: token.id,
-          ...(token.kind === "extensionPoint"
-            ? { kind: token.kind, optional: false as const }
-            : { kind: token.kind, optional: requirement.kind === "optional" }),
-        });
-      }),
-    ),
-    provides: Object.freeze(
-      Object.entries(declaration.provides).map(([alias, token]) =>
-        Object.freeze({ alias, id: token.id }),
-      ),
-    ),
-    configuration,
-  });
+  return Object.freeze({ ...declaration.contracts, configuration });
 }
 
 function captureJSONSchema(value: unknown): Readonly<Record<string, ConfigurationValue>> {

@@ -291,7 +291,7 @@ const operation = report.operations.find((item) => item.kind === "install" && it
 assert(
   operation &&
     "after" in operation &&
-    operation.after?.pluginName === probe.name &&
+    operation.after?.plugin.name === probe.name &&
     operation.after.origin?.revision === "probe-1",
   "Plan declaration provenance is not reviewable",
 );

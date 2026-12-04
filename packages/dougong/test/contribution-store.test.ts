@@ -101,19 +101,19 @@ describe("ContributionStore invariants", () => {
     const rejected = extensionPoint<number>("contribution/rejected");
     const claimed = extensionPoint<number>("contribution/claimed");
     const lifetime = owner();
-    const unused = registry.store(rejected);
+    const unused = registry.store(rejected.id);
     expect(() =>
       unused.stage("owner/item", 1, lifetime, () => {
         throw new TypeError("conflicting Contract kind");
       }),
     ).toThrow(TypeError);
-    expect(registry.store(rejected)).not.toBe(unused);
-    const held = registry.store(claimed);
+    expect(registry.store(rejected.id)).not.toBe(unused);
+    const held = registry.store(claimed.id);
     const claim = held.stage("owner/item", 1, lifetime, () => undefined);
     expect(() => held.stage("owner/item", 2, lifetime, () => undefined)).toThrow(TypeError);
-    expect(registry.store(claimed)).toBe(held);
+    expect(registry.store(claimed.id)).toBe(held);
     claim[Symbol.dispose]();
-    expect(registry.store(claimed)).not.toBe(held);
+    expect(registry.store(claimed.id)).not.toBe(held);
     await lifetime.stop();
   });
 

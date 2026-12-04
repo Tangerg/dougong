@@ -2,6 +2,8 @@
 
 将使用中的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0，再执行应用的类型检查和集成测试。下列变更都会表现为类型错误或错误码变化；被移除的形态不提供别名或兼容适配器。
 
+在 Host 安装快照和计划操作的 `before/after` 中，用 `entry.plugin.name` 读取插件名。原安装快照上的契约 ID 数组改为 `entry.plugin.requires.map(({ id }) => id)` 和 `entry.plugin.provides.map(({ id }) => id)`。每个依赖项还提供别名、种类和可选性。插件运行上下文中的 `metadata.pluginName` 继续表示当前实例的插件名。
+
 ## 首次安装与替换共用一份声明
 
 首次安装把 ID 放在第一个参数，可选 Group 放在第三个参数。插件、配置和来源放在同一份声明里，安装和替换都接受它。原来保存的 `InstallationArguments<P>` 元组、`InstallationOptions<P>` 和 `InstallationReplacement<P>` 改用 `InstallationDeclaration<P>`。泛型调用方可以直接转发声明对象。

@@ -204,8 +204,8 @@ it.each([false, true])(
     await entered.promise;
     const snapshot = host.diagnostics.get();
     expect(
-      snapshot.installations.find((record) => record.id === installation.id)?.provides,
-    ).toEqual([oldService.id]);
+      snapshot.installations.find((record) => record.id === installation.id)?.plugin.provides,
+    ).toEqual([{ alias: "value", id: oldService.id }]);
     expect(snapshots.at(-1) ?? snapshot).toBe(snapshot);
     expect(host.status).toBe("running");
     resume.resolve();

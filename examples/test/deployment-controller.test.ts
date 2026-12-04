@@ -33,7 +33,7 @@ async function createFixture(load: Loader<AnyPlugin> = (reference) => reference)
     commits.push({
       stateRevision: snapshot.stateRevision,
       artifacts: snapshot.installations
-        .map((installation) => `${installation.pluginName}@${installation.origin?.revision}`)
+        .map((installation) => `${installation.plugin.name}@${installation.origin?.revision}`)
         .sort(),
     });
   });

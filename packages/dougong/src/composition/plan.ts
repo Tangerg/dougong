@@ -11,6 +11,7 @@ import {
   type InstallationRecord,
 } from "./installation.js";
 import type { Group, InstallationOrigin } from "./declarations.js";
+import type { PluginContractDescriptor } from "./plugin.js";
 import type { ChangeOperation } from "./change-set.js";
 
 export type DirectImpactKind = "installed" | "updated" | "removed";
@@ -24,7 +25,7 @@ export type InstallationImpact = { readonly installation: string } & (
   | { readonly kind: "providerChanged"; readonly services: ReadonlyArray<ServiceProviderChange> }
 );
 export interface DeclarationSnapshot {
-  readonly pluginName: string;
+  readonly plugin: PluginContractDescriptor;
   readonly origin: InstallationOrigin | undefined;
 }
 export type PlanOperation =
@@ -252,5 +253,5 @@ export function describeImpact(
 }
 
 function describeDeclaration(declaration: GraphDeclaration): DeclarationSnapshot {
-  return Object.freeze({ pluginName: declaration.plugin.name, origin: declaration.origin });
+  return Object.freeze({ plugin: declaration.plugin.contracts, origin: declaration.origin });
 }

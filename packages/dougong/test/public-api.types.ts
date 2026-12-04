@@ -822,7 +822,10 @@ function verifyPluginDescriptorTypes() {
 }
 void verifyPluginDescriptorTypes;
 
-const plannedDeclaration: core.DeclarationSnapshot = { pluginName: "planned", origin: undefined };
+const plannedDeclaration: core.DeclarationSnapshot = {
+  plugin: { name: "planned", requires: [], provides: [] },
+  origin: undefined,
+};
 // @ts-expect-error Required Service bindings always identify their provider in an executable graph.
 const missingRequiredProvider: core.BindingReport = {
   installation: "planned",
@@ -886,12 +889,12 @@ expectTypeOf<core.InstallationImpact["kind"]>().toEqualTypeOf<
 function verifyReportCorrelations(operation: core.PlanOperation, impact: core.InstallationImpact) {
   if (operation.kind === "install") {
     expectTypeOf(operation.before).toEqualTypeOf<undefined>();
-    expectTypeOf(operation.after.pluginName).toEqualTypeOf<string>();
+    expectTypeOf(operation.after.plugin.name).toEqualTypeOf<string>();
   } else if (operation.kind === "replace" || operation.kind === "configure") {
-    expectTypeOf(operation.before.pluginName).toEqualTypeOf<string>();
-    expectTypeOf(operation.after.pluginName).toEqualTypeOf<string>();
+    expectTypeOf(operation.before.plugin.name).toEqualTypeOf<string>();
+    expectTypeOf(operation.after.plugin.name).toEqualTypeOf<string>();
   } else if (operation.kind === "remove") {
-    expectTypeOf(operation.before.pluginName).toEqualTypeOf<string>();
+    expectTypeOf(operation.before.plugin.name).toEqualTypeOf<string>();
     expectTypeOf(operation.after).toEqualTypeOf<undefined>();
   }
   if (impact.kind === "providerChanged") {
@@ -1180,10 +1183,8 @@ void verifySuppressionPair;
 const installationSnapshotFields = {
   id: "owner",
   groupId: undefined,
-  pluginName: "owner",
+  plugin: { name: "owner", requires: [], provides: [] },
   origin: undefined,
-  requires: [],
-  provides: [],
 };
 const lifetimeSnapshot: core.LifetimeSnapshot = {
   label: "owner",

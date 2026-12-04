@@ -52,7 +52,7 @@ describe("lifetime retention", () => {
     const registry = new ContributionRegistry(() => undefined);
     const items = extensionPoint<number>("retention/items");
     const contributions = registry.scope(owner, "owner", () => undefined);
-    const view = registry.store<number>(items).view(owner);
+    const view = registry.store<number>(items.id).view(owner);
     owner.publish();
     const baseline = owner.snapshot();
     const references = await createAndReleaseResources(owner, events, contributions, view);
@@ -269,7 +269,7 @@ async function createAndReleaseResources(
 async function releasedStore(registry: ContributionRegistry) {
   const owner = new Lifetime({ label: "store-owner", report: () => undefined });
   const point = extensionPoint<number>("retention/released-store");
-  const store = registry.store<number>(point);
+  const store = registry.store<number>(point.id);
   const reference = new WeakRef(store);
   store.stage("owner/item", 1, owner, () => undefined);
   store.view(owner);

@@ -2,6 +2,8 @@
 
 Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages used by your application to 0.16.0 together, then run application type checks and integration tests. Each change below surfaces as a type error or an error-code change; removed forms have no aliases or compatibility adapters.
 
+Read the plugin name as `entry.plugin.name` in Host installation snapshots and in a Plan operation’s `before/after` declaration. To obtain the former installation arrays of contract IDs, use `entry.plugin.requires.map(({ id }) => id)` and `entry.plugin.provides.map(({ id }) => id)`. Each requirement also carries its alias, kind and optionality. Plugin instance contexts expose their name as `metadata.pluginName`.
+
 ## Use one declaration for installation and replacement
 
 Move the installation ID to the first argument and the optional Group to the third. Put the Plugin, its configuration and its origin in the declaration passed to either command. Replace stored `InstallationArguments<P>` tuples, `InstallationOptions<P>` and `InstallationReplacement<P>` with `InstallationDeclaration<P>`. Pass a declaration object directly to a generic adapter.

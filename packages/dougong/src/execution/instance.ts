@@ -87,7 +87,7 @@ export class Instance {
     const metadata = Object.freeze({
       hostName: environment.hostName,
       installationId: this.installation.id,
-      pluginName: this.#declaration.plugin.name,
+      pluginName: this.#declaration.plugin.contracts.name,
       generation: this.generation,
       groupId: this.installation.groupId,
     });
@@ -127,13 +127,13 @@ export class Instance {
 
   // Setup output is plugin data: capture the declared aliases once, then publish them together.
   #provide(output: unknown, signal: AbortSignal) {
-    const entries = Object.entries(this.#declaration.plugin.provides);
+    const { provides } = this.#declaration.plugin.contracts;
     const invalidOutput = (message: string, options?: ErrorOptions) =>
       new DougongError(providesInvalidCode, message, {
         ...options,
         details: { installation: this.installation.id },
       });
-    if (!entries.length) {
+    if (!provides.length) {
       if (output !== undefined)
         throw invalidOutput("Plugin without provisions must return undefined");
       return;
@@ -141,16 +141,16 @@ export class Instance {
     let values: Readonly<Record<string, unknown>>;
     try {
       values = capturePlainRecord(output, "Provided Services", {
-        fields: new Set(entries.map(([alias]) => alias)),
+        fields: new Set(provides.map(({ alias }) => alias)),
       });
     } catch (cause) {
       throw invalidOutput("Plugin returned invalid or unreadable provided Services", { cause });
     }
     signal.throwIfAborted();
-    for (const [alias] of entries) {
+    for (const { alias } of provides) {
       if (!Object.hasOwn(values, alias)) throw invalidOutput("Plugin did not provide " + alias);
     }
-    for (const [alias, token] of entries) this.#services.set(token.id, values[alias]);
+    for (const { alias, id } of provides) this.#services.set(id, values[alias]);
   }
 
   #bindService(serviceId: string, consumer: Instance) {

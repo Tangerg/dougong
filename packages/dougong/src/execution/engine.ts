@@ -208,7 +208,7 @@ export class Engine {
     const token = captureContract(point, "extensionPoint");
     this.#requireHealthy();
     this.#contracts.remember(token);
-    return this.#contributions.store<T>(token).hostView();
+    return this.#contributions.store<T>(token.id).hostView();
   }
 
   // A callback inside a transition cannot await a command queued behind that transition.

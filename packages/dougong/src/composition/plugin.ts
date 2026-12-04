@@ -155,11 +155,20 @@ export type InstanceContext = Omit<PluginContext<{}>, "dependencies"> & {
   readonly dependencies: Readonly<Record<string, unknown>>;
 };
 
-export interface CapturedPlugin {
+export interface PluginContractDescriptor {
   readonly name: string;
-  readonly configuration?: PluginSchema<unknown, unknown>;
-  readonly requires: Requirements;
-  readonly provides: Provisions;
+  readonly requires: ReadonlyArray<
+    { readonly alias: string; readonly id: string } & (
+      | { readonly kind: "service"; readonly optional: boolean }
+      | { readonly kind: "extensionPoint"; readonly optional: false }
+    )
+  >;
+  readonly provides: ReadonlyArray<{ readonly alias: string; readonly id: string }>;
+}
+
+export interface CapturedPlugin {
+  readonly contracts: PluginContractDescriptor;
+  readonly configuration: PluginSchema<unknown, unknown> | undefined;
   readonly setup: (
     context: InstanceContext,
     configuration: unknown,
@@ -198,19 +207,16 @@ export function definePlugin<
 }
 
 // Freezing alone does not prove a declaration was validated by this copy of Core.
-const capturedPlugins = new WeakSet<object>();
-
-function isCapturedPlugin(plugin: unknown): plugin is CapturedPlugin & AnyPlugin {
-  return plugin !== null && typeof plugin === "object" && capturedPlugins.has(plugin);
-}
+const capturedPlugins = new WeakMap<object, CapturedPlugin>();
 
 export function requireCapturedPlugin(plugin: unknown): CapturedPlugin {
-  if (isCapturedPlugin(plugin)) return plugin;
+  const captured = capturedPlugins.get(plugin as object);
+  if (captured) return captured;
   throw new TypeError("Expected a Plugin captured by definePlugin or capturePluginDeclaration");
 }
 
 export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
-  if (isCapturedPlugin(plugin)) return plugin;
+  if (capturedPlugins.has(plugin as object)) return plugin as AnyPlugin;
   const declaration = capturePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
   const { name, configuration, setup } = declaration;
   assertTrimmedText(name, "Plugin name");
@@ -229,15 +235,23 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
   const requires = contracts.captureRequirements(declaredRequirements ?? {});
   const provides = contracts.captureProvisions(declaredProvisions ?? {});
 
-  const captured: CapturedPlugin = Object.freeze({
+  const authored = Object.freeze({
     name,
     ...(capturedSchema === undefined ? {} : { configuration: capturedSchema }),
     requires,
     provides,
+    setup,
+  });
+  capturedPlugins.set(authored, {
+    contracts: Object.freeze({
+      name,
+      requires: Object.freeze(contracts.requirements),
+      provides: Object.freeze(contracts.provisions),
+    }),
+    configuration: capturedSchema,
     setup: setup as CapturedPlugin["setup"],
   });
-  capturedPlugins.add(captured);
-  return captured as CapturedPlugin & AnyPlugin;
+  return authored as AnyPlugin;
 }
 
 function captureSchema(value: unknown, name: string): PluginSchema<unknown, unknown> {
@@ -267,6 +281,8 @@ function captureSchema(value: unknown, name: string): PluginSchema<unknown, unkn
 class PluginContracts {
   readonly #pluginName: string;
   readonly #declarations = new Map<string, PluginContractDeclaration>();
+  readonly requirements: PluginContractDescriptor["requires"][number][] = [];
+  readonly provisions: PluginContractDescriptor["provides"][number][] = [];
 
   constructor(pluginName: string) {
     this.#pluginName = pluginName;
@@ -281,7 +297,17 @@ class PluginContracts {
         `Plugin requirement '${alias}' must be a Service or ExtensionPoint`,
         `Optional requirement '${alias}' must wrap a Service`,
       );
-      this.#remember("requirement", alias, requiredContract(requirement));
+      const token = requiredContract(requirement);
+      this.#remember("requirement", alias, token);
+      this.requirements.push(
+        Object.freeze({
+          alias,
+          id: token.id,
+          ...(token.kind === "extensionPoint"
+            ? { kind: token.kind, optional: false as const }
+            : { kind: token.kind, optional: requirement.kind === "optional" }),
+        }),
+      );
       requires[alias] = requirement;
     }
     return Object.freeze(requires);
@@ -300,6 +326,7 @@ class PluginContracts {
         `Plugin provision '${alias}' must be a Service`,
       );
       this.#remember("provision", alias, provision);
+      this.provisions.push(Object.freeze({ alias, id: provision.id }));
       provides[alias] = provision;
     }
     return Object.freeze(provides);

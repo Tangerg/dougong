@@ -10,6 +10,11 @@ import {
 } from "../src/index";
 
 const value = service<number>("plan/value");
+const providerContracts = {
+  name: "provider",
+  requires: [],
+  provides: [{ alias: "value", id: value.id }],
+};
 const provider = (number: number) =>
   definePlugin({
     name: "provider",
@@ -40,7 +45,7 @@ it("reports the exact declarations and provider identities for each change kind"
         kind: "install",
         id: "provider",
         before: undefined,
-        after: { pluginName: "provider", origin: undefined },
+        after: { plugin: providerContracts, origin: undefined },
       },
     ]);
     expect(installing.report.impact).toEqual([
@@ -60,8 +65,8 @@ it("reports the exact declarations and provider identities for each change kind"
       {
         kind: "replace",
         id: "provider",
-        before: { pluginName: "provider", origin: undefined },
-        after: { pluginName: "provider", origin: { revision: "next" } },
+        before: { plugin: providerContracts, origin: undefined },
+        after: { plugin: providerContracts, origin: { revision: "next" } },
       },
     ]);
     expect(updating.report.impact).toEqual([
@@ -81,7 +86,7 @@ it("reports the exact declarations and provider identities for each change kind"
       {
         kind: "remove",
         id: "provider",
-        before: { pluginName: "provider", origin: { revision: "next" } },
+        before: { plugin: providerContracts, origin: { revision: "next" } },
         after: undefined,
       },
     ]);
@@ -172,8 +177,8 @@ it("explains declaration origins, both binding states and publication order with
     {
       kind: "replace",
       id: "provider",
-      before: { pluginName: "provider", origin: { revision: "one" } },
-      after: { pluginName: "provider", origin: { revision: "two" } },
+      before: { plugin: providerContracts, origin: { revision: "one" } },
+      after: { plugin: providerContracts, origin: { revision: "two" } },
     },
   ]);
   expect(plan.report.bindings.before).toEqual(plan.report.bindings.after);
@@ -276,7 +281,7 @@ it("reports declaration-only changes without claiming runtime stop or publish wo
       kind: "install",
       id: "provider",
       before: undefined,
-      after: { pluginName: "provider", origin: undefined },
+      after: { plugin: providerContracts, origin: undefined },
     },
   ]);
   expect(plan.report.stopOrder).toEqual([]);

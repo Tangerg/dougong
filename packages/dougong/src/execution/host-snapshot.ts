@@ -1,4 +1,3 @@
-import { requiredContract } from "../contracts/contracts.js";
 import type { ErrorSnapshot } from "../errors/recorded-failure.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import type { HostSnapshot, HostStatus, InstallationSnapshot } from "../inspection/diagnostics.js";
@@ -39,14 +38,8 @@ export function projectHostSnapshot(facts: ExecutionFacts): HostSnapshot {
       const description = {
         id: record.id,
         groupId: record.groupId,
-        pluginName: declaration.plugin.name,
+        plugin: declaration.plugin.contracts,
         origin: declaration.origin,
-        requires: Object.freeze(
-          Object.values(declaration.plugin.requires).map((token) => requiredContract(token).id),
-        ),
-        provides: Object.freeze(
-          Object.values(declaration.plugin.provides).map((token) => token.id),
-        ),
       };
       return Object.freeze(
         execution.instance

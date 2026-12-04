@@ -1,9 +1,5 @@
 import { walkDependencies } from "../primitives/walk-dependencies.js";
-import {
-  requiredContract,
-  type ContractKind,
-  type ExtensionPointIdentity,
-} from "../contracts/contracts.js";
+import type { ContractKind } from "../contracts/contracts.js";
 import { rememberContractKind, type ContractRegistry } from "../contracts/contract-registry.js";
 import {
   DougongError,
@@ -24,7 +20,7 @@ type ServiceBinding<Provider> = { readonly contract: string } & (
 );
 
 type DependencyBinding = { readonly alias: string } & (
-  { readonly point: ExtensionPointIdentity } | ServiceBinding<InstallationRecord>
+  { readonly point: string } | ServiceBinding<InstallationRecord>
 );
 
 export type BindingReport = { readonly installation: string } & ServiceBinding<string>;
@@ -158,23 +154,23 @@ function collectProviders(
 ) {
   const providers = new Map<string, InstallationRecord>();
   for (const [installation, declaration] of declarations) {
-    for (const token of Object.values(declaration.plugin.provides)) {
-      rememberContractKind(contractKinds, token);
-      const previous = providers.get(token.id);
+    for (const { id } of declaration.plugin.contracts.provides) {
+      rememberContractKind(contractKinds, { id, kind: "service" });
+      const previous = providers.get(id);
       if (previous) {
         throw new DougongError(
           serviceConflictCode,
-          `Service '${token.id}' is provided by both '${previous.id}' and '${installation.id}'`,
+          `Service '${id}' is provided by both '${previous.id}' and '${installation.id}'`,
           {
             details: {
               outcome: "rejected",
-              contract: token.id,
+              contract: id,
               affectedInstallations: [previous.id, installation.id],
             },
           },
         );
       }
-      providers.set(token.id, installation);
+      providers.set(id, installation);
     }
   }
   return providers;
@@ -190,22 +186,21 @@ function bindRequirements(
 
   for (const [installation, declaration] of declarations) {
     const dependencies: DependencyBinding[] = [];
-    for (const [alias, requirement] of Object.entries(declaration.plugin.requires)) {
-      const token = requiredContract(requirement);
-      rememberContractKind(contractKinds, token);
-      if (token.kind === "extensionPoint") {
-        dependencies.push({ alias, point: token });
+    for (const requirement of declaration.plugin.contracts.requires) {
+      const { alias, id: contract } = requirement;
+      rememberContractKind(contractKinds, requirement);
+      if (requirement.kind === "extensionPoint") {
+        dependencies.push({ alias, point: contract });
         continue;
       }
 
-      const contract = token.id;
       const provider = providers.get(contract);
-      if (requirement.kind === "optional") {
+      if (requirement.optional) {
         dependencies.push({ alias, contract, optional: true, provider });
       } else if (!provider) {
         throw new DougongError(
           serviceMissingCode,
-          `Installation '${installation.id}' requires missing Service '${token.id}'`,
+          `Installation '${installation.id}' requires missing Service '${contract}'`,
           { details: { outcome: "rejected", installation: installation.id, contract } },
         );
       } else {

@@ -329,7 +329,7 @@ describe("structured lifetime", () => {
     const listener = vi.fn<() => void>();
     const subscription = hub.stage("notice", listener, owner);
     const contribution = registry
-      .store<string>(token)
+      .store<string>(token.id)
       .stage("owner/item", "first", owner, () => undefined);
     owner.publish();
     {
@@ -389,14 +389,14 @@ describe("structured lifetime", () => {
   it("prevents an obsolete contribution from deleting its replacement", async () => {
     const registry = new ContributionRegistry(() => undefined);
     const token = extensionPoint<string>("replacement");
-    const view = registry.store<string>(token).hostView();
+    const view = registry.store<string>(token.id).hostView();
     const first = lifetime();
-    const old = registry.store<string>(token).stage("owner/item", "old", first, () => undefined);
+    const old = registry.store<string>(token.id).stage("owner/item", "old", first, () => undefined);
     first.publish();
     await first.stop();
     const second = lifetime();
     const current = registry
-      .store<string>(token)
+      .store<string>(token.id)
       .stage("owner/item", "new", second, () => undefined);
     second.publish();
     old[Symbol.dispose]();
@@ -411,7 +411,7 @@ describe("structured lifetime", () => {
   it("closes contribution views with their owning lifetime", async () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
-    const view = registry.store(extensionPoint("view")).view(owner);
+    const view = registry.store("view").view(owner);
     expect(view.get().length).toBe(0);
     await owner.stop();
     const closed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
@@ -426,11 +426,11 @@ describe("structured lifetime", () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
     const token = extensionPoint<string>("subscription");
-    const view = registry.store<string>(token).view(owner);
+    const view = registry.store<string>(token.id).view(owner);
     const notified = vi.fn<() => void>();
     const subscription: Disposable = view.subscribe(notified);
     subscription[Symbol.dispose]();
-    registry.store<string>(token).stage("owner/item", "value", owner, () => undefined);
+    registry.store<string>(token.id).stage("owner/item", "value", owner, () => undefined);
     owner.publish();
     expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
       "value",
@@ -479,7 +479,7 @@ describe("structured lifetime", () => {
     registry.scope(owner, "owner:1", () => undefined).add(token, "nested:2/item", 1);
     registry.scope(owner, "owner:1/nested:2", () => undefined).add(token, "item", 2);
     owner.publish();
-    expect([...registry.store<number>(token).snapshot.get()]).toEqual([
+    expect([...registry.store<number>(token.id).snapshot.get()]).toEqual([
       "owner:1/nested:2%2Fitem",
       "owner:1%2Fnested:2/item",
     ]);
@@ -489,7 +489,7 @@ describe("structured lifetime", () => {
   it("preserves undefined as a live contribution value", async () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
-    const store = registry.store<number | undefined>(extensionPoint("undefined"));
+    const store = registry.store<number | undefined>("undefined");
     const contribution = store.stage("owner/item", undefined, owner, () => undefined);
     owner.publish();
     expect(
@@ -519,7 +519,7 @@ describe("structured lifetime", () => {
     owner.publish();
     expect(
       await registry
-        .store<string>(token)
+        .store<string>(token.id)
         .hostView()
         .use("owner/kept", (value) => [value]),
     ).toEqual(["value"]);
@@ -533,7 +533,7 @@ describe("structured lifetime", () => {
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<string>("late");
     const contributions = registry.scope(owner, "owner", () => undefined);
-    const view = registry.store<string>(point).hostView();
+    const view = registry.store<string>(point.id).hostView();
     owner.publish();
     const child = owner.child("outer").child("inner");
     contributions.add(point, "key", "value", child);

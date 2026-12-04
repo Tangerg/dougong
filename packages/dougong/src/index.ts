@@ -25,6 +25,7 @@ export {
   definePlugin,
   type Plugin,
   type PluginAuthoring,
+  type PluginContractDescriptor,
   type AnyPlugin,
   type PluginContext,
   type Requirements,

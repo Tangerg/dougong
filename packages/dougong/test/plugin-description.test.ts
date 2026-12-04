@@ -3,13 +3,54 @@ import { expect, it, vi } from "vitest";
 import {
   createHost,
   definePlugin,
+  describePlugin,
   extensionPoint,
   optional,
   service,
   ConfigurationValidationError,
 } from "../src/index.js";
 import { capturePluginDeclaration } from "../src/advanced.js";
-import { describePlugin } from "../src/composition/plugin-description.js";
+
+it("shares captured contracts between the plan, both installations and explicit descriptions", async () => {
+  const missing = service<string>("shared/missing");
+  const items = extensionPoint<string>("shared/items");
+  const exportSchema = vi.fn<() => Record<string, unknown>>(() => ({}));
+  const plugin = definePlugin({
+    name: "shared",
+    requires: { missing: optional(missing), items },
+    configuration: {
+      "~standard": {
+        version: 1,
+        vendor: "probe",
+        validate: () => ({ value: undefined }),
+        jsonSchema: { input: exportSchema, output: exportSchema },
+      },
+    },
+    setup({ dependencies }) {
+      expect(dependencies.missing).toBeUndefined();
+      expect(dependencies.items.get()).toEqual([]);
+    },
+  });
+  const host = createHost();
+  const change = host.change();
+  change.install("first", { plugin });
+  change.install("second", { plugin });
+  const plan = await host.plan(change);
+  const operation = plan.report.operations[0]!;
+  if (operation.kind !== "install") throw new Error("Expected an install operation");
+  const contracts = operation.after.plugin;
+  await host.apply(plan);
+  await host.start();
+  try {
+    for (const installation of host.diagnostics.get().installations)
+      expect(installation.plugin).toBe(contracts);
+    expect(exportSchema).not.toHaveBeenCalled();
+    expect(describePlugin(plugin).requires).toBe(contracts.requires);
+    expect(exportSchema).toHaveBeenCalledTimes(2);
+  } finally {
+    await host.stop();
+  }
+});
 
 it("derives immutable contract descriptions without running setup", () => {
   const value = service<number>("description/value");
