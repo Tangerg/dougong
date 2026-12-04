@@ -106,7 +106,7 @@ Core 自己记录资源所有权：同一个外部资源对象同一时刻只有
 
 `batchSnapshotNotifications` 只接受一个操作回调，不再接收通知错误边界。订阅者失败交给其发布者的错误报告函数；报告函数自身失败时，错误作为未捕获错误在独立微任务中报告，不再经由批处理调用方抛出。`PlanReport.execution` 与 `ActivationPreview.deferred` 这两个恒定字段已移除：框架发布始终原子可见、不回滚外部副作用，预览也始终不执行准入、模块与配置验证、Core 绑定和 setup。`PlatformErrorCode` 仍是同一组错误码。
 
-公开 Plan 一律由显式安装变更产生。`PlanReport.intent` 已移除，`ImpactReason.kind` 去掉了 `started` 和 `stopped`。检查显式变更时读取 `operations` 和 `reasons`。检查启停结果时读取 `host.start()` 或 `host.stop()` 返回的 `ApplyResult`。
+公开 Plan 只描述显式安装变更。`PlanReport.intent`、`affectedInstallations`、`reasons` 和 `ImpactReason` 已移除。通过 `plan.report.impact` 遍历每个受影响的安装。条目的 `kind` 为 `providerChanged` 时，读取 `services` 查看所有引起重启的契约。`host.apply()`、`start()` 和 `stop()` 返回的 `ApplyResult.affectedInstallations` 继续列出安装 ID。
 
 ## 更新错误码处理
 

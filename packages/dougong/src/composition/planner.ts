@@ -193,8 +193,7 @@ function describeChange(
       before: current.graph.bindings,
       after: graph.bindings,
     }),
-    affectedInstallations: installationIds(affected),
-    reasons: describeImpact(current.graph, graph, affected, direct),
+    impact: describeImpact(current.graph, graph, affected, direct),
     stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
     prepareOrder: installationIds(transition?.candidateLayers.flat() ?? []),
   });

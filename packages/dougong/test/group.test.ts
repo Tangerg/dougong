@@ -88,7 +88,7 @@ it("removes descendants in one plan and preserves unrelated Instances", async ()
   const change = host.change();
   change.removeGroup(host.group("root")!);
   const plan = await host.plan(change);
-  expect(plan.report.affectedInstallations).toEqual(["child"]);
+  expect(plan.report.impact.map(({ installation }) => installation)).toEqual(["child"]);
   await host.apply(plan);
   expect(stopped).toHaveBeenCalledOnce();
   expect(otherStarted).toHaveBeenCalledOnce();
@@ -108,7 +108,11 @@ it("plans overlapping Group removals once for each affected Installation", async
   const change = host.change();
   for (const id of ["sibling", "inner", "outer"]) change.removeGroup(host.group(id)!);
   const plan = await host.plan(change);
-  expect(plan.report.affectedInstallations).toEqual(["outer", "inner", "sibling"]);
+  expect(plan.report.impact.map(({ installation }) => installation)).toEqual([
+    "outer",
+    "inner",
+    "sibling",
+  ]);
   await host.apply(plan);
   expect(host.diagnostics.get().groups.map((group) => group.id)).toEqual(["keep"]);
   expect(host.diagnostics.get().installations.map((installation) => installation.id)).toEqual([
@@ -139,7 +143,7 @@ it("commits a Group-only Plan even when no Installation is affected", async () =
   const change = host.change();
   const group = change.group("group");
   const plan = await host.plan(change);
-  expect(plan.report.affectedInstallations).toEqual([]);
+  expect(plan.report.impact.map(({ installation }) => installation)).toEqual([]);
   expect(await host.apply(plan)).toEqual({
     stateRevision: revision + 1,
     affectedInstallations: [],

@@ -87,7 +87,7 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
     facts: [
       `Two identities resolve to different Service values = ${alphaWorkspace !== betaWorkspace}.`,
       `At startup the readers observed ${atStartup.join(", ")}.`,
-      `One Plan explained ${plan.report.affectedInstallations.length} affected Installations and published ${versions}.`,
+      `One Plan explained ${plan.report.impact.length} affected Installations and published ${versions}.`,
       `Removing /alpha removed its installation subtree; ALPHA_STORE available = ${alphaAvailable}.`,
       `Ownership is structural, not transitive: /beta kept serving version ${betaSurvived}.`,
     ],

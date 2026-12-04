@@ -186,13 +186,14 @@ describe("Host execution", () => {
     const change = host.change();
     change.replace(host.installation("provider")!, { plugin: provider(2, () => count.provider++) });
     const plan = await host.plan(change);
-    expect(plan.report.affectedInstallations).toEqual(["provider", "consumer"]);
-    expect(plan.report.reasons).toContainEqual({
+    expect(plan.report.impact.map(({ installation }) => installation)).toEqual([
+      "provider",
+      "consumer",
+    ]);
+    expect(plan.report.impact).toContainEqual({
       installation: "consumer",
       kind: "providerChanged",
-      contract: value.id,
-      provider: "provider",
-      previousProvider: "provider",
+      services: [{ contract: value.id, provider: "provider", previousProvider: "provider" }],
     });
     expect(plan.report.bindings.before).toBe(host.diagnostics.get().bindings);
     expect(host.diagnostics.get().bindings).toEqual([

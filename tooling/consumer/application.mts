@@ -282,6 +282,10 @@ assert(
   report.prepareOrder.includes("probe"),
   "Preparation order omitted the affected installation",
 );
+assert(
+  report.impact.some((entry) => entry.installation === "probe" && entry.kind === "installed"),
+  "Plan omitted the installed probe",
+);
 const operation = report.operations.find((item) => item.kind === "install" && item.id === "probe");
 assert(
   operation &&

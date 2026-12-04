@@ -861,23 +861,16 @@ const retainedRemovedDeclaration: core.PlanOperation = {
   // @ts-expect-error Removal cannot have a declaration after the change.
   after: plannedDeclaration,
 };
-// @ts-expect-error Provider changes must identify their Contract.
-const missingChangedContract: core.ImpactReason = {
-  installation: "planned",
-  kind: "providerChanged",
-  provider: "provider",
-};
-// @ts-expect-error A provider change must identify at least one actual provider.
-const missingChangedProviders: core.ImpactReason = {
-  installation: "planned",
-  kind: "providerChanged",
-  contract: "planned/value",
-};
-// @ts-expect-error Direct declaration changes do not carry provider-change fields.
-const providerOnDirectReason: core.ImpactReason = {
+type ChangedServices = Extract<core.InstallationImpact, { kind: "providerChanged" }>["services"];
+// @ts-expect-error Each changed binding identifies its Service.
+const missingChangedContract: ChangedServices = [{ provider: "provider" }];
+// @ts-expect-error A changed binding identifies at least one actual provider.
+const missingChangedProviders: ChangedServices = [{ contract: "planned/value" }];
+const providerOnDirectReason: core.InstallationImpact = {
   installation: "planned",
   kind: "updated",
-  provider: "provider",
+  // @ts-expect-error Direct declaration changes carry no indirect Service changes.
+  services: [],
 };
 void missingInstalledDeclaration;
 void retainedRemovedDeclaration;
@@ -885,11 +878,11 @@ void missingChangedContract;
 void missingChangedProviders;
 void providerOnDirectReason;
 
-expectTypeOf<core.ImpactReason["kind"]>().toEqualTypeOf<
+expectTypeOf<core.InstallationImpact["kind"]>().toEqualTypeOf<
   "installed" | "updated" | "removed" | "providerChanged"
 >();
 
-function verifyReportCorrelations(operation: core.PlanOperation, reason: core.ImpactReason) {
+function verifyReportCorrelations(operation: core.PlanOperation, impact: core.InstallationImpact) {
   if (operation.kind === "install") {
     expectTypeOf(operation.before).toEqualTypeOf<undefined>();
     expectTypeOf(operation.after.pluginName).toEqualTypeOf<string>();
@@ -900,13 +893,11 @@ function verifyReportCorrelations(operation: core.PlanOperation, reason: core.Im
     expectTypeOf(operation.before.pluginName).toEqualTypeOf<string>();
     expectTypeOf(operation.after).toEqualTypeOf<undefined>();
   }
-  if (reason.kind === "providerChanged") {
-    expectTypeOf(reason.contract.toUpperCase()).toEqualTypeOf<string>();
-    expectTypeOf(reason.provider ?? reason.previousProvider).toEqualTypeOf<string>();
-  } else {
-    expectTypeOf(reason.contract).toEqualTypeOf<undefined>();
-    expectTypeOf(reason.provider).toEqualTypeOf<undefined>();
-    expectTypeOf(reason.previousProvider).toEqualTypeOf<undefined>();
+  if (impact.kind === "providerChanged") {
+    for (const change of impact.services) {
+      expectTypeOf(change.contract).toEqualTypeOf<string>();
+      expectTypeOf(change.provider ?? change.previousProvider).toEqualTypeOf<string>();
+    }
   }
 }
 void verifyReportCorrelations;

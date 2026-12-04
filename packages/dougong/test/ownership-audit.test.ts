@@ -191,7 +191,10 @@ it("keeps dependency and group membership committed while a Plan validates", asy
   resume.resolve();
   const plan = await planning;
   expect(host.stateRevision).toBe(revision);
-  expect(plan.report.affectedInstallations).toEqual(["provider", "consumer"]);
+  expect(plan.report.impact.map(({ installation }) => installation)).toEqual([
+    "provider",
+    "consumer",
+  ]);
   await host.apply(plan);
   expect(host.stateRevision).toBe(revision + 1);
   await host.stop();

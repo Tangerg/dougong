@@ -82,7 +82,7 @@
       "Plan",
       "PlanReport",
       "BindingReport",
-      "ImpactReason",
+      "InstallationImpact",
       "PlanOperation",
       "DeclarationSnapshot",
       "BackgroundTask",

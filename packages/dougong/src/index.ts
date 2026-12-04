@@ -48,7 +48,7 @@ export {
 export type {
   Plan,
   PlanReport,
-  ImpactReason,
+  InstallationImpact,
   PlanOperation,
   DeclarationSnapshot,
 } from "./composition/plan.js";

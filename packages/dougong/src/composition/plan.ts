@@ -14,22 +14,15 @@ import type { Group, InstallationOrigin } from "./declarations.js";
 import type { ChangeOperation } from "./change-set.js";
 
 export type DirectImpactKind = "installed" | "updated" | "removed";
-type ProviderChange =
+type ServiceProviderChange = { readonly contract: string } & (
   | { readonly provider: string; readonly previousProvider?: string }
-  | { readonly provider?: never; readonly previousProvider: string };
-export type ImpactReason =
-  | {
-      readonly installation: string;
-      readonly kind: DirectImpactKind;
-      readonly contract?: never;
-      readonly provider?: never;
-      readonly previousProvider?: never;
-    }
-  | ({
-      readonly installation: string;
-      readonly kind: "providerChanged";
-      readonly contract: string;
-    } & ProviderChange);
+  | { readonly provider?: never; readonly previousProvider: string }
+);
+
+export type InstallationImpact = { readonly installation: string } & (
+  | { readonly kind: DirectImpactKind }
+  | { readonly kind: "providerChanged"; readonly services: ReadonlyArray<ServiceProviderChange> }
+);
 export interface DeclarationSnapshot {
   readonly pluginName: string;
   readonly origin: InstallationOrigin | undefined;
@@ -65,8 +58,7 @@ export interface PlanReport {
     readonly before: ReadonlyArray<BindingReport>;
     readonly after: ReadonlyArray<BindingReport>;
   };
-  readonly affectedInstallations: ReadonlyArray<string>;
-  readonly reasons: ReadonlyArray<ImpactReason>;
+  readonly impact: ReadonlyArray<InstallationImpact>;
   readonly stopOrder: ReadonlyArray<string>;
   readonly prepareOrder: ReadonlyArray<string>;
 }
@@ -222,46 +214,38 @@ export function describeImpact(
   candidate: InstallationGraph,
   affected: ReadonlySet<InstallationRecord>,
   direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
-): ReadonlyArray<ImpactReason> {
-  const reasons: ImpactReason[] = [];
-  for (const installation of affected) {
-    const kind = direct.get(installation);
-    if (kind) {
-      reasons.push(Object.freeze({ installation: installation.id, kind }));
-      continue;
-    }
-    // Indirectly affected declarations are unchanged; only their actual providers may have moved.
-    for (const binding of candidate.dependenciesFor(installation)) {
-      if ("point" in binding) continue;
-      const { contract, provider } = binding;
-      const providers = providerChange(previous.providers.get(contract), provider, affected);
-      if (!providers) continue;
-      reasons.push(
-        Object.freeze({
-          installation: installation.id,
-          kind: "providerChanged",
-          contract,
-          ...providers,
-        }),
-      );
-    }
-  }
-  return Object.freeze(reasons);
-}
+): ReadonlyArray<InstallationImpact> {
+  return Object.freeze(
+    Array.from(affected, (record): InstallationImpact => {
+      const installation = record.id;
+      const kind = direct.get(record);
+      if (kind) return Object.freeze({ installation, kind });
 
-function providerChange(
-  previousProvider: InstallationRecord | undefined,
-  provider: InstallationRecord | undefined,
-  affected: ReadonlySet<InstallationRecord>,
-): ProviderChange | undefined {
-  if (provider && affected.has(provider))
-    return {
-      provider: provider.id,
-      ...(previousProvider && { previousProvider: previousProvider.id }),
-    };
-  if (previousProvider && affected.has(previousProvider))
-    return { previousProvider: previousProvider.id };
-  return undefined;
+      // An indirect restart keeps its declaration but can cross several changed Service bindings.
+      const services: ServiceProviderChange[] = [];
+      for (const binding of candidate.dependenciesFor(record)) {
+        if ("point" in binding) continue;
+        const { contract, provider } = binding;
+        const previousProvider = previous.providers.get(contract);
+        if (provider && affected.has(provider)) {
+          services.push(
+            Object.freeze({
+              contract,
+              provider: provider.id,
+              ...(previousProvider && { previousProvider: previousProvider.id }),
+            }),
+          );
+        } else if (previousProvider && affected.has(previousProvider)) {
+          services.push(Object.freeze({ contract, previousProvider: previousProvider.id }));
+        }
+      }
+      return Object.freeze({
+        installation,
+        kind: "providerChanged",
+        services: Object.freeze(services),
+      });
+    }),
+  );
 }
 
 function describeDeclaration(declaration: GraphDeclaration): DeclarationSnapshot {

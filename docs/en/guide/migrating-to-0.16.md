@@ -106,7 +106,7 @@ Read each string or number in `ConfigurationValidationError.issues[].path` direc
 
 `batchSnapshotNotifications` takes only the operation callback and no notification error boundary. A subscriber failure goes to its publisher's error reporter; when that reporter fails too, the failure is reported as an uncaught error in a separate microtask instead of being thrown from the batch caller. The constant `PlanReport.execution` and `ActivationPreview.deferred` fields are removed: framework publication is always atomically visible and never rolls back external effects, and preview never runs admission, module and configuration validation, Core binding or setup. `PlatformErrorCode` keeps the same codes.
 
-Public Plans always describe explicit installation changes. `PlanReport.intent` is removed, and `ImpactReason.kind` drops `started` and `stopped`. Read `operations` and `reasons` to inspect changes. Read the `ApplyResult` returned by `host.start()` or `host.stop()` for lifecycle results.
+Public Plans describe explicit installation changes. Replace `PlanReport.intent`, `affectedInstallations`, `reasons`, and `ImpactReason` branches with a traversal of `plan.report.impact`. Each Installation has one entry. For a `providerChanged` entry, read `services` for all contracts that caused the restart. The `ApplyResult.affectedInstallations` returned by `host.apply()`, `start()`, and `stop()` still lists Installation IDs.
 
 ## Update error-code handling
 
