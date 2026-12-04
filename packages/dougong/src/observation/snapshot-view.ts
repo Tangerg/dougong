@@ -1,5 +1,9 @@
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
+import {
+  NotificationQueue,
+  type NotificationSubscription,
+} from "../primitives/notification-queue.js";
 import { RecordedFailure } from "../errors/recorded-failure.js";
 
 // Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
@@ -15,47 +19,8 @@ export interface VersionedSnapshotView<T> extends SnapshotView<T> {
 
 type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;
 
-class SnapshotNotificationQueue {
-  readonly #pending = new Set<SnapshotSubscription>();
-  #batchDepth = 0;
-  #flushing = false;
-
-  batch<Result>(operation: () => SynchronousResult<Result>) {
-    this.#batchDepth++;
-    try {
-      assertSynchronous(operation(), "Snapshot notification batches must be synchronous");
-    } finally {
-      this.#batchDepth--;
-      if (!this.#batchDepth) this.#flush();
-    }
-  }
-
-  enqueue(subscriptions: ReadonlySet<SnapshotSubscription>) {
-    for (const subscription of subscriptions) this.#pending.add(subscription);
-    if (!this.#batchDepth) this.#flush();
-  }
-
-  cancel(subscription: SnapshotSubscription) {
-    this.#pending.delete(subscription);
-  }
-
-  #flush() {
-    if (this.#flushing) return;
-    this.#flushing = true;
-    try {
-      // Set iteration also visits subscriptions enqueued by the listeners it notifies.
-      for (const subscription of this.#pending) {
-        this.#pending.delete(subscription);
-        subscription.notify();
-      }
-    } finally {
-      this.#flushing = false;
-    }
-  }
-}
-
 // One queue keeps related snapshots atomic across every publisher.
-const snapshotNotifications = new SnapshotNotificationQueue();
+const snapshotNotifications = new NotificationQueue("Snapshot notification");
 
 export function batchSnapshotNotifications<Result>(operation: () => SynchronousResult<Result>) {
   snapshotNotifications.batch<Result>(operation);
@@ -74,7 +39,7 @@ type SnapshotResult<T> =
   | { readonly outcome: "error"; readonly error: RecordedFailure };
 
 export class SnapshotPublisher<T> implements Disposable {
-  readonly #subscriptions = new Set<SnapshotSubscription>();
+  readonly #subscriptions = new Set<NotificationSubscription>();
   #state: SnapshotPublisherState<T>;
   #snapshot: SnapshotResult<T>;
   #version = 0;
@@ -105,7 +70,8 @@ export class SnapshotPublisher<T> implements Disposable {
     this.#requireActive();
     this.#version++;
     this.#dirty = true;
-    snapshotNotifications.enqueue(this.#subscriptions);
+    for (const subscription of this.#subscriptions) subscription.enqueue();
+    snapshotNotifications.flush();
   }
 
   [disposeSymbol]() {
@@ -137,9 +103,9 @@ export class SnapshotPublisher<T> implements Disposable {
     if (typeof listener !== "function") throw new TypeError("Subscriber must be a function");
     const { report } = this.#requireActive();
 
-    const subscription = new SnapshotSubscription(this.#subscriptions, listener, report);
-    this.#subscriptions.add(subscription);
-    return subscription.handle;
+    return snapshotNotifications.subscribe(this.#subscriptions, () =>
+      notifySnapshotSubscriber(listener, report),
+    );
   }
 
   #materialize(read: () => T) {
@@ -170,50 +136,21 @@ export class SnapshotPublisher<T> implements Disposable {
   }
 }
 
-class SnapshotSubscription {
-  #binding:
-    | {
-        readonly subscriptions: Set<SnapshotSubscription>;
-        readonly listener: () => void;
-        readonly report: SnapshotErrorReporter;
-      }
-    | undefined;
-  readonly handle: Disposable = Object.freeze({ [disposeSymbol]: () => this.close() });
-
-  constructor(
-    subscriptions: Set<SnapshotSubscription>,
-    listener: () => void,
-    report: SnapshotErrorReporter,
-  ) {
-    this.#binding = { subscriptions, listener, report };
-  }
-
-  close() {
-    const binding = this.#binding;
-    if (!binding) return;
-    this.#binding = undefined;
-    binding.subscriptions.delete(this);
-    snapshotNotifications.cancel(this);
-  }
-
-  notify() {
-    // Withdrawal removes this subscription from the queue before it can take another turn.
-    const { listener, report } = this.#binding!;
+function notifySnapshotSubscriber(listener: () => void, report: SnapshotErrorReporter) {
+  try {
+    assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
+  } catch (subscriberError) {
     try {
-      assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
-    } catch (subscriberError) {
-      try {
-        assertSynchronous(report(subscriberError), "Snapshot error reporters must be synchronous");
-      } catch (reporterError) {
-        // A reporter's own failure surfaces independently of the operation delivering notifications.
-        const failure = new AggregateError(
-          [subscriberError, reporterError],
-          "Snapshot error reporting failed",
-        );
-        queueMicrotask(() => {
-          throw failure;
-        });
-      }
+      assertSynchronous(report(subscriberError), "Snapshot error reporters must be synchronous");
+    } catch (reporterError) {
+      // A reporter's own failure surfaces independently of the operation delivering notifications.
+      const failure = new AggregateError(
+        [subscriberError, reporterError],
+        "Snapshot error reporting failed",
+      );
+      queueMicrotask(() => {
+        throw failure;
+      });
     }
   }
 }

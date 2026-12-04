@@ -4,7 +4,7 @@
 
 ## 包依赖
 
-箭头从调用方指向依赖。应用可以独立使用三个包，Platform 使用 Core 的公开入口。Core 和 Reactive 的四项共享基础协议由 [shared/runtime-primitives](../shared/runtime-primitives) 生成到各自的包，发布后无需依赖对方。
+箭头从调用方指向依赖。应用可以独立使用三个包，Platform 使用 Core 的公开入口。Core 和 Reactive 的共享基础协议（含订阅排队、投递与撤回）由 [shared/runtime-primitives](../shared/runtime-primitives) 生成到各自的包，发布后无需依赖对方。
 
 ```mermaid
 flowchart LR

@@ -1,6 +1,6 @@
 import { assertListener, disposeSymbol, type Readable } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { combineFailures } from "./failures.js";
+import { NotificationQueue, type NotificationSubscription } from "./notification-queue.js";
 
 declare const dougongSignal: unique symbol;
 
@@ -24,10 +24,6 @@ export interface Signal<T> extends ReadonlySignal<T> {
 
 type Listener = () => void;
 type ListenerKind = "dependency" | "observer";
-interface ListenerSlot {
-  readonly queue: Set<ListenerSlot>;
-  readonly listener: Listener;
-}
 type ReactiveNode = {
   readonly version: number;
   subscribeInvalidation(listener: Listener): Disposable;
@@ -41,11 +37,8 @@ type Dependency = {
 // Synchronous collection avoids adding tracking context to every read; restore it before the calculation returns.
 // A write is the only event that can invalidate a pure calculation, even when its graph is unobserved.
 let writeVersion = 0;
-let batchDepth = 0;
-let flushing = false;
-let propagating = false;
-const pendingSlots = new Set<ListenerSlot>();
-const pendingInvalidations = new Set<ListenerSlot>();
+const observers = new NotificationQueue("Reactive");
+const invalidations = new NotificationQueue("Reactive dependency");
 let activeSources: Set<ReactiveNode> | undefined;
 // Insertion order is the active read path. Each entry names the inputs being validated or collected.
 const refreshing = new Map<
@@ -53,101 +46,31 @@ const refreshing = new Map<
   ReadonlyMap<ReactiveNode, Dependency> | ReadonlySet<ReactiveNode>
 >();
 
-class ReactiveSubscription implements Disposable {
-  #dispose: (() => void) | undefined;
-
-  constructor(dispose: () => void) {
-    this.#dispose = dispose;
-    Object.freeze(this);
-  }
-
-  [disposeSymbol]() {
-    const dispose = this.#dispose;
-    this.#dispose = undefined;
-    dispose?.();
-  }
-}
-
-function flushPendingListeners() {
-  if (flushing) return;
-  const errors: unknown[] = [];
-  flushing = true;
-  try {
-    // Set iteration also visits slots enqueued by a nested write.
-    for (const slot of pendingSlots) {
-      pendingSlots.delete(slot);
-      const { listener } = slot;
-      try {
-        assertSynchronous(listener(), "Signal subscribers must be synchronous");
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-  } finally {
-    flushing = false;
-  }
-  if (errors.length) throw combineFailures(errors, "Reactive subscribers failed");
-}
-
-function publish(slots: ReadonlySet<ListenerSlot>) {
-  // Capture membership before delivery so new subscriptions wait for a subsequent publication.
-  for (const slot of slots) slot.queue.add(slot);
-  // Capture downstream membership at the write, including inside batches and reentrant
-  // observers. Delaying graph invalidation would deliver old writes to new subscribers.
-  if (propagating) return;
-  propagating = true;
-  try {
-    for (const slot of pendingInvalidations) {
-      pendingInvalidations.delete(slot);
-      const invalidate = slot.listener;
-      invalidate();
-    }
-  } finally {
-    propagating = false;
-  }
-  if (!batchDepth) flushPendingListeners();
+function publish(subscriptions: ReadonlySet<NotificationSubscription>) {
+  // Capture membership at the write, even inside a batch. Observers may run only after
+  // the complete dependency graph has seen the invalidation.
+  for (const subscription of subscriptions) subscription.enqueue();
+  if (invalidations.flush()) observers.flush();
 }
 
 function subscribeSlot(
-  listeners: Set<ListenerSlot>,
+  listeners: Set<NotificationSubscription>,
   listener: Listener,
   kind: ListenerKind,
   onEmpty?: () => void,
 ): Disposable {
   assertListener(listener);
-  // Each subscription owns a slot and publication queues slots, not callbacks, so one callback
-  // subscribed twice is notified twice.
-  const slot = { listener, queue: kind === "dependency" ? pendingInvalidations : pendingSlots };
-  listeners.add(slot);
-  return new ReactiveSubscription(() => {
-    listeners.delete(slot);
-    slot.queue.delete(slot);
-    if (!listeners.size) onEmpty?.();
-  });
+  if (kind === "dependency") return invalidations.subscribe(listeners, listener, onEmpty);
+  return observers.subscribe(
+    listeners,
+    () => assertSynchronous(listener(), "Signal subscribers must be synchronous"),
+    onEmpty,
+  );
 }
 
 export function batch<T>(callback: () => SynchronousResult<T>): T {
   if (typeof callback !== "function") throw new TypeError("batch() expects a function");
-  batchDepth++;
-  let value: T;
-  try {
-    value = callback();
-    assertSynchronous(value, "Reactive batches must be synchronous");
-  } catch (callbackError) {
-    try {
-      finishBatch();
-    } catch (publicationError) {
-      throw new AggregateError([callbackError, publicationError], "Reactive batch failed");
-    }
-    throw callbackError;
-  }
-  finishBatch();
-  return value;
-}
-
-function finishBatch() {
-  batchDepth--;
-  if (!batchDepth) flushPendingListeners();
+  return observers.batch<T>(callback);
 }
 
 export function signal<T>(initialValue: T): Signal<T> {
@@ -160,7 +83,7 @@ export function computed<T>(calculate: () => SynchronousResult<T>): ReadonlySign
 }
 
 class SignalNode<T> implements ReactiveNode {
-  readonly #listeners = new Set<ListenerSlot>();
+  readonly #listeners = new Set<NotificationSubscription>();
   #value: T;
   #version = 0;
   readonly view: Signal<T>;
@@ -210,7 +133,7 @@ export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {
 // Unobserved computed nodes hold no subscriptions, so live sources cannot retain unused derived values.
 class ComputedNode<T> implements ReactiveNode {
   readonly #calculate: () => T;
-  readonly #listeners = new Set<ListenerSlot>();
+  readonly #listeners = new Set<NotificationSubscription>();
   readonly #dependencies = new Map<ReactiveNode, Dependency>();
   #result: Outcome<T> | undefined;
   #checkedAt = -1;

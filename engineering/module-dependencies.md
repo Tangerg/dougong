@@ -28,7 +28,8 @@
 | `reactive/bridge` | `reactive/failures`、`reactive/protocol`、`reactive/signals` |
 | `reactive/disposal-runtime` | `reactive/async-result` |
 | `reactive/failures` | — |
+| `reactive/notification-queue` | `reactive/async-result`、`reactive/disposal-runtime`、`reactive/failures` |
 | `reactive/observe` | `reactive/abort`、`reactive/async-result`、`reactive/failures`、`reactive/protocol` |
 | `reactive/protocol` | `reactive/async-result`、`reactive/disposal-runtime` |
 | `reactive/public` | `reactive/bridge`、`reactive/observe`、`reactive/protocol`、`reactive/signals` |
-| `reactive/signals` | `reactive/async-result`、`reactive/failures`、`reactive/protocol` |
+| `reactive/signals` | `reactive/async-result`、`reactive/notification-queue`、`reactive/protocol` |
