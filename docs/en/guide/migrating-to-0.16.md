@@ -1,6 +1,6 @@
-# Migrating from 0.15.0 to 0.16 (in development)
+# Migrating from 0.15.0 to 0.16.0
 
-This guide is for applications tracking `main`. The latest release is 0.15.0. To test the development API, build the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages your application uses from the same checkout. [Released versions and upgrade steps](./upgrading.md)
+Upgrade the `dougong`, `@dougongjs/platform` and `@dougongjs/reactive` packages your application uses to 0.16.0 together. After applying the changes below, run your application's type checks and integration tests. [0.16.0 release notes](../reference/release-0.16.0.md)
 
 ## Create a Host and commit installations
 
@@ -62,7 +62,7 @@ Replace `trigger(event)` with `activate(event)` and use `preview(event)` to insp
 
 ## Update Plan reports and diagnostic tools
 
-| 0.15.0 access | Development API |
+| 0.15.0 access | 0.16.0 access |
 | --- | --- |
 | `entry.pluginName`, installation `requires` / `provides` | Read `name` and contract descriptors from `entry.plugin`. Read each descriptor's `id` as needed. The running context retains `metadata.pluginName` |
 | `host.explain(id)`, Group snapshot `installations` | In one `host.diagnostics.get()` snapshot, filter `bindings` by `installation` and `installations` by `groupId` |

@@ -4,7 +4,7 @@
 
 A TypeScript plugin composition kernel with immutable plans, atomic publication, owned resource lifetimes and structured inspection.
 
-Run your first plugin on the development branch with the [getting started guide](./docs/en/guide/getting-started.md). For released packages, choose your version in the [upgrade guide](./docs/en/guide/upgrading.md).
+Install Dougong from npm and run your first plugin with the [getting started guide](./docs/en/guide/getting-started.md). For an existing application, choose your version in the [upgrade guide](./docs/en/guide/upgrading.md).
 
 ## Packages
 

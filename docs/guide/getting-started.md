@@ -1,15 +1,19 @@
 # 快速开始
 
-从 npm 安装 0.15.0 时，使用对应版本的示例。[0.15.0 快速开始](https://github.com/Tangerg/dougong/blob/v0.15.0/docs/guide/getting-started.md)
+在应用中安装 Dougong 0.16.0。
 
-以下示例使用开发分支的 API。要运行同一版本的示例，请在仓库根目录执行以下命令。
+```sh
+npm install dougong@0.16.0
+```
+
+要运行仓库中的示例，请检出 `v0.16.0`，在仓库根目录执行以下命令。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm examples
 ```
 
-这段代码安装并启动一个提供问候服务的插件，借用服务得到 `Hello, Dougong`，然后释放 Host。[示例源码](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
+这段代码安装并启动一个提供问候服务的插件，借用服务得到 `Hello, Dougong`，然后释放 Host。[示例源码](https://github.com/Tangerg/dougong/blob/v0.16.0/packages/dougong/README.md)
 
 <!--@include: ../../packages/dougong/README.md#quickstart-->
 

@@ -1,6 +1,6 @@
-# 从 0.15.0 迁移到 0.16（开发中）
+# 从 0.15.0 迁移到 0.16.0
 
-本页面向跟随 `main` 的应用。最近发布的版本是 0.15.0。测试开发版时，从同一次检出构建应用使用的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive`。[已发布版本与升级步骤](./upgrading.md)
+将应用使用的 `dougong`、`@dougongjs/platform` 和 `@dougongjs/reactive` 一起升级到 0.16.0。完成下列改动后，运行应用的类型检查和集成测试。[0.16.0 发布说明](../reference/release-0.16.0.md)
 
 ## 创建 Host，提交安装
 
@@ -62,7 +62,7 @@ await platform.activate([], { remove: [obsolete] });
 
 ## 更新计划报告与诊断工具
 
-| 0.15.0 的读法 | 开发版的读法 |
+| 0.15.0 的读法 | 0.16.0 的读法 |
 | --- | --- |
 | `entry.pluginName`、安装上的 `requires` / `provides` | 从 `entry.plugin` 读 `name` 和契约描述，按需取每项的 `id`。运行上下文仍使用 `metadata.pluginName` |
 | `host.explain(id)`、Group 快照上的 `installations` | 在同一份 `host.diagnostics.get()` 快照内，按 `installation` 筛选 `bindings`，按 `groupId` 筛选 `installations` |

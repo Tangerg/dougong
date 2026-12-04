@@ -1,15 +1,19 @@
 # Getting started
 
-For an npm installation of 0.15.0, use the example for that release. [Getting started with 0.15.0](https://github.com/Tangerg/dougong/blob/v0.15.0/docs/en/guide/getting-started.md)
+Install Dougong 0.16.0 in your application.
 
-The example below uses the development API. To run examples against that same version, use these commands at the repository root.
+```sh
+npm install dougong@0.16.0
+```
+
+To run the repository examples, check out `v0.16.0` and run these commands at the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm examples
 ```
 
-This snippet installs and starts a plugin, borrows its greeting service to get `Hello, Dougong`, and disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
+This snippet installs and starts a plugin, borrows its greeting service to get `Hello, Dougong`, and disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/v0.16.0/packages/dougong/README.md)
 
 <!--@include: ../../../packages/dougong/README.md#quickstart-->
 
