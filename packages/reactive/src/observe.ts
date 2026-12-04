@@ -1,11 +1,7 @@
 import { onAbort } from "./abort.js";
-import {
-  asyncDisposeSymbol,
-  asyncDisposerOf,
-  captureReadable,
-  type CapturedReadable,
-  type Readable,
-} from "./protocol.js";
+import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
+import { asyncDisposerOf } from "./protocol.js";
+import { asyncDisposeSymbol } from "./disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 

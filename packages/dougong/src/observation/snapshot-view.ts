@@ -5,11 +5,12 @@ import {
   type NotificationSubscription,
 } from "../primitives/notification-queue.js";
 import { RecordedFailure } from "../errors/recorded-failure.js";
+import type { Readable } from "../primitives/readable.js";
 
 // Asynchronous snapshot subscribers could resume against a state newer than the notification they received.
 export interface SnapshotView<T> {
-  readonly get: () => T;
-  readonly subscribe: <Result>(listener: () => SynchronousResult<Result>) => Disposable;
+  readonly get: Readable<T>["get"];
+  readonly subscribe: Readable<T>["subscribe"];
 }
 
 // Invalidation is observable before queued notifications, even when the snapshot has never been read.

@@ -6,6 +6,7 @@ import {
 import { captureSynchronousDisposer, disposeSymbol } from "../primitives/disposal-runtime.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
+import { captureReadable } from "../primitives/readable.js";
 import type { ContributionLease, ContributionView } from "./contribution-view.js";
 
 export interface RetainedContributions<T> extends Disposable {
@@ -13,6 +14,15 @@ export interface RetainedContributions<T> extends Disposable {
 }
 
 type ContributionSelection<T> = (values: ReadonlyMap<string, T>) => Iterable<string>;
+type ContributionSelectionSource<T> = Pick<ContributionView<T>, "get" | "subscribe" | "retain">;
+
+function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
+  const readable = captureReadable(source, "retainContributions()");
+  const retain = source.retain;
+  if (typeof retain !== "function")
+    throw new TypeError("Contribution source must implement retain");
+  return { ...readable, retain: (id: string) => Reflect.apply(retain, source, [id]) };
+}
 
 interface RetainedSelection<T> {
   readonly values: ReadonlyArray<T>;
@@ -22,7 +32,7 @@ interface RetainedSelection<T> {
 type SelectionState<T> = RetainedSelection<T> | "selecting" | undefined;
 
 interface SelectionBinding<T, Result> {
-  readonly source: ContributionView<T>;
+  readonly source: ReturnType<typeof captureSelectionSource<T>>;
   readonly select: ContributionSelection<T>;
   readonly onChange: () => SynchronousResult<Result>;
   unsubscribe?: () => void;
@@ -33,19 +43,20 @@ interface SelectionBinding<T, Result> {
 // during selection; retained IDs live until the next publication or disposal.
 // onChange is the source's snapshot subscriber, so the source checks and reports its result.
 export function retainContributions<T, Result>(
-  source: ContributionView<T>,
+  source: ContributionSelectionSource<T>,
   select: ContributionSelection<T>,
   onChange: () => SynchronousResult<Result>,
 ): RetainedContributions<T> {
   // A publication replaces the binding before calling observers, so an older read cannot publish.
+  const captured = captureSelectionSource(source);
   let binding: SelectionBinding<T, Result> | undefined = {
-    source,
+    source: captured,
     select,
     onChange,
     selection: undefined,
   };
   try {
-    const subscription = source.subscribe<Result | undefined>(() => {
+    const unsubscribe = captured.subscribe<Result | undefined>(() => {
       const previous = binding;
       if (!previous) return;
       binding = { ...previous, selection: undefined };
@@ -53,10 +64,6 @@ export function retainContributions<T, Result>(
       const { onChange: notify } = previous;
       return notify();
     });
-    const unsubscribe = captureSynchronousDisposer(
-      subscription,
-      "ContributionView.subscribe() must return a Disposable",
-    );
     // Both subscribing and obtaining the disposer can synchronously replace the binding.
     binding.unsubscribe = unsubscribe;
   } catch (error) {

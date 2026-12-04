@@ -1,11 +1,6 @@
-import {
-  asyncDisposerOf,
-  captureReadable,
-  disposeSymbol,
-  assertListener,
-  type CapturedReadable,
-  type Readable,
-} from "./protocol.js";
+import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
+import { asyncDisposerOf, assertListener } from "./protocol.js";
+import { disposeSymbol } from "./disposal-runtime.js";
 import {
   batch,
   readonlySignal,

@@ -12,6 +12,36 @@ import {
 } from "../src/index";
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
+it("keeps the subscription, offered IDs and acquired leases on the same source", () => {
+  let notify!: () => void;
+  let value = 1;
+  const release = vi.fn<() => void>();
+  const source = {
+    get: () => ["entry"],
+    subscribe(listener: () => void) {
+      notify = listener;
+      return { [Symbol.dispose]() {} };
+    },
+    retain(id: string) {
+      expect(this).toBe(source);
+      expect(id).toBe("entry");
+      return { value, [Symbol.dispose]: release };
+    },
+  };
+  using retained = retainContributions(
+    source,
+    (values) => values.keys(),
+    () => undefined,
+  );
+  source.get = () => ["other"];
+  source.retain = () => ({ value: 99, [Symbol.dispose]: release });
+  expect(retained.get()).toEqual([1]);
+  value = 2;
+  notify();
+  expect(release).toHaveBeenCalledOnce();
+  expect(retained.get()).toEqual([2]);
+});
+
 it("publishes the acquired value once and releases each offered ID through its original method", () => {
   const point = extensionPoint<number>("lease/once");
   let reads = 0;

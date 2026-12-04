@@ -1,4 +1,6 @@
-import { assertListener, disposeSymbol, type Readable } from "./protocol.js";
+import type { Readable } from "./readable.js";
+import { assertListener } from "./protocol.js";
+import { disposeSymbol } from "./disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 import { NotificationQueue, type NotificationSubscription } from "./notification-queue.js";
 

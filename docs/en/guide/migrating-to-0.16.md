@@ -166,7 +166,7 @@ The first nonempty apply advances the revision from zero to one. Handle schema a
 
 ## Replace a reactive connection
 
-`bridge` and `observe` bind `get`, `subscribe` and the owner methods they use when they attach. If an application used to overwrite these methods to switch sources or parent Lifetimes, reconnect explicitly. Close an observation with `await observation[asyncDisposeSymbol]()`, then call `observe(nextOwner, nextSource, observer)`. A bridge closes with its owner. Give a bridge a child Lifetime when it needs to be replaced independently.
+`bridge` and `observe` bind `get`, `subscribe` and the owner methods they use when they attach. If an application used to overwrite these methods to switch sources or parent Lifetimes, reconnect explicitly. Close an observation with `await observation[asyncDisposeSymbol]()`, then call `observe(nextOwner, nextSource, observer)`. A bridge closes with its owner. Give a bridge a child Lifetime when it needs to be replaced independently. A retained contribution reader also binds its original source. Call `reader[disposeSymbol]()` before creating a reader for its replacement.
 
 ## Use the standard disposal types
 

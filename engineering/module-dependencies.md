@@ -25,11 +25,12 @@
 | `platform/public` | `platform/activation`、`platform/admission`、`platform/artifacts`、`platform/catalog`、`platform/errors`、`platform/loaders` |
 | `reactive/abort` | `reactive/async-result` |
 | `reactive/async-result` | — |
-| `reactive/bridge` | `reactive/failures`、`reactive/protocol`、`reactive/signals` |
+| `reactive/bridge` | `reactive/disposal-runtime`、`reactive/failures`、`reactive/protocol`、`reactive/readable`、`reactive/signals` |
 | `reactive/disposal-runtime` | `reactive/async-result` |
 | `reactive/failures` | — |
 | `reactive/notification-queue` | `reactive/async-result`、`reactive/disposal-runtime`、`reactive/failures` |
-| `reactive/observe` | `reactive/abort`、`reactive/async-result`、`reactive/failures`、`reactive/protocol` |
-| `reactive/protocol` | `reactive/async-result`、`reactive/disposal-runtime` |
-| `reactive/public` | `reactive/bridge`、`reactive/observe`、`reactive/protocol`、`reactive/signals` |
-| `reactive/signals` | `reactive/async-result`、`reactive/notification-queue`、`reactive/protocol` |
+| `reactive/observe` | `reactive/abort`、`reactive/async-result`、`reactive/disposal-runtime`、`reactive/failures`、`reactive/protocol`、`reactive/readable` |
+| `reactive/protocol` | `reactive/disposal-runtime` |
+| `reactive/public` | `reactive/bridge`、`reactive/disposal-runtime`、`reactive/observe`、`reactive/readable`、`reactive/signals` |
+| `reactive/readable` | `reactive/async-result`、`reactive/disposal-runtime` |
+| `reactive/signals` | `reactive/async-result`、`reactive/disposal-runtime`、`reactive/notification-queue`、`reactive/protocol`、`reactive/readable` |

@@ -166,7 +166,7 @@ await host.start();
 
 ## 更换响应式连接
 
-`bridge` 和 `observe` 在接入时绑定 `get`、`subscribe` 和实际使用的所有者方法。曾通过覆盖这些方法切换来源或父 Lifetime 的调用方，需要显式重连。切换观察时先 `await observation[asyncDisposeSymbol]()`，再调用 `observe(nextOwner, nextSource, observer)`。桥接由所有者关闭，可为需要独立切换的桥接分配子 Lifetime。
+`bridge` 和 `observe` 在接入时绑定 `get`、`subscribe` 和实际使用的所有者方法。曾通过覆盖这些方法切换来源或父 Lifetime 的调用方，需要显式重连。切换观察时先 `await observation[asyncDisposeSymbol]()`，再调用 `observe(nextOwner, nextSource, observer)`。桥接由所有者关闭，可为需要独立切换的桥接分配子 Lifetime。贡献读者同样绑定初次传入的来源。调用 `reader[disposeSymbol]()` 后，可用新来源创建读者。
 
 ## 使用标准释放类型
 
