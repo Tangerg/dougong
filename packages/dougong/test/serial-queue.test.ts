@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
+import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { SerialQueue } from "../src/advanced";
 
 describe("SerialQueue", () => {
+  it("runs the next command only after the operation's native receipt settles", async () => {
+    const queue = new SerialQueue();
+    const write = Promise.withResolvers<string>();
+    const committed: string[] = [];
+    const first = queue.run(() => decoratedReceipt(write.promise, "submitted"));
+    const next = queue.run(() => committed.push("next"));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    try {
+      expect(committed).toEqual([]);
+    } finally {
+      write.resolve("committed");
+      await next;
+    }
+    expect(await first).toBe("committed");
+    expect(committed).toEqual(["next"]);
+  });
+
   it("accepts synchronous operations but refuses ambiguous input", async () => {
     const queue = new SerialQueue();
 

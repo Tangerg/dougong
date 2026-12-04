@@ -1,6 +1,7 @@
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { asyncDisposerOf, assertListener } from "./protocol.js";
 import { disposeSymbol } from "./disposal-runtime.js";
+import { runDeferred } from "./async-result.js";
 import {
   batch,
   readonlySignal,
@@ -74,10 +75,7 @@ class ReadableBridge<T> implements Disposable {
     } catch (error) {
       // The synchronous factory unwinds the bridge; the owner's registration joins that same outcome.
       const release = releaseRegistration;
-      if (release)
-        void Promise.resolve()
-          .then(() => release())
-          .catch(() => undefined);
+      if (release) void runDeferred(release).catch(() => undefined);
       throw error;
     } finally {
       attaching = false;

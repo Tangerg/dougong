@@ -6,7 +6,7 @@ import {
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { assertSynchronous } from "../primitives/async-result.js";
+import { assertSynchronous, onPromiseSettlement, runDeferred } from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type {
   LifetimePhase,
@@ -85,11 +85,6 @@ interface ChildOwnership {
 // Only the root publishes; its children share the flag so later registrations publish at once.
 class Visibility {
   published = false;
-}
-
-// An SDK may decorate the original Promise. Only its actual settlement releases the obligation.
-function joinSettlement(receipt: Promise<unknown>, release: () => void) {
-  Reflect.apply(Promise.prototype.then, receipt, [release, release]);
 }
 
 export class Lifetime {
@@ -307,7 +302,7 @@ export class Lifetime {
     try {
       this.#changed();
       const original = start(this.signal);
-      joinSettlement(original, settle);
+      onPromiseSettlement(original, settle, settle);
       return original;
     } catch (error) {
       settle();
@@ -346,9 +341,8 @@ export class Lifetime {
   acquire<T>(factory: (signal: AbortSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
     this.#requireActive();
     if (typeof factory !== "function") throw new TypeError("Acquisition must be a function");
-    const completion: Promise<Awaited<T>> = Promise.resolve()
-      .then(() => Promise.resolve<T>(factory(this.signal)))
-      .then(async (resource): Promise<Awaited<T>> => {
+    const completion = runDeferred<T>(() => factory(this.signal)).then(
+      async (resource): Promise<Awaited<T>> => {
         const record = this.#adopt(resource as Resource);
         // Sealing closes ingress while consumers can still depend on already admitted acquisitions.
         if (this.signal.aborted) {
@@ -357,7 +351,8 @@ export class Lifetime {
           throw reason;
         }
         return resource;
-      });
+      },
+    );
     const detach = () => {
       this.#acquisitions.delete(join);
       this.#changed();
@@ -385,18 +380,15 @@ export class Lifetime {
     return record.handle;
   }
 
-  borrow<T>(callback: () => Awaitable<T>): Promise<Awaited<T>> {
+  async borrow<T>(callback: () => Awaitable<T>): Promise<Awaited<T>> {
     this.#requireActive();
     if (typeof callback !== "function") throw new TypeError("Borrow callback must be a function");
     const release = this.#hold();
     try {
       this.#changed();
-      const result = Promise.resolve(callback());
-      joinSettlement(result, release);
-      return result;
-    } catch (error) {
+      return await callback();
+    } finally {
       release();
-      return Promise.reject(error);
     }
   }
 

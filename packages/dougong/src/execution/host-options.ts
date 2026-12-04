@@ -2,6 +2,7 @@ import type { HostLogRecord, HostOptions } from "./host-api.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { captureTimerDelay } from "../primitives/timer.js";
+import { onPromiseSettlement } from "../primitives/async-result.js";
 
 const defaultHostName = "host";
 
@@ -58,7 +59,11 @@ function createReporter(
 ): (error: unknown) => void {
   const reportToLogger = (message: unknown) => {
     try {
-      void Promise.resolve(log({ level: "error", message, details: [] })).catch(() => undefined);
+      onPromiseSettlement(
+        Promise.resolve(log({ level: "error", message, details: [] })),
+        undefined,
+        () => undefined,
+      );
     } catch {
       // The terminal sink cannot change the outcome being reported.
     }
@@ -68,7 +73,7 @@ function createReporter(
     const reportFailure = (failure: unknown) =>
       reportToLogger(new AggregateError([error, failure], "Host error reporter failed"));
     try {
-      void Promise.resolve(onError(error)).catch(reportFailure);
+      onPromiseSettlement(Promise.resolve(onError(error)), undefined, reportFailure);
     } catch (failure) {
       reportFailure(failure);
     }

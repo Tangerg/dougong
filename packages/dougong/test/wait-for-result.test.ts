@@ -2,9 +2,16 @@ import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
+import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { waitForResult } from "../src/advanced";
 
 describe("waiting for an external result", () => {
+  it("delivers the completed operation's value from a decorated native receipt", async () => {
+    const receipt = decoratedReceipt(Promise.resolve("complete"), "submitted");
+    const result = waitForResult(new AbortController().signal, () => receipt);
+    expect(await result).toBe("complete");
+  });
+
   it("does not register listeners or start work on repeated pre-cancelled calls", async () => {
     const signal = AbortSignal.abort();
     const start = vi.fn<() => Promise<string>>(() => Promise.resolve("unused"));

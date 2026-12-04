@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
+import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { observe, bridge, signal, type ObservationOwner, type Readable } from "../src";
 
@@ -89,14 +90,17 @@ it("keeps the captured Task completion authoritative until observation disposal"
     ...baseOwner,
     spawn(task) {
       const runner = baseOwner.spawn(task);
-      completion = runner.result;
+      completion = decoratedReceipt(
+        Promise.resolve(runner.result).then(() => undefined),
+        undefined,
+      );
       const dispose = () => {
         taskDisposed();
         return runner[Symbol.asyncDispose]();
       };
       return {
         get result() {
-          return ++reads === 1 ? runner.result : Promise.resolve();
+          return ++reads === 1 ? completion : Promise.resolve();
         },
         [Symbol.asyncDispose]: dispose,
       };

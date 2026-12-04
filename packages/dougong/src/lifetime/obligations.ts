@@ -7,7 +7,7 @@ import {
   type Publication,
   type Resource,
 } from "./resource.js";
-import { assertSynchronous } from "../primitives/async-result.js";
+import { assertSynchronous, runDeferred } from "../primitives/async-result.js";
 import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type { ObligationKind } from "./lifetime-diagnostics.js";
@@ -148,9 +148,7 @@ export class CleanupRecord {
       }
       finish();
     } else {
-      void Promise.resolve()
-        .then(() => cleanup())
-        .then(finish, fail);
+      void runDeferred(cleanup).then(finish, fail);
     }
     return receipt.completion;
   }
@@ -256,7 +254,7 @@ export class TaskRecord<T> {
   ) {
     const { signal } = this.#controller!;
     this.#detach = detach;
-    const result = Promise.resolve().then(() => Promise.resolve(task(signal)));
+    const result = runDeferred(() => task(signal));
     this.settled = Object.freeze(
       result.then(
         () => this.#settle(),

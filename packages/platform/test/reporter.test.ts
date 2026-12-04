@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { createHost, type HostOptions } from "dougong";
 import { createPlatform, memoryLoader } from "../src";
 import { emptyPlugin, nextTurn, select } from "./fixtures";
@@ -35,6 +36,8 @@ it.each(["Host", "Platform"] as const)(
   async (source) => {
     const reporting = Promise.withResolvers<void>();
     const logging = Promise.withResolvers<void>();
+    const reportReceipt = decoratedReceipt(reporting.promise, undefined);
+    const logReceipt = decoratedReceipt(logging.promise, undefined);
     const observerFailure = new Error(source + " observer failed");
     const reporterFailure = new Error("Core reporter failed");
     const sinkFailure = new Error("Core logger failed");
@@ -43,11 +46,11 @@ it.each(["Host", "Platform"] as const)(
     const host = createHost({
       onError(error) {
         reportError(error);
-        return reporting.promise;
+        return reportReceipt;
       },
       log: (({ message }: { message: unknown }) => {
         logError(message);
-        return logging.promise;
+        return logReceipt;
       }) as never,
     });
     const platform = createPlatform({

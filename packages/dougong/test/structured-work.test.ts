@@ -84,7 +84,7 @@ describe("structured work boundaries", () => {
     expect(changed).not.toHaveBeenCalled();
     expect(abort).not.toHaveBeenCalled();
     expect(release).not.toHaveBeenCalled();
-    expect(() => child.borrow(() => undefined)).toThrow("closed");
+    await expect(child.borrow(() => undefined)).rejects.toThrow("closed");
     expect(owner.busy).toBe(true);
     pending.resolve();
     await foreground;

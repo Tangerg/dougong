@@ -25,7 +25,7 @@
 | `platform/public` | `platform/activation`、`platform/admission`、`platform/artifacts`、`platform/catalog`、`platform/errors`、`platform/loaders` |
 | `reactive/abort` | `reactive/async-result` |
 | `reactive/async-result` | — |
-| `reactive/bridge` | `reactive/disposal-runtime`、`reactive/failures`、`reactive/protocol`、`reactive/readable`、`reactive/signals` |
+| `reactive/bridge` | `reactive/async-result`、`reactive/disposal-runtime`、`reactive/failures`、`reactive/protocol`、`reactive/readable`、`reactive/signals` |
 | `reactive/disposal-runtime` | `reactive/async-result` |
 | `reactive/failures` | — |
 | `reactive/notification-queue` | `reactive/async-result`、`reactive/disposal-runtime`、`reactive/failures` |

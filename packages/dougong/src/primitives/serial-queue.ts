@@ -1,4 +1,5 @@
 import { onAbort } from "./abort.js";
+import { onPromiseSettlement } from "./async-result.js";
 
 export class SerialQueue {
   readonly #pending = new Set<() => Promise<void>>();
@@ -21,7 +22,7 @@ export class SerialQueue {
     const start = () => {
       detach?.();
       try {
-        void Promise.resolve(operation()).then(result.resolve, result.reject);
+        onPromiseSettlement(Promise.resolve(operation()), result.resolve, result.reject);
       } catch (error) {
         result.reject(error);
       }

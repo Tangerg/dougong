@@ -24,7 +24,9 @@ Shutdown seals entry, withdraws publications and broadcasts cancellation, starts
 
 Closing entry and cancelling admitted work are distinct stages. Engine seals affected Instances before waiting for consumers in dependency order, so a provider may be sealed while its signal is still active. New `acquire` calls are rejected, but an acquisition already registered can complete and deliver its resource for a consumer's final flush. Only genuine cancellation of the original signal reclaims a late resource and rejects with that signal's original reason. Independent factory failures still propagate as errors.
 
-Normal destructive changes and explicit child disposal reject while an affected foreground borrow is active. Quarantine has already revoked availability: once its consumers have actually exited, Engine starts that generation's shutdown and cancels its admitted foreground work. Interruptions can unblock that work, but final resource release still waits for it to settle. Such a generation is `disposing` while its borrow drains; a provider awaiting consumers stays `sealed` with its original signal active.
+For native Promises from the current runtime, plugin setup, acquisition, owned tasks and cleanup wait for the receipt to settle. Use `lifetime.track(start)` when the application needs the original SDK object and its methods.
+
+Host changes reject with `HOST_BUSY` while an affected foreground borrow is active. Explicit child disposal seals ingress and withdraws publications immediately, then waits for existing borrows to finish. Quarantine has already revoked availability: once its consumers have actually exited, Engine starts that generation's shutdown and cancels its admitted foreground work. Interruptions can unblock that work, but final resource release still waits for it to settle. Such a generation is `disposing` while its borrow drains; a provider awaiting consumers stays `sealed` with its original signal active.
 
 ```ts
 const connection = await lifetime.acquire(async (signal) => openConnection(signal));

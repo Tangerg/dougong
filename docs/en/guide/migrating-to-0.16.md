@@ -45,6 +45,8 @@ Read the manifest and revision from `artifact.origin`. Use `request.origin` in a
 
 `lifetime.track` accepts native Promises, including those with receipt methods, and joins their actual settlement. To track a structural thenable, use `lifetime.track(signal => Promise.resolve(start(signal)))`. Keep the SDK object separately when its custom methods are needed.
 
+Read the borrow result with `await host.use(service, callback)`. If the borrower needs methods attached to the original SDK receipt, use that receipt inside the callback.
+
 ## Pass the publication owner directly
 
 Change the final argument of `events.on` and `contributions.add` from `{ lifetime: child }` to `child`. Replace any `LifetimeOwnership` type import with `LifetimeContext`. Omitting the argument registers the publication on the current Instance.

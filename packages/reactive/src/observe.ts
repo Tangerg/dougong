@@ -2,7 +2,12 @@ import { onAbort } from "./abort.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { asyncDisposerOf } from "./protocol.js";
 import { asyncDisposeSymbol } from "./disposal-runtime.js";
-import { assertSynchronous, type SynchronousResult } from "./async-result.js";
+import {
+  assertSynchronous,
+  onPromiseSettlement,
+  runDeferred,
+  type SynchronousResult,
+} from "./async-result.js";
 import { combineFailures } from "./failures.js";
 
 export interface ObservationTask extends AsyncDisposable {
@@ -66,10 +71,10 @@ class Observation<T, Child extends AsyncDisposable> {
       );
       // Once cancellation is available, rollback owns the runner even if its result is malformed.
       this.#drainTask = cancel;
-      void Promise.resolve(runner.result).then(
-        () => this.#releaseDrainTask(cancel),
-        () => this.#releaseDrainTask(cancel),
-      );
+      const settled = () => {
+        this.#drainTask = undefined;
+      };
+      onPromiseSettlement(Promise.resolve(runner.result), settled, settled);
     } finally {
       this.#starting = false;
     }
@@ -89,7 +94,7 @@ class Observation<T, Child extends AsyncDisposable> {
     const completion = Promise.withResolvers<void>();
     this.#closingRegistration = completion.promise;
     try {
-      void Promise.resolve(cleanup()).then(() => completion.resolve(), completion.reject);
+      onPromiseSettlement(Promise.resolve(cleanup()), completion.resolve, completion.reject);
     } catch (error) {
       completion.reject(error);
     }
@@ -213,7 +218,7 @@ class Observation<T, Child extends AsyncDisposable> {
     // Hand off the child once. Replacement and shutdown join the receipt, including its rejection.
     if (typeof current.disposal === "function") {
       current.observed = undefined;
-      current.disposal = Promise.resolve().then(current.disposal);
+      current.disposal = runDeferred(current.disposal);
     }
     return current.disposal;
   }
@@ -222,10 +227,6 @@ class Observation<T, Child extends AsyncDisposable> {
     const runner = this.#drainTask;
     this.#drainTask = undefined;
     return runner;
-  }
-
-  #releaseDrainTask(runner: Release) {
-    if (this.#drainTask === runner) this.#drainTask = undefined;
   }
 
   async #stop() {
@@ -278,7 +279,7 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
   } catch (error) {
     // Roll back the owner's registration as well as the subscription; failed cleanup stays owned.
     try {
-      void Promise.resolve(close()).catch(() => undefined);
+      onPromiseSettlement(Promise.resolve(close()), undefined, () => undefined);
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], "Observation construction failed");
     }

@@ -177,31 +177,26 @@ export class Engine {
     return this.#lifecycle("stop");
   }
 
-  use<T, Result>(
+  async use<T, Result>(
     requirement: Service<T> | OptionalService<T>,
     callback: (value: T | undefined) => Awaitable<Result>,
   ): Promise<Awaited<Result>> {
-    try {
-      if (typeof callback !== "function")
-        throw new TypeError("Service callback must be a function");
-      const captured = captureRequirement(requirement);
-      if (captured.kind === "extensionPoint") throw new TypeError("Expected a Service");
-      const token = requiredContract(captured);
-      this.#contracts.assertCompatible(token);
-      this.#requireHealthy();
-      if (this.#state.phase !== "running")
-        throw new DougongError(serviceUnavailableCode, "Host is not running");
-      const provider = this.#state.graph.providers.get(token.id);
-      if (!provider) {
-        if (captured.kind === "optional") return Promise.resolve(callback(undefined));
-        throw new DougongError(serviceUnavailableCode, "No provider for " + token.id);
-      }
-      if (this.#transition?.affected.has(provider))
-        throw new DougongError(serviceUnavailableCode, "Service is changing: " + token.id);
-      return this.#state.instances.get(provider)!.use<T, Result>(token.id, callback);
-    } catch (error) {
-      return Promise.reject(error);
+    if (typeof callback !== "function") throw new TypeError("Service callback must be a function");
+    const captured = captureRequirement(requirement);
+    if (captured.kind === "extensionPoint") throw new TypeError("Expected a Service");
+    const token = requiredContract(captured);
+    this.#contracts.assertCompatible(token);
+    this.#requireHealthy();
+    if (this.#state.phase !== "running")
+      throw new DougongError(serviceUnavailableCode, "Host is not running");
+    const provider = this.#state.graph.providers.get(token.id);
+    if (!provider) {
+      if (captured.kind === "optional") return await callback(undefined);
+      throw new DougongError(serviceUnavailableCode, "No provider for " + token.id);
     }
+    if (this.#transition?.affected.has(provider))
+      throw new DougongError(serviceUnavailableCode, "Service is changing: " + token.id);
+    return this.#state.instances.get(provider)!.use<T, Result>(token.id, callback);
   }
 
   contributions<T>(point: ExtensionPoint<T>) {

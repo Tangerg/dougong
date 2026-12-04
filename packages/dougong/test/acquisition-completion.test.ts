@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { createHost, definePlugin, optional, service } from "../src/index";
 import { Lifetime } from "../src/lifetime/lifetime";
 
@@ -111,7 +112,7 @@ it("seals new work while delivering an already admitted acquisition to its Task"
   const task = owner.spawn(() =>
     owner.acquire(() => {
       entered.resolve();
-      return opening.promise;
+      return decoratedReceipt(opening.promise, { [Symbol.dispose]() {} });
     }),
   );
   try {

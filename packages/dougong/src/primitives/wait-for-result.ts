@@ -1,4 +1,5 @@
 import { onAbort } from "./abort.js";
+import { onPromiseSettlement } from "./async-result.js";
 
 // The caller owns the reason. External work receives only its own cancellation signal.
 export function waitForResult<T>(
@@ -25,7 +26,8 @@ export function waitForResult<T>(
   });
   const reject = (error: unknown) => finish()?.completion.reject(error);
   try {
-    void Promise.resolve(start(controller.signal)).then(
+    onPromiseSettlement(
+      Promise.resolve(start(controller.signal)),
       (value) => finish()?.completion.resolve(value),
       reject,
     );
