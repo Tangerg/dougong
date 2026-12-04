@@ -180,15 +180,16 @@ function projectFields(fields: unknown, data: DiagnosticData) {
   for (const key in fields) {
     if (!data.entry()) break;
     if (!Object.hasOwn(fields, key)) continue;
-    if (data.text(key).length !== key.length) break;
+    const capturedKey = data.text(key);
+    if (capturedKey.length !== key.length) break;
     const raw: unknown = (fields as Readonly<Record<string, unknown>>)[key];
-    if (typeof raw === "string") entries.push([key, data.text(raw)]);
+    if (typeof raw === "string") entries.push([capturedKey, data.text(raw)]);
     else if (Array.isArray(raw)) {
       const strings: string[] = [];
       for (const item of data.items(raw)) {
         if (typeof item === "string") strings.push(data.text(item));
       }
-      entries.push([key, Object.freeze(strings)]);
+      entries.push([capturedKey, Object.freeze(strings)]);
     }
   }
   return entries.length ? Object.freeze(Object.fromEntries(entries)) : undefined;

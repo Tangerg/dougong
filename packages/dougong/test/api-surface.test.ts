@@ -209,6 +209,24 @@ describe("public API surface", () => {
     expect(core.RecordedFailure.capture(sparse).errors!.length).toBeLessThan(256);
   });
 
+  it("preserves exact UTF-16 data when detaching diagnostic text", () => {
+    const units = "\uFEFF\uD800A😀\uDC00";
+    const source = Object.assign(new Error(units.repeat(20000)), {
+      [core.RecordedFailure.fields]: { [units]: units },
+      stack: "",
+    });
+    const snapshot = core.RecordedFailure.capture(source);
+    expect(snapshot.truncated).toBe(true);
+    expect(snapshot.message).toBe(source.message.slice(0, snapshot.message.length));
+    const fields = core.RecordedFailure.capture(
+      Object.assign(new Error(units), {
+        [core.RecordedFailure.fields]: { [units]: units },
+        stack: "",
+      }),
+    ).fields;
+    expect(fields).toEqual({ [units]: units });
+  });
+
   it("keeps both failures when a resource throws while unwinding another failure", () => {
     let failure: unknown;
     try {

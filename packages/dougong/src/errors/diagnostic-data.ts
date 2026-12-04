@@ -19,11 +19,12 @@ export class DiagnosticData {
   }
 
   text(value: string) {
+    if (this.#characters === Infinity) return value;
     const length = Math.min(value.length, this.#characters);
     this.#characters -= length;
-    if (length === value.length) return value;
-    this.truncated = true;
-    return value.slice(0, length);
+    if (length < value.length) this.truncated = true;
+    // A substring supplied by the caller or cut here can pin its entire backing string in V8.
+    return structuredClone(value.slice(0, length));
   }
 
   *items<T>(values: ReadonlyArray<T>): Iterable<T> {
