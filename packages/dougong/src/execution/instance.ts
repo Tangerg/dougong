@@ -8,7 +8,7 @@ import type {
   InstallationRecord,
   ResolvedInstallationDeclaration,
 } from "../composition/installation.js";
-import type { InstanceContext } from "../composition/plugin.js";
+import type { InstanceContext, PluginContractDescriptor } from "../composition/plugin.js";
 import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
@@ -31,7 +31,6 @@ export interface InstanceEnvironment {
 
 export class Instance {
   readonly installation: InstallationRecord;
-  readonly #declaration: ResolvedInstallationDeclaration;
   readonly generation: number;
   readonly lifetime: Lifetime;
   readonly settled: Promise<void>;
@@ -45,12 +44,10 @@ export class Instance {
 
   constructor(
     installation: InstallationRecord,
-    declaration: ResolvedInstallationDeclaration,
     environment: InstanceEnvironment,
     generation: number,
   ) {
     this.installation = installation;
-    this.#declaration = declaration;
     this.generation = generation;
     this.#environment = environment;
     this.lifetime = new Lifetime({
@@ -67,16 +64,22 @@ export class Instance {
   // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
   prepare(scope: PreparationScope): Promise<void> {
     this.lifetime.signal.throwIfAborted();
-    return this.#setup(this.#resolveDependencies(scope));
+    return this.#setup(
+      scope.graph.declarationFor(this.installation),
+      this.#resolveDependencies(scope),
+    );
   }
 
-  async #setup(dependencies: Readonly<Record<string, unknown>>) {
+  async #setup(
+    declaration: ResolvedInstallationDeclaration,
+    dependencies: Readonly<Record<string, unknown>>,
+  ) {
     const signal = this.lifetime.signal;
     const environment = this.#environment;
     const metadata = Object.freeze({
       hostName: environment.hostName,
       installationId: this.installation.id,
-      pluginName: this.#declaration.plugin.contracts.name,
+      pluginName: declaration.plugin.contracts.name,
       generation: this.generation,
       groupId: this.installation.groupId,
     });
@@ -88,10 +91,10 @@ export class Instance {
       metadata,
       logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });
-    const { setup } = this.#declaration.plugin;
-    const output = await this.lifetime.run(() => setup(context, this.#declaration.configuration));
+    const { contracts, setup } = declaration.plugin;
+    const output = await this.lifetime.run(() => setup(context, declaration.configuration));
     signal.throwIfAborted();
-    this.#provide(output, signal);
+    this.#provide(output, signal, contracts.provides);
   }
 
   // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.
@@ -114,8 +117,7 @@ export class Instance {
   }
 
   // Setup output is plugin data: capture the declared aliases once, then publish them together.
-  #provide(output: unknown, signal: AbortSignal) {
-    const { provides } = this.#declaration.plugin.contracts;
+  #provide(output: unknown, signal: AbortSignal, provides: PluginContractDescriptor["provides"]) {
     const invalidOutput = (message: string, options?: ErrorOptions) =>
       new DougongError("PROVIDES_INVALID", message, {
         ...options,

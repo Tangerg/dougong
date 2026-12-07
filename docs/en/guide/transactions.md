@@ -73,7 +73,7 @@ Once reconstruction of the previous declarations fails, the Host enters quaranti
 
 **`quarantined` is terminal for the entire Host. There is no unquarantine, in-place recovery or automatic cleanup retry entrypoint.** It is the health boundary for one complete execution graph. The [design rationale](../reference/architecture.md#quarantine) explains why dependency-aware cleanup does not imply partial service recovery.
 
-An existing Installation handle retains only its final status and origin. Open ChangeSets are revoked, release their staged declarations, and cannot accept new work; their uncommitted Installations become `removed`.
+On quarantine, the Engine releases the plugin declarations and configuration it held for restarting. Installation identities, Groups and dependency bindings remain available for inspection. Existing Installation handles still expose their final status and origin. Open ChangeSets are revoked, release their staged declarations, and cannot accept new work; their uncommitted Installations become `removed`.
 
 | Operation after quarantine | Behavior and purpose |
 | --- | --- |

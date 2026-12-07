@@ -42,7 +42,11 @@ import type {
   RunningState,
 } from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
-import { installationExecution, projectHostSnapshot } from "./host-snapshot.js";
+import {
+  installationExecution,
+  projectHostSnapshot,
+  projectQuarantinedGraph,
+} from "./host-snapshot.js";
 import { Instance, type InstanceEnvironment, type PreparationScope } from "./instance.js";
 import { Retirements } from "./retirements.js";
 import { PreparationFailures } from "./preparation-failures.js";
@@ -393,12 +397,7 @@ export class Engine {
       this.#requireHealthy();
       transition.checkpoint();
       const instances = layer.map((record) => {
-        const instance = new Instance(
-          record,
-          scope.graph.declarationFor(record),
-          this.#environment,
-          generation,
-        );
+        const instance = new Instance(record, this.#environment, generation);
         this.#owned.add(instance);
         scope.instances.set(record, instance);
         return instance;
@@ -490,29 +489,20 @@ export class Engine {
     const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
     this.#changedLifetimes = undefined;
-    this.#projectInstallations(previous.graph);
+    // Identity projections must be current before invalidation can reenter the Host.
     if (next.phase === "quarantined") {
+      for (const { id, origin, status } of next.graph.installations)
+        next.graph.byId.get(id)!.projectFrom({ status, origin });
       this.#drafts.close(revision);
       this.#plans.invalidate(quarantinedHost(revision));
     } else {
+      if (next.graph !== previous.graph) {
+        for (const record of next.graph.declarations.keys())
+          if (!previous.graph.declarations.has(record)) this.#attachInstallation(record);
+        this.#detachUncommitted(previous.graph.declarations.keys());
+      }
       this.#plans.invalidate(stalePlan(revision - 1, revision));
     }
-  }
-
-  // Handles follow the committed graph in the same step that advances it, before any invalidation
-  // can observe them; a quarantined graph leaves terminal projections that no longer reach the Engine.
-  #projectInstallations(previous: InstallationGraph) {
-    const { graph } = this.#state;
-    if (this.#isQuarantined()) {
-      for (const [record, declaration] of graph.declarations)
-        record.projectFrom({ status: "quarantined", origin: declaration.origin });
-      return;
-    }
-    for (const record of graph.declarations.keys())
-      if (!previous.declarations.has(record)) this.#attachInstallation(record);
-    for (const record of previous.declarations.keys())
-      if (!graph.declarations.has(record))
-        record.projectFrom({ status: "removed", origin: undefined });
   }
 
   #releaseFailed(instance: Instance, failure: ReleaseFailure) {
@@ -530,8 +520,9 @@ export class Engine {
     prepared: PreparedTransition | undefined,
     phase: FailurePhase,
   ): Promise<DougongError> {
-    if (this.#isQuarantined()) {
-      const work = this.#quarantineWork ?? Promise.resolve(quarantinedHost(this.#state.revision));
+    const previous = this.#state;
+    if (previous.phase === "quarantined") {
+      const work = this.#quarantineWork ?? Promise.resolve(quarantinedHost(previous.revision));
       if (!errors.length) return work;
       // A concurrent operation owns its failure receipt, not another Host health transition.
       return work.then((quarantine) =>
@@ -544,7 +535,6 @@ export class Engine {
         ),
       );
     }
-    const previous = this.#state;
     const failures = new FailureGroup(quarantineFailureMessage);
     const remaining = [...this.#owned];
     const affectedInstallations = prepared
@@ -578,7 +568,7 @@ export class Engine {
       phase: "quarantined",
       failures,
       groups: previous.groups,
-      graph: previous.graph,
+      graph: projectQuarantinedGraph(previous.graph),
     });
     this.#lastTransitionFailure = undefined;
     failures.append(errors);
@@ -651,17 +641,18 @@ export class Engine {
     const engine = this;
     record.projectFrom({
       get status() {
-        return installationExecution(record, engine.#state, engine.#transition?.affected).status;
+        return installationExecution(record, engine.#requireHealthy(), engine.#transition?.affected)
+          .status;
       },
       get origin() {
-        return engine.#state.graph.declarationFor(record).origin;
+        return engine.#requireHealthy().graph.declarationFor(record).origin;
       },
     });
   }
 
   #detachUncommitted(records: Iterable<InstallationRecord>) {
     for (const record of records) {
-      if (!this.#state.graph.declarations.has(record))
+      if (this.#state.graph.byId.get(record.id) !== record)
         record.projectFrom({ status: "removed", origin: undefined });
     }
   }

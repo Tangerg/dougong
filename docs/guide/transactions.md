@@ -73,7 +73,7 @@ Plan 从候选图保存本次需要准备的依赖层。运行时，`candidates.
 
 **`quarantined` 是整个 Host 的终止状态。没有解除隔离、原地恢复或自动重试清理的入口。** 这是完整执行图的健康边界；[设计理由](../reference/architecture.md#quarantine) 解释了为什么依赖精确的清理不等于局部恢复服务。
 
-已有 Installation 句柄仅保留最终状态和来源。尚未规划的 ChangeSet 被撤销，释放暂存声明并拒绝新操作，其中未提交的 Installation 变为 `removed`。后续清理进度通过诊断视图观察。
+进入隔离时，Engine 释放用于重启的插件声明和配置，保留可供查询的 Installation、Group 和依赖绑定。已有 Installation 句柄仍可读取最终状态和来源。尚未规划的 ChangeSet 被撤销，释放暂存声明并拒绝新操作，其中未提交的 Installation 变为 `removed`。后续清理进度通过诊断视图观察。
 
 | 隔离后操作 | 行为与用途 |
 | --- | --- |

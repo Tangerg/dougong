@@ -9,7 +9,8 @@ import type {
   HostStatus,
   InstallationSnapshot,
 } from "../inspection/diagnostics.js";
-import type { CommittedState } from "./committed-state.js";
+import type { InstallationGraph } from "../composition/installation-graph.js";
+import type { CommittedState, HealthyState, QuarantinedGraph } from "./committed-state.js";
 import type { Instance } from "./instance.js";
 
 // Everything a snapshot may read. The Engine owns each fact; this module only projects them.
@@ -28,18 +29,29 @@ type InstallationExecution =
 
 export function installationExecution(
   record: InstallationRecord,
-  state: CommittedState,
+  state: HealthyState,
   changing: ReadonlySet<InstallationRecord> | undefined,
 ): InstallationExecution {
   const isChanging = changing?.has(record) ?? false;
   if (state.phase === "running")
     return { status: isChanging ? "changing" : "running", instance: state.instances.get(record)! };
-  if (state.phase === "quarantined") return { status: "quarantined", instance: undefined };
   return { status: isChanging ? "changing" : "stopped", instance: undefined };
 }
 
+export function projectQuarantinedGraph(graph: InstallationGraph): QuarantinedGraph {
+  const installations = Array.from(graph.declarations, ([record, declaration]) =>
+    projectInstallation(record, declaration, { status: "quarantined", instance: undefined }),
+  );
+  return Object.freeze({
+    byId: graph.byId,
+    bindings: graph.bindings,
+    installations: Object.freeze(installations),
+  });
+}
+
 function patchInstallations(
-  { state, changing }: ExecutionFacts,
+  state: HealthyState,
+  changing: ExecutionFacts["changing"],
   previous: HostSnapshot,
   changed: ReadonlySet<InstallationRecord>,
 ): HostSnapshot {
@@ -50,8 +62,7 @@ function patchInstallations(
     const next = projectInstallation(
       record,
       state.graph.declarationFor(record),
-      state,
-      changing,
+      installationExecution(record, state, changing),
       prior,
     );
     if (next === prior) continue;
@@ -67,13 +78,20 @@ export function projectHostSnapshot(
   previous: HostSnapshot | undefined,
   changedLifetimes: ReadonlySet<InstallationRecord> | undefined,
 ): HostSnapshot {
-  if (previous && changedLifetimes) return patchInstallations(facts, previous, changedLifetimes);
   const { state } = facts;
-  const installations: InstallationSnapshot[] = [];
-  for (const [record, declaration] of state.graph.declarations) {
-    const prior = previous?.installations[installations.length];
-    installations.push(projectInstallation(record, declaration, state, facts.changing, prior));
-  }
+  if (state.phase !== "quarantined" && previous && changedLifetimes)
+    return patchInstallations(state, facts.changing, previous, changedLifetimes);
+  const installations =
+    state.phase === "quarantined"
+      ? state.graph.installations
+      : Array.from(state.graph.declarations, ([record, declaration], index) =>
+          projectInstallation(
+            record,
+            declaration,
+            installationExecution(record, state, facts.changing),
+            previous?.installations[index],
+          ),
+        );
   const groups: GroupSnapshot[] = [];
   for (const { id, parentId } of state.groups.values()) {
     const prior = previous?.groups[groups.length];
@@ -124,11 +142,9 @@ export function projectHostSnapshot(
 function projectInstallation(
   record: InstallationRecord,
   declaration: ResolvedInstallationDeclaration,
-  state: CommittedState,
-  changing: ReadonlySet<InstallationRecord> | undefined,
-  prior: InstallationSnapshot | undefined,
+  { status, instance }: InstallationExecution,
+  prior?: InstallationSnapshot,
 ): InstallationSnapshot {
-  const { status, instance } = installationExecution(record, state, changing);
   const lifetime = instance?.lifetime.snapshot();
   if (
     prior?.id === record.id &&
@@ -150,10 +166,14 @@ function projectInstallation(
     instance
       ? { ...description, status, generation: instance.generation, lifetime: lifetime! }
       : { ...description, status, generation: undefined, lifetime: undefined },
-  ) as InstallationSnapshot;
+  );
 }
 
-function reuse<T>(previous: ReadonlyArray<T> | undefined, next: T[]): ReadonlyArray<T> {
+function reuse<T>(
+  previous: ReadonlyArray<T> | undefined,
+  next: ReadonlyArray<T>,
+): ReadonlyArray<T> {
+  if (previous === next) return next;
   if (previous?.length === next.length && next.every((item, index) => item === previous[index]))
     return previous;
   return Object.freeze(next);

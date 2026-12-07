@@ -101,6 +101,19 @@ describe("lifetime retention", () => {
     expect(fixture.snapshot.installations[0]?.lifetime?.phase).toBe("active");
   });
 
+  it("a retained quarantined Host releases setup and configuration while cleanup remains unresolved", async () => {
+    const { host, references, group, installations } = await quarantinedDeclarations();
+    await expectCollected(references);
+    expect(host.group(group.id)).toBe(group);
+    for (const installation of installations) {
+      expect(host.installation(installation.id)).toBe(installation);
+      expect(installation).toMatchObject({ status: "quarantined", origin: { revision: "v1" } });
+    }
+    const snapshot = host.diagnostics.get();
+    expect(snapshot.installations.map((item) => item.plugin.name)).toEqual(["retired", "failed"]);
+    expect(snapshot.unresolved.map((item) => item.installation)).toEqual(["failed"]);
+  });
+
   it("captures historical failures without retaining Error causes or their Host", async () => {
     const fixture = await historicalSnapshot(true);
     await expectCollected({ reference: fixture.reference });
@@ -376,6 +389,42 @@ async function historicalSnapshot(fail: boolean) {
   const snapshot = host.diagnostics.get();
   await host.stop();
   return { snapshot, reference: new WeakRef(host) };
+}
+
+async function quarantinedDeclarations() {
+  const host = createHost();
+  const change = host.change();
+  const group = change.group("extensions");
+  const references: Record<string, WeakRef<object>> = {};
+  const installations = ["retired", "failed"].map((name) => {
+    const payload = { starts: 0 };
+    references[name + " setup"] = new WeakRef(payload);
+    const plugin = definePlugin<{ label: string }>({
+      name,
+      setup({ lifetime }, configuration) {
+        payload.starts++;
+        references[name + " configuration"] = new WeakRef(configuration);
+        if (name === "failed") lifetime.defer(failCleanup);
+      },
+    });
+    return change.install(
+      name,
+      { plugin, configuration: { label: name }, origin: { revision: "v1" } },
+      group,
+    );
+  });
+  await host.apply(await host.plan(change));
+  await host.start();
+  const code = await host.stop().then(
+    () => undefined,
+    (error: unknown) => error instanceof Error && "code" in error && error.code,
+  );
+  expect(code).toBe("HOST_QUARANTINED");
+  return { host, references, group, installations };
+}
+
+function failCleanup() {
+  throw new Error("cleanup failed");
 }
 
 async function abandonedHost() {
