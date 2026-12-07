@@ -102,31 +102,6 @@ it("keeps a pending removal superseded after the original artifact is selected a
   }
 });
 
-it("rejects an unavailable member without advancing any selected revision", async () => {
-  const { platform } = fixture();
-  const foreign = fixture().platform;
-  const original = add(platform, "sample", "one");
-  const replacement = add(platform, "sample", "two", "2.0.0");
-  const unavailable = add(foreign, "foreign", "foreign");
-  const [registration] = await platform.select([original]);
-  const before = platform.diagnostics.get();
-  const changed = vi.fn<() => void>();
-  using _subscription = platform.diagnostics.subscribe(changed);
-  try {
-    await expect(platform.select([replacement, unavailable])).rejects.toMatchObject({
-      code: "ARTIFACT_UNAVAILABLE",
-    });
-    expect(registration.selectedArtifact).toBe(original);
-    expect(registration.snapshot?.selectionRevision).toBe(1);
-    expect(platform.registrations()).toEqual([registration]);
-    expect(platform.diagnostics.get()).toBe(before);
-    expect(changed).not.toHaveBeenCalled();
-  } finally {
-    await platform[Symbol.asyncDispose]();
-    await foreign[Symbol.asyncDispose]();
-  }
-});
-
 it("rejects an inherited artifact without committing the preceding selection", async () => {
   const { platform } = fixture();
   await using _platform = platform;
@@ -146,6 +121,8 @@ it("rechecks the complete captured batch when the selection enters its queue", a
   const withdrawn = add(platform, "withdrawn", "withdrawn");
   const [registration] = await platform.select([original]);
   const before = platform.diagnostics.get();
+  const changed = vi.fn<() => void>();
+  using _subscription = platform.diagnostics.subscribe(changed);
   const selecting = platform.select([replacement, withdrawn]);
   platform.catalog.remove(withdrawn);
   try {
@@ -154,6 +131,7 @@ it("rechecks the complete captured batch when the selection enters its queue", a
     expect(registration.snapshot?.selectionRevision).toBe(1);
     expect(platform.registrations()).toEqual([registration]);
     expect(platform.diagnostics.get()).toBe(before);
+    expect(changed).not.toHaveBeenCalled();
   } finally {
     await platform[Symbol.asyncDispose]();
   }

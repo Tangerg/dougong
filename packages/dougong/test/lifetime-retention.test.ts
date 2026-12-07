@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { event, extensionPoint, service } from "../src/contracts/contracts";
-import { type Resource } from "../src/lifetime/resource";
+import type { Resource } from "../src/lifetime/resource";
 import { ContractRegistry } from "../src/contracts/contract-registry";
 import { Lifetime, type ChildLifetime, type LifetimeContext } from "../src/lifetime/lifetime";
 import { EventHub } from "../src/events/event-hub";

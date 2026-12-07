@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
-import { type Event } from "../src/contracts/contracts";
+import type { Event } from "../src/contracts/contracts";
 import { EventHub } from "../src/events/event-hub";
 import {
   type ChildLifetime,
