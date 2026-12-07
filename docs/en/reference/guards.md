@@ -28,8 +28,8 @@ Run `pnpm check` before committing. It checks generated files, types, lint, form
 
 - After changing package `exports`, shared protocols or the runtime baseline, run `pnpm generate` and verify the generated copies with `pnpm check:generated`. Runtime versions are defined in `tooling/runtime-baseline.mjs`.
 - `pnpm check:architecture` checks module cycles, dependency direction and the source rules above. `pnpm examples` builds the workspace packages and runs the examples. [Engineering architecture diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- After building, run `pnpm check:api` to verify distribution declarations, bilingual export and error-code references, and site navigation. `pnpm check:consumer` installs real tarballs in an isolated application and checks entry points and disposal protocols in Node, Chromium, Firefox and WebKit. It also exercises browsers with native disposal symbols removed.
-- `pnpm docs:build` builds both locales and checks documentation links. Update both homepages and navigation when adding or removing pages. Keep the two most recent released versions in the upgrade guide. Older versions are available by Git tag. [Upgrade guide](../guide/upgrading.md)
+- After building, run `pnpm check:api` to verify distribution declarations, bilingual export and error-code references, and that each homepage links every page. `pnpm check:consumer` installs real tarballs in an isolated application and checks entry points and disposal protocols in Node, Chromium, Firefox and WebKit. It also exercises browsers with native disposal symbols removed.
+- `pnpm docs:build` builds both locales, checks documentation links and confirms that the navigation in the VitePress configuration lists every page exactly once. Update both homepages and navigation when adding or removing pages. Keep the two most recent released versions in the upgrade guide. Older versions are available by Git tag. [Upgrade guide](../guide/upgrading.md)
 
 The test suite enforces these coverage floors per package. [Testing guidelines](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)
 
