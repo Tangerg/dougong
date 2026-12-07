@@ -36,11 +36,8 @@ type ReactiveNode = {
 let writeVersion = 0;
 const observers = new NotificationQueue("Reactive");
 let activeSources: Set<ReactiveNode> | undefined;
-// Insertion order is the active read path. Each entry names the inputs being validated or collected.
-const refreshing = new Map<
-  ComputedNode<unknown>,
-  ReadonlyMap<ReactiveNode, number> | ReadonlySet<ReactiveNode>
->();
+// The active read path, outermost first. Each node on it names the inputs it is validating or collecting.
+const readPath: ComputedNode<unknown>[] = [];
 // Invalidation is internal and cannot fail. Forwarding it breadth-first keeps a long chain off the stack.
 const invalidated: ComputedNode<unknown>[] = [];
 let invalidating = false;
@@ -150,6 +147,7 @@ class ComputedNode<T> implements ReactiveNode {
   readonly #dependents = new Set<ComputedNode<unknown>>();
   // Each source maps to the version this calculation last read.
   readonly #dependencies = new Map<ReactiveNode, number>();
+  #reading: ReadonlyMap<ReactiveNode, number> | ReadonlySet<ReactiveNode> | undefined;
   #result: Outcome<T> | undefined;
   #checkedAt = -1;
   #invalidatedAt = -1;
@@ -174,15 +172,17 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   refresh() {
-    if (refreshing.has(this)) {
+    if (this.#reading) {
       if (activeSources) this.#collectCycleInputs(activeSources);
       throw new TypeError("Circular computed signal");
     }
-    refreshing.set(this, this.#dependencies);
+    this.#reading = this.#dependencies;
+    readPath.push(this);
     try {
       this.#refresh();
     } finally {
-      refreshing.delete(this);
+      readPath.pop();
+      this.#reading = undefined;
     }
   }
 
@@ -190,11 +190,8 @@ class ComputedNode<T> implements ReactiveNode {
   // including cached edges that were being validated before a calculation read back into them.
   #collectCycleInputs(sources: Set<ReactiveNode>) {
     const inputs = new Set<ReactiveNode>();
-    let inCycle = false;
-    for (const [node, dependencies] of refreshing) {
-      if (node === this) inCycle = true;
-      if (inCycle) for (const input of dependencies.keys()) inputs.add(input);
-    }
+    for (const node of readPath.slice(readPath.indexOf(this)))
+      for (const input of node.#reading!.keys()) inputs.add(input);
     for (const input of inputs) {
       if (input instanceof ComputedNode) {
         for (const source of input.#dependencies.keys()) inputs.add(source);
@@ -288,7 +285,7 @@ class ComputedNode<T> implements ReactiveNode {
     for (const [node, version] of this.#dependencies) {
       // An old edge may now be cyclic. Reevaluate the actual branch before recording a failure.
       if (node instanceof ComputedNode) {
-        if (refreshing.has(node)) return true;
+        if (node.#reading) return true;
         node.refresh();
       }
       if (version !== node.version) return true;
@@ -298,7 +295,7 @@ class ComputedNode<T> implements ReactiveNode {
 
   #evaluate(sources: Set<ReactiveNode>): Outcome<T> {
     const previous = activeSources;
-    refreshing.set(this, sources);
+    this.#reading = sources;
     activeSources = sources;
 
     try {
