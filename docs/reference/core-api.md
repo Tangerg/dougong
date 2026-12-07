@@ -24,7 +24,7 @@
 
 `LifetimeContext.acquire(factory)` 返回的 Promise 以实际被接管的资源完成。
 
-契约身份取自令牌自身的数据字段。来自另一个 JavaScript Realm 的令牌，可凭相同的 `kind` 和 `id` 声明服务提供、声明依赖和借用服务。
+契约身份取自令牌自身的数据字段。来自另一个 JavaScript Realm 的令牌，可凭相同的 `kind` 和 `id` 声明服务提供、声明依赖和借用服务。每种契约各自构成命名空间，Service、Event 和 ExtensionPoint 可以使用相同的 `id`。
 
 ## Plugin 声明
 

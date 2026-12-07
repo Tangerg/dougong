@@ -32,7 +32,6 @@
 | `CHANGE_CONSUMED` | ChangeSet 已经规划过；请暂存新的 ChangeSet。 |
 | `CHANGE_FOREIGN` | ChangeSet 不属于该 Host。 |
 | `CONFIGURATION_INVALID` | Standard Schema 验证失败，读取 issues 修正输入。 |
-| `CONTRACT_CONFLICT` | 同一 Contract ID 被赋予不同契约类别。 |
 | `CONTRIBUTION_UNAVAILABLE` | 借用的贡献尚未发布、已撤回或提供方已封闭，或选择期间来源再次发布。收到发布通知后重新读取。 |
 | `EVENT_BEFORE_COMMIT` | 候选 setup 尚未提交，不能向外广播事件。 |
 | `GROUP_CONFLICT` | 分组 ID 或声明重复冲突。 |

@@ -1,6 +1,4 @@
 import { walkDependencies } from "../primitives/walk-dependencies.js";
-import type { ContractKind } from "../contracts/contracts.js";
-import { rememberContractKind, type ContractRegistry } from "../contracts/contract-registry.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type {
   GraphDeclaration,
@@ -34,20 +32,17 @@ export class InstallationGraph {
   readonly layers: InstallationLayers;
   readonly providers: ReadonlyMap<string, InstallationRecord>;
   readonly #dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
-  readonly contractKinds: ReadonlyMap<string, ContractKind>;
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
 
   private constructor(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
-    const contractKinds = new Map<string, ContractKind>();
-    const providers = collectProviders(declarations, contractKinds);
-    const { bindings, dependents } = bindRequirements(declarations, providers, contractKinds);
+    const providers = collectProviders(declarations);
+    const { bindings, dependents } = bindRequirements(declarations, providers);
     this.byId = new Map(Array.from(declarations.keys(), (record) => [record.id, record]));
     this.layers = dependencyLayers(bindings);
     this.order = Object.freeze(this.layers.flat());
     this.providers = providers;
     this.#dependents = dependents;
-    this.contractKinds = contractKinds;
     this.#dependencies = bindings;
   }
 
@@ -61,12 +56,10 @@ export class InstallationGraph {
 
   static async build(
     declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
-    contracts: ContractRegistry,
     validity: AbortSignal,
   ) {
-    const candidate = new InstallationGraph(declarations);
     // Reject invalid bindings before calling any application validator.
-    contracts.assertKinds(candidate.contractKinds);
+    const candidate = new InstallationGraph(declarations);
     for (const [record, declaration] of declarations) {
       if (isResolved(declaration)) {
         candidate.#declarations.set(record, declaration);
@@ -139,14 +132,10 @@ export class InstallationGraph {
   }
 }
 
-function collectProviders(
-  declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
-  contractKinds: Map<string, ContractKind>,
-) {
+function collectProviders(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
   const providers = new Map<string, InstallationRecord>();
   for (const [installation, declaration] of declarations) {
     for (const { id } of declaration.plugin.contracts.provides) {
-      rememberContractKind(contractKinds, { id, kind: "service" });
       const previous = providers.get(id);
       if (previous) {
         throw new DougongError(
@@ -170,7 +159,6 @@ function collectProviders(
 function bindRequirements(
   declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
   providers: ReadonlyMap<string, InstallationRecord>,
-  contractKinds: Map<string, ContractKind>,
 ) {
   const bindings = new Map<InstallationRecord, ReadonlyArray<DependencyBinding>>();
   const dependents = new Map<InstallationRecord, Set<InstallationRecord>>();
@@ -179,7 +167,6 @@ function bindRequirements(
     const dependencies: DependencyBinding[] = [];
     for (const requirement of declaration.plugin.contracts.requires) {
       const { alias, id: contract } = requirement;
-      rememberContractKind(contractKinds, requirement);
       if (requirement.kind === "extensionPoint") {
         dependencies.push({ alias, point: contract });
         continue;

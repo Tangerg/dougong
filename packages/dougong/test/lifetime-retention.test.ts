@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { event, extensionPoint, service } from "../src/contracts/contracts";
 import type { Resource } from "../src/lifetime/resource";
-import { ContractRegistry } from "../src/contracts/contract-registry";
 import { Lifetime, type ChildLifetime, type LifetimeContext } from "../src/lifetime/lifetime";
 import { EventHub } from "../src/events/event-hub";
 import type { ContributionView } from "../src/contributions/contribution-view";
@@ -49,10 +48,10 @@ describe("lifetime retention", () => {
 
   it("detaches terminal resources while their parent is still active", async () => {
     const owner = new Lifetime({ label: "active", report: () => undefined });
-    const events = new EventHub().scope(owner, () => undefined);
+    const events = new EventHub().scope(owner);
     const registry = new ContributionRegistry(() => undefined);
     const items = extensionPoint<number>("retention/items");
-    const contributions = registry.scope(owner, "owner", () => undefined);
+    const contributions = registry.scope(owner, "owner");
     const view = registry.store<number>(items.id).view(owner);
     owner.publish();
     const baseline = owner.snapshot();
@@ -126,12 +125,6 @@ describe("lifetime retention", () => {
       fixture.subscription?.[Symbol.dispose]();
     },
   );
-
-  it("releases registry authority from a discarded Contract writer", async () => {
-    const fixture = discardedWriter();
-    await expectCollected({ reference: fixture.reference });
-    expect(() => fixture.writer.remember(event("retention/discarded"))).toThrow("discarded");
-  });
 
   it("releases a retired consumer while both of its Services remain published by the same provider", async () => {
     const first = service<number>("retention/first");
@@ -264,7 +257,7 @@ async function releasedStore(registry: ContributionRegistry) {
   const point = extensionPoint<number>("retention/released-store");
   const store = registry.store<number>(point.id);
   const reference = new WeakRef(store);
-  store.stage("owner/item", 1, owner, () => undefined);
+  store.stage("owner/item", 1, owner);
   store.view(owner);
   owner.publish();
   await owner.stop();
@@ -497,13 +490,6 @@ async function completedLateRetirement() {
       ["provided Service", provided],
     ]),
   };
-}
-
-function discardedWriter() {
-  const registry = new ContractRegistry();
-  const writer = registry.writer(new Map());
-  writer.discard();
-  return { writer, reference: new WeakRef(registry) };
 }
 
 async function removedInstallation() {

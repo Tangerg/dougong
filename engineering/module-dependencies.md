@@ -5,7 +5,7 @@
 | 模块 | 直接依赖 |
 | --- | --- |
 | `dougong/composition` | `dougong/contracts`、`dougong/contributions`、`dougong/errors`、`dougong/events`、`dougong/lifetime`、`dougong/observation`、`dougong/primitives` |
-| `dougong/contracts` | `dougong/errors`、`dougong/primitives` |
+| `dougong/contracts` | `dougong/primitives` |
 | `dougong/contributions` | `dougong/contracts`、`dougong/errors`、`dougong/lifetime`、`dougong/observation`、`dougong/primitives` |
 | `dougong/errors` | `dougong/primitives` |
 | `dougong/events` | `dougong/contracts`、`dougong/errors`、`dougong/lifetime` |

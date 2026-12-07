@@ -17,11 +17,9 @@ A Plan is issued by one Host and can be consumed once. Before execution effects,
 
 `start()` and `stop()` use the committed installation graph to prepare transitions for the same executor. Reporting and issuance of a Plan belong to `host.plan()`.
 
-Core issues executable Plans only: invalid declarations reject during `host.plan()`, so its report has no constant empty list of blockers. A permanent contract-kind conflict discovered at execution preflight consumes that Plan: correct the declarations and plan again. Platform’s data preview can still report actual blockers.
+Core issues executable Plans only: invalid declarations reject during `host.plan()`, so its report has no constant empty list of blockers. Platform’s data preview can still report actual blockers.
 
 If another operation commits while schema validation is pending, planning rejects with [`PLAN_STALE`](../reference/errors.md); on quarantine it rejects with [`HOST_QUARANTINED`](../reference/errors.md). Build a new change against the current Host. From the moment planning starts, its uncommitted Installations belong to that revision. They become `removed` before revision listeners run, even while validation is pending. Other open drafts survive ordinary commits. Keeping an obsolete Plan for its report does not retain the old executable payload.
-
-Contract kinds belong to the Host registry, so a live plugin or application can claim a kind without a graph commit. Planning checks its graph against those claims before issuing a Plan. If a different kind wins while candidate setup is running, admission rejects before publication: candidate cleanup and restoration follow the same path as a failed setup. A conflict by itself does not quarantine the Host.
 
 Call `host.plan(change, signal)` to withdraw one planning request. Cancellation rejects with the signal’s reason, retires its pending Installations and leaves other Plans at that revision valid. Once issued, a Plan follows its normal revision and single-use rules.
 

@@ -162,7 +162,7 @@ describe("structured work boundaries", () => {
     const owner = lifetime();
     const other = lifetime();
     const hub = new EventHub();
-    const events = hub.scope(owner, () => undefined);
+    const events = hub.scope(owner);
     const notice = event<void>("foreign");
     expect(() => events.on(notice, () => undefined, other.handle)).toThrow("current scope tree");
     expect(() => events.on(notice, () => undefined, {} as never)).toThrow("current scope tree");
@@ -175,7 +175,7 @@ describe("structured work boundaries", () => {
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<{ run(): Promise<void> }>("commands");
     const pending = Promise.withResolvers<void>();
-    const contributions = registry.scope(owner, "plugin", () => undefined);
+    const contributions = registry.scope(owner, "plugin");
     contributions.add(point, "run", { run: () => pending.promise });
     const view = registry.store<{ run(): Promise<void> }>(point.id).hostView();
     owner.publish();

@@ -79,12 +79,11 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     this.#publisher = new SnapshotPublisher(() => this.#snapshot, report);
   }
 
-  stage(id: string, value: T, owner: Lifetime, remember: () => void): Contribution<T> {
+  stage(id: string, value: T, owner: Lifetime): Contribution<T> {
     // A failed claim can create a zero-reference store without a cleanup to release it.
     try {
       if (this.#claims.has(id)) throw new TypeError(`Duplicate contribution '${id}'`);
       return owner.stage((withdraw) => {
-        remember();
         const claim: Claim<T> = { owner, current: { value }, publication: "staged" };
         this.#claims.set(id, claim);
         return contributionPublication<T>(id, withdraw, {

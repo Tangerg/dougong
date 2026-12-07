@@ -227,7 +227,7 @@ describe("Host execution", () => {
     expect(installed.status).toBe("removed");
   });
 
-  it("rejects conflicts, missing providers, cycles and cross-kind identities before setup", async () => {
+  it("rejects conflicts, missing providers and cycles before setup", async () => {
     const setup = vi.fn<() => void>();
     const missing = definePlugin({ name: "missing", requires: { value }, setup });
     const host = createHost();
@@ -254,10 +254,6 @@ describe("Host execution", () => {
     cycle.install("a", { plugin: valueProvider });
     cycle.install("b", { plugin: outputProvider });
     await expect(host.plan(cycle)).rejects.toMatchObject({ code: "SERVICE_CYCLE" });
-    host.contributions(extensionPoint(value.id));
-    const change = host.change();
-    change.install("a", { plugin: provider(1) });
-    await expect(host.plan(change)).rejects.toMatchObject({ code: "CONTRACT_CONFLICT" });
     expect(setup).not.toHaveBeenCalled();
   });
 

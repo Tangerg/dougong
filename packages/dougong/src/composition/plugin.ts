@@ -5,7 +5,6 @@ import {
   captureRequirement,
   requiredContract,
   type ContractIdentity,
-  type ContractKind,
   type ExtensionPoint,
   type OptionalService,
   type Requirement,
@@ -185,7 +184,6 @@ const pluginFields = recordFields<AnyPlugin>()(
 
 interface PluginContractDeclaration {
   readonly alias: string;
-  readonly kind: ContractKind;
   readonly role: "requirement" | "provision";
 }
 
@@ -302,6 +300,7 @@ function bindSchemaMethod<Parameters extends unknown[], Result>(
 
 class PluginContracts {
   readonly #pluginName: string;
+  // A Contract is identified by its kind and id together; each kind is a separate namespace.
   readonly #declarations = new Map<string, PluginContractDeclaration>();
   readonly requirements: PluginContractDescriptor["requires"][number][] = [];
   readonly provisions: PluginContractDescriptor["provides"][number][] = [];
@@ -355,15 +354,11 @@ class PluginContracts {
   }
 
   #remember(role: PluginContractDeclaration["role"], alias: string, contract: ContractIdentity) {
-    const previous = this.#declarations.get(contract.id);
+    const key = `${contract.kind} ${contract.id}`;
+    const previous = this.#declarations.get(key);
     if (!previous) {
-      this.#declarations.set(contract.id, { alias, kind: contract.kind, role });
+      this.#declarations.set(key, { alias, role });
       return;
-    }
-    if (previous.kind !== contract.kind) {
-      throw new TypeError(
-        `Plugin '${this.#pluginName}' uses Contract '${contract.id}' as both ${contractKindName(previous.kind)} and ${contractKindName(contract.kind)}`,
-      );
     }
     const label = contractKindName(contract.kind);
     if (previous.role !== role) {

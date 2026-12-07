@@ -32,7 +32,6 @@ Read `host.diagnostics.get().error?.errors` for the failures reported during a q
 | `CHANGE_CONSUMED` | The ChangeSet has already been planned; stage another ChangeSet. |
 | `CHANGE_FOREIGN` | The ChangeSet belongs to another Host. |
 | `CONFIGURATION_INVALID` | Standard Schema validation failed; inspect issues and correct the input. |
-| `CONTRACT_CONFLICT` | The same Contract ID was used for incompatible contract kinds. |
 | `CONTRIBUTION_UNAVAILABLE` | The requested contribution is unpublished, withdrawn or closed to borrows, or its source published again during selection. Reread the view after publication. |
 | `EVENT_BEFORE_COMMIT` | Candidate setup cannot emit externally before commit. |
 | `GROUP_CONFLICT` | Group identity or declarations conflict. |

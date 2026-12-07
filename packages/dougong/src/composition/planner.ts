@@ -1,5 +1,4 @@
 import { DougongError } from "../errors/dougong-error.js";
-import type { ContractRegistry } from "../contracts/contract-registry.js";
 import { InstallationGraph } from "./installation-graph.js";
 import type { ChangeOperation } from "./change-set.js";
 import type { Group } from "./declarations.js";
@@ -27,12 +26,11 @@ export interface CompositionState {
 interface ChangeRequest {
   readonly current: CompositionState & { readonly phase: "running" | "stopped" };
   readonly operations: ReadonlyArray<ChangeOperation>;
-  readonly contracts: ContractRegistry;
   readonly validity: AbortSignal;
 }
 
 export async function compileChange(request: ChangeRequest): Promise<CompiledChange> {
-  const { current, operations, contracts, validity } = request;
+  const { current, operations, validity } = request;
   if (!operations.length) {
     return {
       report: describeChange(current, [], null, new Map()),
@@ -43,7 +41,7 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const planned = operations.map((operation) => Object.freeze(draft.apply(operation)));
   draft.cascadeGroupRemovals();
   const graph = draft.direct.size
-    ? await InstallationGraph.build(draft.declarations, contracts, validity)
+    ? await InstallationGraph.build(draft.declarations, validity)
     : current.graph;
   const affected = current.graph.affectedByTransitionTo(graph, draft.direct.keys());
   const transition: PreparedTransition = Object.freeze({

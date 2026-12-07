@@ -1,4 +1,3 @@
-import type { ContractRegistryWriter } from "../contracts/contract-registry.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
@@ -30,10 +29,9 @@ export interface InstanceEnvironment {
   readonly changed: (instance: Instance) => void;
 }
 
-// A candidate generation's contract claims commit or discard together; cancellation spans its layer.
+// Cancellation spans the candidate's layer.
 export interface InstanceStartup {
   readonly generation: number;
-  readonly contracts: ContractRegistryWriter;
   readonly signal: AbortSignal;
 }
 
@@ -44,7 +42,6 @@ export class Instance {
   readonly lifetime: Lifetime;
   readonly settled: Promise<void>;
   readonly #environment: InstanceEnvironment;
-  readonly #contracts: ContractRegistryWriter;
   readonly #services = new Map<string, unknown>();
   readonly #consumers = new Set<Instance>();
 
@@ -62,7 +59,6 @@ export class Instance {
     this.#declaration = declaration;
     this.generation = startup.generation;
     this.#environment = environment;
-    this.#contracts = startup.contracts;
     this.lifetime = new Lifetime({
       label: `${installation.id}@${startup.generation}`,
       report: environment.report,
@@ -91,12 +87,11 @@ export class Instance {
       generation: this.generation,
       groupId: this.installation.groupId,
     });
-    const remember = this.#contracts.remember.bind(this.#contracts);
     const context: InstanceContext = Object.freeze({
       dependencies,
       lifetime: this.lifetime.handle,
-      events: environment.events.scope(this.lifetime, remember),
-      contributions: environment.contributions.scope(this.lifetime, this.installation.id, remember),
+      events: environment.events.scope(this.lifetime),
+      contributions: environment.contributions.scope(this.lifetime, this.installation.id),
       metadata,
       logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });

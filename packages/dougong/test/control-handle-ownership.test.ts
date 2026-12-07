@@ -37,7 +37,7 @@ it.each(adoptionMethods)(
     const hub = new EventHub();
     const subscription = hub.stage("owned/notice", listener, owner);
     const store = new ContributionRegistry(() => undefined).store<number>("owned/items");
-    const contribution = store.stage("owner/item", 1, owner, () => undefined);
+    const contribution = store.stage("owner/item", 1, owner);
     const handles = [task, deferred, interruption, subscription, contribution];
     owner.publish();
     const signal = await entered.promise;
@@ -122,9 +122,7 @@ it("retains the first ownership and terminal detachment of contribution view sub
   const other = new Lifetime({ label: "other", report() {} });
   const registry = new ContributionRegistry(() => undefined);
   const point = extensionPoint<number>("owned/subscriptions");
-  const contribution = registry
-    .store<number>(point.id)
-    .stage("owner/item", 1, owner, () => undefined);
+  const contribution = registry.store<number>(point.id).stage("owner/item", 1, owner);
   const view = registry.store<number>(point.id).view(owner);
   owner.publish();
   const before = owner.snapshot();

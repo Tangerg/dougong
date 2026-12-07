@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { installPlugin } from "../../../shared/test-support/plugins";
 import {
   createHost,
   definePlugin,
@@ -99,133 +99,25 @@ it("captures ContributionStore identity independently of a mutable input token",
   second[Symbol.dispose]();
 });
 
-it("validates a candidate's own staged Contract kind even after a competing durable claim", async () => {
+it("keeps each Contract kind in its own namespace", async () => {
+  const id = "shared/name";
+  const value = service<{ announce(): Promise<void> }>(id);
+  const notice = event<number>(id);
+  const items = extensionPoint<number>(id);
+  const heard = vi.fn<(payload: number) => void>();
   await using host = createHost();
-  await host.start();
-  const staged = event<void>("authority/staged-kind");
-  const competing = extensionPoint<number>(staged.id);
-  const entered = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
-  const change = host.change();
-  stagePlugin(change, {
-    name: "candidate",
-    async setup({ events, contributions }) {
-      events.on(staged, () => undefined);
-      entered.resolve();
-      await resume.promise;
-      contributions.add(competing, "value", 1);
+  await installPlugin(host, {
+    name: "owner",
+    requires: { items },
+    provides: { value },
+    setup({ dependencies, events, contributions }) {
+      events.on(notice, heard);
+      contributions.add(items, "entry", 2);
+      return { value: { announce: () => events.emit(notice, dependencies.items.get().length) } };
     },
   });
-  const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
-  await entered.promise;
-  const view = host.contributions(competing);
-  resume.resolve();
-  expect(await applying).toMatchObject({
-    code: "TRANSITION_FAILED",
-    details: { phase: "prepare", outcome: "restored" },
-    cause: { code: "CONTRACT_CONFLICT" },
-  });
-  expect(host.status).toBe("running");
-  expect(view.get().length).toBe(0);
+  await host.start();
+  await host.use(value, (provided) => provided.announce());
+  expect(heard).toHaveBeenCalledExactlyOnceWith(1);
+  expect(await host.contributions(items).use("owner/entry", (entry) => entry)).toBe(2);
 });
-
-it("rechecks durable Contract kinds before issuing a Plan after asynchronous validation", async () => {
-  const host = createHost();
-  const entered = Promise.withResolvers<void>();
-  const resumed = Promise.withResolvers<void>();
-  const shared = service<number>("issue/kind");
-  const change = host.change();
-  const candidate = change.install("claim", {
-    plugin: definePlugin({
-      name: "claim",
-      configuration: {
-        "~standard": {
-          version: 1,
-          vendor: "fixture",
-          async validate() {
-            entered.resolve();
-            await resumed.promise;
-            return { value: null };
-          },
-        },
-      },
-      provides: { shared },
-      setup: () => ({ shared: 1 }),
-    }),
-    configuration: null,
-  });
-  const planning = host.plan(change);
-  await entered.promise;
-  host.contributions(extensionPoint(shared.id));
-  resumed.resolve();
-  await expect(planning).rejects.toMatchObject({ code: "CONTRACT_CONFLICT" });
-  expect(candidate.status).toBe("removed");
-  expect(host.stateRevision).toBe(0);
-});
-
-it.each(["start", "change"] as const)(
-  "restores %s when a staged Contract loses admission before publication",
-  async (command) => {
-    const token = event<void>("commit/kind");
-    const entered = Promise.withResolvers<void>();
-    const resumed = Promise.withResolvers<void>();
-    const released = vi.fn<() => void>();
-    const plugin = definePlugin({
-      name: "candidate",
-      async setup({ events, lifetime }) {
-        events.on(token, () => undefined);
-        lifetime.defer(released);
-        entered.resolve();
-        await resumed.promise;
-      },
-    });
-    await using host = createHost();
-    await installPlugin(host, { name: "old", setup() {} });
-    const old = host.installation("old");
-    if (command === "change") await host.start();
-    const change = host.change();
-    change.install("candidate", { plugin });
-    const plan = await host.plan(change);
-    if (command === "start") await host.apply(plan);
-    const executing = command === "start" ? host.start() : host.apply(plan);
-    await entered.promise;
-    host.contributions(extensionPoint(token.id));
-    resumed.resolve();
-    await expect(executing).rejects.toMatchObject({
-      code: "TRANSITION_FAILED",
-      cause: { code: "CONTRACT_CONFLICT" },
-      details: { outcome: "restored", phase: "prepare" },
-    });
-    expect(host.status).toBe(command === "start" ? "stopped" : "running");
-    expect(host.installation("old")).toBe(old);
-    expect(released).toHaveBeenCalledTimes(1);
-  },
-);
-
-it.each(["event", "contribution"] as const)(
-  "does not reserve a contract kind when an invalid %s registration is rejected",
-  async (kind) => {
-    let retainedContext!: PluginContext<{}>;
-    await using host = createHost();
-    await installPlugin(host, {
-      name: "owner",
-      setup(context) {
-        retainedContext = context;
-      },
-    });
-    await host.start();
-    const id = "authority/unclaimed";
-    const notice = event<void>(id);
-    const commands = extensionPoint<number>(id);
-    const invalid =
-      kind === "event"
-        ? () => retainedContext.events.on(notice, null as never)
-        : () => retainedContext.contributions.add(commands, "", 0);
-    const valid =
-      kind === "event"
-        ? () => retainedContext.contributions.add(commands, "entry", 1)
-        : () => retainedContext.events.on(notice, () => undefined);
-    expect(invalid).toThrow(TypeError);
-    expect(valid).not.toThrow();
-  },
-);

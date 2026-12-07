@@ -201,7 +201,7 @@ it("does not publish candidate listeners and rejects candidate emission", async 
   const owner = lifetime();
   const hub = new EventHub();
   const notice = event<void>("candidate");
-  const events = hub.scope(owner, () => undefined);
+  const events = hub.scope(owner);
   const listener = vi.fn<() => void>();
   events.on(notice, listener);
   await hub.emit(notice.id, undefined);
@@ -227,23 +227,23 @@ it("checks the event scope after the token's getters run", async () => {
   const receiver = lifetime();
   receiver.publish();
   const listener = vi.fn<() => void>();
-  hub.scope(receiver, () => undefined).on(event<void>("sealing"), listener);
+  hub.scope(receiver).on(event<void>("sealing"), listener);
   const emitter = lifetime();
   emitter.publish();
-  await expect(hub.scope(emitter, () => undefined).emit(sealing(emitter))).rejects.toMatchObject({
+  await expect(hub.scope(emitter).emit(sealing(emitter))).rejects.toMatchObject({
     code: "LIFETIME_DISPOSED",
   });
   expect(listener).not.toHaveBeenCalled();
   const subscriber = lifetime();
-  expect(() =>
-    hub.scope(subscriber, () => undefined).on(sealing(subscriber), listener),
-  ).toThrowError(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+  expect(() => hub.scope(subscriber).on(sealing(subscriber), listener)).toThrowError(
+    expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
+  );
   await Promise.all([receiver.stop(), emitter.stop(), subscriber.stop()]);
 });
 
 it("validates the emitted token before rejecting candidate emission", async () => {
   const owner = lifetime();
-  const events = new EventHub().scope(owner, () => undefined);
+  const events = new EventHub().scope(owner);
   const mistaken = service<void>("mistaken-event") as unknown as Event<void>;
   await expect(events.emit(mistaken)).rejects.toThrow(TypeError);
   await owner.stop();
@@ -255,7 +255,7 @@ it("attributes explicit child event ownership to the child borrow", async () => 
   const hub = new EventHub();
   const notice = event<void>("child-work");
   const pending = Promise.withResolvers<void>();
-  const events = hub.scope(owner, () => undefined);
+  const events = hub.scope(owner);
   let released = false;
   child.defer(() => {
     released = true;
@@ -297,7 +297,7 @@ it("owns child event listeners independently of the parent", async () => {
   const child = owner.child("child");
   const notice = event<string>("child-notice");
   const hub = new EventHub();
-  const events = hub.scope(owner, () => undefined);
+  const events = hub.scope(owner);
   const rootListener = vi.fn<() => void>();
   const childListener = vi.fn<() => void>();
   events.on(notice, rootListener);

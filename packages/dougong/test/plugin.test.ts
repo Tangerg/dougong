@@ -49,7 +49,7 @@ describe("Plugin declaration contracts", () => {
     expect(() => definePlugin(declaration as never)).toThrow(TypeError);
   });
 
-  it("rejects duplicate capability names and cross-role ambiguity at declaration time", () => {
+  it("rejects duplicate capability names and cross-role ambiguity within one Contract kind", () => {
     expect(() =>
       definePlugin({ name: "duplicate", requires: { one: value, two: optional(value) }, setup }),
     ).toThrow(/reference the same Service/);
@@ -73,11 +73,11 @@ describe("Plugin declaration contracts", () => {
     ).toThrow(/cannot both require and provide/);
     expect(() =>
       definePlugin({
-        name: "kind",
-        requires: { service: value, contributions: extensionPoint("plugin/value") },
+        name: "kinds",
+        requires: { service: value, contributions: extensionPoint(value.id) },
         setup,
       }),
-    ).toThrow(/both Service and ExtensionPoint/);
+    ).not.toThrow();
   });
 
   it("reuses a captured configuration protocol when composing Plugin declarations", async () => {

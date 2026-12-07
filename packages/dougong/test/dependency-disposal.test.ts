@@ -4,8 +4,6 @@ import {
   type ChangeSet,
   createHost,
   definePlugin,
-  event,
-  extensionPoint,
   optional,
   service,
   type ChildLifetime,
@@ -437,48 +435,6 @@ it("retains a timed out consumer while releasing independent work", async () => 
     vi.useRealTimers();
   }
 });
-
-it.each([false, true])(
-  "quarantines a rejected Contract admission only when candidate cleanup fails (unclean: %s)",
-  async (unclean) => {
-    const entered = Promise.withResolvers<void>();
-    const resume = Promise.withResolvers<void>();
-    const cleanupFailure = new Error("candidate cleanup failed");
-    const release = vi.fn<() => void>(() => {
-      if (unclean) throw cleanupFailure;
-    });
-    const notification = event<void>("release/publication-conflict");
-    const collision = extensionPoint<number>(notification.id);
-    const host = createHost();
-    await host.start();
-    const change = host.change();
-    stagePlugin(change, {
-      name: "candidate",
-      async setup({ events, lifetime }) {
-        lifetime.defer(release);
-        events.on(notification, () => undefined);
-        entered.resolve();
-        await resume.promise;
-      },
-    });
-    const changing = host.apply(await host.plan(change)).catch((error: unknown) => error);
-    await entered.promise;
-    host.contributions(collision);
-    resume.resolve();
-    const error = await changing;
-    expect(error).toMatchObject({
-      details: { outcome: unclean ? "quarantined" : "restored", phase: "prepare" },
-    });
-    expect(release).toHaveBeenCalledOnce();
-    expect(host.diagnostics.get().installations).toEqual([]);
-    expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual(
-      unclean ? ["candidate"] : [],
-    );
-    expect(errorTree(error).filter((cause) => cause === cleanupFailure)).toHaveLength(
-      unclean ? 1 : 0,
-    );
-  },
-);
 
 it("joins an already running shutdown without retrying it or quarantining successful release", async () => {
   const entered = Promise.withResolvers<void>();

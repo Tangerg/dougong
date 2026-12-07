@@ -1,8 +1,4 @@
-import {
-  captureContract,
-  type ContractIdentity,
-  type ExtensionPoint,
-} from "../contracts/contracts.js";
+import { captureContract, type ExtensionPoint } from "../contracts/contracts.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
@@ -51,12 +47,8 @@ export class ContributionRegistry {
     for (const store of this.#stores.values()) store.sealHostView();
   }
 
-  scope(
-    owner: Lifetime,
-    installationId: string,
-    remember: (token: ContractIdentity) => void,
-  ): ContributionOperations {
-    return new ContributionScope(this, owner, installationId, remember);
+  scope(owner: Lifetime, installationId: string): ContributionOperations {
+    return new ContributionScope(this, owner, installationId);
   }
 
   deferPublication() {
@@ -91,17 +83,11 @@ class ContributionScope implements ContributionOperations {
         readonly registry: ContributionRegistry;
         readonly owner: Lifetime;
         readonly installationId: string;
-        readonly remember: (token: ContractIdentity) => void;
       }
     | undefined;
 
-  constructor(
-    registry: ContributionRegistry,
-    owner: Lifetime,
-    installationId: string,
-    remember: (token: ContractIdentity) => void,
-  ) {
-    this.#binding = { registry, owner, installationId, remember };
+  constructor(registry: ContributionRegistry, owner: Lifetime, installationId: string) {
+    this.#binding = { registry, owner, installationId };
     owner.defer(() => {
       this.#binding = undefined;
     });
@@ -123,8 +109,6 @@ class ContributionScope implements ContributionOperations {
     const owner = binding.owner.resolveOwner(lifetime);
     return binding.registry
       .store<T>(identity.id)
-      .stage(contributionId(binding.installationId, key), value, owner, () =>
-        binding.remember(identity),
-      );
+      .stage(contributionId(binding.installationId, key), value, owner);
   };
 }

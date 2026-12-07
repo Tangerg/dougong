@@ -19,14 +19,14 @@ describe("ContributionStore invariants", () => {
     const store = createStore<number>();
     const lifetime = owner();
     const view = store.view(lifetime);
-    const first = store.stage("owner/item", 1, lifetime, () => undefined);
-    expect(() => store.stage("owner/item", 2, lifetime, () => undefined)).toThrow(
+    const first = store.stage("owner/item", 1, lifetime);
+    expect(() => store.stage("owner/item", 2, lifetime)).toThrow(
       "Duplicate contribution 'owner/item'",
     );
     lifetime.publish();
     expect(await view.use("owner/item", (value) => value)).toBe(1);
     first[Symbol.dispose]();
-    store.stage("owner/item", 2, lifetime, () => undefined);
+    store.stage("owner/item", 2, lifetime);
     expect(() => first.update(3)).toThrow("Contribution 'owner/item' has been disposed");
     first[Symbol.dispose]();
     expect(await view.use("owner/item", (value) => value)).toBe(2);
@@ -36,7 +36,7 @@ describe("ContributionStore invariants", () => {
   it("projects only published claims and borrows the current published value", async () => {
     const store = createStore<number>();
     const lifetime = owner();
-    const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
+    const contribution = store.stage("owner/item", 1, lifetime);
     contribution.update(2);
     expect(store.snapshot.get().length).toBe(0);
     lifetime.publish();
@@ -51,7 +51,7 @@ describe("ContributionStore invariants", () => {
   it("keeps duplicate listener functions as independent subscriptions", async () => {
     const store = createStore<number>();
     const lifetime = owner();
-    const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
+    const contribution = store.stage("owner/item", 1, lifetime);
     let notifications = 0;
     const listener = () => {
       notifications++;
@@ -82,7 +82,7 @@ describe("ContributionStore invariants", () => {
       () => undefined,
     );
     const lifetime = owner();
-    const contribution = store.stage("owner/item", 1, lifetime, () => undefined);
+    const contribution = store.stage("owner/item", 1, lifetime);
     let subscription!: Disposable;
     subscription = store.view(lifetime).subscribe(() => {
       contribution[Symbol.dispose]();
@@ -101,16 +101,14 @@ describe("ContributionStore invariants", () => {
     const rejected = extensionPoint<number>("contribution/rejected");
     const claimed = extensionPoint<number>("contribution/claimed");
     const lifetime = owner();
+    const closed = owner();
+    await closed.stop();
     const unused = registry.store(rejected.id);
-    expect(() =>
-      unused.stage("owner/item", 1, lifetime, () => {
-        throw new TypeError("conflicting Contract kind");
-      }),
-    ).toThrow(TypeError);
+    expect(() => unused.stage("owner/item", 1, closed)).toThrow("closed to new work");
     expect(registry.store(rejected.id)).not.toBe(unused);
     const held = registry.store(claimed.id);
-    const claim = held.stage("owner/item", 1, lifetime, () => undefined);
-    expect(() => held.stage("owner/item", 2, lifetime, () => undefined)).toThrow(TypeError);
+    const claim = held.stage("owner/item", 1, lifetime);
+    expect(() => held.stage("owner/item", 2, lifetime)).toThrow(TypeError);
     expect(registry.store(claimed.id)).toBe(held);
     claim[Symbol.dispose]();
     expect(registry.store(claimed.id)).not.toBe(held);
@@ -133,7 +131,7 @@ describe("ContributionStore invariants", () => {
       );
       const lifetime = owner();
       const value = {};
-      const handle = store.stage("owner/item", value, lifetime, () => undefined);
+      const handle = store.stage("owner/item", value, lifetime);
       lifetime.publish();
       fail = true;
       expect(() => handle[Symbol.dispose]()).toThrow(failure);

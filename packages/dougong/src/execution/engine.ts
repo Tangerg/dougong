@@ -1,4 +1,3 @@
-import { ContractRegistry, type ContractRegistryWriter } from "../contracts/contract-registry.js";
 import {
   DougongError,
   isCancellationReason,
@@ -62,7 +61,6 @@ export class Engine {
   readonly reportError: (error: unknown) => void;
   readonly #restorationTimeoutMilliseconds: number | undefined;
   readonly #environment: InstanceEnvironment;
-  readonly #contracts = new ContractRegistry();
   readonly #contributions: ContributionRegistry;
   readonly #commands = new SerialQueue();
   readonly #plans = new PlanAuthority();
@@ -143,15 +141,8 @@ export class Engine {
       const validity =
         signal === undefined ? revision.signal : AbortSignal.any([revision.signal, signal]);
       validity.throwIfAborted();
-      const compiled = await compileChange({
-        current,
-        operations,
-        contracts: this.#contracts,
-        validity,
-      });
+      const compiled = await compileChange({ current, operations, validity });
       validity.throwIfAborted();
-      // Validation is application code; a Contract kind claimed meanwhile still rejects the Plan.
-      if (compiled.transition) this.#contracts.assertKinds(compiled.transition.graph.contractKinds);
       return this.#plans.issue(compiled, revision);
     } catch (error) {
       this.#detachUncommitted(newInstallations);
@@ -184,7 +175,6 @@ export class Engine {
     const captured = captureRequirement(requirement);
     if (captured.kind === "extensionPoint") throw new TypeError("Expected a Service");
     const token = requiredContract(captured);
-    this.#contracts.assertCompatible(token);
     this.#requireHealthy();
     if (this.#state.phase !== "running")
       throw new DougongError(serviceUnavailableCode, "Host is not running");
@@ -201,7 +191,6 @@ export class Engine {
   contributions<T>(point: ExtensionPoint<T>) {
     const token = captureContract(point, "extensionPoint");
     this.#requireHealthy();
-    this.#contracts.remember(token);
     return this.#contributions.store<T>(token.id).hostView();
   }
 
@@ -238,13 +227,6 @@ export class Engine {
   ): Promise<ApplyResult> {
     const affectedInstances = this.#idleAffectedInstances(previous, prepared.previousLayers);
     if (plan) this.#plans.consume(plan);
-    let writer: ContractRegistryWriter;
-    try {
-      writer = this.#contracts.writer(prepared.graph.contractKinds);
-    } catch (error) {
-      this.#detachUncommitted(prepared.affected);
-      throw error;
-    }
     const transition = new ExecutionTransition(
       transitionPhase[prepared.intent],
       prepared.affected,
@@ -265,13 +247,12 @@ export class Engine {
         transition.close();
         return this.#commitWithoutPreparation(
           prepared,
-          writer,
           previous.phase === "running" ? previous.instances : undefined,
         );
       }
-      await this.#stopAffected(previous, affectedInstances, prepared, writer);
-      if (prepared.intent === "stop") return this.#commitWithoutPreparation(prepared, writer);
-      return await this.#startCandidate(prepared, previous, writer, transition);
+      await this.#stopAffected(previous, affectedInstances, prepared);
+      if (prepared.intent === "stop") return this.#commitWithoutPreparation(prepared);
+      return await this.#startCandidate(prepared, previous, transition);
     } finally {
       transition.close();
       this.#transition = undefined;
@@ -304,10 +285,8 @@ export class Engine {
 
   #commitWithoutPreparation(
     prepared: PreparedTransition,
-    writer: ContractRegistryWriter,
     instances?: ReadonlyMap<InstallationRecord, Instance>,
   ) {
-    writer.commit();
     this.#commit(prepared, instances);
     return this.#result(prepared.affected);
   }
@@ -316,7 +295,6 @@ export class Engine {
     previous: HealthyState,
     affectedInstances: ReadonlyArray<Instance>,
     prepared: PreparedTransition,
-    writer: ContractRegistryWriter,
   ) {
     if (previous.phase !== "running") return;
     const stopErrors = await this.#retirements.release(affectedInstances);
@@ -324,16 +302,13 @@ export class Engine {
       this.#isQuarantined() ||
       stopErrors.length ||
       affectedInstances.some((instance) => instance.lifetime.phase !== "disposed")
-    ) {
-      writer.discard();
+    )
       throw await this.#quarantine(stopErrors, prepared, "stop");
-    }
   }
 
   async #startCandidate(
     prepared: PreparedTransition,
     previous: HealthyState,
-    writer: ContractRegistryWriter,
     transition: ExecutionTransition,
   ): Promise<ApplyResult> {
     const instances = new Map(previous.instances);
@@ -341,13 +316,10 @@ export class Engine {
     const scope = { graph: prepared.graph, instances };
     const failures = new PreparationFailures(this.reportError);
     try {
-      await this.#prepare(scope, prepared.candidateLayers, writer, failures, transition);
+      await this.#prepare(scope, prepared.candidateLayers, failures, transition);
       transition.checkpoint();
-      // A concurrent durable claim can still reject this candidate without publishing anything.
-      writer.commit();
       transition.close();
     } catch (error) {
-      writer.discard();
       throw await this.#recoverPreparation(
         previous,
         prepared,
@@ -408,7 +380,6 @@ export class Engine {
   async #prepare(
     scope: PreparationScope,
     layers: InstallationLayers,
-    writer: ContractRegistryWriter,
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ) {
@@ -427,7 +398,7 @@ export class Engine {
             record,
             scope.graph.declarationFor(record),
             this.#environment,
-            { generation, contracts: writer, signal: layerCancellation.signal },
+            { generation, signal: layerCancellation.signal },
           );
           this.#owned.add(instance);
           scope.instances.set(record, instance);
@@ -466,12 +437,10 @@ export class Engine {
     this.#requireHealthy();
     const scope = { graph: previous.graph, instances };
     const failures = new PreparationFailures(this.reportError);
-    const writer = this.#contracts.writer(previous.graph.contractKinds);
     try {
       transition.beginRestoration(this.#restorationTimeoutMilliseconds);
-      await this.#prepare(scope, failed.previousLayers, writer, failures, transition);
+      await this.#prepare(scope, failed.previousLayers, failures, transition);
       transition.checkpoint();
-      writer.commit();
       transition.close();
       const recorded = RecordedFailure.capture(error);
       this.#advance({ ...previous, instances });
@@ -479,7 +448,6 @@ export class Engine {
       this.#publishAffected(instances, failed.affected);
     } catch (restoreError) {
       transition.close();
-      writer.discard();
       throw await this.#quarantine([error, failures.seal(restoreError)], failed, "restore");
     }
   }

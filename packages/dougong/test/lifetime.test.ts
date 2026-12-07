@@ -65,12 +65,8 @@ describe("structured lifetime", () => {
       await finish.promise;
       return { [Symbol.dispose]: release };
     });
-    const events = new EventHub().scope(owner, () => undefined);
-    const contributions = new ContributionRegistry(() => undefined).scope(
-      owner,
-      "owner",
-      () => undefined,
-    );
+    const events = new EventHub().scope(owner);
+    const contributions = new ContributionRegistry(() => undefined).scope(owner, "owner");
     const token = extensionPoint<number>("items");
     const contribution = contributions.add(token, "a", 1);
     await ready.promise;
@@ -309,9 +305,7 @@ describe("structured lifetime", () => {
     const token = extensionPoint<string>("disposable");
     const listener = vi.fn<() => void>();
     const subscription = hub.stage("notice", listener, owner);
-    const contribution = registry
-      .store<string>(token.id)
-      .stage("owner/item", "first", owner, () => undefined);
+    const contribution = registry.store<string>(token.id).stage("owner/item", "first", owner);
     owner.publish();
     {
       using owned = subscription;
@@ -357,7 +351,7 @@ describe("structured lifetime", () => {
     const closing = grandchild[Symbol.asyncDispose]();
     const registry = new ContributionRegistry(() => undefined);
     const token = extensionPoint<string>("disposing-child");
-    registry.scope(owner, "owner", () => undefined).add(token, "kept", "value", child);
+    registry.scope(owner, "owner").add(token, "kept", "value", child);
     owner.publish();
     expect(
       await registry
@@ -374,7 +368,7 @@ describe("structured lifetime", () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<string>("late");
-    const contributions = registry.scope(owner, "owner", () => undefined);
+    const contributions = registry.scope(owner, "owner");
     const view = registry.store<string>(point.id).hostView();
     owner.publish();
     const child = owner.child("outer").child("inner");
@@ -629,7 +623,7 @@ it.each(["listener", "contribution"] as const)(
     const handle =
       kind === "listener"
         ? hub.stage("notice", () => undefined, child)
-        : store.stage("owner/item", 1, child, () => undefined);
+        : store.stage("owner/item", 1, child);
     const fail = () => {
       throw failure;
     };

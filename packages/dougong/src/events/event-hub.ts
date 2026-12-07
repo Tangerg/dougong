@@ -1,4 +1,4 @@
-import { captureContract, type ContractIdentity, type Event } from "../contracts/contracts.js";
+import { captureContract, type Event } from "../contracts/contracts.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Publication } from "../lifetime/resource.js";
@@ -61,16 +61,10 @@ class ListenerRegistration<T> implements Publication {
 
 // Plugins may pass these operations around detached; the owner's cleanup revokes them.
 class EventScope implements EventOperations {
-  #binding:
-    | {
-        readonly hub: EventHub;
-        readonly owner: Lifetime;
-        readonly remember: (token: ContractIdentity) => void;
-      }
-    | undefined;
+  #binding: { readonly hub: EventHub; readonly owner: Lifetime } | undefined;
 
-  constructor(hub: EventHub, owner: Lifetime, remember: (token: ContractIdentity) => void) {
-    this.#binding = { hub, owner, remember };
+  constructor(hub: EventHub, owner: Lifetime) {
+    this.#binding = { hub, owner };
     owner.defer(() => {
       this.#binding = undefined;
     });
@@ -81,7 +75,6 @@ class EventScope implements EventOperations {
     if (typeof listener !== "function") throw new TypeError("Event listener must be a function");
     const { identity, binding } = this.#enter(token);
     const owner = binding.owner.resolveOwner(lifetime);
-    binding.remember(identity);
     return binding.hub.stage(identity.id, listener, owner);
   };
 
@@ -93,7 +86,6 @@ class EventScope implements EventOperations {
         "Candidate setup cannot emit into the committed event graph",
       );
     }
-    binding.remember(identity);
     await binding.hub.emit(identity.id, payload[0] as T);
   };
 
@@ -110,8 +102,8 @@ class EventScope implements EventOperations {
 export class EventHub {
   readonly #listeners = new Map<string, Set<ListenerRegistration<unknown>>>();
 
-  scope(owner: Lifetime, remember: (token: ContractIdentity) => void): EventOperations {
-    return new EventScope(this, owner, remember);
+  scope(owner: Lifetime): EventOperations {
+    return new EventScope(this, owner);
   }
 
   stage<T>(eventId: string, listener: EventListener<T>, owner: Lifetime): Disposable {

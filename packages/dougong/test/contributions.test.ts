@@ -886,8 +886,8 @@ it("qualifies contribution keys without collisions", async () => {
   const owner = lifetime();
   const registry = new ContributionRegistry(() => undefined);
   const token = extensionPoint<number>("keys");
-  registry.scope(owner, "owner:1", () => undefined).add(token, "nested:2/item", 1);
-  registry.scope(owner, "owner:1/nested:2", () => undefined).add(token, "item", 2);
+  registry.scope(owner, "owner:1").add(token, "nested:2/item", 1);
+  registry.scope(owner, "owner:1/nested:2").add(token, "item", 2);
   owner.publish();
   expect([...registry.store<number>(token.id).snapshot.get()]).toEqual([
     "owner:1/nested:2%2Fitem",

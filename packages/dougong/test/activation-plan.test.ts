@@ -1,4 +1,3 @@
-import { getEventListeners } from "node:events";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
@@ -522,26 +521,6 @@ it("orders independent Installations by committed declarations even when drafts 
   expect(plan.report.candidates.installations.map(({ id }) => id)).toEqual(committed);
   await host.apply(plan);
   expect(starts).toEqual([...committed, ...committed]);
-});
-
-it("consumes an authorized Plan permanently invalidated by a new Contract kind before effects", async () => {
-  await using host = createHost();
-  await host.start();
-  const value = service<number>("authority/new-kind");
-  const setup = vi.fn<() => { value: number }>(() => ({ value: 1 }));
-  const change = host.change();
-  const pending = change.install("provider", {
-    plugin: definePlugin({ name: "provider", provides: { value }, setup }),
-  });
-  const plan = await host.plan(change);
-  host.contributions(extensionPoint(value.id));
-  const signal = AbortSignal.any([new AbortController().signal]);
-  await expect(host.apply(plan, signal)).rejects.toMatchObject({ code: "CONTRACT_CONFLICT" });
-  expect(getEventListeners(signal, "abort")).toEqual([]);
-  await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
-  expect(pending.status).toBe("removed");
-  expect(host.stateRevision).toBe(plan.report.baseStateRevision);
-  expect(setup).not.toHaveBeenCalled();
 });
 
 it.each(["install", "replace", "configure"])(

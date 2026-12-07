@@ -24,7 +24,7 @@ A plugin receives a `LifetimeContext` with work and resource registration capabi
 
 `LifetimeContext.acquire(factory)` fulfills with the adopted resource.
 
-Contract identities use their own data fields. A token from another JavaScript realm can supply a provision, declare a requirement or identify a borrow with the same `kind` and `id`.
+Contract identities use their own data fields. A token from another JavaScript realm can supply a provision, declare a requirement or identify a borrow with the same `kind` and `id`. Each kind is its own namespace, so a Service, an Event and an ExtensionPoint may share an `id`.
 
 ## Plugin declarations
 
