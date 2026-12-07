@@ -13,14 +13,14 @@
     "Safari >= 17.4"
   ],
   "scripts": {
-    "build": "pnpm --recursive --workspace-concurrency=1 --include-workspace-root=false run build",
+    "build": "pnpm --recursive --include-workspace-root=false run build",
     "typecheck": "pnpm --recursive --workspace-concurrency=1 --include-workspace-root=false exec tsc --noEmit -p . && tsc --noEmit -p tsconfig.test.json && tsc -p tsconfig.config.json",
     "test": "vitest run",
     "test:watch": "vitest --coverage.enabled=false",
     "lint": "oxlint --tsconfig=tsconfig.base.json --deny-warnings",
     "lint:fix": "pnpm lint --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write --cache .",
+    "format:check": "prettier --check --cache .",
     "knip": "knip",
     "check:architecture": "node tooling/architecture/check-architecture.mjs",
     "check:api": "tsc --noEmit -p tsconfig.dist.json && node tooling/architecture/check-api-surface.mjs",
