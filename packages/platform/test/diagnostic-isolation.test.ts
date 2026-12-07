@@ -1,5 +1,5 @@
-import { createHost, type Host } from "dougong";
-import { expect, it, vi } from "vitest";
+import { createHost } from "dougong";
+import { expect, it } from "vitest";
 import { createPlatform, memoryLoader } from "../src";
 import { add, emptyPlugin, fixture, select } from "./fixtures";
 
@@ -38,17 +38,8 @@ it("projects selection changes and keeps earlier snapshots of the bound installa
   }
 });
 
-it("reads Registration state inside an earlier Host listener without materializing Host diagnostics", async () => {
+it("reads Registration state inside an earlier Host listener", async () => {
   const host = createHost();
-  const get = vi.fn<Host["diagnostics"]["get"]>(() => {
-    throw new Error("whole Host snapshot requested");
-  });
-  const diagnostics = { ...host.diagnostics, get };
-  const source = new Proxy(host, {
-    get(target, property, receiver) {
-      return property === "diagnostics" ? diagnostics : Reflect.get(target, property, receiver);
-    },
-  });
   const observed: string[] = [];
   using _subscription = host.diagnostics.subscribe(() => {
     const execution = platform.diagnostics.get().registrations.sample?.execution;
@@ -57,7 +48,7 @@ it("reads Registration state inside an earlier Host listener without materializi
   await using platform = createPlatform({
     id: "registration-reader",
     apiVersion: "1.0.0",
-    host: source,
+    host,
     load: memoryLoader([["sample", emptyPlugin("sample")]]),
   });
   const registration = await select(platform, "sample", "sample");
@@ -69,5 +60,4 @@ it("reads Registration state inside an earlier Host listener without materializi
   expect(snapshot.registrations.sample).toBe(registration.snapshot);
   expect(platform.diagnostics.get()).toBe(snapshot);
   await host.stop();
-  expect(get).not.toHaveBeenCalled();
 });

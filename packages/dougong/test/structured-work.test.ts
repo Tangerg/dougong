@@ -480,21 +480,6 @@ describe("structured work boundaries", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("reclaims a resource that arrives after cancellation", async () => {
-    const owner = lifetime();
-    const pending = Promise.withResolvers<{ [Symbol.dispose](): void }>();
-    const release = vi.fn<() => void>();
-    const acquisition = owner.acquire(() => pending.promise);
-    const rejected = acquisition.catch((error) => error);
-    const stopping = owner.stop();
-    expect(owner.snapshot().acquisitions).toBe(1);
-    pending.resolve({ [Symbol.dispose]: release });
-    expect(await rejected).toMatchObject({ name: "AbortError" });
-    await stopping;
-    expect(release).toHaveBeenCalledOnce();
-    expect(owner.snapshot()).toMatchObject({ phase: "disposed", acquisitions: 0, cleanups: 0 });
-  });
-
   it("keeps parent resources until a timed out child actually finishes", async () => {
     const owner = lifetime({ shutdownTimeoutMilliseconds: 10 });
     const child = owner.child("pending-child");

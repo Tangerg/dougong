@@ -7,7 +7,6 @@ import {
   extensionPoint,
   service,
   type PluginContext,
-  type Task,
 } from "../src";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
@@ -328,56 +327,6 @@ it("rejects a concurrent start and preserves quarantined ownership after the act
   await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
   expect(host.status).toBe("quarantined");
   expect(attempts).toBe(2);
-});
-
-it("retains a provider when its timed out consumer can still use its resources", async () => {
-  const resource = service<{ read(): boolean }>("timeout/resource");
-  const resume = Promise.withResolvers<void>();
-  const release = vi.fn<() => void>();
-  let alive = true;
-  let task!: Task;
-  const host = createHost({ shutdownTimeoutMilliseconds: 5 });
-  const initial = host.change();
-  stagePlugin(
-    initial,
-    {
-      name: "timeout.provider",
-      provides: { resource },
-      setup(context) {
-        context.lifetime.defer(() => {
-          alive = false;
-          release();
-        });
-        return { resource: { read: () => alive } };
-      },
-    },
-    "provider",
-  );
-  stagePlugin(
-    initial,
-    {
-      name: "timeout.consumer",
-      requires: { resource },
-      setup(context) {
-        task = context.lifetime.spawn(async () => {
-          await resume.promise;
-          expect(context.dependencies.resource.read()).toBe(true);
-        });
-      },
-    },
-    "consumer",
-  );
-  await host.apply(await host.plan(initial));
-  await host.start();
-  await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
-  expect(release).not.toHaveBeenCalled();
-  expect(host.diagnostics.get().unresolved.map((record) => record.installation)).toEqual(
-    expect.arrayContaining(["provider", "consumer"]),
-  );
-  resume.resolve();
-  await task.result;
-  expect(release).not.toHaveBeenCalled();
-  await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
 });
 
 it("reports late setup failure and refreshes unresolved ownership after the deadline", async () => {

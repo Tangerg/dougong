@@ -106,6 +106,17 @@ async function abandonPreparation(
   };
 }
 
+it("lets a live Host release a disposed Platform", async () => {
+  const host = createHost();
+  async function dispose() {
+    const platform = createPlatform({ id: "released", apiVersion: "1.0.0", host, load() {} });
+    await platform[Symbol.asyncDispose]();
+    return { platform: new WeakRef(platform) };
+  }
+  await expectCollected(await dispose());
+  expect(host.status).toBe("stopped");
+});
+
 it("a retained Catalog releases its Platform and delivery ports after disposal", async () => {
   async function dispose() {
     const host = createHost();

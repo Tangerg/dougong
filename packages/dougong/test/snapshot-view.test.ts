@@ -1,24 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { RecordedFailure } from "../src/index";
-import { SnapshotPublisher } from "../src/advanced";
-import { batchSnapshotNotifications } from "../src/observation/snapshot-view";
+import { batchSnapshotNotifications, SnapshotPublisher } from "../src/advanced";
+
+const NOTIFICATION_CHAIN_LENGTH = 4096;
 
 describe("SnapshotPublisher", () => {
-  it("rejects a circular reader instead of returning its previous cached value", () => {
-    let value = 0;
-    const publisher = new SnapshotPublisher(
-      (): number => (value === 1 ? publisher.view.get() : value),
-      () => undefined,
-    );
-    value = 1;
-    publisher.invalidate();
-    expect(() => publisher.view.get()).toThrow("Circular snapshot read");
-    value = 2;
-    expect(publisher.view.get()).toBe(2);
-    publisher[Symbol.dispose]();
-  });
-
   it("rejects an indirect read cycle and recovers once its source model is acyclic", () => {
     let circular = false;
     const first = new SnapshotPublisher(
@@ -37,18 +24,6 @@ describe("SnapshotPublisher", () => {
     expect(second.view.get()).toBe(1);
     first[Symbol.dispose]();
     second[Symbol.dispose]();
-  });
-
-  it("records a circular final read instead of sealing its previous cached value", () => {
-    let circular = false;
-    const publisher = new SnapshotPublisher(
-      (): number => (circular ? publisher.view.get() : 1),
-      () => undefined,
-    );
-    circular = true;
-    publisher.invalidate();
-    expect(() => publisher[Symbol.dispose]()).toThrow("Circular snapshot read");
-    expect(() => publisher.view.get()).toThrow(RecordedFailure);
   });
 
   it("does not seal an unfinished reader as a terminal snapshot", () => {
@@ -70,26 +45,6 @@ describe("SnapshotPublisher", () => {
     publisher[Symbol.dispose]();
     value = 3;
     expect(publisher.view.get()).toBe(2);
-  });
-
-  it("preserves invalidation that arrives while a snapshot is being read", () => {
-    let value = 0;
-    const publisher = new SnapshotPublisher(
-      () => {
-        const current = value;
-        if (current === 1) {
-          value = 2;
-          publisher.invalidate();
-        }
-        return current;
-      },
-      () => undefined,
-    );
-    value = 1;
-    publisher.invalidate();
-    expect(publisher.view.get()).toBe(1);
-    expect(publisher.view.get()).toBe(2);
-    publisher[Symbol.dispose]();
   });
 
   it("finishes materialization before delivering invalidations raised by its reader", () => {
@@ -115,71 +70,134 @@ describe("SnapshotPublisher", () => {
     publisher[Symbol.dispose]();
   });
 
-  it("keeps a failed materialization invalid until its reader succeeds", () => {
-    const failure = new Error("reader failed");
-    let fail = false;
-    const publisher = new SnapshotPublisher(
-      () => {
-        if (fail) throw failure;
-        return 1;
-      },
-      () => undefined,
-    );
-    fail = true;
-    publisher.invalidate();
-    expect(() => publisher.view.get()).toThrow(failure);
-    fail = false;
-    expect(publisher.view.get()).toBe(1);
-    publisher[Symbol.dispose]();
-  });
+  it("keeps reader failures at the operation boundary and the snapshot invalid", () => {
+    const readerFailure = new Error("reader failed");
+    let failRead = false;
+    let value = 0;
+    const report = vi.fn<(error: unknown) => void>();
+    using publisher = new SnapshotPublisher(() => {
+      if (failRead) throw readerFailure;
+      return value;
+    }, report);
+    failRead = true;
+    value = 1;
 
-  it("settles nested snapshot batches and preserves the operation failure", () => {
-    const uncaught = captureUncaught();
-    const subscriberError = new Error("subscriber failed");
-    const reporterError = new Error("reporter failed");
-    const publisher = new SnapshotPublisher(
-      () => 1,
-      () => {
-        throw reporterError;
-      },
-    );
-    const listener = vi.fn<() => void>();
-    publisher.view.subscribe(() => {
-      throw subscriberError;
-    });
-    publisher.view.subscribe(listener);
-    const error = captureError(() =>
+    const failure = captureError(() =>
       batchSnapshotNotifications(() => {
-        batchSnapshotNotifications(() => publisher.invalidate());
-        expect(listener).not.toHaveBeenCalled();
-        throw undefined;
+        publisher.invalidate();
+        publisher.view.get();
       }),
     );
-    expect(error).toBeUndefined();
-    expect(uncaught.errors()).toEqual([
-      new AggregateError([subscriberError, reporterError], "Snapshot error reporting failed"),
-    ]);
-    expect(listener).toHaveBeenCalledOnce();
-    publisher[Symbol.dispose]();
+
+    failRead = false;
+    expect(failure).toBe(readerFailure);
+    expect(report).not.toHaveBeenCalled();
+    expect(publisher.view.get()).toBe(1);
   });
 
-  it("seals the final snapshot and withdraws queued callbacks when closed during notification", () => {
-    let value = 0;
-    const publisher = new SnapshotPublisher(
-      () => value,
+  it.each([new Error("operation failed"), undefined])(
+    "reports subscriber failures to their publisher without replacing the operation failure (%s)",
+    (operationFailure) => {
+      const subscriberFailure = new Error("subscriber failed");
+      const report = vi.fn<(error: unknown) => void>();
+      using publisher = new SnapshotPublisher(() => 0, report);
+      publisher.view.subscribe(() => {
+        throw subscriberFailure;
+      });
+      const sibling = vi.fn<() => void>();
+      publisher.view.subscribe(sibling);
+
+      const failure = captureError(() =>
+        batchSnapshotNotifications(() => {
+          publisher.invalidate();
+          expect(sibling).not.toHaveBeenCalled();
+          throw operationFailure;
+        }),
+      );
+
+      expect(failure).toBe(operationFailure);
+      expect(sibling).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledExactlyOnceWith(subscriberFailure);
+    },
+  );
+
+  it("drains notifications raised by subscribers and reporters in order", () => {
+    const order: string[] = [];
+    using reentered = new SnapshotPublisher(
+      () => 0,
+      () => undefined,
+    );
+    reentered.view.subscribe(() => {
+      order.push("reentered");
+    });
+    using publisher = new SnapshotPublisher(
+      () => 0,
+      () => {
+        order.push("reported");
+        reentered.invalidate();
+      },
+    );
+    publisher.view.subscribe(() => {
+      order.push("first");
+      throw new Error("subscriber failed");
+    });
+    publisher.view.subscribe(() => {
+      order.push("second");
+    });
+
+    batchSnapshotNotifications(() => publisher.invalidate());
+
+    expect(order).toEqual(["first", "reported", "second", "reentered"]);
+  });
+
+  it("delivers a deep reentrant chain without recursively entering the subscriber", () => {
+    let notifications = 0;
+    using publisher = new SnapshotPublisher(
+      () => notifications,
+      () => undefined,
+    );
+    publisher.view.subscribe(() => {
+      notifications++;
+      if (notifications < NOTIFICATION_CHAIN_LENGTH) publisher.invalidate();
+    });
+
+    batchSnapshotNotifications(() => publisher.invalidate());
+
+    expect(notifications).toBe(NOTIFICATION_CHAIN_LENGTH);
+  });
+
+  it.each(["subscription", "publisher"] as const)(
+    "cancels owned notifications when their %s is disposed before delivery",
+    (disposed) => {
+      using publisher = new SnapshotPublisher(
+        () => 0,
+        () => undefined,
+      );
+      const listener = vi.fn<() => void>();
+      using subscription = publisher.view.subscribe(listener);
+
+      batchSnapshotNotifications(() => {
+        publisher.invalidate();
+        if (disposed === "subscription") subscription[Symbol.dispose]();
+        else publisher[Symbol.dispose]();
+      });
+
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
+
+  it("delivers notifications only when the outermost batch ends", () => {
+    using publisher = new SnapshotPublisher(
+      () => 0,
       () => undefined,
     );
     const listener = vi.fn<() => void>();
-    publisher.view.subscribe(() => {
-      value = 2;
-      publisher.invalidate();
-      publisher[Symbol.dispose]();
-    });
     publisher.view.subscribe(listener);
-    value = 1;
-    publisher.invalidate();
-    expect(publisher.view.get()).toBe(2);
-    expect(listener).not.toHaveBeenCalled();
+    batchSnapshotNotifications(() => {
+      batchSnapshotNotifications(() => publisher.invalidate());
+      expect(listener).not.toHaveBeenCalled();
+    });
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("queues reentrant invalidations without reentering the subscriber", () => {
@@ -204,51 +222,6 @@ describe("SnapshotPublisher", () => {
     publisher[Symbol.dispose]();
   });
 
-  it("publishes invalidations through one read-only protocol", () => {
-    let value = 1;
-    const read = vi.fn<() => number>(() => value);
-    const report = vi.fn<(error: unknown) => void>();
-    const publisher = new SnapshotPublisher(read, report);
-    const listener = vi.fn<() => void>();
-    const subscription = publisher.view.subscribe(listener);
-
-    expect(Object.keys(publisher)).toEqual(["view"]);
-    expect("get" in publisher).toBe(false);
-    expect("subscribe" in publisher).toBe(false);
-    expect(Object.isFrozen(publisher)).toBe(true);
-
-    expect(publisher.view.get()).toBe(1);
-    expect(read).toHaveBeenCalledTimes(1);
-
-    value = 2;
-    publisher.invalidate();
-    expect(listener).toHaveBeenCalledOnce();
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(publisher.view.get()).toBe(2);
-    expect(read).toHaveBeenCalledTimes(2);
-
-    subscription[Symbol.dispose]();
-    publisher.invalidate();
-    expect(listener).toHaveBeenCalledOnce();
-    expect(report).not.toHaveBeenCalled();
-  });
-
-  it("isolates subscriber failures through the configured error boundary", () => {
-    const failure = new Error("subscriber failed");
-    const report = vi.fn<(error: unknown) => void>();
-    const publisher = new SnapshotPublisher(() => 0, report);
-    const succeeding = vi.fn<() => void>();
-    publisher.view.subscribe(() => {
-      throw failure;
-    });
-    publisher.view.subscribe(succeeding);
-
-    publisher.invalidate();
-
-    expect(report).toHaveBeenCalledWith(failure);
-    expect(succeeding).toHaveBeenCalledOnce();
-  });
-
   it("reports asynchronous subscribers without leaking their rejection", async () => {
     const report = vi.fn<(error: unknown) => void>();
     const publisher = new SnapshotPublisher(() => 0, report);
@@ -260,22 +233,6 @@ describe("SnapshotPublisher", () => {
 
     expect(report).toHaveBeenCalledWith(new TypeError("Snapshot subscribers must be synchronous"));
     await expect(rejected).rejects.toBe(failure);
-  });
-
-  it("withdraws a disposed subscription before its notification turn", () => {
-    const publisher = new SnapshotPublisher(
-      () => 0,
-      () => undefined,
-    );
-    const listener = vi.fn<() => void>();
-    let subscription = publisher.view.subscribe(listener);
-    publisher.view.subscribe(() => subscription[Symbol.dispose]());
-    subscription[Symbol.dispose]();
-    subscription = publisher.view.subscribe(listener);
-
-    publisher.invalidate();
-
-    expect(listener).not.toHaveBeenCalled();
   });
 
   it("finishes notification and surfaces a failing error reporter as uncaught", () => {
@@ -371,26 +328,6 @@ describe("SnapshotPublisher", () => {
     const fixture = createFailedTerminalPublisherFixture();
     await expectCollected({ reader: fixture.reference });
     expect(() => fixture.view.get()).toThrow(RecordedFailure);
-  });
-
-  it("is owned by a using declaration through the disposal protocol", () => {
-    const listener = vi.fn<() => void>();
-    let escaped!: SnapshotPublisher<number>;
-
-    {
-      using publisher = new SnapshotPublisher(
-        () => 1,
-        () => undefined,
-      );
-      publisher.view.subscribe(listener);
-      escaped = publisher;
-      expect(() => publisher.invalidate()).not.toThrow();
-      expect(listener).toHaveBeenCalledOnce();
-    }
-
-    expect(() => escaped.invalidate()).toThrow("Snapshot publisher is disposed");
-    expect(escaped.view.get()).toBe(1);
-    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("validates callback boundaries", () => {

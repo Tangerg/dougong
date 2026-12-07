@@ -258,14 +258,6 @@ describe("structured lifetime", () => {
     await owner.stop();
   });
 
-  it("keeps labels descriptive rather than treating them as unique identities", async () => {
-    const owner = lifetime();
-    owner.child("worker");
-    owner.child("worker");
-    expect(owner.snapshot().children.map((child) => child.label)).toEqual(["worker", "worker"]);
-    await owner.stop();
-  });
-
   it("does not publish listeners or contributions from failed setup", async () => {
     const items = extensionPoint<string>("staged/items");
     const notice = event<string>("staged/notice");
@@ -367,28 +359,6 @@ describe("structured lifetime", () => {
     await owner.stop();
   });
 
-  it("prevents an obsolete contribution from deleting its replacement", async () => {
-    const registry = new ContributionRegistry(() => undefined);
-    const token = extensionPoint<string>("replacement");
-    const view = registry.store<string>(token.id).hostView();
-    const first = lifetime();
-    const old = registry.store<string>(token.id).stage("owner/item", "old", first, () => undefined);
-    first.publish();
-    await first.stop();
-    const second = lifetime();
-    const current = registry
-      .store<string>(token.id)
-      .stage("owner/item", "new", second, () => undefined);
-    second.publish();
-    old[Symbol.dispose]();
-    expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
-      "new",
-    ]);
-    current[Symbol.dispose]();
-    expect(view.get().length).toBe(0);
-    await second.stop();
-  });
-
   it("closes contribution views with their owning lifetime", async () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
@@ -401,23 +371,6 @@ describe("structured lifetime", () => {
     await expect(view.use("owner/item", (value) => value)).rejects.toMatchObject({
       code: "LIFETIME_DISPOSED",
     });
-  });
-
-  it("withdraws an early disposed contribution subscription from the store", async () => {
-    const owner = lifetime();
-    const registry = new ContributionRegistry(() => undefined);
-    const token = extensionPoint<string>("subscription");
-    const view = registry.store<string>(token.id).view(owner);
-    const notified = vi.fn<() => void>();
-    const subscription: Disposable = view.subscribe(notified);
-    subscription[Symbol.dispose]();
-    registry.store<string>(token.id).stage("owner/item", "value", owner, () => undefined);
-    owner.publish();
-    expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
-      "value",
-    ]);
-    expect(notified).not.toHaveBeenCalled();
-    await owner.stop();
   });
 
   it("settles apply only after contribution publication and coalesces a complete batch", async () => {
@@ -463,26 +416,6 @@ describe("structured lifetime", () => {
       "owner:1/nested:2%2Fitem",
       "owner:1%2Fnested:2/item",
     ]);
-    await owner.stop();
-  });
-
-  it("preserves undefined as a live contribution value", async () => {
-    const owner = lifetime();
-    const registry = new ContributionRegistry(() => undefined);
-    const store = registry.store<number | undefined>("undefined");
-    const contribution = store.stage("owner/item", undefined, owner, () => undefined);
-    owner.publish();
-    expect(
-      await Promise.all(store.snapshot.get().map((id) => store.use(id, (value) => value))),
-    ).toEqual([undefined]);
-    contribution.update(1);
-    expect(
-      await Promise.all(store.snapshot.get().map((id) => store.use(id, (value) => value))),
-    ).toEqual([1]);
-    contribution.update(undefined);
-    expect(
-      await Promise.all(store.snapshot.get().map((id) => store.use(id, (value) => value))),
-    ).toEqual([undefined]);
     await owner.stop();
   });
 

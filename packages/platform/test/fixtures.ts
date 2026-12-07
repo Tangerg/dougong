@@ -1,4 +1,4 @@
-import { createHost, definePlugin, service, type AnyPlugin, type Host } from "dougong";
+import { createHost, definePlugin, service, type AnyPlugin } from "dougong";
 import {
   createPlatform,
   memoryLoader,
@@ -8,18 +8,6 @@ import {
 } from "../src";
 
 export const VALUE = service<{ value: number }>("platform-test/value");
-
-export function withDiagnosticsSubscription(
-  host: Host,
-  subscribe: Host["diagnostics"]["subscribe"],
-): Host {
-  const diagnostics = { ...host.diagnostics, subscribe };
-  return new Proxy(host, {
-    get(target, property, receiver) {
-      return property === "diagnostics" ? diagnostics : Reflect.get(target, property, receiver);
-    },
-  });
-}
 
 export function valuePlugin(name: string, value: number) {
   return definePlugin({ name, provides: { value: VALUE }, setup: () => ({ value: { value } }) });

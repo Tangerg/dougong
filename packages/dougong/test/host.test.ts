@@ -440,21 +440,6 @@ describe("Host execution", () => {
     expect(host.status).toBe("quarantined");
   });
 
-  it("quarantines startup cleanup failures", async () => {
-    const host = createHost();
-    await installPlugin(host, {
-      name: "a",
-      setup({ lifetime }) {
-        lifetime.defer(() => {
-          throw new Error("cleanup");
-        });
-        throw new Error("setup");
-      },
-    });
-    await expect(host.start()).rejects.toMatchObject({ details: { outcome: "quarantined" } });
-    expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved.length).toBeGreaterThan(0);
-  });
-
   it("keeps contributions dynamic without rebuilding their consumer", async () => {
     const items = extensionPoint<number>("host/items"),
       starts = vi.fn<() => void>();
