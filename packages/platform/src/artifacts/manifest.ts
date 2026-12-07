@@ -104,19 +104,17 @@ export function defineManifest(input: ManifestInput): Manifest {
 export function captureManifest(input: unknown): Manifest {
   if (input !== null && typeof input === "object" && capturedManifests.has(input))
     return input as Manifest;
-  let manifest: z.output<typeof manifestSchema>;
+  let parsed: ReturnType<typeof manifestSchema.safeParse>;
   try {
-    manifest = manifestSchema.parse(capturePlainRecord(input, "Manifest declaration"));
+    parsed = manifestSchema.safeParse(capturePlainRecord(input, "Manifest declaration"));
   } catch (cause) {
-    const message =
-      cause instanceof z.ZodError
-        ? z.prettifyError(cause)
-        : cause instanceof Error
-          ? cause.message
-          : "Could not read Manifest declaration";
-    throw new PlatformError(manifestInvalidCode, message, { cause });
+    throw new PlatformError(manifestInvalidCode, "Could not read Manifest declaration", { cause });
   }
-  const captured = captureConfiguration(manifest) as Manifest;
+  if (!parsed.success)
+    throw new PlatformError(manifestInvalidCode, z.prettifyError(parsed.error), {
+      cause: parsed.error,
+    });
+  const captured = captureConfiguration(parsed.data) as Manifest;
   capturedManifests.set(captured, {});
   return captured;
 }

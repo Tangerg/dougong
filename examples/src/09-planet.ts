@@ -4,7 +4,9 @@ import {
   definePlugin,
   event,
   extensionPoint,
+  isCancellationReason,
   service,
+  type ChildLifetime,
 } from "dougong";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
@@ -28,7 +30,7 @@ interface MediaSource {
 
 interface Player {
   readonly current: ReadonlySignal<Track | undefined>;
-  play(query: string): Promise<void>;
+  play(query: string): Promise<"played" | "superseded">;
 }
 
 const AUDIO_OUTPUT = service<AudioOutput>("examples/planet/audio-output");
@@ -40,7 +42,6 @@ export async function planetScenario(): Promise<ExampleResult> {
   const audioUris: string[] = [];
   const history: Track[] = [];
   const shellTracks: string[] = [];
-  let supersededPlaybacks = 0;
   let playerStarts = 0;
   const playing = Promise.withResolvers<void>();
   const finishPlayback = Promise.withResolvers<void>();
@@ -82,7 +83,27 @@ export async function planetScenario(): Promise<ExampleResult> {
     setup(context) {
       playerStarts++;
       const current = signal<Track | undefined>(undefined);
-      let playback = context.lifetime.child("playback");
+      let playback: ChildLifetime | undefined;
+
+      async function playTrack(query: string, signal: AbortSignal) {
+        signal.throwIfAborted();
+        let selected: { id: string; score: number } | undefined;
+        for (const id of context.dependencies.sources.get()) {
+          const score = await context.dependencies.sources.use(id, (source) => source.score(query));
+          if (!selected || score > selected.score) selected = { id, score };
+        }
+        if (!selected) throw new Error("No media source is available");
+        const track = await context.dependencies.sources.use(selected.id, async (source) => {
+          const uri = await source.resolve(query, signal);
+          signal.throwIfAborted();
+          await context.dependencies.audio.play(uri, signal);
+          return Object.freeze({ query, uri, source: source.id });
+        });
+        // An external output can finish after the next playback has taken ownership.
+        signal.throwIfAborted();
+        current.set(track);
+        await context.events.emit(TRACK_CHANGED, track);
+      }
 
       return {
         player: {
@@ -90,26 +111,17 @@ export async function planetScenario(): Promise<ExampleResult> {
           async play(query: string) {
             const previous = playback;
             const currentPlayback = context.lifetime.child("playback");
+            const { signal } = currentPlayback;
             playback = currentPlayback;
-            await previous[asyncDisposeSymbol]();
-            let selected: { id: string; score: number } | undefined;
-            for (const id of context.dependencies.sources.get()) {
-              const score = await context.dependencies.sources.use(id, (source) =>
-                source.score(query),
-              );
-              if (!selected || score > selected.score) selected = { id, score };
+            await previous?.[asyncDisposeSymbol]();
+            try {
+              await playTrack(query, signal);
+              return "played";
+            } catch (error) {
+              if (playback !== currentPlayback && isCancellationReason(signal, error))
+                return "superseded";
+              throw error;
             }
-            if (!selected) throw new Error("No media source is available");
-            const track = await context.dependencies.sources.use(selected.id, async (source) => {
-              const uri = await source.resolve(query, currentPlayback.signal);
-              currentPlayback.signal.throwIfAborted();
-              await context.dependencies.audio.play(uri, currentPlayback.signal);
-              return Object.freeze({ query, uri, source: source.id });
-            });
-            // An external output can finish after the next playback has taken ownership.
-            currentPlayback.signal.throwIfAborted();
-            current.set(track);
-            await context.events.emit(TRACK_CHANGED, track);
           },
         },
       };
@@ -181,19 +193,14 @@ export async function planetScenario(): Promise<ExampleResult> {
 
   await host.use(PLAYER, (player) => player.play("intro"));
   await platform.activate(remoteActivation);
-  const superseded = host
-    .use(PLAYER, (player) => player.play("superseded"))
-    .catch((error: unknown) => {
-      if (!(error instanceof DOMException) || error.name !== "AbortError") throw error;
-      supersededPlaybacks++;
-    });
+  const superseded = host.use(PLAYER, (player) => player.play("superseded"));
   await playing.promise;
   try {
     await host.use(PLAYER, (player) => player.play("album 42"));
   } finally {
     finishPlayback.resolve();
   }
-  await superseded;
+  const supersededPlaybacks = Number((await superseded) === "superseded");
   await platform.activate([], { remove: [remote] });
   await host.use(PLAYER, (player) => player.play("outro"));
 

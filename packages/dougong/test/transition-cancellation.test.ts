@@ -59,6 +59,10 @@ it("classifies only a restored transition caused by this caller's cancellation",
     expect(isRestoredCancellation(signal, failure)).toBe(false);
   }
   expect(() => isRestoredCancellation(null as never, restored)).toThrow(TypeError);
+  const readCause = vi.fn<() => Error>(() => reason);
+  Object.defineProperty(restored, "cause", { get: readCause });
+  expect(isRestoredCancellation(signal, restored)).toBe(false);
+  expect(readCause).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(

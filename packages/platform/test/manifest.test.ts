@@ -135,7 +135,11 @@ describe("manifest declarations", () => {
   });
 
   it("preserves the cause when a declared permission cannot be read", () => {
-    const cause = new Error("permission unavailable");
+    const cause = Object.defineProperty(new Error("permission unavailable"), "message", {
+      get() {
+        throw new Error("cannot format the original failure");
+      },
+    });
     const permissions = Object.defineProperty(["read"], 0, {
       get() {
         throw cause;

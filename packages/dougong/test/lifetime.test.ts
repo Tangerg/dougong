@@ -52,6 +52,57 @@ describe("structured lifetime", () => {
     expect(isCancellationReason(controller.signal, { name: "AbortError", cause: reason })).toBe(
       false,
     );
+    const getCause = vi.fn<() => Error>(() => reason);
+    const accessor = Object.defineProperty(new Error(), "cause", { get: getCause });
+    accessor.name = "AbortError";
+    expect(isCancellationReason(controller.signal, accessor)).toBe(false);
+    expect(getCause).not.toHaveBeenCalled();
+    class InheritedCause extends Error {
+      override name = "AbortError";
+    }
+    Object.defineProperty(InheritedCause.prototype, "cause", { value: reason });
+    expect(isCancellationReason(controller.signal, new InheritedCause())).toBe(false);
+  });
+
+  it("reports an unreadable task failure and completes normal Host shutdown", async () => {
+    const failure = new Error("background operation failed");
+    Object.defineProperty(failure, "name", {
+      get() {
+        throw new Error("name unavailable");
+      },
+    });
+    let reported: unknown;
+    const host = createHost({
+      onError: (error) => {
+        reported = error;
+      },
+    });
+    let task!: Task<never>;
+    await installPlugin(host, {
+      name: "worker",
+      setup({ lifetime }) {
+        task = lifetime.spawn(
+          (signal) =>
+            new Promise<never>((_, reject) => {
+              signal.addEventListener(
+                "abort",
+                () => {
+                  Object.defineProperty(failure, "cause", { value: signal.reason });
+                  reject(failure);
+                },
+                { once: true },
+              );
+            }),
+        );
+      },
+    });
+    await host.start();
+    const result = task.result.catch((error: unknown) => error);
+    await host.stop();
+    expect(await result).toBe(failure);
+    expect(reported).toBe(failure);
+    expect(host.status).toBe("stopped");
+    expect(host.diagnostics.get().unresolved).toEqual([]);
   });
 
   it("uses actual cancellation to close every scoped operation and reclaim late acquisitions", async () => {

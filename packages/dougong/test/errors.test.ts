@@ -56,6 +56,9 @@ describe("structured errors", () => {
       cause: { name: "Error", message: "outside cause" },
     });
     expect(core.isError({ [Symbol.toStringTag]: "Error" })).toBe(false);
+    const opaque = Proxy.revocable({}, {});
+    opaque.revoke();
+    expect(core.isError(opaque.proxy)).toBe(false);
   });
 
   it("records suppression by its stored failure pair even under a domain name", () => {

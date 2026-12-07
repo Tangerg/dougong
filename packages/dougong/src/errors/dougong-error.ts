@@ -114,34 +114,50 @@ export function quarantinedHost(revision: number) {
 }
 
 export function isError(value: unknown): value is Error {
-  if (value instanceof Error) return true;
   if (value === null || typeof value !== "object") return false;
   // An Error from another realm carries the native brand without this realm's prototype.
   if ("isError" in Error && typeof Error.isError === "function") return Error.isError(value);
-  return (
-    !(Symbol.toStringTag in value) && Object.prototype.toString.call(value) === "[object Error]"
-  );
+  try {
+    return (
+      value instanceof Error ||
+      (!(Symbol.toStringTag in value) && Object.prototype.toString.call(value) === "[object Error]")
+    );
+  } catch {
+    return false;
+  }
 }
 
-// Names alone cannot establish causality after cancellation overtakes an independent rejection.
+// Only an own data property records the cause supplied when the Error was created.
+function ownCause(error: Error): unknown {
+  return Object.getOwnPropertyDescriptor(error, "cause")?.value;
+}
+
 export function isCancellationReason(signal: AbortSignal, error: unknown) {
   if (!signal.aborted) return false;
   const reason: unknown = signal.reason;
-  return (
-    Object.is(error, reason) ||
-    (isError(error) && error.name === "AbortError" && Object.is(error.cause, reason))
-  );
+  if (Object.is(error, reason)) return true;
+  try {
+    return isError(error) && Object.is(ownCause(error), reason) && error.name === "AbortError";
+  } catch {
+    // An unreadable rejection still belongs to the failing operation.
+    return false;
+  }
 }
 
 // Restoration belongs to the original Host transaction, not an arbitrary cause chain.
 // This classifies its receipt; it does not retire the Host or its external resources.
 export function isRestoredCancellation(signal: AbortSignal, error: unknown): boolean {
-  return (
-    error instanceof DougongError &&
-    error.code === transitionFailedCode &&
-    error.details.outcome === "restored" &&
-    isCancellationReason(signal, error.cause)
-  );
+  if (!signal.aborted) return false;
+  try {
+    return (
+      error instanceof DougongError &&
+      error.code === transitionFailedCode &&
+      error.details.outcome === "restored" &&
+      isCancellationReason(signal, ownCause(error))
+    );
+  } catch {
+    return false;
+  }
 }
 
 export class ConfigurationValidationError extends DougongError<typeof configurationInvalidCode> {

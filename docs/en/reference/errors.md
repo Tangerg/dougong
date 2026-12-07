@@ -43,7 +43,7 @@ Read `host.diagnostics.get().error?.errors` for the failures reported during a q
 | `INSTALLATION_FOREIGN` | The Installation handle belongs to another Host. |
 | `INSTALLATION_UNCOMMITTED` | A change updates or removes an Installation handle that is not committed, whether it was removed or is still pending in another change. |
 | `LIFETIME_DISPOSED` | The owner is closed to new resources or work, or the reader accessed a released contribution lease. |
-| `MANIFEST_INVALID` | The delivery declaration violates the Manifest protocol. |
+| `MANIFEST_INVALID` | Validation errors identify the invalid fields. If reading the declaration throws, `cause` contains the original thrown value. |
 | `MODULE_INVALID` | The module does not expose a valid Plugin declaration. |
 | `MODULE_LOAD_FAILED` | Loader failed; inspect cause and the input Reference. |
 | `PERMISSION_DENIED` | Admission denied permissions; inspect denied and the current policy. |
