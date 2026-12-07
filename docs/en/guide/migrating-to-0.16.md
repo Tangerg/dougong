@@ -59,7 +59,6 @@ Replace `trigger(event)` with `activate(event)` and use `preview(event)` to insp
 - Enumerate the frozen array of Artifacts with `catalog.list()`. Find a revision with `catalog.get(name, revision)`. Drop adapter imports of `ReadonlyMapSnapshot` from `dougong/advanced`. Catalog writes throw [`PLATFORM_UNAVAILABLE`](../reference/errors.md) once Platform disposal starts.
 - Use `platform.registrations()` for command handles in selection order. Read diagnostics by name with `snapshot.registrations[name]`. Status and errors live on `registration.snapshot`, which becomes `undefined` after removal. Save it before removal if needed. Replace `RegistrationStatus` with `RegistrationSnapshot["status"]`.
 - Supply `Manifest.dependencies` as a plain record mapping names to semver ranges. Use `Object.hasOwn` for captured null-prototype records. Configuration, manifest and command arrays must have an own value at each index. Permission and activation event lists require distinct names. [Platform specification](../reference/platform.md)
-- One activation calls its Loaders, and later its `activate` admissions, concurrently instead of in selection order. An Authorizer that prompts a user one request at a time serializes its own calls.
 
 ## Update Plan reports and diagnostic tools
 
@@ -70,7 +69,7 @@ Replace `trigger(event)` with `activate(event)` and use `preview(event)` to insp
 | `plan.report.affectedInstallations`, `reasons`, `ImpactReason` | Read `report.impact` entries of type `InstallationImpact`. A `providerChanged` entry lists the responsible contracts in `services`. The result of `apply` retains `affectedInstallations` |
 | `report.prepareOrder`, `intent` and `execution` | Read `report.candidates.action` and `report.candidates.installations`. `prepare` gives preparation order and `declare` lists stopped-Host declarations. The `update` operation becomes `configure` or `replace` |
 
-`host.stateRevision` identifies committed state; diagnostics also notify for execution activity between commits. Platform binds the Host operations at connection. Dispose the old Platform before switching Hosts. Pass only the operation to `batchSnapshotNotifications`. Each publisher reports its own subscriber failures.
+Custom Host diagnostics adapters must forward `version`, `get` and `subscribe`. `version()` tracks diagnostic invalidation. `host.stateRevision` identifies committed state. Platform binds the Host operations at connection. Dispose the old Platform before switching Hosts. Pass only the operation to `batchSnapshotNotifications`. Each publisher reports its own subscriber failures.
 
 Read the strings and numbers directly from `ConfigurationValidationError.issues` paths. Declare public fields on the producing error under `[RecordedFailure.fields]`, then use `RecordedFailure.capture(error)` or `new RecordedFailure(error)`. Read denial details from `error.fields.manifestName` and `error.fields.denied`. Diagnostics can mark data `truncated` or `repeated`. Keep the original command rejection when you need the full error. Late failures after quarantine are appended to Host diagnostics. [Core API](../reference/core-api.md)
 

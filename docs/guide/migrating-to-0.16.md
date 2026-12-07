@@ -59,7 +59,6 @@ await platform.activate([], { remove: [obsolete] });
 - 用 `catalog.list()` 枚举冻结的 Artifact 数组，`catalog.get(name, revision)` 查询指定修订。适配器可删除 `dougong/advanced` 的 `ReadonlyMapSnapshot` 导入。Platform 开始关闭后，Catalog 写入会抛出 [`PLATFORM_UNAVAILABLE`](../reference/errors.md)。
 - 用 `platform.registrations()` 按选择顺序获取句柄。诊断中的 `snapshot.registrations[name]` 是按名查询的记录。状态和错误位于 `registration.snapshot`，移除后该值为 `undefined`。需要保存最后状态时先保存快照，`RegistrationStatus` 改用 `RegistrationSnapshot["status"]`。
 - `Manifest.dependencies` 使用名称到 semver 范围的普通记录。用 `Object.hasOwn` 查询冻结的空原型记录。配置、Manifest 和命令的数组每个下标都要有自有值，权限与激活事件列表中的名称要互异。[Platform 规范](../reference/platform.md)
-- 一次激活会并发调用它的 Loader，随后并发发起 `activate` 准入，不再按选择顺序逐个执行。逐个弹窗询问用户的 Authorizer 应自行串行化调用。
 
 ## 更新计划报告与诊断工具
 
@@ -70,7 +69,7 @@ await platform.activate([], { remove: [obsolete] });
 | `plan.report.affectedInstallations`、`reasons`、`ImpactReason` | 读 `report.impact`，条目类型为 `InstallationImpact`。`providerChanged` 条目的 `services` 列出引起重启的契约。`apply` 的结果仍有 `affectedInstallations` |
 | `report.prepareOrder`、`intent` 和 `execution` | 读 `report.candidates.action` 和 `report.candidates.installations`。`prepare` 给出准备顺序，`declare` 给出停止态的声明。操作中的 `update` 分为 `configure` 或 `replace` |
 
-`host.stateRevision` 标识已提交状态；诊断通知还覆盖提交之间的执行活动。Platform 绑定接入时的 Host 操作，更换 Host 时应先释放旧 Platform。`batchSnapshotNotifications` 只接收操作回调，由各发布者报告订阅失败。
+自定义 Host 诊断适配器须转发 `version`、`get` 和 `subscribe`。`version()` 跟踪诊断失效，`host.stateRevision` 标识已提交状态。Platform 绑定接入时的 Host 操作，更换 Host 时应先释放旧 Platform。`batchSnapshotNotifications` 只接收操作回调，由各发布者报告订阅失败。
 
 `ConfigurationValidationError.issues` 的 `path` 直接包含字符串或数值。由错误生产方用 `[RecordedFailure.fields]` 声明可公开字段，然后用 `RecordedFailure.capture(error)` 或 `new RecordedFailure(error)` 记录。权限拒绝详情从 `error.fields.manifestName` 和 `error.fields.denied` 读取。诊断可能标记 `truncated` 或 `repeated`，需要完整异常时保留命令的原始拒绝原因。隔离后迟到的失败追加到 Host 诊断。[Core API](../reference/core-api.md)
 
