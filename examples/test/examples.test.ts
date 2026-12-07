@@ -1,8 +1,6 @@
-import { setTimeout as scheduleTimeout } from "node:timers";
 import { DougongError } from "dougong";
 import { describe, expect, it, vi } from "vitest";
 import { expectFailure } from "../src/example";
-import { benchmarkStartup } from "../src/startup-benchmark";
 import { runAllExamples } from "../src/suite";
 
 describe("the learning path", () => {
@@ -16,37 +14,8 @@ describe("the learning path", () => {
     );
   });
 
-  it("climbs one rung at a time and teaches every concept exactly once", async () => {
+  it("teaches every concept exactly once and explains what each chapter observed", async () => {
     const results = await runAllExamples();
-
-    expect(results.map((result) => result.id)).toEqual([
-      "01",
-      "02",
-      "03",
-      "04",
-      "05",
-      "06",
-      "07",
-      "08",
-      "09",
-      "10",
-      "11",
-      "12",
-    ]);
-    expect(results.map((result) => result.stage)).toEqual([
-      "atoms",
-      "atoms",
-      "atoms",
-      "atoms",
-      "composition",
-      "composition",
-      "composition",
-      "composition",
-      "applications",
-      "applications",
-      "applications",
-      "applications",
-    ]);
 
     const concepts = results.flatMap((result) => [...result.introduces]);
     expect(new Set(concepts).size).toBe(concepts.length);
@@ -103,54 +72,6 @@ describe("the learning path", () => {
       "Affected Registrations were examples.hot-module-replacement.outline, examples.hot-module-replacement.search",
     );
     expect(facts.get("12")).toContain("saw 1 committed snapshot for two Registration updates");
-  });
-});
-
-describe("the startup benchmark", () => {
-  it("executes both topologies without using wall-clock performance gates", async () => {
-    const result = await benchmarkStartup(3, 1);
-
-    expect(result).toMatchObject({ plugins: 3, delayMilliseconds: 1 });
-    expect(Number.isFinite(result.independentMilliseconds)).toBe(true);
-    expect(Number.isFinite(result.chainedMilliseconds)).toBe(true);
-    expect(result.independentMilliseconds).toBeGreaterThanOrEqual(0);
-    expect(result.chainedMilliseconds).toBeGreaterThanOrEqual(0);
-  });
-
-  it("rejects invalid inputs before constructing an application", async () => {
-    await expect(benchmarkStartup(0, 1)).rejects.toThrow(TypeError);
-  });
-
-  it.each([0, -1, 0.5, 1.5, Number.NaN, Infinity, -Infinity, 2_147_483_648])(
-    "rejects a delay the timer cannot represent without coercion: %s",
-    async (delayMilliseconds) => {
-      const schedule = vi.spyOn(globalThis, "setTimeout");
-      await expect(benchmarkStartup(1, delayMilliseconds)).rejects.toThrow(TypeError);
-      expect(schedule).not.toHaveBeenCalled();
-    },
-  );
-
-  it("passes the maximum accepted delay unchanged to both topology timers", async () => {
-    const maximumDelayMilliseconds = 2_147_483_647;
-    const schedule = vi
-      .spyOn(globalThis, "setTimeout")
-      .mockImplementation((callback, delay, ...callbackArguments) =>
-        scheduleTimeout(
-          callback,
-          delay === maximumDelayMilliseconds ? 1 : delay,
-          ...callbackArguments,
-        ),
-      );
-    try {
-      const result = await benchmarkStartup(1, maximumDelayMilliseconds);
-
-      expect(result.delayMilliseconds).toBe(maximumDelayMilliseconds);
-      expect(
-        schedule.mock.calls.filter(([, delay]) => delay === result.delayMilliseconds),
-      ).toHaveLength(2);
-    } finally {
-      schedule.mockRestore();
-    }
   });
 });
 

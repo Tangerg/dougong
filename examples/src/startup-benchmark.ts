@@ -1,6 +1,7 @@
 import { createHost, definePlugin, service, type Service } from "dougong";
 
-const maximumTimerDelayMilliseconds = 2_147_483_647;
+const plugins = 20;
+const delayMilliseconds = 20;
 
 export interface StartupBenchmark {
   readonly plugins: number;
@@ -19,7 +20,7 @@ async function measure(operation: () => Promise<unknown>) {
   return performance.now() - started;
 }
 
-async function measureIndependent(plugins: number, delayMilliseconds: number) {
+async function measureIndependent() {
   const host = createHost({ name: "benchmark-independent" });
   const initial = host.change();
   for (let index = 0; index < plugins; index++) {
@@ -42,7 +43,7 @@ function link(index: number): Service<number> {
   return service<number>(`examples/benchmark/link-${index}`);
 }
 
-async function measureChained(plugins: number, delayMilliseconds: number) {
+async function measureChained() {
   const host = createHost({ name: "benchmark-chained" });
   const initial = host.change();
   initial.install("link-0", {
@@ -76,26 +77,11 @@ async function measureChained(plugins: number, delayMilliseconds: number) {
   return elapsed;
 }
 
-export async function benchmarkStartup(
-  plugins = 20,
-  delayMilliseconds = 20,
-): Promise<StartupBenchmark> {
-  if (!Number.isInteger(plugins) || plugins < 1) {
-    throw new TypeError("Plugin count must be a positive integer");
-  }
-  if (
-    !Number.isInteger(delayMilliseconds) ||
-    delayMilliseconds < 1 ||
-    delayMilliseconds > maximumTimerDelayMilliseconds
-  ) {
-    throw new TypeError(
-      `Delay must be an integer between 1 and ${maximumTimerDelayMilliseconds} milliseconds`,
-    );
-  }
+export async function benchmarkStartup(): Promise<StartupBenchmark> {
   return Object.freeze({
     plugins,
     delayMilliseconds,
-    independentMilliseconds: await measureIndependent(plugins, delayMilliseconds),
-    chainedMilliseconds: await measureChained(plugins, delayMilliseconds),
+    independentMilliseconds: await measureIndependent(),
+    chainedMilliseconds: await measureChained(),
   });
 }

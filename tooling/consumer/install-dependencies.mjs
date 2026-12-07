@@ -9,8 +9,6 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 
-import { packageName } from "../packages.mjs";
-
 function installedDependency(from, name) {
   let directory = from;
   while (true) {
@@ -34,7 +32,6 @@ export function installConsumerDependencies(packed, store) {
       ...Object.keys(manifest.peerDependencies ?? {}),
     ]);
     for (const name of names) {
-      packageName(name);
       const installed = installedDependency(source, name);
       if (!installed) {
         if (
