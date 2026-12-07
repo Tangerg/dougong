@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { installPlugin } from "../../../shared/test-support/plugins";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { SnapshotPublisher } from "../src/advanced";
 import {
   createHost,
   definePlugin,
@@ -279,4 +280,164 @@ it("keeps dependency and group membership committed while a Plan validates", asy
   ]);
   await host.apply(plan);
   expect(host.stateRevision).toBe(revision + 1);
+});
+
+it("materializes only committed declarations during rejected validation", async () => {
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const oldService = service<number>("owned/old");
+  const nextService = service<number>("owned/next");
+  await using host = createHost();
+  await installPlugin(
+    host,
+    {
+      name: "owned.provider",
+      provides: { value: oldService },
+      setup: () => ({ value: 1 }),
+    },
+    "provider",
+  );
+  await host.start();
+  const installation = host.installation("provider")!;
+  const revision = host.stateRevision;
+  const change = host.change();
+  change.replace(installation, {
+    plugin: definePlugin({
+      name: "owned.provider",
+      provides: { value: nextService },
+      configuration: {
+        "~standard": {
+          version: 1,
+          vendor: "test",
+          async validate() {
+            entered.resolve();
+            await resume.promise;
+            return { issues: [{ message: "rejected" }] };
+          },
+        },
+      },
+      setup: () => ({ value: 2 }),
+    }),
+    configuration: undefined,
+  });
+  const planning = host.plan(change).catch((error: unknown) => error);
+  await entered.promise;
+  const snapshot = host.diagnostics.get();
+  expect(
+    snapshot.installations.find((record) => record.id === installation.id)?.plugin.provides,
+  ).toEqual([{ alias: "value", id: oldService.id }]);
+  expect(host.status).toBe("running");
+  resume.resolve();
+  expect(await planning).toMatchObject({ code: "CONFIGURATION_INVALID" });
+  expect(host.stateRevision).toBe(revision);
+  expect(await host.use(oldService, (value) => value)).toBe(1);
+});
+
+it("retains an immutable historical snapshot while a removed Installation detaches", async () => {
+  const host = createHost();
+  await installPlugin(host, { name: "owned.snapshot", setup() {} }, "owner");
+  await host.start();
+  const installation = host.installation("owner")!;
+  const previous = host.diagnostics.get();
+  const states: string[] = [];
+  using _subscription = host.diagnostics.subscribe(() => {
+    states.push(installation.status);
+  });
+  const change = host.change();
+  change.remove(installation);
+  await host.apply(await host.plan(change));
+  expect(states.at(-1)).toBe("removed");
+  expect(installation.status).toBe("removed");
+  expect(host.diagnostics.get().installations).toEqual([]);
+  expect(previous.installations[0]?.status).toBe("running");
+  expect(previous.installations[0]?.lifetime?.phase).toBe("active");
+  await host.stop();
+  expect(installation.status).toBe("removed");
+});
+
+it.each(["start", "apply", "stop"] as const)(
+  "keeps foreign observation failures with their publisher without rejecting a committed Host %s",
+  async (operation) => {
+    const observerFailure = new Error("external observer failed");
+    const foreignReport = vi.fn<(error: unknown) => void>();
+    using publisher = new SnapshotPublisher(() => 1, foreignReport);
+    using _externalSubscription = publisher.view.subscribe(() => {
+      throw observerFailure;
+    });
+    const report = vi.fn<(error: unknown) => void>();
+    const host = createHost({ onError: report });
+    if (operation !== "start") await host.start();
+    const previousRevision = host.stateRevision;
+    let change: Promise<unknown>;
+    const targetStatus = operation === "stop" ? "stopped" : "running";
+    let observed = false;
+    using _diagnosticsSubscription = host.diagnostics.subscribe(() => {
+      if (!observed && host.status === targetStatus && host.stateRevision > previousRevision) {
+        observed = true;
+        publisher.invalidate();
+      }
+    });
+    if (operation === "apply") {
+      const draft = host.change();
+      stagePlugin(draft, { name: "candidate", setup() {} });
+      change = host.apply(await host.plan(draft));
+    } else change = host[operation]();
+    const outcome = await change.then(
+      (value) => ({ status: "fulfilled", value }),
+      (error: unknown) => ({ status: "rejected", error }),
+    );
+    expect(host.status).toBe(targetStatus);
+    expect(host.stateRevision).toBe(previousRevision + 1);
+    await host.stop();
+    expect(outcome.status).toBe("fulfilled");
+    expect(observed).toBe(true);
+    expect(foreignReport).toHaveBeenCalledExactlyOnceWith(observerFailure);
+    expect(report).not.toHaveBeenCalled();
+  },
+);
+
+it("preserves the failed-and-restored outcome while foreign observation failures stay with their publisher", async () => {
+  const setupFailure = new Error("candidate failed");
+  const observerFailure = new Error("observer failed");
+  const report = vi.fn<(error: unknown) => void>();
+  const foreignReport = vi.fn<(error: unknown) => void>();
+  using publisher = new SnapshotPublisher(() => 1, foreignReport);
+  using _externalSubscription = publisher.view.subscribe(() => {
+    throw observerFailure;
+  });
+  const original = definePlugin({ name: "original", setup() {} });
+  const host = createHost({ onError: report });
+  const initial = host.change();
+  initial.install("target", { plugin: original });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const before = host.stateRevision;
+  let observed = false;
+  using _diagnosticsSubscription = host.diagnostics.subscribe(() => {
+    if (!observed && host.status === "running" && host.stateRevision > before) {
+      observed = true;
+      publisher.invalidate();
+    }
+  });
+  const draft = host.change();
+  draft.replace(host.installation("target")!, {
+    plugin: definePlugin({
+      name: "broken",
+      setup() {
+        throw setupFailure;
+      },
+    }),
+  });
+  const error = await host.apply(await host.plan(draft)).catch((failure: unknown) => failure);
+  expect(host.status).toBe("running");
+  expect(host.stateRevision).toBe(before + 1);
+  await host.stop();
+  expect(error).toMatchObject({
+    code: "TRANSITION_FAILED",
+    details: { outcome: "restored" },
+    cause: setupFailure,
+  });
+  expect(observed).toBe(true);
+  expect(foreignReport).toHaveBeenCalledExactlyOnceWith(observerFailure);
+  expect(report).not.toHaveBeenCalled();
 });

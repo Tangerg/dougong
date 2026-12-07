@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
-import { RecordedFailure } from "../src/index";
 import { batchSnapshotNotifications, SnapshotPublisher } from "../src/advanced";
+import { RecordedFailure } from "../src/index";
 
 const NOTIFICATION_CHAIN_LENGTH = 4096;
 
@@ -479,4 +479,22 @@ it("exposes invalidation before delivery and passes the last successful snapshot
   expect(publisher.view.get()).toBe(2);
   expect(reads).toEqual([undefined, 1]);
   expect(publisher.view.version()).toBe(initial + 2);
+});
+
+it("does not expose a mutable subscription binding to snapshot observers or their reporter", () => {
+  const receivers: unknown[] = [];
+  const failure = new Error("observer failure");
+  const publisher = new SnapshotPublisher(
+    () => 1,
+    function (this: unknown, error) {
+      expect(error).toBe(failure);
+      receivers.push(this);
+    },
+  );
+  using _subscription = publisher.view.subscribe(function (this: unknown) {
+    receivers.push(this);
+    throw failure;
+  });
+  publisher.invalidate();
+  expect(receivers).toEqual([undefined, undefined]);
 });

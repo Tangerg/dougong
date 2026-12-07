@@ -820,3 +820,56 @@ it("validates cycles in retained committed origins as well as the selected closu
   await platform.activate([next], { remove: [existing] });
   await platform[Symbol.asyncDispose]();
 });
+
+it("reconciles contradictory committed metadata instead of validating dependencies against a fictional reuse", async () => {
+  const { host, platform } = fixture([
+    ["dependency-module", valuePlugin("dependency", 2)],
+    ["root", emptyPlugin("root")],
+  ]);
+  const dependency = await select(platform, "dependency", "dependency-module", {
+    version: "2.0.0",
+  });
+  const root = await select(platform, "root", "root", { dependencies: { dependency: "^2.0.0" } });
+  await host.start();
+  await platform.activate([dependency]);
+  const change = host.change();
+  change.replace(dependency.installation!, {
+    plugin: valuePlugin("native", 1),
+    origin: {
+      ...dependency.snapshot!.activeOrigin!,
+      manifest: { name: dependency.name, version: "1.0.0" },
+    },
+  });
+  await host.apply(await host.plan(change));
+  expect(dependency.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
+  expect(platform.preview([root]).selections[0]?.action).toBe("update");
+  await platform.activate([root]);
+  expect(dependency.snapshot?.activeOrigin?.manifest.version).toBe("2.0.0");
+  expect(await host.use(VALUE, (value) => value.value)).toBe(2);
+  await platform[Symbol.asyncDispose]();
+  await host.stop();
+});
+
+it("treats different dependency and trigger orders as the same committed descriptor", async () => {
+  const { host, platform } = fixture(
+    new Map(["a", "b", "sample"].map((name) => [name, emptyPlugin(name)])),
+  );
+  for (const name of ["a", "b"]) await select(platform, name, name);
+  const sample = await select(platform, "sample", "sample", {
+    dependencies: { b: "*", a: "*" },
+    activation: ["b", "a"],
+  });
+  await platform.activate([sample]);
+  const change = host.change();
+  const origin = sample.snapshot!.activeOrigin!;
+  change.replace(sample.installation!, {
+    plugin: emptyPlugin("sample"),
+    origin: {
+      ...origin,
+      manifest: { ...origin.manifest, dependencies: { a: "*", b: "*" }, activation: ["a", "b"] },
+    },
+  });
+  await host.apply(await host.plan(change));
+  expect(platform.preview([sample]).selections.at(-1)?.action).toBe("reuse");
+  await platform[Symbol.asyncDispose]();
+});

@@ -1,9 +1,9 @@
-import { assert, expect, it, vi } from "vitest";
 import { createHost, disposeSymbol } from "dougong";
-import { createPlatform, type Artifact } from "../src";
-import { RegistrationRecord } from "../src/activation/registration";
-import { add, emptyPlugin, fixture } from "./fixtures";
+import { assert, expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
+import { RegistrationRecord } from "../src/activation/registration";
+import { type Artifact, createPlatform } from "../src/index";
+import { add, emptyPlugin, fixture } from "./fixtures";
 
 it("accepts a whole selection before notifying observers or cancelling superseded loading", async () => {
   const entered = Promise.withResolvers<void>();
@@ -257,4 +257,12 @@ it("starts subscription comparisons at the current snapshot and ignores unrelate
   } finally {
     await platform[Symbol.asyncDispose]();
   }
+});
+
+it("binds the selectable command to the Platform that issued it", async () => {
+  const { platform } = fixture();
+  const choose = platform.select;
+  const artifact = add(platform, "sample", "module");
+  expect((await choose([artifact]))[0].selectedArtifact).toBe(artifact);
+  await platform[Symbol.asyncDispose]();
 });

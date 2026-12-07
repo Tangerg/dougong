@@ -1,6 +1,6 @@
 import { createHost, definePlugin } from "dougong";
 import { expect, it, vi } from "vitest";
-import { createPlatform, type RegistrationSnapshot } from "../src/index";
+import { createPlatform, memoryLoader, type RegistrationSnapshot } from "../src/index";
 import { add, emptyPlugin, fixture, select } from "./fixtures";
 
 it("pairs installed origins with stopped, changing and running execution", async () => {
@@ -256,4 +256,63 @@ it("records one immutable diagnostic for selections rejected by the same atomic 
   expect(first.snapshot?.error?.message).toBe("access denied");
   expect(second.snapshot?.error).toBe(first.snapshot?.error);
   expect(message).toHaveBeenCalledTimes(1);
+});
+
+it("projects selection changes and keeps earlier snapshots of the bound installation", async () => {
+  const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
+  try {
+    const registration = await select(platform, "sample", "sample");
+    await platform.activate([registration]);
+    const snapshot = () => platform.diagnostics.get().registrations.sample!;
+    const installed = registration.selectedArtifact;
+    const original = snapshot();
+    expect(registration.snapshot).toBe(original);
+    const origin = original.activeOrigin;
+    await platform.select([add(platform, "sample", "sample", "2.0.0")]);
+    expect(snapshot()).toMatchObject({ status: "selected", activeOrigin: origin });
+    await host.start();
+    expect(snapshot().execution).toBe("running");
+    await platform.select([installed]);
+    expect(snapshot()).toMatchObject({
+      status: "installed",
+      execution: "running",
+      activeOrigin: origin,
+    });
+    expect(registration.snapshot).toBe(snapshot());
+    await platform.activate([], { remove: [registration] });
+    expect(registration.snapshot).toBeUndefined();
+    expect(platform.diagnostics.get().registrations.sample).toBeUndefined();
+    expect(original).toMatchObject({
+      status: "installed",
+      execution: "stopped",
+      activeOrigin: origin,
+    });
+  } finally {
+    await platform[Symbol.asyncDispose]();
+    await host.stop();
+  }
+});
+
+it("reads Registration state inside an earlier Host listener", async () => {
+  const host = createHost();
+  const observed: string[] = [];
+  using _subscription = host.diagnostics.subscribe(() => {
+    const execution = platform.diagnostics.get().registrations.sample?.execution;
+    if (execution) observed.push(execution);
+  });
+  await using platform = createPlatform({
+    id: "registration-reader",
+    apiVersion: "1.0.0",
+    host,
+    load: memoryLoader([["sample", emptyPlugin("sample")]]),
+  });
+  const registration = await select(platform, "sample", "sample");
+  await platform.activate([registration]);
+  await host.start();
+  expect(observed).toContain("changing");
+  expect(observed.at(-1)).toBe("running");
+  const snapshot = platform.diagnostics.get();
+  expect(snapshot.registrations.sample).toBe(registration.snapshot);
+  expect(platform.diagnostics.get()).toBe(snapshot);
+  await host.stop();
 });

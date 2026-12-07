@@ -253,27 +253,6 @@ describe("Platform lifecycle", () => {
     ).toThrow("committed");
   });
 
-  it("reports observer failures without changing committed results", async () => {
-    const onError = vi.fn<(error: unknown) => void>();
-    const host = createHost({ onError });
-    await using platform = createPlatform({
-      id: "observer",
-      host,
-      apiVersion: "1.0.0",
-      load: memoryLoader([["one", emptyPlugin("sample")]]),
-    });
-    const registration = await select(platform, "sample", "one");
-    platform.diagnostics.subscribe(() => {
-      throw new Error("observer failed");
-    });
-    expect(await platform.activate([registration])).toEqual({
-      stateRevision: host.stateRevision,
-      affectedInstallations: [registration.installation!.id],
-    });
-    expect(registration.snapshot?.status).toBe("installed");
-    expect(onError).toHaveBeenCalled();
-  });
-
   it("captures options instead of following later replacement of the caller's record", async () => {
     const first = createHost();
     const second = createHost();

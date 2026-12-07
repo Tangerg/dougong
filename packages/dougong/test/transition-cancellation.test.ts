@@ -1,6 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { createHost, DougongError, isCancellationReason, isRestoredCancellation } from "../src";
 import { installPlugin } from "../../../shared/test-support/plugins";
+import {
+  createHost,
+  definePlugin,
+  DougongError,
+  isCancellationReason,
+  isRestoredCancellation,
+} from "../src/index";
 
 it("classifies only a restored transition caused by this caller's cancellation", () => {
   const reason = new Error("caller cancelled");
@@ -137,4 +143,27 @@ it("preserves an independent setup rejection when cancellation overtakes it", as
     await outcome;
     await host.stop();
   }
+});
+
+it("preserves independent sibling failures even when one is an AbortError", async () => {
+  const failures = [new Error("independent A"), new DOMException("independent B", "AbortError")];
+  const aborted: boolean[] = [];
+  const host = createHost();
+  const initial = host.change();
+  for (const [index, failure] of failures.entries())
+    initial.install(`failure-${index}`, {
+      plugin: definePlugin({
+        name: `owned.failure.${index}`,
+        setup(context) {
+          aborted.push(context.lifetime.signal.aborted);
+          throw failure;
+        },
+      }),
+    });
+  await host.apply(await host.plan(initial));
+  await expect(host.start()).rejects.toMatchObject({
+    cause: { errors: failures },
+    details: { outcome: "restored" },
+  });
+  expect(aborted).toEqual([false, false]);
 });

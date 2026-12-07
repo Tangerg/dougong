@@ -1,16 +1,24 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { ContributionRegistry } from "../src/contributions/contribution-registry";
+import { Lifetime } from "../src/lifetime/lifetime";
 import {
+  type ChildLifetime,
+  type Contribution,
+  type ContributionView,
   createHost,
   definePlugin,
+  event,
   extensionPoint,
-  retainContributions,
-  type ChildLifetime,
-  type ContributionView,
   type LifetimeContext,
+  type PluginContext,
+  retainContributions,
   type RetainedContributions,
 } from "../src/index";
-import { installPlugin } from "../../../shared/test-support/plugins";
+
+const lifetime = () => new Lifetime({ label: "test", report: () => undefined });
+
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
 it("keeps the subscription, offered IDs and acquired leases on the same source", () => {
@@ -559,4 +567,331 @@ it("invokes selection callbacks without exposing the binding as their receiver",
   } finally {
     await host.stop();
   }
+});
+
+it.each(["left", "right"])(
+  "publishes the whole contribution batch before notifying %s",
+  async (side) => {
+    const left = extensionPoint<number>("boundary.commit-left");
+    const right = extensionPoint<number>("boundary.commit-right");
+    const declaration = (value: number) =>
+      definePlugin({
+        name: "boundary.commit",
+        setup(context) {
+          context.contributions.add(left, "value", value);
+          context.contributions.add(right, "value", value * 2);
+          if (value < 0) throw new Error("activation failed");
+        },
+      });
+    const host = createHost();
+    const initial = host.change();
+    initial.install("owner", { plugin: declaration(1) });
+    await host.apply(await host.plan(initial));
+    const installation = host.installation("owner")!;
+    const leftView = host.contributions(left);
+    const rightView = host.contributions(right);
+    const seen: number[][][] = [];
+    const readings: Promise<unknown>[] = [];
+    using _subscription = (side === "left" ? leftView : rightView).subscribe(() => {
+      const pair: number[][] = [[], []];
+      seen.push(pair);
+      for (const [index, view] of [leftView, rightView].entries()) {
+        for (const id of view.get())
+          readings.push(
+            view.use(id, (value) => {
+              pair[index]!.push(value);
+            }),
+          );
+      }
+    });
+    await host.start();
+    const update = host.change();
+    update.replace(installation, { plugin: declaration(2) });
+    await host.apply(await host.plan(update));
+    const failure = host.change();
+    failure.replace(installation, { plugin: declaration(-1) });
+    await expect(host.apply(await host.plan(failure))).rejects.toMatchObject({
+      details: { outcome: "restored" },
+      cause: { message: "activation failed" },
+    });
+    await host.stop();
+    await Promise.all(readings);
+    expect(seen).toEqual([
+      [[1], [2]],
+      [[2], [4]],
+      [[2], [4]],
+      [[], []],
+    ]);
+  },
+);
+
+it("publishes child contribution IDs in committed order even when all values are undefined", async () => {
+  const point = extensionPoint<undefined>("boundary.items");
+  const declaration = (first: string, second: string) =>
+    definePlugin({
+      name: "items",
+      setup({ contributions, lifetime }) {
+        contributions.add(point, first, undefined);
+        contributions.add(point, second, undefined, lifetime.child("outer").child("leaf"));
+      },
+    });
+  await using host = createHost();
+  const initial = host.change();
+  initial.install("owner", { plugin: declaration("first", "second") });
+  await host.apply(await host.plan(initial));
+  const view = host.contributions(point);
+  const committed: ReadonlyArray<string>[] = [];
+  using _subscription = view.subscribe(() => {
+    committed.push(view.get());
+  });
+  await host.start();
+  const change = host.change();
+  change.replace(host.installation("owner")!, { plugin: declaration("second", "first") });
+  await host.apply(await host.plan(change));
+  expect(committed).toEqual([
+    ["owner/first", "owner/second"],
+    ["owner/second", "owner/first"],
+  ]);
+  expect(await view.use("owner/second", (value) => value)).toBeUndefined();
+});
+
+it("closes incoming subscriptions before diagnostics can reenter shutdown", async () => {
+  const items = extensionPoint<number>("boundary.diagnostic-items");
+  const notice = event<void>("boundary.diagnostic-event");
+  let item!: Contribution<number>;
+  const listener = vi.fn<() => void>();
+  await using host = createHost();
+  const initial = host.change();
+  stagePlugin(
+    initial,
+    {
+      name: "boundary.source",
+      setup(context) {
+        item = context.contributions.add(items, "value", 0);
+      },
+    },
+    "source",
+  );
+  stagePlugin(
+    initial,
+    {
+      name: "boundary.reader",
+      requires: { items },
+      setup(context) {
+        context.events.on(notice, () => undefined);
+        context.dependencies.items.subscribe(listener);
+      },
+    },
+    "reader",
+  );
+  await host.apply(await host.plan(initial));
+  const owner = host.installation("reader")!;
+  await host.start();
+  listener.mockClear();
+  let value = 0;
+  using subscription = host.diagnostics.subscribe(() => {
+    if (owner.status === "changing") item.update(++value);
+  });
+  const change = host.change();
+  change.remove(owner);
+  await host.apply(await host.plan(change));
+  expect(value).toBeGreaterThan(0);
+  expect(listener).not.toHaveBeenCalled();
+  subscription[Symbol.dispose]();
+});
+
+it("validates a contribution callback before looking up the contribution", async () => {
+  const host = createHost();
+  const view = host.contributions(extensionPoint<number>("boundary.callback"));
+  await expect(view.use("missing", 1 as never)).rejects.toThrowError(
+    new TypeError("Contribution callback must be a function"),
+  );
+});
+
+it("publishes executable contribution values at the same boundary as their collection", async () => {
+  const point = extensionPoint<() => number>("authority/actions");
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  let retainedContext!: PluginContext<{}>;
+  const host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup(context) {
+      retainedContext = context;
+    },
+  });
+  await host.start();
+  const first = () => 1;
+  const next = () => 2;
+  const view = host.contributions(point);
+  const change = host.change();
+  stagePlugin(change, {
+    name: "slow",
+    async setup() {
+      entered.resolve();
+      await gate.promise;
+    },
+  });
+  const existing = retainedContext.contributions.add(point, "existing", first);
+  retainedContext.contributions.add(point, "stable", first);
+  const updating = host.apply(await host.plan(change));
+  await entered.promise;
+  try {
+    existing.update(next);
+    retainedContext.contributions.add(point, "new", next);
+    expect(view.get()).toEqual(["owner/existing", "owner/stable"]);
+    expect(await view.use("owner/existing", (action) => action())).toBe(1);
+    expect(await view.use("owner/stable", (action) => action())).toBe(1);
+    await expect(view.use("owner/new", (action) => action())).rejects.toMatchObject({
+      code: "CONTRIBUTION_UNAVAILABLE",
+    });
+  } finally {
+    gate.resolve();
+    await updating;
+    try {
+      expect(view.get()).toEqual(["owner/existing", "owner/stable", "owner/new"]);
+      expect(await view.use("owner/existing", (action) => action())).toBe(2);
+      expect(await view.use("owner/new", (action) => action())).toBe(2);
+    } finally {
+      await host.stop();
+    }
+  }
+});
+
+it("binds a detached public contribution updater to its original entry", async () => {
+  const point = extensionPoint<number>("authority/detached");
+  let update!: (value: number) => void;
+  const host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup({ contributions }) {
+      ({ update } = contributions.add(point, "one", 1));
+    },
+  });
+  try {
+    await host.start();
+    update(2);
+    expect(await host.contributions(point).use("owner/one", (value) => value)).toBe(2);
+  } finally {
+    await host.stop();
+  }
+  expect(() => update(3)).toThrow("disposed");
+});
+
+it("retains only ordered IDs in a snapshot when an executable contribution is replaced or removed", async () => {
+  const token = extensionPoint<() => string>("authority/snapshot");
+  let retainedContext!: PluginContext<{}>;
+  const host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup(context) {
+      retainedContext = context;
+    },
+  });
+  await host.start();
+  const view = host.contributions(token);
+  const run = () => "first";
+  const entry = retainedContext.contributions.add(token, "run", run);
+  const before = view.get();
+  entry.update(run);
+  expect(view.get()).toBe(before);
+  entry.update(() => "second");
+  const after = view.get();
+  expect(Object.isFrozen(before)).toBe(true);
+  expect(before).toEqual(["owner/run"]);
+  expect(after).not.toBe(before);
+  expect(after).toEqual(before);
+  expect(await view.use(before[0]!, (invoke) => invoke())).toBe("second");
+  await host.stop();
+  expect(view.get()).toEqual([]);
+  expect(before).toEqual(["owner/run"]);
+  await expect(view.use(before[0]!, (invoke) => invoke())).rejects.toMatchObject({
+    code: "CONTRIBUTION_UNAVAILABLE",
+  });
+});
+
+it("publishes dynamic contribution membership and Lifetime ownership before notifying either view", async () => {
+  const point = extensionPoint<number>("items");
+  let add!: () => Contribution<number>;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup({ contributions }) {
+      add = () => contributions.add(point, "item", 1);
+    },
+  });
+  await host.start();
+  const items = host.contributions(point);
+  const seen: Array<readonly [number, number]> = [];
+  const observe = () => {
+    const { lifetime } = host.diagnostics.get().installations[0]!;
+    seen.push([lifetime!.publications, items.get().length]);
+  };
+  using _diagnostics = host.diagnostics.subscribe(observe);
+  using _items = items.subscribe(observe);
+  const contribution = add();
+  contribution[Symbol.dispose]();
+  expect(seen).toContainEqual([1, 1]);
+  expect(seen).toContainEqual([0, 0]);
+  for (const [publications, members] of seen) expect(publications).toBe(members);
+});
+
+it("closes contribution views with their owning lifetime", async () => {
+  const owner = lifetime();
+  const registry = new ContributionRegistry(() => undefined);
+  const view = registry.store("view").view(owner);
+  expect(view.get().length).toBe(0);
+  await owner.stop();
+  const closed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
+  expect(() => view.get()).toThrowError(closed);
+  expect(() => view.subscribe(() => undefined)).toThrowError(closed);
+  await expect(view.use("owner/item", (value) => value)).rejects.toMatchObject({
+    code: "LIFETIME_DISPOSED",
+  });
+});
+
+it("settles apply only after contribution publication and coalesces a complete batch", async () => {
+  const items = extensionPoint<string>("batch");
+  await using host = createHost();
+  await host.start();
+  const view = host.contributions(items);
+  const sizes: number[] = [];
+  view.subscribe(() => {
+    sizes.push(view.get().length);
+  });
+  const change = host.change();
+  const group = change.group("batch");
+  for (const id of ["first", "second"])
+    change.install(
+      id,
+      {
+        plugin: definePlugin({
+          name: id,
+          setup({ contributions }) {
+            contributions.add(items, "shared", id);
+          },
+        }),
+      },
+      group,
+    );
+  await host.apply(await host.plan(change));
+  expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
+    "first",
+    "second",
+  ]);
+  expect(sizes).toEqual([2]);
+});
+
+it("qualifies contribution keys without collisions", async () => {
+  const owner = lifetime();
+  const registry = new ContributionRegistry(() => undefined);
+  const token = extensionPoint<number>("keys");
+  registry.scope(owner, "owner:1", () => undefined).add(token, "nested:2/item", 1);
+  registry.scope(owner, "owner:1/nested:2", () => undefined).add(token, "item", 2);
+  owner.publish();
+  expect([...registry.store<number>(token.id).snapshot.get()]).toEqual([
+    "owner:1/nested:2%2Fitem",
+    "owner:1%2Fnested:2/item",
+  ]);
+  await owner.stop();
 });

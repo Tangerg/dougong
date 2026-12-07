@@ -1,6 +1,9 @@
-import { expect, it } from "vitest";
+import { getEventListeners } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import { createHost, definePlugin } from "dougong";
-import { createPlatform, memoryLoader } from "../src";
+import { expect, it, vi } from "vitest";
+import { createPlatform, memoryLoader } from "../src/index";
+import { emptyPlugin, select } from "./fixtures";
 
 it("preserves Core quarantine when cancelled setup does not cooperate", async () => {
   const entered = Promise.withResolvers<void>();
@@ -85,3 +88,195 @@ it("keeps the committed activation when its caller cancels during commit notific
     await host.stop();
   }
 });
+
+it("does not publish caller cancellation as a selected artifact failure or erase a prior real failure", async () => {
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let first = true;
+  await using platform = createPlatform({
+    id: "retry",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    async load() {
+      if (first) {
+        first = false;
+        throw new Error("invalid module");
+      }
+      entered.resolve();
+      await resume.promise;
+      return emptyPlugin("sample");
+    },
+  });
+  const registration = await select(platform, "sample", "one");
+  await expect(platform.activate([registration])).rejects.toMatchObject({
+    code: "MODULE_LOAD_FAILED",
+  });
+  const original = registration.snapshot?.error;
+  const controller = new AbortController();
+  const attempt = platform
+    .activate([registration], { signal: controller.signal })
+    .catch((error: unknown) => error);
+  await entered.promise;
+  controller.abort("caller retired");
+  expect(await attempt).toBe("caller retired");
+  expect(registration.snapshot?.error).toBe(original);
+  expect(registration.snapshot?.status).toBe("failed");
+  resume.resolve();
+  await platform.activate([registration]);
+  expect(registration.snapshot?.error).toBeUndefined();
+});
+
+it.each(["validation", "admission"] as const)(
+  "aborting non-cooperative final %s releases the Platform before handing anything to Core",
+  async (phase) => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const pause = () => {
+      entered.resolve();
+      return release.promise;
+    };
+    const plugin = definePlugin({
+      name: "pending",
+      configuration: {
+        "~standard": {
+          version: 1,
+          vendor: "test",
+          async validate(value) {
+            if (phase === "validation") await pause();
+            return { value };
+          },
+        },
+      },
+      setup() {},
+    });
+    const host = createHost();
+    const platform = createPlatform({
+      id: "preparation",
+      host,
+      apiVersion: "1.0.0",
+      load: (reference: string) => (reference === "pending" ? plugin : emptyPlugin(reference)),
+      authorize({ origin, operation }) {
+        if (phase === "admission" && operation === "activate" && origin.manifest.name === "pending")
+          return pause();
+        return undefined;
+      },
+    });
+    const pending = await select(platform, "pending", "pending");
+    const controller = new AbortController();
+    const attempt = platform
+      .activate([pending], { signal: controller.signal })
+      .catch((error: unknown) => error);
+    await entered.promise;
+    controller.abort("withdrawn");
+    try {
+      expect(await Promise.race([attempt, setImmediate().then(() => "stuck")])).toBe("withdrawn");
+      const independent = await select(platform, "independent", "independent");
+      await platform.activate([independent]);
+      expect(pending.snapshot?.status).toBe("selected");
+      expect(pending.snapshot?.error).toBeUndefined();
+      expect(independent.snapshot?.status).toBe("installed");
+    } finally {
+      release.reject(new Error("late preparation failed"));
+      await attempt;
+      await setImmediate();
+      expect(host.installation(pending.id)).toBeUndefined();
+      await platform[Symbol.asyncDispose]();
+    }
+  },
+);
+
+it("allows another activation while retired admission is still pending", async () => {
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
+  let first = true;
+  const platform = createPlatform({
+    id: "retired-load",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    load,
+    async authorize({ operation }) {
+      if (operation === "load" && first) {
+        first = false;
+        started.resolve();
+        await resume.promise;
+      }
+    },
+  });
+  const registration = await select(platform, "sample", "sample");
+  const controller = new AbortController();
+  const attempt = platform
+    .activate([registration], { signal: controller.signal })
+    .catch((error: unknown) => error);
+  await started.promise;
+  controller.abort("retired");
+  expect(await attempt).toBe("retired");
+  try {
+    await platform.activate([registration]);
+    expect(registration.snapshot?.status).toBe("installed");
+    expect(load).toHaveBeenCalledTimes(1);
+  } finally {
+    resume.resolve();
+    await platform[Symbol.asyncDispose]();
+  }
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
+const callerFailure = new Error("caller withdrew activation");
+
+it.each([
+  ["caller", callerFailure],
+  ["disposal", expect.objectContaining({ name: "AbortError" })],
+] as const)(
+  "keeps the first %s cancellation during activation publication",
+  async (first, reason) => {
+    const host = createHost();
+    const load = vi.fn<(reference: string) => unknown>(() => emptyPlugin("sample"));
+    const platform = createPlatform({
+      id: "reentrant-operation-admission",
+      host,
+      apiVersion: "1.0.0",
+      load,
+    });
+    const registration = await select(platform, "sample", "one");
+    const caller = new AbortController();
+    const signal = AbortSignal.any([caller.signal, AbortSignal.timeout(60_000)]);
+    let disposing: Promise<void> | undefined;
+    const disposingStatuses: Array<string | undefined> = [];
+    using _subscription = platform.diagnostics.subscribe(() => {
+      if (platform.status === "disposing") disposingStatuses.push(registration.snapshot?.status);
+      if (platform.status !== "active" || registration.snapshot?.status !== "activating") return;
+      if (first === "caller") caller.abort(callerFailure);
+      disposing = platform[Symbol.asyncDispose]();
+      if (first === "disposal") caller.abort(callerFailure);
+    });
+
+    const outcome = platform.activate([registration], { signal }).then(
+      () => ({ status: "fulfilled" as const }),
+      (error: unknown) => ({ status: "rejected" as const, error }),
+    );
+    try {
+      expect(
+        await Promise.race([outcome, setImmediate().then(() => ({ status: "pending" }))]),
+      ).toEqual({
+        status: "rejected",
+        error: reason,
+      });
+      expect(load).not.toHaveBeenCalled();
+      expect(disposingStatuses).toContain("activating");
+      expect(
+        await Promise.race([
+          (disposing ?? platform[Symbol.asyncDispose]()).then(() => "settled"),
+          setImmediate().then(() => "pending"),
+        ]),
+      ).toBe("settled");
+      expect(platform.status).toBe("disposed");
+      expect(platform.registrations()).toEqual([]);
+      expect(getEventListeners(signal, "abort")).toEqual([]);
+    } finally {
+      await outcome;
+      await platform[Symbol.asyncDispose]();
+      await host.stop();
+    }
+  },
+);

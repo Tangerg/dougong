@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, service } from "../src/index";
 import { stagePlugin } from "../../../shared/test-support/plugins";
+import { createHost, definePlugin, service } from "../src/index";
 
 it("groups installation ownership without creating another capability namespace", async () => {
   const serviceA = service<number>("group/a"),
@@ -208,21 +208,31 @@ it("preserves other Plans when a Group-only change is cancelled before commit", 
   expect(host.group("accepted")).toBe(group);
 });
 
-it("rejects late plans targeting removed Group identity", async () => {
+it("rejects late plans targeting a removed Group even after its id is reused", async () => {
   const host = createHost();
   const initial = host.change();
   initial.group("x");
   await host.apply(await host.plan(initial));
   const group = host.group("x")!;
   const pending = host.change();
-  pending.install("a", { plugin: definePlugin({ name: "a", setup() {} }) }, group);
+  const candidate = pending.install(
+    "a",
+    { plugin: definePlugin({ name: "a", setup() {} }) },
+    group,
+  );
   const remove = host.change();
   remove.removeGroup(group);
   await host.apply(await host.plan(remove));
+  const replacing = host.change();
+  const replacement = replacing.group("x");
+  await host.apply(await host.plan(replacing));
   await expect(host.plan(pending)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
+  expect(candidate.status).toBe("removed");
+  expect(host.installation("a")).toBeUndefined();
   const repeated = host.change();
   repeated.removeGroup(group);
   await expect(host.plan(repeated)).rejects.toMatchObject({ code: "GROUP_UNCOMMITTED" });
+  expect(host.group("x")).toBe(replacement);
 });
 
 it("rejects a staged child when another Group takes its parent's id", async () => {
@@ -272,4 +282,105 @@ it("removes a deeply nested Group without depending on the JavaScript call stack
   change.removeGroup(host.group("0")!);
   await host.apply(await host.plan(change));
   expect(host.group(String(depth - 1))).toBeUndefined();
+});
+
+it("keeps committed membership and revision behind a parent removal transaction", async () => {
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  await using host = createHost();
+  const initial = host.change();
+  const groupChild = initial.group("child");
+  initial.install(
+    "owner",
+    {
+      plugin: definePlugin({
+        name: "owned.child",
+        setup(context) {
+          context.lifetime.defer(async () => {
+            entered.resolve();
+            await resume.promise;
+          });
+        },
+      }),
+    },
+    groupChild,
+  );
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const revision = host.stateRevision;
+  const installation = host.installation("owner")!;
+  const child = host.group("child")!;
+  const change = host.change();
+  change.remove(installation);
+  const applying = host.apply(await host.plan(change));
+  await entered.promise;
+  expect(host.stateRevision).toBe(revision);
+  expect(host.installation("owner")).toBe(installation);
+  expect(host.group("child")).toBe(child);
+  expect(
+    host.diagnostics.get().installations.find((record) => record.id === installation.id)?.status,
+  ).toBe("changing");
+  resume.resolve();
+  await applying;
+  expect(host.stateRevision).toBe(revision + 1);
+  expect(host.group("child")).toBe(child);
+  expect(host.diagnostics.get().installations).toEqual([]);
+});
+
+it("includes empty descendants in an explicitly planned subtree removal", async () => {
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  await using host = createHost();
+  const initial = host.change();
+  const groupParent = initial.group("parent");
+  initial.group("empty", groupParent);
+  initial.install(
+    "owner",
+    {
+      plugin: definePlugin({
+        name: "owned.parent",
+        setup(context) {
+          context.lifetime.defer(async () => {
+            entered.resolve();
+            await resume.promise;
+          });
+        },
+      }),
+    },
+    groupParent,
+  );
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const parent = host.group("parent")!;
+  const child = host.group("empty")!;
+  const change = host.change();
+  change.removeGroup(parent);
+  const removing = host.apply(await host.plan(change));
+  await entered.promise;
+  expect(host.group("parent")).toBe(parent);
+  expect(host.group("empty")).toBe(child);
+  resume.resolve();
+  await removing;
+  expect(host.group("parent")).toBeUndefined();
+  expect(host.group("empty")).toBeUndefined();
+  expect(child).toMatchObject({ id: "empty", parentId: "parent" });
+});
+
+it("rejects creation in a subtree removed by the same change in either command order", async () => {
+  const host = createHost();
+  const initial = host.change();
+  const groupParent = initial.group("parent");
+  initial.group("existing", groupParent);
+  await host.apply(await host.plan(initial));
+  const parent = host.group("parent")!;
+  const existing = host.group("existing")!;
+  for (const removalFirst of [true, false]) {
+    const change = host.change();
+    if (removalFirst) change.removeGroup(parent);
+    change.group("grandchild", existing);
+    if (!removalFirst) change.removeGroup(parent);
+    await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONFLICT" });
+    expect(host.group("parent")).toBe(parent);
+    expect(host.stateRevision).toBe(1);
+  }
 });

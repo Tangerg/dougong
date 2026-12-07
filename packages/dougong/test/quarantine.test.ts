@@ -5,6 +5,7 @@ import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins
 import {
   createHost,
   definePlugin,
+  DougongError,
   type HostOptions,
   type HostSnapshot,
   type LifetimeContext,
@@ -915,3 +916,63 @@ it("blocks an active transition when an unaffected Instance loses a cleanup obli
     code: "HOST_QUARANTINED",
   });
 });
+
+it.each(["historical failure", "prototype", "constructor"])(
+  "keeps cleanup outcome authority out of an external error's %s",
+  async (source) => {
+    const failedHost = createHost();
+    await installPlugin(
+      failedHost,
+      {
+        name: "owned.previous-cleanup-failure",
+        setup(context) {
+          context.lifetime.defer(() => {
+            throw new Error("previous cleanup failed");
+          });
+          throw new Error("previous setup failed");
+        },
+      },
+      "failure",
+    );
+    const historical = await failedHost.start().catch((error: unknown) => error);
+    const value = service<number>("owned/cleanup-outcome");
+    const original = definePlugin({
+      name: "owned.cleanup-outcome",
+      provides: { value },
+      setup: () => ({ value: 1 }),
+    });
+    await using host = createHost();
+    const initial = host.change();
+    initial.install("owner", { plugin: original });
+    await host.apply(await host.plan(initial));
+    const installation = host.installation("owner")!;
+    await host.start();
+    const failure =
+      source === "historical failure"
+        ? historical
+        : source === "constructor"
+          ? new DougongError("HOST_QUARANTINED", "external cleanup claim", {
+              details: { outcome: "quarantined" },
+            })
+          : Object.setPrototypeOf(
+              new Error("setup failed cleanly"),
+              Object.getPrototypeOf(historical),
+            );
+    const change = host.change();
+    change.replace(installation, {
+      plugin: definePlugin({
+        name: original.name,
+        provides: { value },
+        setup() {
+          throw failure;
+        },
+      }),
+    });
+    const rejected = await host.apply(await host.plan(change)).catch((error: unknown) => error);
+    expect(rejected).toMatchObject({ code: "TRANSITION_FAILED", details: { outcome: "restored" } });
+    expect(Object.is((rejected as Error).cause, failure)).toBe(true);
+    expect(host.status).toBe("running");
+    expect(await host.use(value, (current) => current)).toBe(1);
+    expect(installation.status).toBe("running");
+  },
+);

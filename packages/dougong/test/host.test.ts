@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import {
+  type AnyPlugin,
   createHost,
   definePlugin,
-  service,
-  optional,
-  extensionPoint,
   event,
+  extensionPoint,
   type Host,
-  type AnyPlugin,
-  type Service,
-  type PluginContext,
   type HostLogRecord,
+  optional,
+  type PluginContext,
+  service,
+  type Service,
 } from "../src/index";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 const value = service<number>("host/value");
 const output = service<number>("host/output");
@@ -547,8 +547,10 @@ describe("Host execution", () => {
       name: "a",
       setup(context) {
         retainedContext = context;
-        for (const level of ["debug", "info", "warn", "error"] as const)
-          context.logger[level]("ready", { pluginName: "business detail" });
+        for (const level of ["debug", "info", "warn", "error"] as const) {
+          const write = context.logger[level];
+          write("ready", { pluginName: "business detail" });
+        }
         context.lifetime.defer(() => context.logger.info("closing"));
       },
     });
@@ -566,6 +568,7 @@ describe("Host execution", () => {
       },
     });
     expect(Object.isFrozen(retainedContext.metadata)).toBe(true);
+    expect(Symbol.dispose in retainedContext.logger).toBe(false);
     await host.stop();
     expect(() => retainedContext.logger.info("late")).toThrowError(
       expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
@@ -573,6 +576,7 @@ describe("Host execution", () => {
   });
 
   it.each([
+    { name: null },
     { name: " " },
     { name: " padded " },
     { log: {} },
@@ -702,4 +706,74 @@ it("reports the concrete Service cycle even in a dependency graph deeper than th
   expect(path).toHaveLength(count + 1);
   expect(path[0]).toBe(path[count]);
   expect(Number(path[1])).toBe((Number(path[0]) + 1) % count);
+});
+
+it("gives application callbacks only their explicit context", async () => {
+  const receivers: unknown[] = [];
+  const report = function (this: unknown) {
+    receivers.push(this);
+  };
+  await using host = createHost({ onError: report, log: report });
+  const initial = host.change();
+  initial.install("owner", {
+    plugin: definePlugin({
+      name: "owner",
+      setup: function (this: unknown, { logger }) {
+        receivers.push(this);
+        logger.info("ready");
+      },
+    }),
+  });
+  await host.apply(await host.plan(initial));
+  using _subscription = host.diagnostics.subscribe(() => {
+    throw new Error("subscriber failed");
+  });
+  await host.start();
+  expect(receivers.length).toBeGreaterThan(1);
+  expect(receivers.every((receiver) => receiver === undefined)).toBe(true);
+});
+
+it("keeps the admitted log sink for both the original plugin and Host errors", async () => {
+  const calls: string[] = [];
+  const options = {
+    log: ({ level }: { level: string }) => {
+      calls.push(level);
+    },
+  };
+  const host = createHost({ ...options });
+  await installPlugin(host, {
+    name: "logging",
+    setup({ logger, lifetime }) {
+      logger.info("message");
+      lifetime.spawn(() => {
+        throw new Error("task");
+      });
+    },
+  });
+  options.log = () => {
+    calls.push("replacement");
+  };
+  await host.start();
+  await host.stop();
+  expect(calls).toEqual(["info", "error"]);
+});
+
+it("keeps installation identity and status under the Host's control", async () => {
+  await using host = createHost();
+  await installPlugin(host, { name: "installed", setup() {} });
+  const installation = host.installation("installed")!;
+  expect(Reflect.set(installation, "id", "other")).toBe(false);
+  expect(Reflect.defineProperty(installation, "status", { value: "running" })).toBe(false);
+  expect(installation.status).toBe("stopped");
+  await host.start();
+  expect(host.installation("installed")).toBe(installation);
+  expect(installation.status).toBe("running");
+});
+
+it("rejects shutdown delays that native timers would overflow instead of expiring almost immediately", () => {
+  const limit = 2 ** 31 - 1;
+  expect(() => createHost({ shutdownTimeoutMilliseconds: limit + 1 })).toThrow(
+    /shutdownTimeoutMilliseconds/,
+  );
+  expect(createHost({ shutdownTimeoutMilliseconds: limit }).status).toBe("stopped");
 });

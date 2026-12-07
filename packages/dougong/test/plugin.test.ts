@@ -169,3 +169,15 @@ it("requires capture of a copied declaration at every consumer", () => {
   expect(() => describePlugin(copy)).toThrow("Expected a Plugin captured");
   expect(describePlugin(definePlugin(copy)).name).toBe("original");
 });
+
+it("rejects the Promise protocol output alias at declaration time", () => {
+  expect(() =>
+    definePlugin({
+      name: "boundary.then",
+      // oxlint-disable-next-line unicorn/no-thenable -- regression input for the declaration boundary
+      provides: { then: service<() => void>("app.then") },
+      // oxlint-disable-next-line unicorn/no-thenable -- must be rejected before setup is called
+      setup: () => ({ then() {} }),
+    }),
+  ).toThrow("then");
+});

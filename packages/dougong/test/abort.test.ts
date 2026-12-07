@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { getEventListeners } from "node:events";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { collectGarbage, expectCollected } from "../../../shared/test-support/garbage";
 import { onAbort } from "../src/advanced";
 
@@ -156,3 +157,33 @@ describe("abort observation retention", () => {
     await expectObservationReleased(active.references);
   });
 });
+
+it.each(["timeout", "composite"] as const)(
+  "rolls back a %s registration when the native listener hook rejects a shadow accessor",
+  async (kind) => {
+    const timeoutMilliseconds = 60_000;
+    const controller = new AbortController();
+    const signal =
+      kind === "timeout"
+        ? AbortSignal.timeout(timeoutMilliseconds)
+        : AbortSignal.any([controller.signal]);
+    const independent = vi.fn<() => void>();
+    signal.addEventListener("abort", independent);
+    const failure = new Error("native listener hook rejected the shadow accessor");
+    Object.defineProperty(signal, "aborted", {
+      get() {
+        throw failure;
+      },
+    });
+    const notified = vi.fn<() => void>();
+    try {
+      await expect(Promise.resolve().then(() => onAbort(signal, notified))).rejects.toBe(failure);
+      expect(getEventListeners(signal, "abort")).toEqual([independent]);
+      signal.dispatchEvent(new Event("abort"));
+      expect(independent).toHaveBeenCalledOnce();
+      expect(notified).not.toHaveBeenCalled();
+    } finally {
+      signal.removeEventListener("abort", independent);
+    }
+  },
+);

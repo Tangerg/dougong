@@ -1,14 +1,22 @@
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import { event, extensionPoint } from "../src/contracts/contracts";
-import { isCancellationReason } from "../src/errors/dougong-error";
-import { Lifetime } from "../src/lifetime/lifetime";
-import type { Task } from "../src/lifetime/obligations";
-import { EventHub } from "../src/events/event-hub";
-import { ContributionRegistry } from "../src/contributions/contribution-registry";
-import { createHost } from "../src/execution/host";
-import { definePlugin } from "../src/composition/plugin";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { ContributionRegistry } from "../src/contributions/contribution-registry";
+import {
+  ContributionStore,
+  type SnapshotBatchMember,
+} from "../src/contributions/contribution-store";
+import { isCancellationReason } from "../src/errors/dougong-error";
+import { EventHub } from "../src/events/event-hub";
+import {
+  type ChildLifetime,
+  createHost,
+  event,
+  extensionPoint,
+  service,
+  type Task,
+} from "../src/index";
+import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
 
 const lifetime = (report: (error: unknown) => void = () => undefined) =>
   new Lifetime({ label: "test", report });
@@ -340,85 +348,6 @@ describe("structured lifetime", () => {
     expect(trace).toEqual(["open", "closed", "after"]);
   });
 
-  it("owns child event listeners independently of the parent", async () => {
-    const owner = lifetime();
-    const child = owner.child("child");
-    const notice = event<string>("child-notice");
-    const hub = new EventHub();
-    const events = hub.scope(owner, () => undefined);
-    const rootListener = vi.fn<() => void>();
-    const childListener = vi.fn<() => void>();
-    events.on(notice, rootListener);
-    events.on(notice, childListener, child);
-    owner.publish();
-    await events.emit(notice, "before");
-    await child[Symbol.asyncDispose]();
-    await events.emit(notice, "after");
-    expect(rootListener.mock.calls).toEqual([["before"], ["after"]]);
-    expect(childListener.mock.calls).toEqual([["before"]]);
-    await owner.stop();
-  });
-
-  it("closes contribution views with their owning lifetime", async () => {
-    const owner = lifetime();
-    const registry = new ContributionRegistry(() => undefined);
-    const view = registry.store("view").view(owner);
-    expect(view.get().length).toBe(0);
-    await owner.stop();
-    const closed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
-    expect(() => view.get()).toThrowError(closed);
-    expect(() => view.subscribe(() => undefined)).toThrowError(closed);
-    await expect(view.use("owner/item", (value) => value)).rejects.toMatchObject({
-      code: "LIFETIME_DISPOSED",
-    });
-  });
-
-  it("settles apply only after contribution publication and coalesces a complete batch", async () => {
-    const items = extensionPoint<string>("batch");
-    await using host = createHost();
-    await host.start();
-    const view = host.contributions(items);
-    const sizes: number[] = [];
-    view.subscribe(() => {
-      sizes.push(view.get().length);
-    });
-    const change = host.change();
-    const group = change.group("batch");
-    for (const id of ["first", "second"])
-      change.install(
-        id,
-        {
-          plugin: definePlugin({
-            name: id,
-            setup({ contributions }) {
-              contributions.add(items, "shared", id);
-            },
-          }),
-        },
-        group,
-      );
-    await host.apply(await host.plan(change));
-    expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
-      "first",
-      "second",
-    ]);
-    expect(sizes).toEqual([2]);
-  });
-
-  it("qualifies contribution keys without collisions", async () => {
-    const owner = lifetime();
-    const registry = new ContributionRegistry(() => undefined);
-    const token = extensionPoint<number>("keys");
-    registry.scope(owner, "owner:1", () => undefined).add(token, "nested:2/item", 1);
-    registry.scope(owner, "owner:1/nested:2", () => undefined).add(token, "item", 2);
-    owner.publish();
-    expect([...registry.store<number>(token.id).snapshot.get()]).toEqual([
-      "owner:1/nested:2%2Fitem",
-      "owner:1%2Fnested:2/item",
-    ]);
-    await owner.stop();
-  });
-
   it("publishes a scope tree with a child still finishing cleanup", async () => {
     const owner = lifetime();
     const child = owner.child("child");
@@ -456,3 +385,270 @@ describe("structured lifetime", () => {
     await owner.stop();
   });
 });
+
+it("allows a cancelling parent task to await its child's disposal", async () => {
+  const owner = new Lifetime({ label: "owner", report: () => undefined });
+  const parent = owner.handle.child("parent");
+  const child = parent.child("child");
+  const entered = Promise.withResolvers<void>();
+  let childReleased = false;
+  let parentCompleted = false;
+  child.defer(() => {
+    childReleased = true;
+  });
+  parent.spawn(async (signal) => {
+    const aborted = new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => resolve(), { once: true }),
+    );
+    entered.resolve();
+    await aborted;
+    await child[Symbol.asyncDispose]();
+    parentCompleted = true;
+  });
+  await entered.promise;
+  await parent[Symbol.asyncDispose]();
+  expect(childReleased).toBe(true);
+  expect(parentCompleted).toBe(true);
+  await owner.stop();
+});
+
+it.each([false, true])(
+  "reports an independent Task failure when disposal overtakes its result reaction (async: %s)",
+  async (asynchronous) => {
+    const failure = new DOMException("independent task", "AbortError");
+    const report = vi.fn<(error: unknown) => void>();
+    const entered = Promise.withResolvers<void>();
+    let task!: Task;
+    await using host = createHost({ onError: report });
+    await installPlugin(
+      host,
+      {
+        name: "owned.task",
+        setup(context) {
+          const fail = (signal: AbortSignal): never => {
+            expect(signal.aborted).toBe(false);
+            entered.resolve();
+            throw failure;
+          };
+          task = context.lifetime.spawn(asynchronous ? async (signal) => fail(signal) : fail);
+        },
+      },
+      "owner",
+    );
+    const started = host.start();
+    await entered.promise;
+    const disposed = task[Symbol.asyncDispose]();
+    await expect(task.result).rejects.toBe(failure);
+    await disposed;
+    await started;
+    expect(report).toHaveBeenCalledExactlyOnceWith(failure);
+  },
+);
+
+it("keeps independently disposed Tasks from sharing cancellation provenance", async () => {
+  const report = vi.fn<(error: unknown) => void>();
+  const previousCancellation = Promise.withResolvers<unknown>();
+  const rejected = Promise.withResolvers<void>();
+  let first!: Task;
+  let second!: Task;
+  const host = createHost({ onError: report });
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      first = lifetime.spawn(
+        (signal) =>
+          new Promise<void>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          }),
+      );
+      second = lifetime.spawn(async (signal) => {
+        const reason = await previousCancellation.promise;
+        expect(signal.aborted).toBe(false);
+        rejected.resolve();
+        throw reason;
+      });
+    },
+  });
+  try {
+    await host.start();
+    await first[Symbol.asyncDispose]();
+    const reason: unknown = await first.result.catch((error: unknown) => error);
+    previousCancellation.resolve(reason);
+    await rejected.promise;
+    const closing = second[Symbol.asyncDispose]();
+    await expect(second.result).rejects.toBe(reason);
+    await closing;
+    expect(report).toHaveBeenCalledExactlyOnceWith(reason);
+  } finally {
+    previousCancellation.resolve(new Error("test finished"));
+    await host.stop();
+  }
+});
+
+it("isolates listener ownership across retired Lifetime signals", async () => {
+  const lifetime = new Lifetime({ label: "root", report() {} });
+  const firstChild = lifetime.child("a");
+  const secondChild = lifetime.child("b");
+  await lifetime.stop();
+  const listener = vi.fn<() => void>();
+  const retired = firstChild.signal;
+  retired.addEventListener("abort", listener);
+  try {
+    expect(retired.aborted).toBe(true);
+    expect(firstChild.signal).toBe(retired);
+    expect(secondChild.signal).not.toBe(retired);
+    secondChild.signal.dispatchEvent(new Event("abort"));
+    expect(listener).not.toHaveBeenCalled();
+  } finally {
+    retired.removeEventListener("abort", listener);
+  }
+});
+
+it.each(["task", "acquisition"] as const)(
+  "joins the real %s even when its public result is decorated by application code",
+  async (kind) => {
+    const owner = new Lifetime({ label: "owner", report() {} });
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const cleanup = vi.fn<() => void>();
+    owner.handle.defer(cleanup);
+    const pending = async () => {
+      entered.resolve();
+      await gate.promise;
+      return { [Symbol.dispose]() {} };
+    };
+    const result =
+      kind === "task" ? owner.handle.spawn(pending).result : owner.handle.acquire(pending);
+    const outcome = result.catch(() => undefined);
+    await entered.promise;
+    // oxlint-disable-next-line unicorn/no-thenable -- the caller must not control the owner’s internal join
+    Object.defineProperty(result, "then", {
+      value: (accept: () => void) => Promise.resolve().then(accept),
+    });
+    const closing = owner.stop();
+    try {
+      await setImmediate();
+      expect(cleanup).not.toHaveBeenCalled();
+      expect(owner.snapshot().phase).toBe("disposing");
+    } finally {
+      gate.resolve();
+      await outcome;
+      await closing;
+    }
+    expect(cleanup).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["deferred cleanup", "child"] as const)(
+  "keeps an early %s shutdown receipt from authorizing parent release",
+  async (kind) => {
+    const root = new Lifetime({ label: "owner", report() {} });
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const releaseParent = vi.fn<() => void>();
+    root.defer(releaseParent);
+    const release = () => {
+      entered.resolve();
+      return gate.promise;
+    };
+    const child = root.child("child");
+    const registered = (kind === "child" ? child : root.handle).defer(release);
+    const shared = (kind === "child" ? child : registered)[Symbol.asyncDispose]();
+    await entered.promise;
+    Reflect.defineProperty(shared, "constructor", { value: Object });
+    // oxlint-disable-next-line unicorn/no-thenable -- reproduce tampering with an early shutdown receipt
+    Reflect.defineProperty(shared, "then", {
+      value: (accept: () => void) => Promise.resolve().then(accept),
+    });
+    Reflect.defineProperty(shared, "catch", {
+      value: () => {
+        throw new Error("caller-supplied catch");
+      },
+    });
+    const result = Promise.allSettled([root.stop()]);
+    try {
+      await setImmediate();
+      expect(releaseParent).not.toHaveBeenCalled();
+    } finally {
+      gate.resolve();
+    }
+    expect(await result).toMatchObject([{ status: "fulfilled" }]);
+    expect(releaseParent).toHaveBeenCalledOnce();
+  },
+);
+
+it("keeps Instance lifetime termination in the Engine while a plugin can retire its child", async () => {
+  const value = service<number>("staging/owned-service");
+  const release = vi.fn<() => void>();
+  let child!: ChildLifetime;
+  const host = createHost();
+  await installPlugin(host, {
+    name: "provider",
+    provides: { value },
+    setup({ lifetime }) {
+      expect(Symbol.asyncDispose in lifetime).toBe(false);
+      lifetime.defer(release);
+      child = lifetime.child("request");
+      return { value: 1 };
+    },
+  });
+  await host.start();
+  await child[Symbol.asyncDispose]();
+  expect(release).not.toHaveBeenCalled();
+  expect(await host.use(value, (current) => current)).toBe(1);
+  await host.stop();
+  expect(release).toHaveBeenCalledOnce();
+});
+
+function publicationFixture() {
+  const releaseFailed = vi.fn<(failure: ReleaseFailure) => void>();
+  const root = new Lifetime({ label: "publication-owner", report() {}, releaseFailed });
+  const handle = root.child("child");
+  const child = root.resolveOwner(handle);
+  const hub = new EventHub();
+  const invalidate = vi.fn<(current: SnapshotBatchMember) => void>((current) =>
+    current.publishSnapshot(),
+  );
+  const store = new ContributionStore<number>({ invalidate, release() {} }, () => undefined);
+  root.publish();
+  return {
+    root,
+    child,
+    hub,
+    store,
+    invalidate,
+    releaseFailed,
+  };
+}
+
+it.each(["listener", "contribution"] as const)(
+  "keeps early %s withdrawal failures under the same Lifetime authority",
+  async (kind) => {
+    const { root, child, hub, store, invalidate, releaseFailed } = publicationFixture();
+    const failure = new Error("publication could not be withdrawn");
+    const handle =
+      kind === "listener"
+        ? hub.stage("notice", () => undefined, child)
+        : store.stage("owner/item", 1, child, () => undefined);
+    const fail = () => {
+      throw failure;
+    };
+    const withdraw =
+      kind === "listener"
+        ? vi.spyOn(hub, "delete").mockImplementation(fail)
+        : invalidate.mockClear().mockImplementation(fail);
+    expect(() => handle[Symbol.dispose]()).toThrow(failure);
+    expect(() => handle[Symbol.dispose]()).toThrow(failure);
+    expect(child.snapshot()).toMatchObject({
+      publications: 1,
+      unresolved: [{ kind: "publication", error: { message: failure.message } }],
+    });
+    expect(releaseFailed).toHaveBeenCalledExactlyOnceWith({
+      owner: child,
+      kind: "publication",
+      error: failure,
+    });
+    await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
+    expect(withdraw).toHaveBeenCalledOnce();
+  },
+);

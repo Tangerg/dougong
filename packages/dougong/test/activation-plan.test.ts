@@ -1,14 +1,15 @@
-import { expect, it, vi } from "vitest";
+import { getEventListeners } from "node:events";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { expect, it, vi } from "vitest";
+import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import {
   createHost,
   definePlugin,
   extensionPoint,
   optional,
-  service,
   type Plan,
+  service,
 } from "../src/index";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 const value = service<number>("plan/value");
 const providerContracts = {
@@ -431,6 +432,7 @@ it("makes a ChangeSet one-shot and rejects foreign authorities", async () => {
     other = createHost();
   const change = host.change(),
     foreign = other.change();
+  expect(Object.isFrozen(change)).toBe(true);
   const installation = change.install("a", { plugin: provider(1) });
   expect(() => change.remove(installation)).toThrow("only once");
   const group = change.group("later");
@@ -521,3 +523,71 @@ it("orders independent Installations by committed declarations even when drafts 
   await host.apply(plan);
   expect(starts).toEqual([...committed, ...committed]);
 });
+
+it("consumes an authorized Plan permanently invalidated by a new Contract kind before effects", async () => {
+  await using host = createHost();
+  await host.start();
+  const value = service<number>("authority/new-kind");
+  const setup = vi.fn<() => { value: number }>(() => ({ value: 1 }));
+  const change = host.change();
+  const pending = change.install("provider", {
+    plugin: definePlugin({ name: "provider", provides: { value }, setup }),
+  });
+  const plan = await host.plan(change);
+  host.contributions(extensionPoint(value.id));
+  const signal = AbortSignal.any([new AbortController().signal]);
+  await expect(host.apply(plan, signal)).rejects.toMatchObject({ code: "CONTRACT_CONFLICT" });
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+  await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
+  expect(pending.status).toBe("removed");
+  expect(host.stateRevision).toBe(plan.report.baseStateRevision);
+  expect(setup).not.toHaveBeenCalled();
+});
+
+it.each(["install", "replace", "configure"])(
+  "refuses %s staging when input normalization has already consumed the draft",
+  async (operation) => {
+    const original = definePlugin({ name: "staging.declaration", setup() {} });
+    await using host = createHost();
+    const initial = host.change();
+    initial.install("owner", { plugin: original });
+    await host.apply(await host.plan(initial));
+    const installation = host.installation("owner")!;
+    await host.start();
+    const change = host.change();
+    let planning: Promise<Plan> | undefined;
+    const consumeDraft = () => {
+      planning ??= host.plan(change);
+    };
+    expect(() => {
+      if (operation === "install") {
+        change.install("late", {
+          get plugin() {
+            consumeDraft();
+            return original;
+          },
+        });
+      } else if (operation === "configure") {
+        change.configure(installation, {
+          get value() {
+            consumeDraft();
+            return "late";
+          },
+        });
+      } else {
+        change.replace(installation, {
+          get plugin() {
+            consumeDraft();
+            return original;
+          },
+        });
+      }
+    }).toThrow("planned");
+    const plan = await planning!;
+    expect(plan.report.operations).toEqual([]);
+    await host.apply(plan);
+    expect(host.diagnostics.get().installations).toHaveLength(1);
+    expect(installation.status).toBe("running");
+    await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
+  },
+);
