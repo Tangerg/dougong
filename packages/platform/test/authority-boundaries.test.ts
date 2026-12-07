@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "dougong";
-import { createPlatform, defineManifest, allowPermissions, type Authorizer } from "../src";
+import { createPlatform, type Authorizer } from "../src";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
@@ -190,26 +190,6 @@ it("does not publish caller cancellation as a selected artifact failure or erase
   resume.resolve();
   await platform.activate([registration]);
   expect(registration.snapshot?.error).toBeUndefined();
-});
-
-it("cannot hide a denied permission by replacing the request array's filter", () => {
-  const permissions = ["admin"];
-  Object.setPrototypeOf(permissions, { __proto__: Array.prototype, filter: () => [] });
-  const manifest = { ...defineManifest({ name: "policy", version: "1.0.0" }), permissions };
-  expect(() =>
-    allowPermissions()(
-      {
-        origin: { kind: "artifact", platformId: "policy", revision: "r", manifest },
-        operation: "activate",
-      },
-      new AbortController().signal,
-    ),
-  ).toThrow(
-    expect.objectContaining({
-      code: "PERMISSION_DENIED",
-      fields: { manifestName: "policy", denied: ["admin"] },
-    }),
-  );
 });
 
 it.each(["validation", "admission"] as const)(

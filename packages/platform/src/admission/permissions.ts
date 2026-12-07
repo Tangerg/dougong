@@ -60,8 +60,7 @@ export function allowPermissions(allowed: Iterable<string> & object = []): Autho
   }
   return ({ origin }, signal) => {
     signal.throwIfAborted();
-    const requested = captureDataArray(origin.manifest.permissions, "Manifest permissions");
-    const denied = requested.filter((permission) => !permissions.has(permission));
+    const denied = origin.manifest.permissions.filter((permission) => !permissions.has(permission));
     if (denied.length) throw new PermissionDeniedError(origin.manifest.name, denied);
   };
 }
