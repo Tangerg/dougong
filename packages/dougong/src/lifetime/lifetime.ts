@@ -67,22 +67,18 @@ export interface ReleaseFailure {
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
+  readonly root: Lifetime;
+  readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
   readonly releaseFailed: ((failure: ReleaseFailure) => void) | undefined;
   readonly changed: (() => void) | undefined;
 }
 
-interface ChildOwnership {
-  readonly root: Lifetime;
-  readonly detach: (child: Lifetime) => void;
-}
-
 export class Lifetime {
+  static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
   readonly #label: string;
   #cancellation: { readonly signal: AbortSignal; abort?(reason: unknown): void } =
     new AbortController();
-  // Only the root publishes and projects; its children report to it.
-  readonly #root: Lifetime;
   #published = false;
   #treeSnapshot: LifetimeSnapshot | undefined;
   readonly #children = new Set<Lifetime>();
@@ -97,22 +93,21 @@ export class Lifetime {
   #binding: LifetimeBinding | undefined;
   #phase: LifetimePhase = "active";
   #sequence = 0;
-  #detachFromParent: ((child: Lifetime) => void) | undefined;
   #completion: Promise<void> | undefined;
   #timeoutFailure: ErrorSnapshot | undefined;
   #handle: LifetimeContext | undefined;
 
-  constructor(options: LifetimeOptions, ownership?: ChildOwnership) {
+  constructor(options: LifetimeOptions, parent?: Lifetime) {
     assertTrimmedText(options.label, "Lifetime label");
     this.#label = options.label;
     this.#binding = {
+      root: parent ? parent.#root : this,
+      parent,
       report: options.report,
       releaseFailed: options.releaseFailed,
       changed: options.changed,
     };
     this.#shutdownTimeoutMilliseconds = options.shutdownTimeoutMilliseconds;
-    this.#root = ownership?.root ?? this;
-    this.#detachFromParent = ownership?.detach;
     Object.freeze(this.#settlement.promise);
     // A deadline may end the caller's wait before the real shutdown rejects.
     void this.#settlement.promise.catch(() => undefined);
@@ -120,6 +115,10 @@ export class Lifetime {
 
   get handle(): LifetimeContext {
     return (this.#handle ??= this.#context({}));
+  }
+
+  get #root(): Lifetime {
+    return this.#binding?.root ?? this;
   }
 
   #context<Rights extends object>(rights: Rights): LifetimeContext & Rights {
@@ -138,16 +137,20 @@ export class Lifetime {
       acquire: <T>(factory: (signal: AbortSignal) => AcquisitionResult<T>) => this.acquire(factory),
       interrupt: (callback: Cleanup) => this.interrupt(callback),
     });
+    Lifetime.#contexts.set(handle, this);
     return markControlHandle(handle);
   }
 
   resolveOwner(context?: LifetimeContext): Lifetime {
     this.#requireActive();
     if (context === undefined) return this;
-    for (const owner of this.#tree()) {
-      if (owner.#handle === context) {
-        owner.#requireActive();
-        return owner;
+    const owner = Lifetime.#contexts.get(context);
+    if (owner) {
+      for (let scope: Lifetime | undefined = owner; scope; scope = scope.#binding?.parent) {
+        if (scope === this) {
+          owner.#requireActive();
+          return owner;
+        }
       }
     }
     throw new TypeError("Lifetime owner must belong to the current scope tree");
@@ -266,10 +269,7 @@ export class Lifetime {
     const binding = this.#requireActive();
     const child = new Lifetime(
       { label, ...binding, shutdownTimeoutMilliseconds: this.#shutdownTimeoutMilliseconds },
-      {
-        root: this.#root,
-        detach: (current) => this.#children.delete(current),
-      },
+      this,
     );
     this.#children.add(child);
     this.#changed();
@@ -541,13 +541,11 @@ export class Lifetime {
     // Detach the original signal's listeners/reason without pinning every retired scope's
     // future listeners to a globally shared EventTarget.
     this.#cancellation = { signal: AbortSignal.abort(createDisposalReason()) };
-    const detach = this.#detachFromParent;
-    this.#detachFromParent = undefined;
-    detach?.(this);
-    const binding = this.#binding;
+    const binding = this.#binding!;
     this.#binding = undefined;
-    this.#root.#treeSnapshot = undefined;
-    binding?.changed?.();
+    if (binding.parent) binding.parent.#children.delete(this);
+    binding.root.#treeSnapshot = undefined;
+    binding.changed?.();
   }
 
   #withdraw() {

@@ -78,7 +78,7 @@ describe("lifetime retention", () => {
 
   it("does not retain an active Host through a released child scope", async () => {
     const fixture = await releasedChild();
-    await expectCollected({ host: fixture.host });
+    await expectCollected({ host: fixture.host, root: fixture.root });
     expect(fixture.child.signal.aborted).toBe(true);
     expect(fixture.child.signal.reason).toMatchObject({
       name: "AbortError",
@@ -344,16 +344,18 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
 
 async function releasedChild() {
   let child!: ChildLifetime;
+  let root!: WeakRef<LifetimeContext>;
   const host = createHost();
   await installPlugin(host, {
     name: "child",
     setup({ lifetime }) {
+      root = new WeakRef(lifetime);
       child = lifetime.child("released");
     },
   });
   await host.start();
   await release(child);
-  return { child, host: new WeakRef(host) };
+  return { child, root, host: new WeakRef(host) };
 }
 
 async function historicalSnapshot(fail: boolean) {
