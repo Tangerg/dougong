@@ -12,7 +12,7 @@
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `VersionedSnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。接入时绑定同一来源的 `get`、`subscribe`、`retain`。这三个方法足以构造共享读者。要切换来源，先释放旧句柄，再为新来源调用 `retainContributions`。借用前，读者按自有下标捕获 `get()` 返回的 ID 数组。每个不同的 ID 只调用一次 `retain`，跳过暂不可用的条目。每份租约只读取一次值，释放时使用取得租约时捕获的方法。选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。
 
@@ -93,7 +93,7 @@ await host.apply(await host.plan(remove));
 await host.stop();
 ```
 
-`installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status` 与 `origin`；Group 公开 `id` 与 `parentId`。所有变更由 ChangeSet 表达。`Plan.report.operations` 用 `configure` 和 `replace` 区分两种命令。
+`installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status` 与 `origin`；Group 公开 `id` 与 `parentId`。已提交 Installation 的 `status` 与 `origin` 只随 `host.stateRevision` 或 `host.status` 一起变化；诊断通知还覆盖提交之间的执行活动，例如借用。所有变更由 ChangeSet 表达。`Plan.report.operations` 用 `configure` 和 `replace` 区分两种命令。
 
 Host 快照中的每个分组包含 `id` 和 `parentId`。通过 `snapshot.installations.filter(item => item.groupId === group.id)` 读取其直接成员。
 
@@ -131,7 +131,7 @@ Host 选项可省略。显式传入的 `name` 必须是非空且首尾没有空�
 
 | 原语 | 职责 |
 | --- | --- |
-| `SnapshotPublisher` | 读取函数接收上次成功的快照，首次为 `undefined`。其 `VersionedSnapshotView` 提供 `version()`，每次失效时即更新，早于批量通知。读取版本无需构造快照。 |
+| `SnapshotPublisher` | 读取函数接收上次成功的快照，首次为 `undefined`。失效后快照保持惰性：无论之前失效多少次，下一次 `get()` 只读取一次。 |
 | `batchSnapshotNotifications` | 在一个同步回调中批量发布，回调结束后统一投递通知。返回 Promise 不能延长此次发布边界。 |
 | `SerialQueue` | 顺序执行提交的操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，`settled()` 只等待此前已提交的操作完成；信号可立即撤回仍在排队的操作。操作开始后，由它自己决定结算。 |
 | `capturePlainRecord` | 捕获普通记录的数据字段。插件配置请用 `captureConfiguration`。 |

@@ -69,7 +69,7 @@ await platform.activate([], { remove: [obsolete] });
 | `plan.report.affectedInstallations`、`reasons`、`ImpactReason` | 读 `report.impact`，条目类型为 `InstallationImpact`。`providerChanged` 条目的 `services` 列出引起重启的契约。`apply` 的结果仍有 `affectedInstallations` |
 | `report.prepareOrder`、`intent` 和 `execution` | 读 `report.candidates.action` 和 `report.candidates.installations`。`prepare` 给出准备顺序，`declare` 给出停止态的声明。操作中的 `update` 分为 `configure` 或 `replace` |
 
-自定义 Host 诊断适配器须转发 `version`、`get` 和 `subscribe`。`version()` 跟踪诊断失效，`host.stateRevision` 标识已提交状态。Platform 绑定接入时的 Host 操作，更换 Host 时应先释放旧 Platform。`batchSnapshotNotifications` 只接收操作回调，由各发布者报告订阅失败。
+`host.stateRevision` 标识已提交状态；诊断通知还覆盖提交之间的执行活动。Platform 绑定接入时的 Host 操作，更换 Host 时应先释放旧 Platform。`batchSnapshotNotifications` 只接收操作回调，由各发布者报告订阅失败。
 
 `ConfigurationValidationError.issues` 的 `path` 直接包含字符串或数值。由错误生产方用 `[RecordedFailure.fields]` 声明可公开字段，然后用 `RecordedFailure.capture(error)` 或 `new RecordedFailure(error)` 记录。权限拒绝详情从 `error.fields.manifestName` 和 `error.fields.denied` 读取。诊断可能标记 `truncated` 或 `repeated`，需要完整异常时保留命令的原始拒绝原因。隔离后迟到的失败追加到 Host 诊断。[Core API](../reference/core-api.md)
 

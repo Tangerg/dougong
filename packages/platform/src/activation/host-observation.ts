@@ -1,28 +1,33 @@
-import { disposeSymbol, type Host } from "dougong";
+import { disposeSymbol, type Host, type HostStatus } from "dougong";
 
 interface ObservationBinding {
-  readonly diagnostics: Host["diagnostics"];
+  readonly host: Pick<Host, "stateRevision" | "status">;
   readonly changed: () => void;
-  revision: number;
+  stateRevision: number;
+  status: HostStatus;
 }
 
+// Registrations read committed Installations, the Host status and the destination Group. Core
+// changes those only together with its state revision or status, so execution activity between
+// commits, such as a borrow, leaves Platform diagnostics valid.
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
 export class HostObservation {
   #binding: ObservationBinding | undefined;
   readonly #subscription: Disposable;
 
-  constructor(diagnostics: Host["diagnostics"], changed: () => void) {
-    this.#binding = { diagnostics, changed, revision: diagnostics.version() };
-    this.#subscription = diagnostics.subscribe(this.synchronize);
+  constructor(host: Host, changed: () => void) {
+    this.#binding = { host, changed, stateRevision: host.stateRevision, status: host.status };
+    this.#subscription = host.diagnostics.subscribe(this.synchronize);
     Object.freeze(this);
   }
 
   readonly synchronize = () => {
     const binding = this.#binding;
     if (!binding) return;
-    const revision = binding.diagnostics.version();
-    if (revision <= binding.revision) return;
-    binding.revision = revision;
+    const { stateRevision, status } = binding.host;
+    if (stateRevision === binding.stateRevision && status === binding.status) return;
+    binding.stateRevision = stateRevision;
+    binding.status = status;
     binding.changed();
   };
 

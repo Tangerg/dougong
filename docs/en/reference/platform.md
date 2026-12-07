@@ -55,7 +55,7 @@ When `status === "installed"`, the same snapshot has an `ArtifactOrigin` in `act
 
 Diagnostics materialize snapshots when read or observed by a subscriber. Consecutive unobserved selections do not repeatedly traverse every Registration. Unchanged snapshots preserve identity, and unrelated Core activity does not notify Platform observers. A subscription establishes its comparison baseline from the current state. Disposal retains a final snapshot and detaches runtime resources. Each Registration reads execution state and origin from its bound Installation handle. A new installation with the same ID has its own identity.
 
-Platform uses `host.diagnostics.version()` to detect an invalidation before its subscriber runs. Registration state comes from the bound Installations. Reading Platform diagnostics therefore leaves the whole Host snapshot lazy. An observation failure reaches its reader or notification reporter.
+Registration state comes from the bound Installations, the Host status and the destination Group, which change only with `host.stateRevision` or `host.status`. Platform compares those two values when the Host notifies and before each read. Borrows and other execution activity between commits therefore neither notify Platform observers nor project Registrations again, and the Host snapshot stays lazy. An observation failure reaches its reader or notification reporter.
 
 Platform holds one Host diagnostics subscription for its lifetime. Pending loaders share observation of their destination Group and Host. Disposal detaches the subscription and preserves the final diagnostic snapshot.
 

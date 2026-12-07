@@ -55,7 +55,7 @@ Platform 在登记激活操作时组合调用方信号与操作自己的信号�
 
 诊断快照在读取或被订阅观察时物化；没有观察者的连续选择不会反复遍历全部 Registration。未变化的快照保持同一对象身份，无关 Core 活动不会通知 Platform 观察者。订阅从当前状态建立比较基线，释放后保留最终快照并断开运行资源。每个 Registration 的执行状态和来源都读取它绑定的 Installation 句柄；同名的新安装拥有独立身份。
 
-Platform 通过 `host.diagnostics.version()` 在订阅回调前察觉变更，再从绑定的 Installation 读取各 Registration 的状态。读取 Platform 诊断时，整个 Host 快照仍可保持惰性。观察失败传给读取方或通知错误报告器。
+Registration 状态来自绑定的 Installation、Host 状态和目标分组，它们只随 `host.stateRevision` 或 `host.status` 变化。Platform 在 Host 通知时和每次读取前比较这两个值，因此借用等提交之间的执行活动既不通知 Platform 观察者，也不重新投影 Registration，Host 快照也保持惰性。观察失败传给读取方或通知错误报告器。
 
 Platform 在生命周期内持有一个 Host 诊断订阅。等待中的加载共用这份订阅来观察目标 Group 和 Host。释放 Platform 时解绑订阅，保留最终诊断快照。
 

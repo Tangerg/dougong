@@ -454,7 +454,7 @@ function captureUncaught() {
   };
 }
 
-it("exposes invalidation before delivery and passes the last successful snapshot to the reader", () => {
+it("reads lazily once per batch and passes the last successful snapshot to the reader", () => {
   const reads: Array<number | undefined> = [];
   using publisher = new SnapshotPublisher<number>(
     (previous) => {
@@ -463,22 +463,18 @@ it("exposes invalidation before delivery and passes the last successful snapshot
     },
     () => {},
   );
-  const versions: number[] = [];
-  using _subscription = publisher.view.subscribe(() => {
-    versions.push(publisher.view.version());
-  });
-  const initial = publisher.view.version();
+  const notifications = vi.fn<() => void>();
+  using _subscription = publisher.view.subscribe(notifications);
   batchSnapshotNotifications(() => {
     publisher.invalidate();
     publisher.invalidate();
-    expect(publisher.view.version()).toBe(initial + 2);
     expect(reads).toEqual([undefined]);
-    expect(versions).toEqual([]);
+    expect(notifications).not.toHaveBeenCalled();
   });
-  expect(versions).toEqual([initial + 2]);
+  expect(notifications).toHaveBeenCalledOnce();
+  expect(publisher.view.get()).toBe(2);
   expect(publisher.view.get()).toBe(2);
   expect(reads).toEqual([undefined, 1]);
-  expect(publisher.view.version()).toBe(initial + 2);
 });
 
 it("does not expose a mutable subscription binding to snapshot observers or their reporter", () => {

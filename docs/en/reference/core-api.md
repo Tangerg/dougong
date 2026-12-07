@@ -12,7 +12,7 @@ The main `dougong` package is the actual kernel. Its default surface exposes one
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `VersionedSnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 A shared reader can call `retainContributions(view, select, onChange)`. Its `RetainedContributions` handle keeps a stable array until the source publishes. The reader binds `get`, `subscribe` and `retain` from one source when it attaches. Those three methods are sufficient to construct it. To switch sources, dispose the old reader and call `retainContributions` with the new source. Before borrowing, the reader captures the own array elements returned by `get()`. It calls `retain` once per distinct ID and skips unavailable entries. Each lease supplies one value and the disposal method captured with it. The selector returns the IDs to keep in display order.
 
@@ -93,7 +93,7 @@ await host.apply(await host.plan(remove));
 await host.stop();
 ```
 
-`installation(id)` and `group(id)` query committed declarations. Installation exposes read-only `id`, `groupId`, `status` and `origin`; Group exposes `id` and `parentId`. ChangeSet expresses every mutation. `Plan.report.operations` distinguishes the commands with `configure` and `replace`.
+`installation(id)` and `group(id)` query committed declarations. Installation exposes read-only `id`, `groupId`, `status` and `origin`; Group exposes `id` and `parentId`. A committed Installation's `status` and `origin` change only together with `host.stateRevision` or `host.status`; diagnostics also notify for execution activity between commits, such as borrows. ChangeSet expresses every mutation. `Plan.report.operations` distinguishes the commands with `configure` and `replace`.
 
 In a Host snapshot, each group contains `id` and `parentId`. Read its direct members from `snapshot.installations.filter(item => item.groupId === group.id)`.
 
@@ -131,7 +131,7 @@ Use `dougong/advanced` for adapters and domain extensions. These primitives expo
 
 | Primitive | Responsibility |
 | --- | --- |
-| `SnapshotPublisher` | The reader receives its last successful value, initially `undefined`. Its `VersionedSnapshotView` exposes `version()`, which changes on invalidation before batched delivery. Reading the version leaves the snapshot lazy. |
+| `SnapshotPublisher` | The reader receives its last successful value, initially `undefined`. Invalidation keeps the snapshot lazy: the next `get()` reads once, however many invalidations preceded it. |
 | `batchSnapshotNotifications` | Group publications in one synchronous callback and deliver their notifications when it returns. A returned Promise cannot extend the boundary. |
 | `SerialQueue` | Runs operations in order. `run(operation, signal)` returns `Promise<Awaited<T>>`; `settled()` joins only the operations submitted before it. The optional signal withdraws a waiting operation immediately. Once invoked, the operation owns its settlement. |
 | `capturePlainRecord` | Capture the data fields of a plain record. Use `captureConfiguration` when the input is plugin configuration. |

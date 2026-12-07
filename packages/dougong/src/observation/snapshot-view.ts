@@ -13,11 +13,6 @@ export interface SnapshotView<T> {
   readonly subscribe: Readable<T>["subscribe"];
 }
 
-// Invalidation is observable before queued notifications, even when the snapshot has never been read.
-export interface VersionedSnapshotView<T> extends SnapshotView<T> {
-  readonly version: () => number;
-}
-
 type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;
 
 // One queue keeps related snapshots atomic across every publisher.
@@ -54,8 +49,7 @@ export class SnapshotPublisher<T> implements Disposable {
     Object.freeze(this);
   }
 
-  readonly view: VersionedSnapshotView<T> = Object.freeze({
-    version: () => this.#version,
+  readonly view: SnapshotView<T> = Object.freeze({
     get: () => this.#get(),
     subscribe: (listener: () => void) => this.#subscribe(listener),
   });

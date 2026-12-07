@@ -242,6 +242,58 @@ it("projects Installation status from the same committed owner as Host diagnosti
   for (const [own, aggregate] of observed) expect(aggregate).toBe(own);
 });
 
+it("changes committed Installation state only with the Host revision or status", async () => {
+  const value = service<number>("diagnostics/execution-key");
+  const working = definePlugin({
+    name: "diagnostics.key",
+    provides: { value },
+    setup: () => ({ value: 1 }),
+  });
+  const failing = definePlugin({
+    name: "diagnostics.key",
+    provides: { value },
+    setup() {
+      throw new Error("setup failed");
+    },
+  });
+  await using host = createHost();
+  const initial = host.change();
+  const installation = initial.install("owner", { plugin: working, origin: { revision: "1" } });
+  await host.apply(await host.plan(initial));
+  const states = new Map<string, string>();
+  const sample = () => {
+    const key = `${host.stateRevision} ${host.status}`;
+    const state = `${installation.status} ${JSON.stringify(installation.origin)}`;
+    expect(states.get(key) ?? state).toBe(state);
+    states.set(key, state);
+  };
+  const replace = async (plugin: typeof working, revision: string) => {
+    const change = host.change();
+    change.replace(installation, { plugin, origin: { revision } });
+    await host.apply(await host.plan(change));
+  };
+  using _subscription = host.diagnostics.subscribe(sample);
+
+  await host.start();
+  await host.use(value, sample);
+  await replace(working, "2");
+  await expect(replace(failing, "3")).rejects.toMatchObject({ code: "TRANSITION_FAILED" });
+  await host.stop();
+  await replace(failing, "4");
+  await expect(host.start()).rejects.toMatchObject({ code: "TRANSITION_FAILED" });
+  await expect(host.start()).rejects.toMatchObject({ code: "TRANSITION_FAILED" });
+  sample();
+
+  expect([...states.values()]).toEqual(
+    expect.arrayContaining([
+      'running {"revision":"1"}',
+      'changing {"revision":"2"}',
+      'stopped {"revision":"4"}',
+      'changing {"revision":"4"}',
+    ]),
+  );
+});
+
 it("keeps dependency and group membership committed while a Plan validates", async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
