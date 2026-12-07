@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { SnapshotPublisher } from "../src/advanced";
 import {
@@ -132,6 +133,29 @@ it("projects a commit that lands between a borrow and the next read", async () =
     generation: before.installations[1]!.generation! + 1,
   });
   await host.stop();
+});
+
+it("releases a removed Installation and its setup data without another diagnostics read", async () => {
+  await using host = createHost();
+  const value = service<object>("diagnostics/retired");
+  async function retire() {
+    const payload = {};
+    await installPlugin(host, {
+      name: "retired",
+      provides: { value },
+      setup: () => ({ value: payload }),
+    });
+    await host.start();
+    const installation = host.installation("retired")!;
+    expect(host.diagnostics.get().installations[0]?.status).toBe("running");
+    await host.use(value, (borrowed) => expect(borrowed).toBe(payload));
+    const change = host.change();
+    change.remove(installation);
+    await host.apply(await host.plan(change));
+    return { installation: new WeakRef(installation), payload: new WeakRef(payload) };
+  }
+  await expectCollected(await retire());
+  expect(host.diagnostics.get().installations).toEqual([]);
 });
 
 it("publishes committed Host availability only with the matching contribution snapshot", async () => {

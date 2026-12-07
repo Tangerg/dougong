@@ -42,7 +42,7 @@ import type {
   RunningState,
 } from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
-import { HostSnapshotProjection, installationExecution } from "./host-snapshot.js";
+import { installationExecution, projectHostSnapshot } from "./host-snapshot.js";
 import { Instance, type InstanceEnvironment, type PreparationScope } from "./instance.js";
 import { Retirements } from "./retirements.js";
 import { PreparationFailures } from "./preparation-failures.js";
@@ -66,7 +66,8 @@ export class Engine {
   readonly #plans = new PlanAuthority();
   readonly #drafts = new ChangeSets();
   readonly #retirements: Retirements;
-  readonly #projection = new HostSnapshotProjection();
+  // A full invalidation drops the patch set, including references to retired Installations.
+  #changedLifetimes: Set<InstallationRecord> | undefined;
   readonly #publisher: SnapshotPublisher<HostSnapshot>;
   #state: CommittedState;
   #transition: ExecutionTransition | undefined;
@@ -488,6 +489,7 @@ export class Engine {
     const previous = this.#requireHealthy();
     const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
+    this.#changedLifetimes = undefined;
     this.#projectInstallations(previous.graph);
     if (next.phase === "quarantined") {
       this.#drafts.close(revision);
@@ -665,7 +667,7 @@ export class Engine {
   }
 
   #snapshot(previous?: HostSnapshot): HostSnapshot {
-    return this.#projection.project(
+    const snapshot = projectHostSnapshot(
       {
         name: this.name,
         status: this.status,
@@ -675,21 +677,24 @@ export class Engine {
         failure: this.#lastTransitionFailure,
       },
       previous,
+      this.#changedLifetimes,
     );
+    (this.#changedLifetimes ??= new Set()).clear();
+    return snapshot;
   }
 
   #instanceChanged(instance: Instance) {
     if (instance.lifetime.phase === "disposed") this.#owned.delete(instance);
     const state = this.#state;
     if (state.phase === "quarantined") this.#notify();
-    else if (state.phase === "running" && state.instances.get(instance.installation) === instance) {
-      this.#projection.lifetimeChanged(instance.installation);
-      this.#notify();
-    }
+    else if (state.phase === "running" && state.instances.get(instance.installation) === instance)
+      this.#notify(instance.installation);
   }
 
-  #notify() {
+  #notify(installation?: InstallationRecord) {
     if (this.#observationPhase === "closed") return;
+    if (installation) this.#changedLifetimes?.add(installation);
+    else this.#changedLifetimes = undefined;
     batchSnapshotNotifications(() => {
       this.#publisher.invalidate();
       this.#plans.publish();

@@ -38,35 +38,6 @@ export function installationExecution(
   return { status: isChanging ? "changing" : "stopped", instance: undefined };
 }
 
-// Between commits and transitions, Lifetime activity such as a borrow changes only the entry of its
-// own Installation. A projection patches those entries while the committed state, the transition and
-// the recorded failure are the same objects it last projected from; anything else projects every
-// fact again. Lifetime reports each change to its snapshot, except sealing, which the Engine performs
-// only as part of a transition or quarantine. Unchanged entries keep their identity.
-export class HostSnapshotProjection {
-  #basis: Pick<ExecutionFacts, "state" | "changing" | "failure"> | undefined;
-  readonly #changed = new Set<InstallationRecord>();
-
-  lifetimeChanged(record: InstallationRecord) {
-    this.#changed.add(record);
-  }
-
-  project(facts: ExecutionFacts, previous: HostSnapshot | undefined): HostSnapshot {
-    const basis = this.#basis;
-    const snapshot =
-      previous &&
-      facts.state.phase !== "quarantined" &&
-      basis?.state === facts.state &&
-      basis.changing === facts.changing &&
-      basis.failure === facts.failure
-        ? patchInstallations(facts, previous, this.#changed)
-        : projectAll(facts, previous);
-    this.#changed.clear();
-    this.#basis = { state: facts.state, changing: facts.changing, failure: facts.failure };
-    return snapshot;
-  }
-}
-
 function patchInstallations(
   { state, changing }: ExecutionFacts,
   previous: HostSnapshot,
@@ -91,7 +62,12 @@ function patchInstallations(
   return Object.freeze({ ...previous, installations: Object.freeze(installations) });
 }
 
-function projectAll(facts: ExecutionFacts, previous: HostSnapshot | undefined): HostSnapshot {
+export function projectHostSnapshot(
+  facts: ExecutionFacts,
+  previous: HostSnapshot | undefined,
+  changedLifetimes: ReadonlySet<InstallationRecord> | undefined,
+): HostSnapshot {
+  if (previous && changedLifetimes) return patchInstallations(facts, previous, changedLifetimes);
   const { state } = facts;
   const installations: InstallationSnapshot[] = [];
   for (const [record, declaration] of state.graph.declarations) {
