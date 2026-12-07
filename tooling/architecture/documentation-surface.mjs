@@ -7,7 +7,6 @@ import {
   resolveConfig as resolveDocumentationConfiguration,
 } from "vitepress";
 import { compilerOptions } from "./compiler-options.mjs";
-import { sidebarRoutes } from "./configuration-surface.mjs";
 import { errorDocumentationFailures, sourceErrorCodes } from "./error-code-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "./markdown-document.mjs";
 import { architectureRules, sourceExtensions } from "./rules.mjs";
@@ -17,8 +16,8 @@ import publicContract from "./public-api.json" with { type: "json" };
 
 const retiredIdentifiers = new Set(retiredVocabulary);
 const locales = [
-  { key: "root", name: "Chinese", prefix: "" },
-  { key: "en", name: "English", prefix: "en/" },
+  { name: "Chinese", prefix: "" },
+  { name: "English", prefix: "en/" },
 ];
 const guardPages = locales.map(({ prefix }) => `docs/${prefix}reference/guards.md`);
 
@@ -70,50 +69,18 @@ export async function inspectDocumentation(surfaces) {
     ]),
   );
 
-  // Derive navigation from Markdown pages so a second inventory cannot silently drift.
+  // The VitePress configuration owns navigation; each homepage must still link every page.
   for (const locale of locales) {
-    const directory = `docs/${locale.prefix}`;
-    const home = `${directory}index.md`;
-    const expected = new Set(
-      ["guide/*.md", "reference/*.md", "examples.md"]
-        .flatMap((pattern) => globSync(directory + pattern))
-        .map((file) => `/${file.slice("docs/".length, -".md".length)}`),
-    );
-    const configuration = documentationConfiguration.site.locales[locale.key].themeConfig;
-    const configuredSidebar =
-      configuration?.sidebar ?? documentationConfiguration.site.themeConfig.sidebar;
-    const sidebar = new Set();
-    for (const route of expected) {
-      const routes = sidebarRoutes(configuredSidebar, route);
-      if (!routes.has(route)) failures.push(`${locale.name} sidebar: omits '${route}'`);
-      for (const target of routes) sidebar.add(target);
-    }
-    const homepage = new Set(
+    const home = `docs/${locale.prefix}index.md`;
+    const linked = new Set(
       documents
         .get(home)
         .links()
-        .map(({ target }) => documentationTarget(home, target))
-        .filter((target) => target?.startsWith("/docs/"))
-        .map((target) => target.slice("/docs".length, -".md".length)),
+        .map(({ target }) => documentationTarget(home, target)),
     );
-    for (const [surface, routes] of [
-      ["sidebar", sidebar],
-      ["homepage", homepage],
-    ]) {
-      for (const route of expected) {
-        if (surface === "homepage" && !routes.has(route))
-          failures.push(`${locale.name} ${surface}: omits '${route}'`);
-      }
-      for (const route of routes) {
-        if (
-          (route.startsWith(`/${locale.prefix}guide/`) ||
-            route.startsWith(`/${locale.prefix}reference/`) ||
-            route === `/${locale.prefix}examples`) &&
-          !expected.has(route)
-        )
-          failures.push(`${locale.name} ${surface}: stale route '${route}'`);
-      }
-    }
+    for (const pattern of ["guide/*.md", "reference/*.md", "examples.md"])
+      for (const page of globSync(`docs/${locale.prefix}${pattern}`))
+        if (!linked.has(`/${page}`)) failures.push(`${locale.name} homepage: omits '${page}'`);
   }
 
   const retiredDocumentationPatterns = [...retiredIdentifiers].map((term) => [

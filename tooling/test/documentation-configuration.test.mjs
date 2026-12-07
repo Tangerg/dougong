@@ -1,7 +1,6 @@
 import { afterAll, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createMarkdownRenderer, disposeMdItInstance } from "vitepress";
-import { sidebarRoutes } from "../architecture/configuration-surface.mjs";
 import { documentationTarget, MarkdownDocument } from "../architecture/markdown-document.mjs";
 import { publicDocumentationFailures } from "../architecture/documentation-surface.mjs";
 
@@ -42,16 +41,4 @@ it("resolves site-root and relative Markdown links to the same document", () => 
   expect(
     documentationTarget("docs/index.md", "https://example.test/guide/platform.md"),
   ).toBeUndefined();
-});
-
-it("selects the applicable sidebar and honors nested link bases", () => {
-  const sidebar = {
-    "/guide/": { base: "/guide/", items: [{ link: "start" }] },
-    "/guide/advanced/": [{ base: "/guide/advanced/", items: [{ link: "/ownership.md#rules" }] }],
-  };
-  expect([...sidebarRoutes(sidebar, "/guide/start")]).toEqual(["/guide/start"]);
-  expect([...sidebarRoutes(sidebar, "/guide/advanced/ownership")]).toEqual([
-    "/guide/advanced/ownership",
-  ]);
-  expect([...sidebarRoutes(sidebar, "/reference/core")]).toEqual([]);
 });

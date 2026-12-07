@@ -81,6 +81,25 @@ const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyA
   },
 ];
 
+// The inventory above is the only navigation source, so every page must appear in it exactly once.
+const listed = sections.flatMap(({ pages }) =>
+  pages.flatMap(([route]) => (route.includes("#") ? [] : [route])),
+);
+for (const prefix of ["", "en/"]) {
+  const root = new URL(`../${prefix}`, import.meta.url);
+  const pages = ["", "guide/", "reference/"].flatMap((directory) =>
+    readdirSync(new URL(directory, root))
+      .filter((file) => file.endsWith(".md") && directory + file !== "index.md")
+      .map((file) => directory + file.slice(0, -".md".length)),
+  );
+  const unlisted = pages.filter((page) => !listed.includes(page));
+  const missing = listed.filter((page) => !pages.includes(page));
+  if (unlisted.length || missing.length || new Set(listed).size !== listed.length)
+    throw new Error(
+      `docs/${prefix} navigation must list each page once; unlisted: ${unlisted.join(", ") || "none"}; missing: ${missing.join(", ") || "none"}`,
+    );
+}
+
 function sidebar(locale: Locale): DefaultTheme.SidebarItem[] {
   const prefix = locale === "zh" ? "/" : "/en/";
   return sections.map(({ title, pages }) => ({
