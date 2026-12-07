@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
+import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { Lifetime } from "../src/lifetime/lifetime";
@@ -20,6 +21,40 @@ import {
 const lifetime = () => new Lifetime({ label: "test", report: () => undefined });
 
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
+
+it.each(["publish", "close"] as const)(
+  "finishes returning held leases before delivering a reentrant %s",
+  (action) => {
+    const source = new ControlledReadable(["first", "second"]);
+    const events: string[] = [];
+    using reader: RetainedContributions<string> = retainContributions(
+      {
+        get: () => source.get(),
+        subscribe: (listener) => source.subscribe(listener),
+        retain: (id) => ({
+          value: id,
+          [Symbol.dispose]() {
+            events.push("release " + id);
+            if (id !== "first") return;
+            if (action === "close") reader[Symbol.dispose]();
+            else {
+              source.value = ["latest"];
+              source.notify();
+            }
+          },
+        }),
+      },
+      (offered) => offered.keys(),
+      () => events.push("notify " + reader.get().join(",")),
+    );
+    expect(reader.get()).toEqual(["first", "second"]);
+    source.value = [];
+    source.notify();
+    const releases = ["release first", "release second"];
+    expect(events).toEqual(action === "close" ? releases : [...releases, "notify latest"]);
+    expect(source.subscriptionsDisposed).toBe(action === "close" ? 1 : 0);
+  },
+);
 
 it("keeps the subscription, offered IDs and acquired leases on the same source", () => {
   let notify!: () => void;

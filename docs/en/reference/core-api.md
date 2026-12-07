@@ -18,6 +18,8 @@ A shared reader can call `retainContributions(view, select, onChange)`. Its `Ret
 
 `onChange` runs as the source's snapshot subscriber after the held leases are returned, so it must finish synchronously; the source reports its failures like any subscriber's. Disposing the handle returns all selected leases and releases the source subscription, selector and change callback. A recursive read of a selection in progress is rejected. If the source publishes again or the handle closes during selection, that read throws and returns its temporary leases. Each release is attempted once even if another throws. A single failure is rethrown unchanged. Multiple failures are collected in an `AggregateError`, with the original selection or unsubscribe error first.
 
+If returning the previous selection’s leases triggers more publications, the reader receives one notification after those releases finish. Closing the reader during release withdraws that notification.
+
 A plugin receives a `LifetimeContext` with work and resource registration capabilities. Its `child(label)` returns a `ChildLifetime` the caller may dispose. Only the Engine can stop the entire Instance.
 
 `LifetimeContext.track(start)` calls `start(signal)` synchronously and returns the original Promise, including any operation-specific methods. Shutdown aborts the signal and waits for settlement before releasing ordinary resources. The caller receives operation failures. A native Promise decorated with receipt or retry methods retains its identity. Shutdown joins its actual settlement. Adapt a structural thenable with `Promise.resolve` before tracking it.

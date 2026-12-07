@@ -56,14 +56,22 @@ export function retainContributions<T, Result>(
     onChange,
     selection: undefined,
   };
+  let releaseDepth = 0;
   try {
     const unsubscribe = captured.subscribe<Result | undefined>(() => {
       const previous = binding;
       if (!previous) return;
       binding = { ...previous, selection: undefined };
-      releaseSelection(previous.selection);
-      const { onChange: notify } = previous;
-      return notify();
+      // A lease can publish again or close the reader while other leases are still held.
+      releaseDepth++;
+      try {
+        releaseSelection(previous.selection);
+      } finally {
+        releaseDepth--;
+      }
+      if (releaseDepth) return;
+      const notify = binding?.onChange;
+      return notify?.();
     });
     // Both subscribing and obtaining the disposer can synchronously replace the binding.
     binding.unsubscribe = unsubscribe;
