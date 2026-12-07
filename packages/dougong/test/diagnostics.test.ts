@@ -107,6 +107,38 @@ it("keeps the entries of Installations a borrow does not touch", async () => {
   await host.stop();
 });
 
+it("shares unchanged Lifetime branches across borrows and nested resource changes", async () => {
+  const value = service<number>("diagnostics/tree");
+  let left!: LifetimeContext;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "tree",
+    provides: { value },
+    setup({ lifetime }) {
+      left = lifetime.child("left");
+      lifetime.child("right").child("leaf");
+      return { value: 1 };
+    },
+  });
+  await host.start();
+  const read = () => host.diagnostics.get().installations[0]!.lifetime!;
+  const initial = read();
+  const during = await host.use(value, read);
+  expect(during.foreground).toBe(1);
+  expect(during.children).toBe(initial.children);
+  expect(read().foreground).toBe(0);
+  const leaf = left.child("leaf");
+  leaf.defer(() => undefined);
+  const updated = read();
+  expect(updated.children[0]?.children[0]?.cleanups).toBe(1);
+  expect(initial.children[0]?.children).toEqual([]);
+  expect(updated.children[1]).toBe(initial.children[1]);
+  await leaf[Symbol.asyncDispose]();
+  expect(read().children[0]?.children).toEqual([]);
+  expect(read().children[1]).toBe(initial.children[1]);
+  expect(updated.children[0]?.children).toHaveLength(1);
+});
+
 it("projects a commit that lands between a borrow and the next read", async () => {
   const value = service<number>("diagnostics/unread");
   const host = createHost();

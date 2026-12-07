@@ -99,6 +99,50 @@ export async function benchmarkScopedListeners(scopeCount: number) {
   return await host.use(result, (read) => read());
 }
 
+export async function benchmarkLifetimeDiagnostics(
+  scopes: number,
+  cleanups: number,
+  borrows: number,
+) {
+  await using host = createHost({ name: "benchmark-diagnostics" });
+  const value = service<number>("examples/benchmark/borrow");
+  const change = host.change();
+  change.install("provider", {
+    plugin: definePlugin({
+      name: "examples.benchmark.diagnostics",
+      provides: { value },
+      setup({ lifetime }) {
+        for (let i = 0; i < scopes; i++) lifetime.child("item");
+        for (let i = 0; i < cleanups; i++) lifetime.defer(() => undefined);
+        return { value: 1 };
+      },
+    }),
+  });
+  await host.apply(await host.plan(change));
+  await host.start();
+  const read = () => host.diagnostics.get().installations[0]!.lifetime!;
+  const initial = read();
+  assert.equal(initial.children.length, scopes);
+  assert.ok(initial.cleanups >= cleanups);
+  let notifications = 0;
+  let foreground = 0;
+  using _subscription = host.diagnostics.subscribe(() => {
+    const snapshot = read();
+    assert.equal(snapshot.children.length, scopes);
+    assert.equal(snapshot.cleanups, initial.cleanups);
+    foreground += snapshot.foreground;
+    notifications++;
+  });
+  let total = 0;
+  const elapsed = await measure(async () => {
+    for (let i = 0; i < borrows; i++) total += await host.use(value, (n) => n);
+  });
+  assert.equal(total, borrows);
+  assert.equal(notifications, borrows * 2);
+  assert.equal(foreground, borrows);
+  return elapsed;
+}
+
 export function benchmarkObservedReads(inputCount: number, readCount: number) {
   const inputs = Array.from({ length: inputCount }, () => signal(1));
   const total = computed(() => inputs.reduce((sum, input) => sum + input.get(), 0));

@@ -75,6 +75,27 @@ describe("Lifetime diagnostic projections", () => {
     });
   });
 
+  it("exposes a failed child cleanup to its release observer before it returns", async () => {
+    const readFailures = () => root.snapshot().children[0]!.unresolved;
+    const observed: string[] = [];
+    const root: Lifetime = new Lifetime({
+      label: "root",
+      report() {},
+      releaseFailed() {
+        observed.push(...readFailures().map(({ error }) => error.message));
+      },
+    });
+    const cleanup = root.child("worker").defer(() => {
+      throw new Error("could not release");
+    });
+    const before = readFailures();
+    await expect(cleanup[Symbol.asyncDispose]()).rejects.toThrow("could not release");
+    expect(observed).toEqual(["could not release"]);
+    expect(before).toEqual([]);
+    await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
+    expect(readFailures()).toHaveLength(1);
+  });
+
   it("publishes Host diagnostics from the authoritative Engine without invalidating saved values", async () => {
     const failure = new Error("observer failed");
     const report = vi.fn<(error: unknown) => void>();

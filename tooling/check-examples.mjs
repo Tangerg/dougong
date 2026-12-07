@@ -19,5 +19,6 @@ const benchmark = run("benchmark");
 assert.match(benchmark, /independent topology:/);
 assert.match(benchmark, /dependency chain:/);
 assert.match(benchmark, /child Lifetimes, one listener each:/);
+assert.match(benchmark, /observed borrows with \d+ children and \d+ cleanups:/);
 assert.match(benchmark, /cached reads of \d+ inputs after unrelated writes:/);
 assert.match(benchmark, /updates to one of \d+ contributions:/);

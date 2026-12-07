@@ -74,13 +74,17 @@ interface LifetimeBinding {
   readonly changed: (() => void) | undefined;
 }
 
+const empty = Object.freeze([]);
+
 export class Lifetime {
   static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
   readonly #label: string;
   #cancellation: { readonly signal: AbortSignal; abort?(reason: unknown): void } =
     new AbortController();
   #published = false;
-  #treeSnapshot: LifetimeSnapshot | undefined;
+  #cachedSnapshot: LifetimeSnapshot | undefined;
+  #childSnapshots: LifetimeSnapshot["children"] | undefined = empty;
+  #unresolved: LifetimeSnapshot["unresolved"] | undefined = empty;
   readonly #children = new Set<Lifetime>();
   readonly #cleanups = new Set<CleanupRecord>();
   readonly #interrupts = new Set<CleanupRecord>();
@@ -185,24 +189,34 @@ export class Lifetime {
     return false;
   }
 
-  // Every change in the tree reaches the root through #changed, so the root's projection stays
-  // valid until then. Diagnostics read it after each borrow, so rebuilding it would cost O(tree).
   snapshot(): LifetimeSnapshot {
-    if (this === this.#root) return (this.#treeSnapshot ??= this.#projectTree());
-    return this.#projectTree();
+    if (this.#cachedSnapshot) return this.#cachedSnapshot;
+    const pending: Lifetime[] = [this];
+    for (const scope of pending) {
+      if (scope.#childSnapshots) continue;
+      for (const child of scope.#children) if (!child.#cachedSnapshot) pending.push(child);
+    }
+    for (const scope of pending.reverse()) {
+      const children = (scope.#childSnapshots ??= Object.freeze(
+        Array.from(scope.#children, (child) => child.#cachedSnapshot!),
+      ));
+      scope.#cachedSnapshot = Object.freeze({
+        label: scope.#label,
+        phase: scope.#phase,
+        cleanups: scope.#cleanups.size,
+        interrupts: scope.#interrupts.size,
+        tasks: scope.#tasks.size,
+        acquisitions: scope.#acquisitions.size,
+        publications: scope.#publications.size,
+        foreground: scope.#foreground.size,
+        unresolved: (scope.#unresolved ??= scope.#projectUnresolved()),
+        children,
+      });
+    }
+    return this.#cachedSnapshot!;
   }
 
-  #projectTree(): LifetimeSnapshot {
-    const snapshots = new Map<Lifetime, LifetimeSnapshot>();
-    for (const scope of [...this.#tree()].reverse())
-      snapshots.set(
-        scope,
-        scope.#snapshot([...scope.#children].map((child) => snapshots.get(child)!)),
-      );
-    return snapshots.get(this)!;
-  }
-
-  #snapshot(children: LifetimeSnapshot[]): LifetimeSnapshot {
+  #projectUnresolved(): LifetimeSnapshot["unresolved"] {
     const unresolved: UnresolvedObligation[] = [];
     const add = (
       id: number,
@@ -218,18 +232,7 @@ export class Lifetime {
     if (this.#timeoutFailure) {
       unresolved.push(Object.freeze({ kind: "shutdown", error: this.#timeoutFailure }));
     }
-    return Object.freeze({
-      label: this.#label,
-      phase: this.#phase,
-      cleanups: this.#cleanups.size,
-      interrupts: this.#interrupts.size,
-      tasks: this.#tasks.size,
-      acquisitions: this.#acquisitions.size,
-      publications: this.#publications.size,
-      foreground: this.#foreground.size,
-      unresolved: Object.freeze(unresolved),
-      children: Object.freeze(children),
-    });
+    return Object.freeze(unresolved);
   }
 
   use<T extends Resource>(resource: T): T {
@@ -272,7 +275,7 @@ export class Lifetime {
       this,
     );
     this.#children.add(child);
-    this.#changed();
+    this.#childrenChanged();
     const handle = child.#context({ [asyncDisposeSymbol]: child.stop.bind(child) });
     child.#handle = handle;
     return handle;
@@ -422,8 +425,12 @@ export class Lifetime {
   }
 
   block() {
-    for (const scope of this.#tree()) if (scope.#phase === "active") scope.#phase = "sealed";
-    this.#root.#treeSnapshot = undefined;
+    for (const scope of this.#tree()) {
+      if (scope.#phase === "active") {
+        scope.#phase = "sealed";
+        scope.#invalidateSnapshot();
+      }
+    }
   }
 
   // Cancels the tree's work without beginning shutdown. Engine cancels the unpublished candidates of
@@ -479,7 +486,7 @@ export class Lifetime {
 
   #beginShutdown(errors: unknown[]) {
     this.#phase = "disposing";
-    this.#root.#treeSnapshot = undefined;
+    this.#invalidateSnapshot();
     void Promise.resolve()
       .then(() => this.#finishShutdown(errors))
       .then(this.#settlement.resolve, this.#settlement.reject);
@@ -498,7 +505,6 @@ export class Lifetime {
       );
       this.#phase = "quarantined";
       this.#timeoutFailure = RecordedFailure.capture(failure);
-      this.#root.#treeSnapshot = undefined;
       batchSnapshotNotifications(() => {
         this.#notifyReleaseFailure(failure, "shutdown");
         this.#changed();
@@ -542,7 +548,10 @@ export class Lifetime {
         }
       }
     }
-    this.#timeoutFailure = undefined;
+    if (this.#timeoutFailure) {
+      this.#timeoutFailure = undefined;
+      this.#unresolved = undefined;
+    }
     if (errors.length) {
       this.#phase = "quarantined";
       this.#changed();
@@ -554,9 +563,11 @@ export class Lifetime {
     this.#cancellation = { signal: AbortSignal.abort(createDisposalReason()) };
     const binding = this.#binding!;
     this.#binding = undefined;
-    if (binding.parent) binding.parent.#children.delete(this);
-    binding.root.#treeSnapshot = undefined;
-    binding.changed?.();
+    this.#cachedSnapshot = undefined;
+    if (binding.parent) {
+      binding.parent.#children.delete(this);
+      binding.parent.#childrenChanged();
+    } else binding.changed?.();
   }
 
   #withdraw() {
@@ -580,8 +591,24 @@ export class Lifetime {
     return record;
   }
 
+  // Invalidate each materialized ancestor once. A local count change preserves this scope's
+  // children, while its parent must drop the array that contains the old snapshot.
+  #invalidateSnapshot() {
+    let scope: Lifetime | undefined = this;
+    while (scope && scope.#cachedSnapshot) {
+      scope.#cachedSnapshot = undefined;
+      scope = scope.#binding?.parent;
+      if (scope) scope.#childSnapshots = undefined;
+    }
+  }
+
+  #childrenChanged() {
+    this.#childSnapshots = undefined;
+    this.#changed();
+  }
+
   #changed() {
-    this.#root.#treeSnapshot = undefined;
+    this.#invalidateSnapshot();
     this.#binding?.changed?.();
   }
 
@@ -592,6 +619,8 @@ export class Lifetime {
   }
 
   #notifyReleaseFailure(error: unknown, kind: ObligationKind) {
+    this.#unresolved = undefined;
+    this.#invalidateSnapshot();
     this.#binding?.releaseFailed?.(Object.freeze({ owner: this, kind, error }));
   }
 

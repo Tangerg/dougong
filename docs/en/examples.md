@@ -9,6 +9,7 @@ All examples live in root-level `examples/src` and consume public package entryp
 
 - Compare startup for independent plugins and a dependency chain, then measure bulk start, stop and Platform activation.
 - Register one listener in each child Lifetime, emit an event and check the delivery count.
+- Borrow a Service with Host diagnostics subscribed. Compare an idle provider with one holding 10,000 cleanups or 1,600 child scopes, and check both notifications for each borrow.
 - Read a computed value with many inputs after each unrelated write, then change one input and check the subscriber result.
 - Repeatedly update one contribution in a large extension point and check the notification count, final value and snapshot ID order.
 

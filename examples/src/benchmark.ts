@@ -1,5 +1,6 @@
 import {
   benchmarkContributionUpdates,
+  benchmarkLifetimeDiagnostics,
   benchmarkObservedReads,
   benchmarkScale,
   benchmarkScopedListeners,
@@ -20,6 +21,18 @@ console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} 
 const scopes = 4000;
 const registration = await benchmarkScopedListeners(scopes);
 console.log(`${scopes} child Lifetimes, one listener each: ${registration.toFixed(2)} ms`);
+
+const borrows = 600;
+for (const [children, cleanups] of [
+  [0, 0],
+  [0, 10000],
+  [1600, 0],
+] as const) {
+  const elapsed = await benchmarkLifetimeDiagnostics(children, cleanups, borrows);
+  console.log(
+    `${borrows} observed borrows with ${children} children and ${cleanups} cleanups: ${elapsed.toFixed(2)} ms`,
+  );
+}
 
 const inputs = 2000;
 const reads = 20000;
