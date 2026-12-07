@@ -1,6 +1,5 @@
 import type { Readable } from "./readable.js";
 import { assertListener } from "./protocol.js";
-import { disposeSymbol } from "./disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
 import { NotificationQueue, type NotificationSubscription } from "./notification-queue.js";
 
@@ -27,50 +26,25 @@ export interface Signal<T> extends ReadonlySignal<T> {
 type Listener = () => void;
 type ReactiveNode = {
   readonly version: number;
-  attach(dependent: ComputedNode<unknown>): void;
-  detach(dependent: ComputedNode<unknown>): void;
+  readonly dependents: Set<ComputedNode<unknown>>;
 };
+
+interface Dependency {
+  readonly source: ReactiveNode;
+  version: number;
+}
 
 // Synchronous collection avoids adding tracking context to every read; restore it before the calculation returns.
 // A write is the only event that can invalidate a pure calculation, even when its graph is unobserved.
 let writeVersion = 0;
 const observers = new NotificationQueue("Reactive");
 let activeSources: Set<ReactiveNode> | undefined;
-// The active read path, outermost first. Each node on it names the inputs it is validating or collecting.
+// Each frame validates cached inputs in read order until the calculation needs to run again.
 const readPath: ComputedNode<unknown>[] = [];
-// Invalidation is internal and cannot fail. Forwarding it breadth-first keeps a long chain off the stack.
-const invalidated: ComputedNode<unknown>[] = [];
-let invalidating = false;
 
-function publish(
-  subscribers: ReadonlySet<NotificationSubscription>,
-  dependents: ReadonlySet<ComputedNode<unknown>>,
-) {
-  // Capture membership at the write, even inside a batch. Observers may run only after
-  // the complete dependency graph has seen the invalidation.
-  for (const subscription of subscribers) subscription.enqueue();
-  for (const dependent of dependents) invalidated.push(dependent);
-  if (invalidating) return;
-  if (invalidated.length) {
-    invalidating = true;
-    for (let index = 0; index < invalidated.length; index++) invalidated[index]!.invalidate();
-    invalidated.length = 0;
-    invalidating = false;
-  }
-  observers.flush();
-}
-
-function subscribeObserver(
-  subscribers: Set<NotificationSubscription>,
-  listener: Listener,
-  onEmpty?: () => void,
-): Disposable {
+function captureListener(listener: Listener): Listener {
   assertListener(listener);
-  return observers.subscribe(
-    subscribers,
-    () => assertSynchronous(listener(), "Signal subscribers must be synchronous"),
-    onEmpty,
-  );
+  return () => assertSynchronous(listener(), "Signal subscribers must be synchronous");
 }
 
 export function batch<T>(callback: () => SynchronousResult<T>): T {
@@ -89,7 +63,7 @@ export function computed<T>(calculate: () => SynchronousResult<T>): ReadonlySign
 
 class SignalNode<T> implements ReactiveNode {
   readonly #subscribers = new Set<NotificationSubscription>();
-  readonly #dependents = new Set<ComputedNode<unknown>>();
+  readonly dependents = new Set<ComputedNode<unknown>>();
   #value: T;
   #version = 0;
   readonly view: Signal<T>;
@@ -102,20 +76,13 @@ class SignalNode<T> implements ReactiveNode {
         return this.#value;
       },
       set: (value: T) => this.#set(value),
-      subscribe: (listener: Listener) => subscribeObserver(this.#subscribers, listener),
+      subscribe: (listener: Listener) =>
+        observers.subscribe(this.#subscribers, captureListener(listener)),
     } satisfies Omit<Signal<T>, typeof dougongSignal>) as Signal<T>;
   }
 
   get version() {
     return this.#version;
-  }
-
-  attach(dependent: ComputedNode<unknown>) {
-    this.#dependents.add(dependent);
-  }
-
-  detach(dependent: ComputedNode<unknown>) {
-    this.#dependents.delete(dependent);
   }
 
   #set(value: T) {
@@ -125,7 +92,12 @@ class SignalNode<T> implements ReactiveNode {
     if (Object.is(this.#value, value)) return;
     this.#value = value;
     this.#version = ++writeVersion;
-    publish(this.#subscribers, this.#dependents);
+    for (const subscription of this.#subscribers) subscription.enqueue();
+    if (this.dependents.size) {
+      const pending = [...this.dependents];
+      for (const node of pending) node.invalidate(pending);
+    }
+    observers.flush();
   }
 }
 
@@ -144,10 +116,10 @@ export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {
 class ComputedNode<T> implements ReactiveNode {
   readonly #calculate: () => T;
   readonly #subscribers = new Set<NotificationSubscription>();
-  readonly #dependents = new Set<ComputedNode<unknown>>();
-  // Each source maps to the version this calculation last read.
-  readonly #dependencies = new Map<ReactiveNode, number>();
-  #reading: ReadonlyMap<ReactiveNode, number> | ReadonlySet<ReactiveNode> | undefined;
+  readonly dependents = new Set<ComputedNode<unknown>>();
+  #dependencies: Dependency[] = [];
+  #inputIndex = -1;
+  #collecting: ReadonlySet<ReactiveNode> | undefined;
   #result: Outcome<T> | undefined;
   #checkedAt = -1;
   #invalidatedAt = -1;
@@ -168,39 +140,72 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   get #observed() {
-    return this.#subscribers.size > 0 || this.#dependents.size > 0;
+    return this.#subscribers.size > 0 || this.dependents.size > 0;
   }
 
-  refresh() {
-    if (this.#reading) {
+  get #current() {
+    return (
+      this.#checkedAt === writeVersion || (this.#observed && this.#invalidatedAt <= this.#checkedAt)
+    );
+  }
+
+  #refresh() {
+    if (this.#inputIndex >= 0) {
       if (activeSources) this.#collectCycleInputs(activeSources);
       throw new TypeError("Circular computed signal");
     }
-    this.#reading = this.#dependencies;
-    readPath.push(this);
+    if (this.#current) return;
+    const depth = readPath.length;
+    this.#beginRead();
     try {
-      this.#refresh();
+      while (readPath.length > depth) {
+        const node = readPath[readPath.length - 1]!;
+        const input = node.#dependencies[node.#inputIndex];
+        if (input) {
+          const { source, version } = input;
+          const computed = source instanceof ComputedNode ? source : undefined;
+          // A cached edge into this path may have disappeared. Evaluate the actual branch.
+          if (!computed || computed.#inputIndex < 0) {
+            if (computed && !computed.#current) {
+              computed.#beginRead();
+              continue;
+            }
+            if (source.version === version) {
+              node.#inputIndex++;
+              continue;
+            }
+          }
+        }
+        if (input || !node.#result) node.#recalculate();
+        node.#checkedAt = writeVersion;
+        node.#inputIndex = -1;
+        readPath.pop();
+      }
     } finally {
-      readPath.pop();
-      this.#reading = undefined;
+      while (readPath.length > depth) readPath.pop()!.#inputIndex = -1;
     }
+  }
+
+  #beginRead() {
+    this.#inputIndex = 0;
+    readPath.push(this);
   }
 
   // A back edge cannot be subscribed to. Track the writable inputs that can break the cycle,
   // including cached edges that were being validated before a calculation read back into them.
   #collectCycleInputs(sources: Set<ReactiveNode>) {
-    const inputs = new Set<ReactiveNode>();
-    for (const node of readPath.slice(readPath.indexOf(this)))
-      for (const input of node.#reading!.keys()) inputs.add(input);
+    const inputs = new Set<ReactiveNode>(readPath.slice(readPath.indexOf(this)));
     for (const input of inputs) {
       if (input instanceof ComputedNode) {
-        for (const source of input.#dependencies.keys()) inputs.add(source);
+        const reading = input.#collecting;
+        if (reading) for (const source of reading) inputs.add(source);
+        else for (const { source } of input.#dependencies) inputs.add(source);
       } else sources.add(input);
     }
   }
 
   #get() {
-    this.refresh();
+    this.#refresh();
     // Failed calculations still create dependencies; circular refresh must fail before adding a back edge.
     activeSources?.add(this);
     return this.#readResult();
@@ -213,89 +218,57 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   #subscribe(listener: Listener): Disposable {
-    const wasUnobserved = !this.#observed;
-    const subscription = subscribeObserver(this.#subscribers, listener, () => this.#release());
-    try {
-      this.refresh();
-      this.#readResult();
-      if (wasUnobserved) this.#attachDependencies();
-    } catch (error) {
-      subscription[disposeSymbol]();
-      throw error;
-    }
-    return subscription;
+    const notify = captureListener(listener);
+    this.#refresh();
+    this.#readResult();
+    if (!this.#observed) this.#observeSources(true);
+    return observers.subscribe(this.#subscribers, notify, () => {
+      if (!this.#observed) this.#observeSources(false);
+    });
   }
 
-  // The first dependent makes this node observed, so its own sources must be validated and attached.
-  attach(dependent: ComputedNode<unknown>) {
-    const wasUnobserved = !this.#observed;
-    this.#dependents.add(dependent);
-    if (!wasUnobserved) return;
-    try {
-      this.refresh();
-      this.#attachDependencies();
-    } catch (error) {
-      this.detach(dependent);
-      throw error;
-    }
-  }
-
-  detach(dependent: ComputedNode<unknown>) {
-    if (this.#dependents.delete(dependent)) this.#release();
-  }
-
-  invalidate() {
+  invalidate(pending: ComputedNode<unknown>[]) {
     // A diamond shares one publication, but an unread cache must still forward later writes.
     if (this.#invalidatedAt === writeVersion) return;
     this.#invalidatedAt = writeVersion;
-    publish(this.#subscribers, this.#dependents);
+    for (const subscription of this.#subscribers) subscription.enqueue();
+    for (const dependent of this.dependents) pending.push(dependent);
   }
 
-  #release() {
-    if (this.#observed) return;
-    for (const node of this.#dependencies.keys()) node.detach(this);
+  // The current read established the source graph. Only a first or last observer changes
+  // which upstream nodes need to receive invalidations.
+  #observeSources(observe: boolean, source?: ReactiveNode) {
+    const pending: ComputedNode<unknown>[] = [];
+    const update = (consumer: ComputedNode<unknown>, source: ReactiveNode) => {
+      if (observe) {
+        if (source instanceof ComputedNode && !source.#observed) pending.push(source);
+        source.dependents.add(consumer);
+      } else if (
+        source.dependents.delete(consumer) &&
+        source instanceof ComputedNode &&
+        !source.#observed
+      ) {
+        pending.push(source);
+      }
+    };
+    if (source) update(this, source);
+    else pending.push(this);
+    for (const node of pending) for (const { source } of node.#dependencies) update(node, source);
   }
 
-  #attachDependencies() {
-    for (const node of this.#dependencies.keys()) node.attach(this);
-  }
-
-  #refresh() {
+  #recalculate() {
     const current = this.#result;
-    if (
-      current &&
-      this.#invalidatedAt <= this.#checkedAt &&
-      (this.#checkedAt === writeVersion || !this.#dependenciesChanged())
-    ) {
-      this.#checkedAt = writeVersion;
-      return;
-    }
-
     const sources = new Set<ReactiveNode>();
     const next = this.#evaluate(sources);
     this.#reconcileDependencies(sources);
 
     if (!current || !sameOutcome(current, next)) this.#version++;
     this.#result = next;
-    this.#checkedAt = writeVersion;
-    if (this.#observed) this.#attachDependencies();
-  }
-
-  #dependenciesChanged() {
-    for (const [node, version] of this.#dependencies) {
-      // An old edge may now be cyclic. Reevaluate the actual branch before recording a failure.
-      if (node instanceof ComputedNode) {
-        if (node.#reading) return true;
-        node.refresh();
-      }
-      if (version !== node.version) return true;
-    }
-    return this.#invalidatedAt > this.#checkedAt;
   }
 
   #evaluate(sources: Set<ReactiveNode>): Outcome<T> {
     const previous = activeSources;
-    this.#reading = sources;
+    this.#collecting = sources;
     activeSources = sources;
 
     try {
@@ -307,16 +280,29 @@ class ComputedNode<T> implements ReactiveNode {
       return { outcome: "error", error };
     } finally {
       activeSources = previous;
+      this.#collecting = undefined;
     }
   }
 
   #reconcileDependencies(sources: ReadonlySet<ReactiveNode>) {
-    // Track dependencies on failure too so later source changes can recover the calculation.
-    for (const node of this.#dependencies.keys()) {
-      if (sources.has(node)) continue;
-      node.detach(this);
-      this.#dependencies.delete(node);
+    if (sources.size === this.#dependencies.length) {
+      let index = 0;
+      for (const source of sources) {
+        const previous = this.#dependencies[index]!;
+        if (previous.source !== source) break;
+        previous.version = source.version;
+        index++;
+      }
+      if (index === sources.size) return;
     }
-    for (const node of sources) this.#dependencies.set(node, node.version);
+    if (this.#observed) {
+      for (const { source } of this.#dependencies) {
+        if (!sources.has(source)) this.#observeSources(false, source);
+      }
+      for (const source of sources) {
+        if (!source.dependents.has(this)) this.#observeSources(true, source);
+      }
+    }
+    this.#dependencies = Array.from(sources, (source) => ({ source, version: source.version }));
   }
 }

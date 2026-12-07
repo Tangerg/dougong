@@ -289,26 +289,48 @@ describe("computed", () => {
     expect(doubled.get()).toBe(6);
   });
 
-  it("stops an unobserved chain when a dependency recomputes to an equal value", () => {
-    const value = signal(1);
-    const parity = vi.fn<() => number>(() => value.get() % 2);
-    const oddness = computed(parity);
-    const label = vi.fn<() => string>(() => `parity:${oddness.get()}`);
-    const described = computed(label);
+  it.each([false, true])(
+    "reuses a result when an input computes an equal value (observed: %s)",
+    (observed) => {
+      const value = signal(1);
+      const parity = vi.fn<() => number>(() => value.get() % 2);
+      const oddness = computed(parity);
+      const label = vi.fn<() => string>(() => `parity:${oddness.get()}`);
+      const described = computed(label);
+      using _subscription = observed ? described.subscribe(() => {}) : undefined;
 
-    expect(described.get()).toBe("parity:1");
-    expect(parity).toHaveBeenCalledTimes(1);
-    expect(label).toHaveBeenCalledTimes(1);
+      expect(described.get()).toBe("parity:1");
+      expect(parity).toHaveBeenCalledTimes(1);
+      expect(label).toHaveBeenCalledTimes(1);
 
-    value.set(3);
+      value.set(3);
 
-    expect(described.get()).toBe("parity:1");
-    expect(parity).toHaveBeenCalledTimes(2);
-    expect(label).toHaveBeenCalledTimes(1);
+      expect(described.get()).toBe("parity:1");
+      expect(parity).toHaveBeenCalledTimes(2);
+      expect(label).toHaveBeenCalledTimes(1);
 
-    value.set(2);
-    expect(described.get()).toBe("parity:0");
-    expect(label).toHaveBeenCalledTimes(2);
+      value.set(2);
+      expect(described.get()).toBe("parity:0");
+      expect(label).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("subscribes, refreshes and releases a deep cached chain", () => {
+    const input = signal(0);
+    const depth = 6000;
+    let tip: ReadonlySignal<number> = input;
+    for (let index = 0; index < depth; index++) {
+      const previous = tip;
+      tip = computed(() => previous.get() + 1);
+      tip.get();
+    }
+    const seen: number[] = [];
+    const subscription = tip.subscribe(() => seen.push(tip.get()));
+    input.set(1);
+    subscription[Symbol.dispose]();
+    input.set(2);
+    expect(tip.get()).toBe(depth + 2);
+    expect(seen).toEqual([depth + 1]);
   });
 });
 
@@ -620,6 +642,28 @@ it("rechecks a cached branch that becomes cyclic during dependency validation", 
   expect(() => left.get()).toThrow("Circular computed signal");
   linkRight.set(false);
   expect(left.get()).toBe(2);
+});
+
+it("drops inputs from the branch that preceded a cached cycle", () => {
+  const cyclic = signal(false);
+  const value = signal(1);
+  const left: ReadonlySignal<number> = computed(() => (cyclic.get() ? right.get() : value.get()));
+  const right = computed(() => left.get() + 1);
+  expect(right.get()).toBe(2);
+  cyclic.set(true);
+  const safe = computed(() => {
+    try {
+      return right.get();
+    } catch {
+      return 0;
+    }
+  });
+  const seen: number[] = [];
+  using _subscription = safe.subscribe(() => seen.push(safe.get()));
+  expect(safe.get()).toBe(0);
+  value.set(2);
+  cyclic.set(false);
+  expect(seen).toEqual([3]);
 });
 
 it("delivers each publication to computed subscribers even when they defer reading", () => {

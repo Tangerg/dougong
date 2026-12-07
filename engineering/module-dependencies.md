@@ -33,4 +33,4 @@
 | `reactive/protocol` | `reactive/disposal-runtime` |
 | `reactive/public` | `reactive/bridge`、`reactive/disposal-runtime`、`reactive/observe`、`reactive/readable`、`reactive/signals` |
 | `reactive/readable` | `reactive/async-result`、`reactive/disposal-runtime` |
-| `reactive/signals` | `reactive/async-result`、`reactive/disposal-runtime`、`reactive/notification-queue`、`reactive/protocol`、`reactive/readable` |
+| `reactive/signals` | `reactive/async-result`、`reactive/notification-queue`、`reactive/protocol`、`reactive/readable` |
