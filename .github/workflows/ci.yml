@@ -38,6 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.runtimes.outputs.playwright }}-noble
+      # The runner mounts its home and workspace as this user. Firefox requires matching ownership.
+      options: --user pwuser
     timeout-minutes: 15
     env:
       # CI runs full verification directly; local Git hooks would repeat its checks.
