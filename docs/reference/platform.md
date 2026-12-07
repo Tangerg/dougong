@@ -21,7 +21,7 @@ Catalog 在添加 Artifact 时生成冻结的 `artifact.origin`，包含 `kind`�
 | `activate(target, { remove, signal })` | 准入、加载并编译为一笔 Core Plan |
 | `[Symbol.asyncDispose]()` | 取消待完成激活并移除该 Platform 拥有的执行 |
 
-`PlatformOptions.id` 区分同一 Host 中的交付命名空间。可选 `group` 必须已提交并属于给定 Host。应用代码通过 `PlatformOptions.apiVersion` 提供应用 API 版本，Platform 捕获该版本并校验 `Manifest.apiVersion` 声明的兼容范围。Host 是 Core 的执行边界。
+`PlatformOptions.id` 区分同一 Host 中的交付命名空间。可选 `group` 必须已提交并属于给定 Host。应用代码通过 `PlatformOptions.apiVersion` 提供应用 API 版本，Platform 捕获该版本并校验 `Manifest.apiVersion` 声明的兼容范围。`PlatformOptions.host` 是 `createHost()` 创建的 Core Host，激活与释放都通过它提交。
 
 Platform 在创建时捕获独立的 `load` 和 `authorize` 函数。两个准入阶段调用同一授权函数。应用可在闭包内读取当前策略。若适配器依赖 `this`，创建 Platform 时传入已绑定的方法。
 
@@ -44,8 +44,6 @@ Catalog 的 `add`、`remove` 只在 Platform 为 `active` 时接纳。进入 `di
 Platform 在登记激活操作时组合调用方信号与操作自己的信号，然后发布激活快照。观察者可以在发布期间撤回请求或关闭 Platform。首个取消来源提供拒绝原因，操作在加载前结束，并完成关闭流程等待的回执。
 
 通过 `registration.snapshot` 或 `platform.diagnostics.get().registrations[name]` 读取同一份冻结快照。移除注册后，两处均返回 `undefined`。此前保存的快照保留当时的状态、错误及原因。
-
-Platform 在构造时绑定 Host 的 `change`、`plan`、`apply`、`group`，并从同一个 `host.diagnostics` 绑定 `version` 和 `subscribe`。自定义适配器应持续提供该 Host 的实时 `status` 和 `stateRevision`。激活与释放均使用这条连接。
 
 诊断的 `registrations` 是按名称索引的冻结记录。通过 `snapshot.registrations[name]` 读取，名称不存在时返回 `undefined`。通过 `Object.values(snapshot.registrations)` 枚举。该记录没有原型，允许名称 `__proto__`。
 

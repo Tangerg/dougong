@@ -21,7 +21,7 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 | `activate(target, { remove, signal })` | Admits, loads and compiles one Core Plan |
 | `[Symbol.asyncDispose]()` | Cancels pending activation and removes execution owned by this Platform |
 
-`PlatformOptions.id` distinguishes delivery namespaces in a shared Host. Optional `group` must already be committed in the given Host. Application code supplies the application API version through `PlatformOptions.apiVersion`. Platform captures that version and checks the compatibility range declared by `Manifest.apiVersion`. Host is the Core execution boundary.
+`PlatformOptions.id` distinguishes delivery namespaces in a shared Host. Optional `group` must already be committed in the given Host. Application code supplies the application API version through `PlatformOptions.apiVersion`. Platform captures that version and checks the compatibility range declared by `Manifest.apiVersion`. `PlatformOptions.host` is the Core Host created by `createHost()`; activation and disposal commit through it.
 
 Platform captures the standalone `load` and `authorize` callbacks at construction. Both admission phases use the same callback. Application code can read the current policy in its closure. Bind methods that require a receiver before passing them to Platform.
 
@@ -44,8 +44,6 @@ Catalog accepts `add` and `remove` while Platform is `active`. During `disposing
 Platform composes the caller and operation signals when it registers an activation, then publishes the activation snapshot. An observer can withdraw the request or dispose of Platform during publication. The first cancellation supplies the rejection reason. The operation ends before loading and settles the receipt awaited by disposal.
 
 Read one immutable projection through `registration.snapshot` or `platform.diagnostics.get().registrations[name]`. Both return the same object for the current state and return `undefined` after removal. Earlier snapshots keep their values, including a recorded failure and its causes.
-
-At construction Platform binds the Host's `change`, `plan`, `apply` and `group` methods and the diagnostic view's `version` and `subscribe` methods. A custom adapter supplies live `status` and `stateRevision` readings for that Host. Activation and disposal use the same connection.
 
 The frozen `registrations` record indexes diagnostics by name. Read `snapshot.registrations[name]` or enumerate `Object.values(snapshot.registrations)`. The record has a null prototype and accepts names such as `__proto__`. An absent name yields `undefined`.
 

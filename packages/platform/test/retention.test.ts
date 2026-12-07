@@ -2,54 +2,7 @@ import { expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { createHost, definePlugin } from "dougong";
 import { createPlatform } from "../src";
-import { select, withDiagnosticsSubscription } from "./fixtures";
-
-it("detaches terminal capabilities after failed withdrawal while the Host retains its listener", async () => {
-  const host = createHost();
-  const failure = new Error("withdrawal failed before releasing its source subscription");
-  let subscription: Disposable | undefined;
-  let withdrawal: WeakRef<Disposable>;
-  const observed = withDiagnosticsSubscription(host, (listener) => {
-    subscription = host.diagnostics.subscribe(listener);
-    const handle = {
-      [Symbol.dispose]() {
-        throw failure;
-      },
-    };
-    withdrawal = new WeakRef(handle);
-    return handle;
-  });
-  async function rejectDisposal() {
-    const load = () => definePlugin({ name: "sample", setup() {} });
-    const authorize = () => {};
-    const platform = createPlatform({
-      id: "failed-withdrawal",
-      host: observed,
-      apiVersion: "1.0.0",
-      load,
-      authorize,
-    });
-    await expect(platform[Symbol.asyncDispose]()).rejects.toBe(failure);
-    return {
-      view: platform.diagnostics,
-      references: {
-        platform: new WeakRef(platform),
-        load: new WeakRef(load),
-        authorize: new WeakRef(authorize),
-        withdrawal,
-      },
-    };
-  }
-  try {
-    const { view, references } = await rejectDisposal();
-    await expectCollected(references);
-    expect(view.get().status).toBe("disposed");
-    await host.start();
-  } finally {
-    subscription?.[Symbol.dispose]();
-    await host.stop();
-  }
-});
+import { select } from "./fixtures";
 
 it("detaches terminal handles, diagnostic views and historical failures from live capabilities", async () => {
   const fixture = await createDetachedViews();

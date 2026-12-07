@@ -24,9 +24,13 @@ describe("Platform lifecycle", () => {
     const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
     const registration = await select(platform, "sample", "sample");
     const view = platform.diagnostics;
+    const notifications: string[] = [];
+    using _subscription = view.subscribe(() => notifications.push(view.get().status));
     await host.start();
     await platform.activate([registration]);
+    notifications.length = 0;
     await platform[Symbol.asyncDispose]();
+    expect([...new Set(notifications)]).toEqual(["disposing", "disposed"]);
     expect(view.get().status).toBe("disposed");
     expect(view.get().registrations).toEqual({});
     expect(registration.name).toBe("sample");
@@ -344,11 +348,8 @@ describe("Platform lifecycle", () => {
     null,
     { unknown: true },
     { id: "" },
-    { host: {} },
-    { host: { ...createHost(), group: undefined } },
     { load: {} },
     { authorize: {} },
-    { host: { ...createHost(), reportError: undefined } },
     { onError: () => {} },
   ])("validates Platform constructor capabilities", (override) => {
     const options = {

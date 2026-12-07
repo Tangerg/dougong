@@ -1,48 +1,33 @@
-import type { Host } from "dougong";
-import { captureSynchronousDisposer } from "dougong/advanced";
+import { disposeSymbol, type Host } from "dougong";
+
+interface ObservationBinding {
+  readonly diagnostics: Host["diagnostics"];
+  readonly changed: () => void;
+  revision: number;
+}
 
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
 export class HostObservation {
-  #synchronize: (() => void) | undefined;
-  #unsubscribe: (() => void) | undefined;
+  #binding: ObservationBinding | undefined;
+  readonly #subscription: Disposable;
 
-  constructor(source: Host["diagnostics"], changed: () => void) {
-    const version = source?.version;
-    const subscribe = source?.subscribe;
-    if (typeof version !== "function" || typeof subscribe !== "function")
-      throw new TypeError("Platform host diagnostics must implement version and subscribe");
-    let previous = Reflect.apply(version, source, []);
-    this.#synchronize = () => {
-      const current = Reflect.apply(version, source, []);
-      // A foreign version reader can reenter synchronization or close the binding.
-      if (!this.#synchronize || current <= previous) return;
-      const before = previous;
-      previous = current;
-      try {
-        changed();
-      } catch (error) {
-        if (previous === current) previous = before;
-        throw error;
-      }
-    };
-    try {
-      this.#unsubscribe = captureSynchronousDisposer(
-        Reflect.apply(subscribe, source, [this.synchronize]),
-        "Host.diagnostics.subscribe() must return a Disposable",
-      );
-    } catch (error) {
-      this.#synchronize = undefined;
-      throw error;
-    }
+  constructor(diagnostics: Host["diagnostics"], changed: () => void) {
+    this.#binding = { diagnostics, changed, revision: diagnostics.version() };
+    this.#subscription = diagnostics.subscribe(this.synchronize);
     Object.freeze(this);
   }
 
-  readonly synchronize = () => this.#synchronize?.();
+  readonly synchronize = () => {
+    const binding = this.#binding;
+    if (!binding) return;
+    const revision = binding.diagnostics.version();
+    if (revision <= binding.revision) return;
+    binding.revision = revision;
+    binding.changed();
+  };
 
   close() {
-    this.#synchronize = undefined;
-    const unsubscribe = this.#unsubscribe;
-    this.#unsubscribe = undefined;
-    unsubscribe?.();
+    this.#binding = undefined;
+    this.#subscription[disposeSymbol]();
   }
 }
