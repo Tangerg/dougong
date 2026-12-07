@@ -73,6 +73,12 @@ async function verifySynchronousResults() {
     assert(foreignWindow, "Browser consumer could not create a separate Promise realm");
     for (const PromiseConstructor of [Promise, foreignWindow.window.Promise]) {
       const pending = PromiseConstructor.withResolvers<void>();
+      // oxlint-disable-next-line unicorn/no-thenable -- An SDK decoration must not intercept native settlement.
+      Object.defineProperty(pending.promise, "then", {
+        get() {
+          throw new Error("Read SDK then");
+        },
+      });
       assertComputedRejectsAsync(pending.promise);
       pending.reject(new Error("Asynchronous calculation rejection"));
     }

@@ -25,10 +25,29 @@ export async function runDeferred<T>(operation: () => T): Promise<Awaited<T>> {
   return await operation();
 }
 
-export function assertSynchronous(value: unknown, message: string): void {
-  if (value === null || (typeof value !== "object" && typeof value !== "function")) return;
+// Avoid a brand-check exception for ordinary data. Membership is only a hint: a Proxy can
+// reject reflection and still expose a valid value through its getter.
+function mayHaveThen(value: object) {
+  try {
+    return "then" in value;
+  } catch {
+    return true;
+  }
+}
+
+export function observeCompletion(value: unknown, settled: () => void): boolean {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return false;
+  // Native settlement also works for foreign Promises and bypasses SDK decorations.
+  if (mayHaveThen(value)) {
+    try {
+      onPromiseSettlement(value as Promise<unknown>, settled, settled);
+      return true;
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+  }
   const then = (value as { readonly then?: unknown }).then;
-  if (typeof then !== "function") return;
+  if (typeof then !== "function") return false;
   // Adopt the method we inspected. A second property read can expose a different outcome.
   void Promise.resolve()
     .then(
@@ -37,6 +56,12 @@ export function assertSynchronous(value: unknown, message: string): void {
           Reflect.apply(then, value, [resolve, reject]);
         }),
     )
-    .catch(() => undefined);
-  throw new TypeError(message);
+    .then(settled, settled);
+  return true;
+}
+
+const ignoreSettlement = () => {};
+
+export function assertSynchronous(value: unknown, message: string): void {
+  if (observeCompletion(value, ignoreSettlement)) throw new TypeError(message);
 }

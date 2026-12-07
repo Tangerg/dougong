@@ -696,6 +696,18 @@ const synchronousContracts = {
   subscriber: "Signal subscribers must be synchronous",
 } as const;
 
+it("accepts synchronous data whose proxy only permits property reads", () => {
+  const data = new Proxy(
+    { value: 1 },
+    {
+      has() {
+        throw new Error("Membership is unavailable");
+      },
+    },
+  );
+  expect(batch(() => data)).toBe(data);
+});
+
 it.each(["batch", "computed", "subscriber"] as const)(
   "observes the asynchronous result rejected at the %s boundary",
   async (boundary) => {

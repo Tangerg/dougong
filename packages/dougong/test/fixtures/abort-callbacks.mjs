@@ -16,7 +16,7 @@ const unhandled = [];
 process.on("unhandledRejection", (error) => unhandled.push(error));
 const results = [];
 for (const timing of ["already", "later"]) {
-  for (const kind of ["promise", "thenable", "throw"]) {
+  for (const kind of ["promise", "decorated", "thenable", "throw"]) {
     const controller = new AbortController();
     const reason = new Error("cancellation requested");
     const failure = new Error("callback failed");
@@ -42,7 +42,11 @@ for (const timing of ["already", "later"]) {
         calls++;
         sameReason = received === reason;
         if (kind === "throw") throw failure;
-        return kind === "promise" ? Promise.reject(failure) : thenable;
+        if (kind === "thenable") return thenable;
+        const result = Promise.reject(failure);
+        // oxlint-disable-next-line unicorn/no-thenable -- The native receipt hides its public then.
+        if (kind === "decorated") Object.defineProperty(result, "then", { value: undefined });
+        return result;
       });
     } catch (error) {
       errors.push(error);

@@ -35,6 +35,8 @@ Closing during replacement still releases the child obtained by that replacement
 
 If the scheduler settles the task before dispatching it, the observation withdraws its subscription and releases the current child through the same registration. Await the observation handle’s disposal to join that cleanup and receive any release failure.
 
+The scheduler must return a task with a completion receipt. A missing receipt or a plain value makes construction fail and releases the acquired runner, subscription and child. Native Promises use their internal settlement across realms. For a structural thenable, the observer captures its `then` method once.
+
 Public types: `Readable`, `Signal`, `ReadonlySignal`, `BridgeOwner`, `ObservationOwner`, `ObservationTask`, `Observer`. `ObservationOwner` needs `defer`, `child` and `spawn`; the returned child supplies standard async disposal. The parent need not expose a disposer. Compatible owners need not inherit framework classes.
 
 Observation only needs the drain task's completion. `ObservationTask` has no type parameter and exposes `result: PromiseLike<unknown>`; `spawn` accepts a task returning `void | PromiseLike<void>`. An owner with a generic `spawn` or a Task carrying result data still satisfies this narrower protocol. Observation does not interpret that payload. Existing declarations using `ObservationTask<T>` must remove the type argument.

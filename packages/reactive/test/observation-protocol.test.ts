@@ -80,40 +80,45 @@ it("uses the attached reader, task owner and child factory for each generation",
   expect(input.subscriptionsDisposed).toBe(1);
 });
 
-it("keeps the captured Task completion authoritative until observation disposal", async () => {
-  const child = asyncDisposable(async () => undefined);
-  const baseOwner = manualOwner(child);
-  const taskDisposed = vi.fn<() => void>();
-  let reads = 0;
-  let completion!: PromiseLike<unknown>;
-  const owner: ObservationOwner = {
-    ...baseOwner,
-    spawn(task) {
-      const runner = baseOwner.spawn(task);
-      completion = decoratedReceipt(
-        Promise.resolve(runner.result).then(() => undefined),
-        undefined,
-      );
-      const dispose = () => {
-        taskDisposed();
-        return runner[Symbol.asyncDispose]();
-      };
-      return {
-        get result() {
-          return ++reads === 1 ? completion : Promise.resolve();
-        },
-        [Symbol.asyncDispose]: dispose,
-      };
-    },
-  };
-  const observation = observe(owner, signal(0), () => undefined);
-  await tick();
-  await observation[Symbol.asyncDispose]();
-  await completion;
+it.each(["native", "structural"])(
+  "keeps the captured %s Task completion authoritative until disposal",
+  async (kind) => {
+    const child = asyncDisposable(async () => undefined);
+    const baseOwner = manualOwner(child);
+    const taskDisposed = vi.fn<() => void>();
+    let reads = 0;
+    let completion!: PromiseLike<unknown>;
+    const owner: ObservationOwner = {
+      ...baseOwner,
+      spawn(task) {
+        const runner = baseOwner.spawn(task);
+        const actual = Promise.resolve(runner.result).then(() => undefined);
+        completion =
+          kind === "native"
+            ? decoratedReceipt(actual, undefined)
+            : // oxlint-disable-next-line unicorn/no-thenable -- An owner can expose a structural completion.
+              { then: actual.then.bind(actual) };
+        const dispose = () => {
+          taskDisposed();
+          return runner[Symbol.asyncDispose]();
+        };
+        return {
+          get result() {
+            return ++reads === 1 ? completion : Promise.resolve();
+          },
+          [Symbol.asyncDispose]: dispose,
+        };
+      },
+    };
+    const observation = observe(owner, signal(0), () => undefined);
+    await tick();
+    await observation[Symbol.asyncDispose]();
+    await completion;
 
-  expect(taskDisposed).toHaveBeenCalledOnce();
-  expect(reads).toBe(1);
-});
+    expect(taskDisposed).toHaveBeenCalledOnce();
+    expect(reads).toBe(1);
+  },
+);
 
 it("uses the child release captured when the observation acquired it", async () => {
   const release = vi.fn<() => void>();
@@ -128,6 +133,37 @@ it("uses the child release captured when the observation acquired it", async () 
   await observation[Symbol.asyncDispose]();
   expect(release).toHaveBeenCalledOnce();
 });
+
+// oxlint-disable-next-line unicorn/no-thenable -- Exercise a present, non-callable completion method.
+it.each([undefined, { then: 1 }])(
+  "rolls back a runner with an invalid completion %j",
+  async (result) => {
+    const source = new ControlledReadable(0);
+    const childReleased = vi.fn<() => void>();
+    const base = manualOwner(manualLifetime(childReleased));
+    const runnerReleased = Promise.withResolvers<void>();
+    const owner: ObservationOwner = {
+      ...base,
+      spawn(task) {
+        const runner = base.spawn(task);
+        return {
+          result: result as never,
+          async [Symbol.asyncDispose]() {
+            await runner[Symbol.asyncDispose]();
+            runnerReleased.resolve();
+          },
+        };
+      },
+    };
+    expect(() => observe(owner, source, () => {})).toThrow(
+      "ObservationTask.result must be a PromiseLike",
+    );
+    await runnerReleased.promise;
+    await tick();
+    expect(source.subscriptionsDisposed).toBe(1);
+    expect(childReleased).toHaveBeenCalledOnce();
+  },
+);
 
 it("drains a Task handed back by a factory that closed the observation", async () => {
   const base = manualOwner(manualLifetime(() => undefined));
@@ -239,16 +275,13 @@ it("validates its public protocols before creating work", async () => {
   expect(() =>
     observe(owner, { get: () => 1, subscribe: () => ({}) as Disposable }, () => {}),
   ).toThrow("Readable.subscribe() must return a Disposable");
-  const malformedResult: Record<string, unknown> = {};
-  // oxlint-disable-next-line unicorn/no-thenable -- Deliberately exercise the runtime protocol guard.
-  malformedResult["then"] = true;
   const malformedTaskOwner = {
     defer: (dispose: () => void | PromiseLike<void>) =>
       asyncDisposable(async () => {
         await dispose();
       }),
     child: (_label: string) => manualLifetime(() => undefined),
-    spawn: () => ({ dispose() {}, result: malformedResult }),
+    spawn: () => ({ dispose() {}, result: Promise.resolve() }),
   } as unknown as ObservationOwner;
   expect(() => observe(malformedTaskOwner, source, () => {})).toThrow(
     "ObservationOwner.spawn() must return an ObservationTask",

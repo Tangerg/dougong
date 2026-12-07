@@ -4,6 +4,7 @@ import { asyncDisposerOf } from "./protocol.js";
 import { asyncDisposeSymbol } from "./disposal-runtime.js";
 import {
   assertSynchronous,
+  observeCompletion,
   onPromiseSettlement,
   runDeferred,
   type SynchronousResult,
@@ -75,7 +76,8 @@ class Observation<T, Child extends AsyncDisposable> {
         // A scheduler can cancel without dispatching the drain. The handle retains any cleanup failure.
         if (this.#binding) void this.#stop().catch(() => undefined);
       };
-      onPromiseSettlement(Promise.resolve(runner.result), settled, settled);
+      if (!observeCompletion(runner.result, settled))
+        throw new TypeError("ObservationTask.result must be a PromiseLike");
     } finally {
       this.#starting = false;
     }
