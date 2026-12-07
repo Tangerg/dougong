@@ -42,7 +42,7 @@
 | `INSTALLATION_CONFLICT` | 安装 ID 或声明重复冲突。 |
 | `INSTALLATION_FOREIGN` | Installation 句柄不属于该 Host。 |
 | `INSTALLATION_UNCOMMITTED` | 变更要更新或移除的 Installation 句柄未提交：它可能已被移除，也可能仍待定于另一个变更中。 |
-| `LIFETIME_DISPOSED` | 资源所有者已封闭，不能接收新的资源或任务。 |
+| `LIFETIME_DISPOSED` | 资源所有者已封闭，或读取方正在使用已归还的贡献租约。 |
 | `MANIFEST_INVALID` | 发行声明不符合 Manifest 协议。 |
 | `MODULE_INVALID` | 模块没有提供有效的 Plugin 声明。 |
 | `MODULE_LOAD_FAILED` | Loader 失败；检查 cause 和输入 Reference。 |

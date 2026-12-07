@@ -201,6 +201,7 @@ it("lends a contribution value synchronously until the lease is released", async
   const view = host.contributions(labels);
   const [id] = view.get();
   const lease = view.retain(id!)!;
+  const value = new WeakRef(lease.value);
   expect(lease.value).toEqual({ title: "Ready" });
   expect(Object.isFrozen(lease)).toBe(true);
 
@@ -209,10 +210,23 @@ it("lends a contribution value synchronously until the lease is released", async
   const plan = await host.plan(removal);
   await expect(host.apply(plan)).rejects.toMatchObject({ code: "HOST_BUSY" });
 
-  lease[Symbol.dispose]();
+  let readDuringRelease: unknown;
+  {
+    using _subscription = host.diagnostics.subscribe(() => {
+      try {
+        readDuringRelease = lease.value.title;
+      } catch (error) {
+        readDuringRelease = error;
+      }
+    });
+    lease[Symbol.dispose]();
+  }
   lease[Symbol.dispose]();
   await host.apply(plan);
   expect(view.get()).toEqual([]);
+  await expectCollected({ value });
+  expect(readDuringRelease).toMatchObject({ code: "LIFETIME_DISPOSED" });
+  expect(() => lease.value).toThrowError(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
 });
 
 it("can select from the last published IDs while their provider is stopping", async () => {

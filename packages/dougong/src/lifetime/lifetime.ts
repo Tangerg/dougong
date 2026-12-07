@@ -388,13 +388,24 @@ export class Lifetime {
 
   // A lease is the foreground obligation of a borrow whose holder, not a callback, decides its end.
   // Shutdown joins it, so its holder must release it when the leased publication is withdrawn.
-  tryLease<Handle extends Disposable>(create: (release: () => void) => Handle): Handle | undefined {
+  tryLease<T>(value: T) {
     if (!this.acceptsWork) return undefined;
-    let hold: (() => void) | undefined = this.#hold();
-    const handle = create(() => {
-      const end = hold;
-      hold = undefined;
-      end?.();
+    let binding: { readonly value: T; readonly release: () => void } | undefined = {
+      value,
+      release: this.#hold(),
+    };
+    const handle = Object.freeze({
+      get value() {
+        if (!binding) throw new DougongError(lifetimeDisposedCode, "Lease has been released");
+        return binding.value;
+      },
+      [disposeSymbol]() {
+        const current = binding;
+        if (!current) return;
+        // Releasing the hold can synchronously notify diagnostics.
+        binding = undefined;
+        current.release();
+      },
     });
     this.#changed();
     return markControlHandle(handle);

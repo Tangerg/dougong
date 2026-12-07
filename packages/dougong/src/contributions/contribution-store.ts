@@ -144,8 +144,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
   retain(id: string): ContributionLease<T> | undefined {
     const claim = this.#claims.get(id);
     if (!claim || typeof claim.publication !== "object") return undefined;
-    const { value } = claim.publication;
-    return claim.owner.tryLease((release) => Object.freeze({ value, [disposeSymbol]: release }));
+    return claim.owner.tryLease(claim.publication.value);
   }
 
   get snapshot() {
