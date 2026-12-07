@@ -30,7 +30,7 @@
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
     "check": "pnpm check:generated && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm knip && pnpm check:architecture && pnpm examples && pnpm check:api && pnpm check:consumer && pnpm docs:build",
-    "release": "node tooling/release/release.mjs",
+    "release": "node tooling/release.mjs",
     "prepare": "husky",
     "generate": "node tooling/generate.mjs",
     "check:generated": "node tooling/generate.mjs --check",

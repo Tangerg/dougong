@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@latest/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignoreBinaries": ["script"],
   "workspaces": {
     ".": {
       "entry": ["tooling/**/*.{mjs,mts}"],

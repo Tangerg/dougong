@@ -35,9 +35,8 @@
 
 <<< ../../vitest.config.ts#coverage-floors
 
-## 发布与中断恢复
+## 发布
 
-1. 在 Linux 或 macOS 使用仓库规定的 Node 与 pnpm，并确认 Git 2.48 以上（含 2.48）、npm 和 pnpm 在 PATH 中。工作区应干净，`main` 与 `origin` 的目标分支一致。先为各包配置 npm 注册表和身份验证。
-2. 将 `VERSION` 设为目标版本，然后执行 `pnpm release "$VERSION" --tag=latest --dry-run`。预发布使用约定的渠道，例如 `--tag=next`。省略命令行标签时，每个包都须提供 `publishConfig.tag`。预演在目标版本运行完整检查，并保留通过消费者验证的归档供检查。
-3. 正式发布时使用相同的版本和渠道，去掉 `--dry-run`。流程在记录 Git 提交、标签并推送前，会从注册表回读各包，核对归档内容和渠道指向。
-4. 上传中断后，先核实注册表、远端引用和本地 checkout。已接受的 npm 版本会保留。使用原版本和原渠道重新执行，发布工具会先核验已经存在的包。若工具报告仍存活的进程组、保留的归档目录或索引，应先按输出核实进程和 Git 状态，再处理所列文件并恢复发布。[发布实现](https://github.com/Tangerg/dougong/tree/main/tooling/release)
+1. 在与 `origin/main` 一致的干净 `main` 上执行 `pnpm release <version>`，例如 `pnpm release 0.17.0`。脚本先运行 `pnpm check`，再更新各包版本，提交 `chore: release <version>`，创建注释标签 `v<version>`，最后原子推送 `main` 与标签。
+2. 标签触发 [Release 工作流](https://github.com/Tangerg/dougong/blob/main/.github/workflows/release.yml)。它构建各包，核对包版本与标签一致，再通过 npm trusted publishing 发布并附带来源证明。正式版本发布到 `latest`，预发布版本按标识发布，例如 `0.17.0-beta.1` 发布到 `beta`。
+3. 每个包都须在 npm 上把该工作流登记为 trusted publisher。发布中途失败时，修正原因后重新运行工作流，`pnpm publish` 会跳过已经发布的版本。

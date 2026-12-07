@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  # npm trusted publishing exchanges the workflow identity for a token and signs provenance.
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: "0"
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@v6.1.0
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Publish packages
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for manifest in packages/*/package.json; do
+            actual="$(node -p "require('./$manifest').version")"
+            if [ "$actual" != "$version" ]; then
+              echo "::error::$manifest declares $actual, but the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+          channel=latest
+          case "$version" in
+            *-*) channel="${version#*-}" && channel="${channel%%.*}" ;;
+          esac
+          pnpm publish --recursive --access public --provenance --no-git-checks --tag "$channel"

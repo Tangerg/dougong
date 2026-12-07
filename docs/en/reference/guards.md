@@ -35,9 +35,8 @@ The test suite enforces these coverage floors per package. [Testing guidelines](
 
 <<< ../../../vitest.config.ts#coverage-floors
 
-## Publish and resume an interrupted release
+## Publish a release
 
-1. Use Linux or macOS and the repository's Node and pnpm versions. Put Git 2.48 or later, npm and pnpm on PATH. Start with a clean checkout of `main` matching the target branch on `origin`. Configure registry access and credentials for each package.
-2. Set `VERSION` to the intended version and run `pnpm release "$VERSION" --tag=latest --dry-run`. Use the intended channel for a prerelease, for example `--tag=next`. If you omit the command-line tag, each package must declare `publishConfig.tag`. A dry run runs the full checks at the target version and retains the consumer-tested archives for inspection.
-3. To publish, use the same version and channel and remove `--dry-run`. The release process reads each package back from its registry and verifies the contents and distribution tag before recording and pushing the Git release.
-4. If an upload is interrupted, inspect the registry, remote refs and local checkout. Versions the registry accepted remain published. Retry with the original version and channel so the release tool can verify existing packages first. If it reports a process group, retained archive directory or index, establish the process and Git state before touching those files and resuming. [Release implementation](https://github.com/Tangerg/dougong/tree/main/tooling/release)
+1. On a clean `main` that matches `origin/main`, run `pnpm release <version>`, for example `pnpm release 0.17.0`. The script runs `pnpm check`, sets the package versions, commits `chore: release <version>`, creates the annotated tag `v<version>` and pushes `main` and the tag atomically.
+2. The tag starts the [Release workflow](https://github.com/Tangerg/dougong/blob/main/.github/workflows/release.yml). It builds the packages, checks that their versions match the tag and publishes them through npm trusted publishing with provenance. Stable versions go to `latest`. A prerelease goes to the channel named by its identifier, for example `0.17.0-beta.1` goes to `beta`.
+3. Register the workflow as the trusted publisher of each package on npm. If publishing fails partway, fix the cause and re-run the workflow. `pnpm publish` skips versions that are already published.
