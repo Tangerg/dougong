@@ -34,6 +34,7 @@ export class InstallationGraph {
   readonly #dependents: ReadonlyMap<InstallationRecord, ReadonlySet<InstallationRecord>>;
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
+  #positions: ReadonlyMap<InstallationRecord, number> | undefined;
 
   private constructor(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
     const providers = collectProviders(declarations);
@@ -83,6 +84,16 @@ export class InstallationGraph {
     const declaration = this.#declarations.get(installation);
     if (!declaration) throw new Error(`Installation '${installation.id}' is not in this graph`);
     return declaration;
+  }
+
+  // Host snapshots list Installations in committed declaration order.
+  positionOf(installation: InstallationRecord): number {
+    if (!this.#positions) {
+      const positions = new Map<InstallationRecord, number>();
+      for (const record of this.#declarations.keys()) positions.set(record, positions.size);
+      this.#positions = positions;
+    }
+    return this.#positions.get(installation)!;
   }
 
   dependenciesFor(installation: InstallationRecord): ReadonlyArray<DependencyBinding> {

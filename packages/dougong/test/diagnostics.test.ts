@@ -106,6 +106,34 @@ it("keeps the entries of Installations a borrow does not touch", async () => {
   await host.stop();
 });
 
+it("projects a commit that lands between a borrow and the next read", async () => {
+  const value = service<number>("diagnostics/unread");
+  const host = createHost();
+  const initial = host.change();
+  stagePlugin(initial, { name: "provider", provides: { value }, setup: () => ({ value: 1 }) });
+  stagePlugin(initial, { name: "replaced", setup() {} });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const before = host.diagnostics.get();
+  const finished = await host.use(value, async () => {
+    const change = host.change();
+    change.replace(host.installation("replaced")!, {
+      plugin: definePlugin({ name: "replaced", setup() {} }),
+      origin: { revision: "2" },
+    });
+    await host.apply(await host.plan(change));
+  });
+  const after = host.diagnostics.get();
+  expect(finished).toBeUndefined();
+  expect(after.stateRevision).toBe(before.stateRevision + 1);
+  expect(after.installations[0]?.lifetime).toMatchObject({ foreground: 0 });
+  expect(after.installations[1]).toMatchObject({
+    origin: { revision: "2" },
+    generation: before.installations[1]!.generation! + 1,
+  });
+  await host.stop();
+});
+
 it("publishes committed Host availability only with the matching contribution snapshot", async () => {
   const value = service<number>("audit/committed-value");
   const values = extensionPoint<number>("audit/committed-values");

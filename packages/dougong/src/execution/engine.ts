@@ -42,7 +42,7 @@ import type {
   RunningState,
 } from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
-import { installationExecution, projectHostSnapshot } from "./host-snapshot.js";
+import { HostSnapshotProjection, installationExecution } from "./host-snapshot.js";
 import { Instance, type InstanceEnvironment, type PreparationScope } from "./instance.js";
 import { Retirements } from "./retirements.js";
 import { PreparationFailures } from "./preparation-failures.js";
@@ -66,6 +66,7 @@ export class Engine {
   readonly #plans = new PlanAuthority();
   readonly #drafts = new ChangeSets();
   readonly #retirements: Retirements;
+  readonly #projection = new HostSnapshotProjection();
   readonly #publisher: SnapshotPublisher<HostSnapshot>;
   #state: CommittedState;
   #transition: ExecutionTransition | undefined;
@@ -664,7 +665,7 @@ export class Engine {
   }
 
   #snapshot(previous?: HostSnapshot): HostSnapshot {
-    return projectHostSnapshot(
+    return this.#projection.project(
       {
         name: this.name,
         status: this.status,
@@ -680,11 +681,11 @@ export class Engine {
   #instanceChanged(instance: Instance) {
     if (instance.lifetime.phase === "disposed") this.#owned.delete(instance);
     const state = this.#state;
-    if (
-      state.phase === "quarantined" ||
-      (state.phase === "running" && state.instances.get(instance.installation) === instance)
-    )
+    if (state.phase === "quarantined") this.#notify();
+    else if (state.phase === "running" && state.instances.get(instance.installation) === instance) {
+      this.#projection.lifetimeChanged(instance.installation);
       this.#notify();
+    }
   }
 
   #notify() {
