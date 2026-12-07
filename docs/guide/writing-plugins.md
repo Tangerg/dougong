@@ -10,7 +10,7 @@
 
 没有 schema 时，配置输入直接传给 `setup`，因此输入类型必须能赋给配置输出类型。常规无 schema 插件只声明一个配置类型，例如 `definePlugin<{ port: number }>(...)`。字符串转换为数字之类的输入输出差异必须由实际的 Standard Schema 声明，不能只用类型参数声称发生了转换。schema 的输入决定安装配置的类型，输出决定 `setup` 第二个参数的类型。
 
-配置验证结果遵循 Standard Schema：存在 `issues` 即拒绝配置；成功的 `value` 再进入不可变数据捕获，最终配置值本身仍须满足纯数据约束。同一份输入中的共享记录或数组只复制一次，各引用指向同一个冻结副本。 同一份 Core 在 Catalog、安装和 schema 输出之间复用已捕获的记录与数组。校验器返回新对象时，嵌入的已捕获子树保留身份。外部数据每次重新捕获。
+Standard Schema 验证器在拒绝时返回 `issues` 数组，成功时返回含 `value` 字段的结果。显式返回 `value: undefined` 有效。结果格式错误时，规划以 `TypeError` 拒绝。成功的值进入不可变纯数据捕获。同一份输入中的共享记录或数组只复制一次，各引用指向同一个冻结副本。 同一份 Core 在 Catalog、安装和 schema 输出之间复用已捕获的记录与数组。校验器返回新对象时，嵌入的已捕获子树保留身份。外部数据每次重新捕获。
 
 ```ts
 const COMMANDS = extensionPoint<{ title: string; run(): Promise<string> }>("editor/commands");

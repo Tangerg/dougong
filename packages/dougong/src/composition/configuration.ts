@@ -89,12 +89,16 @@ export async function resolvePluginConfiguration(
   if (!schema) return input;
   const result = await waitForResult(validity, () => schema.validate(input));
   validity.throwIfAborted();
-  const { issues } = result;
-  if (issues) {
-    throw new ConfigurationValidationError(issues, {
-      details: { installation: installationId, phase: "configuration", outcome: "rejected" },
-    });
+  if (result !== null && (typeof result === "object" || typeof result === "function")) {
+    const { issues } = result;
+    if (Array.isArray(issues)) {
+      throw new ConfigurationValidationError(issues, {
+        details: { installation: installationId, phase: "configuration", outcome: "rejected" },
+      });
+    }
+    if (issues === undefined && "value" in result) return captureConfiguration(result.value);
   }
-  const output = (result as StandardSchemaV1.SuccessResult<unknown>).value;
-  return captureConfiguration(output);
+  throw new TypeError(
+    `Configuration validator for '${installationId}' must return a value or an issues array`,
+  );
 }

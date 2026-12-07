@@ -341,6 +341,45 @@ describe("Plugin configuration validation", () => {
     expect(failure).toMatchObject({ code: "CONFIGURATION_INVALID", issues: [] });
   });
 
+  it("keeps the committed plugin running when its replacement returns an invalid validation result", async () => {
+    const setups: unknown[] = [];
+    await using host = createHost();
+    const initial = host.change();
+    const installation = initial.install("configured", {
+      plugin: definePlugin({
+        name: "working",
+        configuration: schemaReturning({ value: "committed" }),
+        setup(_context, value) {
+          setups.push(value);
+        },
+      }),
+      configuration: "initial",
+    });
+    await host.apply(await host.plan(initial));
+    await host.start();
+    const revision = host.stateRevision;
+    for (const result of [
+      { success: false, error: "invalid input" },
+      42,
+      { issues: "wrong type" },
+      { issues: null, value: "unvalidated" },
+    ]) {
+      const change = host.change();
+      change.replace(installation, {
+        plugin: definePlugin({
+          name: "replacement",
+          configuration: schemaReturning(result),
+          setup() {},
+        }),
+        configuration: "input",
+      });
+      await expect(host.plan(change)).rejects.toBeInstanceOf(TypeError);
+      expect(host.stateRevision).toBe(revision);
+      expect(installation.status).toBe("running");
+    }
+    expect(setups).toEqual(["committed"]);
+  });
+
   it.each([false, true])(
     "honors inherited Standard Schema issues before a competing value (async: %s)",
     async (asynchronous) => {
