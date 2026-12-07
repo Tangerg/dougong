@@ -366,7 +366,7 @@ describe("activation compilation", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("checks the concrete root again after awaiting a dependency Loader", async () => {
+  it("authorizes the activation again after its Loaders settle", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const loaded: string[] = [];
@@ -395,9 +395,34 @@ describe("activation compilation", () => {
     allowed = false;
     release.resolve();
     await expect(activation).rejects.toThrow("revoked");
-    expect(loaded).toEqual(["dependency"]);
+    expect(loaded).toEqual(["dependency", "root"]);
     expect(host.installation(dependency.id)).toBeUndefined();
     expect(host.installation(root.id)).toBeUndefined();
+  });
+
+  it("authorizes the activation of every loaded Artifact together", async () => {
+    let waiting = 0;
+    let concurrent = 0;
+    await using platform = createPlatform({
+      id: "concurrent-admission",
+      host: createHost(),
+      apiVersion: "1.0.0",
+      load: memoryLoader([
+        ["dependency", emptyPlugin("dependency")],
+        ["root", emptyPlugin("root")],
+      ]),
+      async authorize({ operation }) {
+        if (operation !== "activate") return;
+        concurrent = Math.max(concurrent, ++waiting);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        waiting--;
+      },
+    });
+    await select(platform, "dependency", "dependency");
+    const root = await select(platform, "root", "root", { dependencies: { dependency: "*" } });
+    await platform.activate([root]);
+    expect(concurrent).toBe(2);
+    expect(root.snapshot?.status).toBe("installed");
   });
 
   it("reauthorizes cached code before a new generation is committed", async () => {
@@ -641,6 +666,33 @@ describe("activation compilation", () => {
       code: "MODULE_INVALID",
     });
     expect(host.installation(registration.id)).toBeUndefined();
+  });
+
+  it("loads an activation's Artifacts together and stops waiting for them after a failure", async () => {
+    const failure = new Error("dependency unavailable");
+    let rootSignal: AbortSignal | undefined;
+    await using platform = createPlatform({
+      id: "concurrent-load",
+      host: createHost(),
+      apiVersion: "1.0.0",
+      async load(reference: string, signal: AbortSignal) {
+        if (reference === "root") {
+          rootSignal = signal;
+          return new Promise<never>(() => {});
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        throw failure;
+      },
+    });
+    const dependency = await select(platform, "dependency", "dependency");
+    const root = await select(platform, "root", "root", { dependencies: { dependency: "*" } });
+    await expect(platform.activate([root])).rejects.toMatchObject({
+      code: "MODULE_LOAD_FAILED",
+      cause: failure,
+    });
+    expect(rootSignal?.aborted).toBe(true);
+    expect(dependency.snapshot?.status).toBe("failed");
+    expect(root.snapshot?.status).toBe("failed");
   });
 
   it("rejects a valid Plugin with a different authorized identity", async () => {

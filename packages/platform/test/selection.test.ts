@@ -55,7 +55,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
       2, 2,
     ]);
     expect(observed).toEqual([["left@2.0.0", "right@2.0.0"]]);
-    expect(cancelled).toEqual(observed);
+    expect(cancelled).toEqual([observed[0], observed[0]]);
     expect(platform.catalog.get("right", right.origin.revision)).toBeUndefined();
     expect(await loading).toMatchObject({ code: "SELECTION_SUPERSEDED" });
   } finally {

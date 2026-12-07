@@ -15,6 +15,7 @@ import {
   captureDataArray,
   capturePlainRecord,
   isTrimmedText,
+  onAbort,
   recordFields,
   SerialQueue,
   SnapshotPublisher,
@@ -260,17 +261,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         admittedOperation = this.#beginActivation(roots(), removing, signal);
         return admittedOperation;
       }, signal);
-      const loaded = new Map<Artifact<Reference>, AnyPlugin>();
-      const loading = AbortSignal.any([operation.signal, this.#placement.signal]);
-      for (const selection of operation.plan.selections) {
-        operation.signal.throwIfAborted();
-        if (selection.action !== "reuse") {
-          loaded.set(
-            selection.artifact,
-            await this.#session.ports.loadModule(selection.artifact, loading),
-          );
-        }
-      }
+      const { loadModule } = this.#session.ports;
+      const loaded = new Map(
+        await waitForAll(
+          [...operation.plan.selections].filter((selection) => selection.action !== "reuse"),
+          AbortSignal.any([operation.signal, this.#placement.signal]),
+          async ({ artifact }, signal) => [artifact, await loadModule(artifact, signal)] as const,
+        ),
+      );
       return await this.#execute({ kind: "activation", operation }, () =>
         this.#commitActivation(operation, loaded),
       );
@@ -354,8 +352,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const corePlan = await host.plan(change, operation.signal);
     const signal = AbortSignal.any([operation.signal, corePlan.revisionSignal]);
     signal.throwIfAborted();
-    for (const origin of this.#admission(pending, corePlan.report.candidates))
-      await authorizeArtifact(authorize, origin, "activate", signal);
+    await waitForAll(
+      this.#admission(pending, corePlan.report.candidates),
+      signal,
+      (origin, admissionSignal) =>
+        authorizeArtifact(authorize, origin, "activate", admissionSignal),
+    );
     signal.throwIfAborted();
     const result = await host.apply(corePlan, operation.handoff());
     this.#commitSelections(activation);
@@ -587,6 +589,39 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       },
       previous,
     );
+  }
+}
+
+// The waits of one activation are independent, so it takes as long as the slowest rather than their
+// sum. The first failure ends the other waits and becomes the result; a load another activation
+// shares keeps running for it. Each wait observes its own signal, because the runtime's EventTarget
+// makes every listener registered on one shared signal cost O(listeners).
+async function waitForAll<Item, Result>(
+  items: ReadonlyArray<Item>,
+  signal: AbortSignal,
+  wait: (item: Item, signal: AbortSignal) => Promise<Result>,
+): Promise<Result[]> {
+  const controllers = items.map(() => new AbortController());
+  let cancelled = false;
+  const cancel = (reason: unknown) => {
+    if (cancelled) return;
+    cancelled = true;
+    for (const controller of controllers) controller.abort(reason);
+  };
+  const detach = onAbort(signal, cancel);
+  try {
+    return await Promise.all(
+      items.map(async (item, index) => {
+        try {
+          return await wait(item, controllers[index]!.signal);
+        } catch (error) {
+          cancel(error);
+          throw error;
+        }
+      }),
+    );
+  } finally {
+    detach();
   }
 }
 

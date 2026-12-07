@@ -33,7 +33,7 @@ await platform[asyncDisposeSymbol]();
 
 预览只检查声明数据；准入、模块验证、配置验证和 Core 绑定检查在激活时执行。查看 Catalog、选择或预览不会执行插件代码。懒激活之前没有可执行 placeholder；应用根据 Manifest 展示可发现信息，触发激活后才借用真实能力。
 
-授权有两个精确边界：模块求值之前的 `load`，以及 Core 规划完成、向 Core 提交计划之前的 `activate`。自定义 `Authorizer` 接收 Artifact 身份、操作与 AbortSignal。等待加载授权或模块加载时，如果目标 Group 被删除或 Host 进入隔离，Platform 会立即结束等待，并取消传给适配器的信号；无关的 Host 提交不影响加载。取消激活也会结束对加载器、配置验证器或授权器的等待，即使它们不配合取消。一旦进入 `host.apply`，调用方收到的就是 Core 的实际结果。
+授权有两个精确边界：模块求值之前的 `load`，以及 Core 规划完成、向 Core 提交计划之前的 `activate`。自定义 `Authorizer` 接收 Artifact 身份、操作与 AbortSignal。等待加载授权或模块加载时，如果目标 Group 被删除或 Host 进入隔离，Platform 会立即结束等待，并取消传给适配器的信号；无关的 Host 提交不影响加载。一次激活会并发加载它的所有 Artifact，再并发授权它们的 `activate` 请求，耗时取决于最慢的一个而不是总和；第一个失败会结束其余等待，并成为这次激活的错误。取消激活也会结束对加载器、配置验证器或授权器的等待，即使它们不配合取消。一旦进入 `host.apply`，调用方收到的就是 Core 的实际结果。
 
 更新先添加新 Artifact，再 select；选择意图可以领先于实际执行。即便 Installation 和 revision 相同，原生 Core 变更也可能改写已提交的 Manifest。下次激活会先纠正不一致，而不会把尚未安装的版本当作已满足依赖。通过 `selectedArtifact` 与 `activeOrigin` 显式表达这种差异，不复制“已激活 Manifest”。
 
