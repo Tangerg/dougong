@@ -59,6 +59,7 @@ await platform.activate([], { remove: [obsolete] });
 - 用 `catalog.list()` 枚举冻结的 Artifact 数组，`catalog.get(name, revision)` 查询指定修订。适配器可删除 `dougong/advanced` 的 `ReadonlyMapSnapshot` 导入。Platform 开始关闭后，Catalog 写入会抛出 [`PLATFORM_UNAVAILABLE`](../reference/errors.md)。
 - 用 `platform.registrations()` 按选择顺序获取句柄。诊断中的 `snapshot.registrations[name]` 是按名查询的记录。状态和错误位于 `registration.snapshot`，移除后该值为 `undefined`。需要保存最后状态时先保存快照，`RegistrationStatus` 改用 `RegistrationSnapshot["status"]`。
 - `Manifest.dependencies` 使用名称到 semver 范围的普通记录。用 `Object.hasOwn` 查询冻结的空原型记录。配置、Manifest 和命令的数组每个下标都要有自有值，权限与激活事件列表中的名称要互异。[Platform 规范](../reference/platform.md)
+- 一次激活会并发调用它的 Loader，随后并发发起 `activate` 准入，不再按选择顺序逐个执行。逐个弹窗询问用户的 Authorizer 应自行串行化调用。
 
 ## 更新计划报告与诊断工具
 

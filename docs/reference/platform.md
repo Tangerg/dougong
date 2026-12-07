@@ -83,6 +83,8 @@ Platform 按 Core 规划时捕获的候选来源请求授权。Host 运行时按
 
 Authorizer 通过返回或兑现为 `undefined` 批准请求，通过抛错或拒绝 Promise 拒绝请求。两个准入阶段收到其他返回值时都会抛出 TypeError。现有 JavaScript 策略若返回布尔值，应改为条件为假时抛错，条件为真时正常返回。
 
+一次激活会同时调用它的所有 Loader，随后同时发起所有 `activate` 准入。第一个失败会结束其余等待，并成为这次激活的错误。需要逐个决定的 Authorizer（例如弹窗询问用户）应自行串行化调用。
+
 Core 规划、最终准入、应用或释放期间，新的选择和激活命令以 [`PLATFORM_BUSY`](errors.md) 拒绝。释放 Platform 会取消尚在等待的规划和准入，即使验证器或授权回调本身正在等待这次释放。一旦 Platform 将 Plan 交给 Core 应用，或已开始释放 Core 安装，释放命令也以 [`PLATFORM_BUSY`](errors.md) 拒绝，避免 setup 或清理回调等待自己。此前已接纳的激活仍能完成，交接之前的加载保持并发。
 
 在配置验证或最终准入期间取消，Platform 会结束等待并释放命令占用；迟到的结果不能提交。交给 `host.apply(plan, signal)` 后，调用方信号继续送达 Core。Engine 独占候选清理、实际结算、恢复和隔离，Platform 返回 Core 的真实结果，不用取消原因覆盖恢复失败或隔离错误。提交已经确定后，迟到取消不能改写成功结果。取消不能撤销模块副作用或外部 I/O。已没有已提交 Installation 的 Registration 仍可直接移除。

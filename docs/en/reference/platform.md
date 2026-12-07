@@ -83,6 +83,8 @@ Other `Loader<Reference>` implementations may define their own opaque reference 
 
 An Authorizer grants admission by returning or fulfilling with `undefined` and denies it by throwing or rejecting. Both admission phases reject any other fulfillment with a TypeError. An existing boolean policy must throw when its predicate is false and return normally when it is true.
 
+One activation calls its Loaders together, then its `activate` admissions together. The first failure ends the remaining waits and becomes the activation's error. An Authorizer that needs one decision at a time, such as a user prompt, serializes its own calls.
+
 During Core planning, final admission, apply and release, new selection or activation commands reject with [`PLATFORM_BUSY`](errors.md). Disposal cancels pending planning and admission, including a validator or policy that awaits disposal itself. Once Platform hands a Plan to Core or starts Core release, disposal also rejects with [`PLATFORM_BUSY`](errors.md) so a setup or cleanup callback cannot wait on itself. Earlier admitted activations can finish, and loading outside that window remains concurrent.
 
 If a caller aborts during validation or final admission, Platform releases the command reservation and discards the late result. After handoff to `host.apply(plan, signal)`, the caller's signal continues into Core. Engine alone owns candidate cleanup, actual settlement, recovery and quarantine. Platform returns Core's real outcome without replacing a recovery or quarantine failure with the cancellation reason. Late cancellation cannot rewrite an established commit. Cancellation cannot undo module side effects or external I/O. Metadata-only removal can still forget a Registration that no longer has a committed Installation.

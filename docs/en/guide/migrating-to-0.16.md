@@ -59,6 +59,7 @@ Replace `trigger(event)` with `activate(event)` and use `preview(event)` to insp
 - Enumerate the frozen array of Artifacts with `catalog.list()`. Find a revision with `catalog.get(name, revision)`. Drop adapter imports of `ReadonlyMapSnapshot` from `dougong/advanced`. Catalog writes throw [`PLATFORM_UNAVAILABLE`](../reference/errors.md) once Platform disposal starts.
 - Use `platform.registrations()` for command handles in selection order. Read diagnostics by name with `snapshot.registrations[name]`. Status and errors live on `registration.snapshot`, which becomes `undefined` after removal. Save it before removal if needed. Replace `RegistrationStatus` with `RegistrationSnapshot["status"]`.
 - Supply `Manifest.dependencies` as a plain record mapping names to semver ranges. Use `Object.hasOwn` for captured null-prototype records. Configuration, manifest and command arrays must have an own value at each index. Permission and activation event lists require distinct names. [Platform specification](../reference/platform.md)
+- One activation calls its Loaders, and later its `activate` admissions, concurrently instead of in selection order. An Authorizer that prompts a user one request at a time serializes its own calls.
 
 ## Update Plan reports and diagnostic tools
 
