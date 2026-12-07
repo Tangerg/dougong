@@ -1,5 +1,6 @@
 import { walkDependencies } from "../primitives/walk-dependencies.js";
 import { DougongError } from "../errors/dougong-error.js";
+import type { Group } from "./declarations.js";
 import type {
   GraphDeclaration,
   InstallationRecord,
@@ -27,6 +28,7 @@ function isResolved(declaration: GraphDeclaration): declaration is ResolvedInsta
 // Immutable candidate graphs preserve the previous declaration versions for rollback.
 export class InstallationGraph {
   readonly #declarations = new Map<InstallationRecord, ResolvedInstallationDeclaration>();
+  readonly #groupsWithMembers = new Set<Group>();
   readonly byId: ReadonlyMap<string, InstallationRecord>;
   readonly order: ReadonlyArray<InstallationRecord>;
   readonly layers: InstallationLayers;
@@ -39,7 +41,12 @@ export class InstallationGraph {
   private constructor(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
     const providers = collectProviders(declarations);
     const { bindings, dependents } = bindRequirements(declarations, providers);
-    this.byId = new Map(Array.from(declarations.keys(), (record) => [record.id, record]));
+    const byId = new Map<string, InstallationRecord>();
+    for (const record of declarations.keys()) {
+      byId.set(record.id, record);
+      if (record.group) this.#groupsWithMembers.add(record.group);
+    }
+    this.byId = byId;
     this.layers = dependencyLayers(bindings);
     this.order = Object.freeze(this.layers.flat());
     this.providers = providers;
@@ -84,6 +91,14 @@ export class InstallationGraph {
     const declaration = this.#declarations.get(installation);
     if (!declaration) throw new Error(`Installation '${installation.id}' is not in this graph`);
     return declaration;
+  }
+
+  *membersOf(groups: ReadonlySet<Group>) {
+    if (!Array.from(groups).some((group) => this.#groupsWithMembers.has(group))) return;
+    // A nonempty removal rebuilds the graph and must report members in declaration order.
+    for (const record of this.#declarations.keys()) {
+      if (record.group && groups.has(record.group)) yield record;
+    }
   }
 
   // Host snapshots list Installations in committed declaration order.

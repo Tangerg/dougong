@@ -270,6 +270,25 @@ it("rejects conflicting edits inside a removed subtree", async () => {
   expect(host.installation("a")).toBeDefined();
 });
 
+it("rejects an installation staged in a removed subtree in either command order", async () => {
+  await using host = createHost();
+  const initial = host.change();
+  const parent = initial.group("parent");
+  const child = initial.group("child", parent);
+  await host.apply(await host.plan(initial));
+  const plugin = definePlugin({ name: "member", setup() {} });
+  for (const removalFirst of [true, false]) {
+    const change = host.change();
+    if (removalFirst) change.removeGroup(parent);
+    change.install("new", { plugin }, child);
+    if (!removalFirst) change.removeGroup(parent);
+    await expect(host.plan(change)).rejects.toMatchObject({ code: "CHANGE_CONFLICT" });
+    expect(host.group("child")).toBe(child);
+    expect(host.installation("new")).toBeUndefined();
+    expect(host.stateRevision).toBe(1);
+  }
+});
+
 it("removes a deeply nested Group without depending on the JavaScript call stack", async () => {
   const depth = 10_000;
   const host = createHost();

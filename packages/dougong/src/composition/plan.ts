@@ -5,14 +5,13 @@ import { PendingInstallations, type InstallationRecord } from "./installation.js
 import type { Group, InstallationOrigin } from "./declarations.js";
 import type { PluginContractDescriptor } from "./plugin.js";
 
-export type DirectImpactKind = "installed" | "updated" | "removed";
 type ServiceProviderChange = { readonly contract: string } & (
   | { readonly provider: string; readonly previousProvider?: string }
   | { readonly provider?: never; readonly previousProvider: string }
 );
 
 export type InstallationImpact = { readonly installation: string } & (
-  | { readonly kind: DirectImpactKind }
+  | { readonly kind: "installed" | "updated" | "removed" }
   | { readonly kind: "providerChanged"; readonly services: ReadonlyArray<ServiceProviderChange> }
 );
 export interface DeclarationSnapshot {
@@ -169,13 +168,15 @@ export function describeImpact(
   previous: InstallationGraph,
   candidate: InstallationGraph,
   affected: ReadonlySet<InstallationRecord>,
-  direct: ReadonlyMap<InstallationRecord, DirectImpactKind>,
 ): ReadonlyArray<InstallationImpact> {
   return Object.freeze(
     Array.from(affected, (record): InstallationImpact => {
       const installation = record.id;
-      const kind = direct.get(record);
-      if (kind) return Object.freeze({ installation, kind });
+      const before = previous.declarations.get(record);
+      const after = candidate.declarations.get(record);
+      if (!after) return Object.freeze({ installation, kind: "removed" });
+      if (!before) return Object.freeze({ installation, kind: "installed" });
+      if (before !== after) return Object.freeze({ installation, kind: "updated" });
 
       // An indirect restart keeps its declaration but can cross several changed Service bindings.
       const services: ServiceProviderChange[] = [];

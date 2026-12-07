@@ -17,6 +17,9 @@ console.log(`${scale.count} independent plugins`);
 console.log(`  Host start:           ${scale.startMilliseconds.toFixed(1)} ms`);
 console.log(`  Host stop:            ${scale.stopMilliseconds.toFixed(1)} ms`);
 console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} ms`);
+console.log(
+  `  ${scale.groupPairs} empty Group create/remove pairs: ${scale.groupMilliseconds.toFixed(2)} ms`,
+);
 
 const scopes = 4000;
 const registration = await benchmarkScopedListeners(scopes);

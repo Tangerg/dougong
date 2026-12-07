@@ -10,6 +10,8 @@ export interface ScaleBenchmark {
   readonly count: number;
   readonly startMilliseconds: number;
   readonly stopMilliseconds: number;
+  readonly groupPairs: number;
+  readonly groupMilliseconds: number;
   readonly activationMilliseconds: number;
 }
 
@@ -33,7 +35,23 @@ async function measureHost() {
   await host.apply(await host.plan(change));
   const startMilliseconds = await measure(() => host.start());
   const stopMilliseconds = await measure(() => host.stop());
-  return { startMilliseconds, stopMilliseconds };
+  const groupPairs = 120;
+  const revision = host.stateRevision;
+  const groupMilliseconds = await measure(async () => {
+    for (let i = 0; i < groupPairs; i++) {
+      const create = host.change();
+      const group = create.group("empty");
+      const created = await host.apply(await host.plan(create));
+      assert.equal(created.affectedInstallations.length, 0);
+      const remove = host.change();
+      remove.removeGroup(group);
+      const removed = await host.apply(await host.plan(remove));
+      assert.equal(removed.affectedInstallations.length, 0);
+    }
+  });
+  assert.equal(host.stateRevision, revision + 2 * groupPairs);
+  assert.equal(host.group("empty"), undefined);
+  return { startMilliseconds, stopMilliseconds, groupPairs, groupMilliseconds };
 }
 
 async function measureActivation() {
