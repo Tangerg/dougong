@@ -12,8 +12,9 @@ export interface Catalog<Reference> {
 export class ArtifactCatalog<Reference> {
   readonly #platformId: string;
   readonly #apiVersion: string;
-  readonly #artifacts = new Map<string, Map<string, Artifact<Reference> | undefined>>();
-  readonly #owned = new WeakSet<Artifact<Reference>>();
+  // The address index also reserves withdrawn revisions. Only live handles authorize selection.
+  readonly #revisions = new Map<string, Map<string, Artifact<Reference> | undefined>>();
+  readonly #available = new Set<Artifact<Reference>>();
   readonly #requireActive: () => void;
   readonly facade = Object.freeze<Catalog<Reference>>({
     add: (input) => {
@@ -23,7 +24,7 @@ export class ArtifactCatalog<Reference> {
       this.#requireActive();
       const name = artifact.origin.manifest.name;
       const revisions =
-        this.#artifacts.get(name) ?? new Map<string, Artifact<Reference> | undefined>();
+        this.#revisions.get(name) ?? new Map<string, Artifact<Reference> | undefined>();
       if (revisions.has(artifact.origin.revision)) {
         throw new PlatformError(
           artifactDuplicateCode,
@@ -31,22 +32,18 @@ export class ArtifactCatalog<Reference> {
         );
       }
       revisions.set(artifact.origin.revision, artifact);
-      this.#artifacts.set(name, revisions);
-      this.#owned.add(artifact);
+      this.#revisions.set(name, revisions);
+      this.#available.add(artifact);
       return artifact;
     },
-    get: (name, revision) => this.#artifacts.get(name)?.get(revision),
-    list: () => {
-      const available: Artifact<Reference>[] = [];
-      for (const revisions of this.#artifacts.values())
-        for (const artifact of revisions.values()) if (artifact) available.push(artifact);
-      return Object.freeze(available);
-    },
+    get: (name, revision) => this.#revisions.get(name)?.get(revision),
+    list: () => Object.freeze([...this.#available]),
     remove: (artifact) => {
       this.#requireActive();
       this.assertAvailable(artifact);
       // A removed revision stays reserved without retaining its module reference or configuration.
-      this.#artifacts.get(artifact.origin.manifest.name)!.set(artifact.origin.revision, undefined);
+      this.#revisions.get(artifact.origin.manifest.name)!.set(artifact.origin.revision, undefined);
+      this.#available.delete(artifact);
     },
   });
 
@@ -58,15 +55,13 @@ export class ArtifactCatalog<Reference> {
   }
 
   assertAvailable(artifact: Artifact<Reference>) {
-    if (
-      !this.#owned.has(artifact) ||
-      this.facade.get(artifact.origin.manifest.name, artifact.origin.revision) !== artifact
-    ) {
+    if (!this.#available.has(artifact)) {
       throw new PlatformError(artifactUnavailableCode, "Artifact is not available in this Catalog");
     }
   }
 
   clear() {
-    this.#artifacts.clear();
+    this.#revisions.clear();
+    this.#available.clear();
   }
 }

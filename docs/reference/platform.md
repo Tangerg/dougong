@@ -13,7 +13,7 @@ Catalog 在添加 Artifact 时生成冻结的 `artifact.origin`，包含 `kind`�
 | 入口 | 行为 |
 | --- | --- |
 | `catalog.add(input)` | 捕获不可变的发行声明和配置 |
-| `catalog.get(name, revision)` / `catalog.list()` | 按名称和修订查找，或枚举所有可用 Artifact 的冻结数组 |
+| `catalog.get(name, revision)` / `catalog.list()` | 按名称和修订查找，或按添加顺序返回包含所有可用 Artifact 的冻结数组 |
 | `catalog.remove(artifact)` | 移除发现记录 |
 | `registrations()` | 枚举当前可用于命令的 Registration 句柄，返回冻结数组 |
 | `select(artifacts)` | 整组接纳选择意图，按输入顺序返回冻结的 Registration 数组 |

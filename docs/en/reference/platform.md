@@ -13,7 +13,7 @@ Platform and Catalog operations are standalone functions, like the Host operatio
 | Entry | Behavior |
 | --- | --- |
 | `catalog.add(input)` | Captures immutable delivery declarations and configuration |
-| `catalog.get(name, revision)` / `catalog.list()` | Look up one revision or enumerate all available Artifacts in a frozen array |
+| `catalog.get(name, revision)` / `catalog.list()` | Look up one revision or list available Artifacts in a frozen array, in the order they were added |
 | `catalog.remove(artifact)` | Removes a discovery record |
 | `registrations()` | Enumerates a frozen array of current Registration handles for commands |
 | `select(artifacts)` | Admits the complete selection batch and returns frozen Registration handles in input order |

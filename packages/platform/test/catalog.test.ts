@@ -193,14 +193,18 @@ describe("Catalog and selection ownership", () => {
     }
   });
 
-  it("preserves the caller's read-only Catalog snapshot after removal", () => {
+  it("lists live revisions in addition order and preserves snapshots across withdrawal", () => {
     const { platform } = fixture();
-    const artifact = add(platform, "sample", "one");
-    const snapshot = platform.catalog.list();
+    const { list, remove } = platform.catalog;
+    const first = add(platform, "sample", "first");
+    const other = add(platform, "other", "second");
+    const latest = add(platform, "sample", "third", "2.0.0");
+    const snapshot = list();
     expect(Object.isFrozen(snapshot)).toBe(true);
-    platform.catalog.remove(artifact);
-    expect(snapshot).toEqual([artifact]);
-    expect(platform.catalog.list()).toEqual([]);
+    remove(first);
+    expect(list()).toEqual([other, latest]);
+    expect(snapshot).toEqual([first, other, latest]);
+    expect(() => remove(first)).toThrow(expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }));
   });
 
   it("keeps manifests compatible with concrete application API and prerelease versions", () => {
