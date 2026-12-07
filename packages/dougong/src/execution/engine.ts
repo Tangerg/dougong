@@ -19,6 +19,7 @@ import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { onAbort } from "../primitives/abort.js";
+import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
 import type { ReleaseFailure } from "../lifetime/lifetime.js";
@@ -408,7 +409,8 @@ export class Engine {
       const cancelLayer = (reason: unknown) => {
         if (cancelled) return;
         cancelled = true;
-        for (const instance of instances) instance.lifetime.cancel(reason);
+        const cancellation = reason === undefined ? freezeAbortReason() : reason;
+        for (const instance of instances) instance.lifetime.cancel(cancellation);
       };
       const detachCancellation = onAbort(transition.signal, cancelLayer);
       try {

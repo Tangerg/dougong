@@ -52,6 +52,8 @@ Core 只签发可执行的 Plan：声明不成立时，`host.plan()` 直接拒�
 
 依赖视图建立与 setup 属于同一次准备，使用相同的失败收集和同层取消边界。每个 Instance 在建立依赖前检查取消；同步失败后，尚未开始的同层实例不会继续申请视图。已经运行的准备仍由原 Lifetime 负责结算，其独立失败会一并返回或上报。
 
+setup 以 `undefined` 拒绝时，事务保留这个原始原因。同层实例、子 Lifetime 和任务收到同一个用于本次取消的 `AbortError`。
+
 Plan 从候选图保存本次需要准备的依赖层。运行时，`candidates.action` 为 `prepare`，`candidates.installations` 按这些层列出安装 ID 与候选来源，Engine 按同一组层调用 setup。停止时，`action` 为 `declare`，列表按操作顺序列出新增、替换或重新配置的安装。Plan 也保存原图受影响的层，用于恢复原有声明。`stopOrder` 按相反的依赖顺序列出原有安装。独立消费者可以并行退出，每个提供方都要等实际绑定到该代次的消费者成功退出后才能释放。
 
 | 结果 | 调用者观察 |

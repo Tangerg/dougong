@@ -607,7 +607,8 @@ async function waitForAll<Item, Result>(
   const cancel = (reason: unknown) => {
     if (cancelled) return;
     cancelled = true;
-    for (const controller of controllers) controller.abort(reason);
+    const cancellation = reason === undefined ? freezeAbortReason() : reason;
+    for (const controller of controllers) controller.abort(cancellation);
   };
   const detach = onAbort(signal, cancel);
   try {

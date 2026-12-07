@@ -5,6 +5,57 @@ import { stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
 
+it.each([
+  [undefined, expect.objectContaining({ name: "AbortError", stack: undefined })],
+  [null, null],
+] as const)(
+  "reports just the original %s rejection when a peer's task is cancelled",
+  async (reason, expectedCancellation) => {
+    await using host = createHost();
+    const failure = Promise.withResolvers<void>();
+    const signals: AbortSignal[] = [];
+    const change = host.change();
+    stagePlugin(change, {
+      name: "failing",
+      setup({ lifetime }) {
+        signals.push(lifetime.signal);
+        return failure.promise;
+      },
+    });
+    stagePlugin(change, {
+      name: "peer",
+      async setup({ lifetime }) {
+        const child = lifetime.child("nested");
+        signals.push(lifetime.signal, child.signal);
+        await child.spawn(async (signal) => {
+          signals.push(signal);
+          const aborted = new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          failure.reject(reason);
+          await aborted;
+          signal.throwIfAborted();
+        }).result;
+      },
+    });
+    await host.apply(await host.plan(change));
+    await expect(host.start()).rejects.toMatchObject({
+      code: "TRANSITION_FAILED",
+      cause: reason,
+      details: { outcome: "restored" },
+    });
+    expect(host.status).toBe("stopped");
+    expect(signals).toHaveLength(4);
+    const cancellation: unknown = signals[0]!.reason;
+    expect(cancellation).toEqual(expectedCancellation);
+    expect(Object.isFrozen(cancellation)).toBe(true);
+    for (const signal of signals) {
+      expect(signal.aborted).toBe(true);
+      expect(signal.reason).toBe(cancellation);
+    }
+  },
+);
+
 it.each(["start", "change"] as const)(
   "keeps prepared transitive dependencies available during failed %s cleanup",
   async (operation) => {
