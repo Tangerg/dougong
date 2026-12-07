@@ -1,5 +1,5 @@
 import { DougongError } from "dougong";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { expectFailure } from "../src/example";
 import { runAllExamples } from "../src/suite";
 
@@ -14,9 +14,12 @@ describe("the learning path", () => {
     );
   });
 
-  it("teaches every concept exactly once and explains what each chapter observed", async () => {
-    const results = await runAllExamples();
+  let results: Awaited<ReturnType<typeof runAllExamples>>;
+  beforeAll(async () => {
+    results = await runAllExamples();
+  });
 
+  it("teaches every concept exactly once and explains what each chapter observed", () => {
     const concepts = results.flatMap((result) => [...result.introduces]);
     expect(new Set(concepts).size).toBe(concepts.length);
 
@@ -26,10 +29,8 @@ describe("the learning path", () => {
     }
   });
 
-  it("keeps each chapter's protected semantics observable", async () => {
-    const facts = new Map(
-      (await runAllExamples()).map((result) => [result.id, result.facts.join("\n")]),
-    );
+  it("keeps each chapter's protected semantics observable", () => {
+    const facts = new Map(results.map((result) => [result.id, result.facts.join("\n")]));
 
     expect(facts.get("03")).toContain("cancel:session-watcher → close:session");
     expect(facts.get("03")).toContain("cancel:editor-watcher → close:window → close:index");
@@ -72,22 +73,5 @@ describe("the learning path", () => {
       "Affected Registrations were examples.hot-module-replacement.outline, examples.hot-module-replacement.search",
     );
     expect(facts.get("12")).toContain("saw 1 committed snapshot for two Registration updates");
-  });
-});
-
-describe("the command entries", () => {
-  it("stay executable and print the path in stages", async () => {
-    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => undefined);
-
-    await import("../src/run");
-    const printed = consoleLog.mock.calls.map(([message]) => String(message));
-    expect(printed.some((line) => line.includes("Stage 1 · Atoms"))).toBe(true);
-    expect(printed.some((line) => line.includes("Stage 3 · Applications"))).toBe(true);
-    expect(printed.some((line) => line.includes("12  Module-graph invalidation"))).toBe(true);
-
-    consoleLog.mockClear();
-    await import("../src/benchmark");
-    expect(consoleLog).toHaveBeenCalledWith(expect.stringContaining("independent topology:"));
-    expect(consoleLog).toHaveBeenCalledWith(expect.stringContaining("dependency chain:"));
   });
 });

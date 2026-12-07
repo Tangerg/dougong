@@ -1,4 +1,8 @@
-import { benchmarkScale } from "./scale-benchmark.ts";
+import {
+  benchmarkObservedReads,
+  benchmarkScale,
+  benchmarkScopedListeners,
+} from "./scale-benchmark.ts";
 import { benchmarkStartup } from "./startup-benchmark.ts";
 
 const startup = await benchmarkStartup();
@@ -11,3 +15,14 @@ console.log(`${scale.count} independent plugins`);
 console.log(`  Host start:           ${scale.startMilliseconds.toFixed(1)} ms`);
 console.log(`  Host stop:            ${scale.stopMilliseconds.toFixed(1)} ms`);
 console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} ms`);
+
+const scopes = 4000;
+const registration = await benchmarkScopedListeners(scopes);
+console.log(`${scopes} child Lifetimes, one listener each: ${registration.toFixed(2)} ms`);
+
+const inputs = 2000;
+const reads = 20000;
+const cachedReads = benchmarkObservedReads(inputs, reads);
+console.log(
+  `${reads} cached reads of ${inputs} inputs after unrelated writes: ${cachedReads.toFixed(2)} ms`,
+);

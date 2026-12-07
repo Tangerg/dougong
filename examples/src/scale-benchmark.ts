@@ -1,5 +1,7 @@
-import { createHost, definePlugin, type AnyPlugin } from "dougong";
+import assert from "node:assert/strict";
+import { createHost, definePlugin, event, service, type AnyPlugin } from "dougong";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
+import { computed, signal } from "@dougongjs/reactive";
 
 // Large enough that per-item work which grows with the item count dominates the result.
 const count = 2000;
@@ -63,4 +65,61 @@ export async function benchmarkScale(): Promise<ScaleBenchmark> {
     ...(await measureHost()),
     activationMilliseconds: await measureActivation(),
   });
+}
+
+export async function benchmarkScopedListeners(scopeCount: number) {
+  await using host = createHost({ name: "benchmark-scopes" });
+  const probe = event<void>("examples/benchmark/probe");
+  const result = service<() => Promise<number>>("examples/benchmark/scoped-result");
+  const plugin = definePlugin({
+    name: "examples.benchmark.scopes",
+    provides: { result },
+    setup({ events, lifetime }) {
+      const children = Array.from({ length: scopeCount }, () => lifetime.child("item"));
+      let delivered = 0;
+      const listener = () => {
+        delivered++;
+      };
+      const started = performance.now();
+      for (const child of children) events.on(probe, listener, child);
+      const elapsed = performance.now() - started;
+      return {
+        async result() {
+          await events.emit(probe);
+          assert.equal(delivered, scopeCount);
+          return elapsed;
+        },
+      };
+    },
+  });
+  const change = host.change();
+  change.install("scopes", { plugin });
+  await host.apply(await host.plan(change));
+  await host.start();
+  return await host.use(result, (read) => read());
+}
+
+export function benchmarkObservedReads(inputCount: number, readCount: number) {
+  const inputs = Array.from({ length: inputCount }, () => signal(1));
+  const total = computed(() => inputs.reduce((sum, input) => sum + input.get(), 0));
+  const unrelated = signal(0);
+  let observed: number | undefined;
+  using _subscription = total.subscribe(() => {
+    observed = total.get();
+  });
+  assert.equal(total.get(), inputCount);
+  let checksum = 0;
+  const started = performance.now();
+  for (let revision = 1; revision <= readCount; revision++) {
+    unrelated.set(revision);
+    checksum += total.get();
+  }
+  const elapsed = performance.now() - started;
+  assert.equal(checksum, inputCount * readCount);
+  assert.equal(observed, undefined);
+  const [first] = inputs;
+  assert.ok(first);
+  first.set(2);
+  assert.equal(observed, inputCount + 1);
+  return elapsed;
 }
