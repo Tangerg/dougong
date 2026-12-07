@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { observe, signal, type ObservationOwner, type ObservationTask } from "../src";
 
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -26,6 +27,47 @@ function ownerWithChildren(child: () => AsyncDisposable): ObservationOwner {
     },
   };
 }
+
+it.each([undefined, new Error("child release failed")])(
+  "closes a cancelled observation whose scheduler skipped dispatch (%s)",
+  async (failure) => {
+    const source = new ControlledReadable(0);
+    const released = vi.fn<() => Promise<void>>(async () => {
+      if (failure) throw failure;
+    });
+    const base = ownerWithChildren(() => ({ [Symbol.asyncDispose]: released }));
+    const controller = new AbortController();
+    const owner: ObservationOwner = {
+      ...base,
+      spawn(task) {
+        const result = Promise.resolve().then(() => {
+          controller.signal.throwIfAborted();
+          return task(controller.signal);
+        });
+        return {
+          result,
+          async [Symbol.asyncDispose]() {
+            controller.abort();
+            await result;
+          },
+        };
+      },
+    };
+    const handle = observe(owner, source, () => {});
+
+    controller.abort();
+    await nextTurn();
+    try {
+      expect(source.subscriptionsDisposed).toBe(1);
+      expect(released).toHaveBeenCalledOnce();
+    } finally {
+      const result = await Promise.resolve(handle[Symbol.asyncDispose]()).catch(
+        (error: unknown) => error,
+      );
+      expect(result).toBe(failure);
+    }
+  },
+);
 
 it.each([false, true])(
   "releases its subscription and child when another listener stops abort delivery (before start: %s)",

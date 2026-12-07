@@ -33,6 +33,8 @@ bridge 在订阅后重新读取以封闭挂接窗口。所有者退出时取消�
 
 观察在替换期间关闭时，仍会释放这次取得的子所有者。观察回调只会在观察仍然开启时开始执行。
 
+调度器在执行回调前就结束任务时，观察也会通过同一项注册撤销订阅、释放当前子所有者。等待观察句柄的异步释放即可取得清理结果，包括释放失败。
+
 公开类型：`Readable`、`Signal`、`ReadonlySignal`、`BridgeOwner`、`ObservationOwner`、`ObservationTask`、`Observer`。`ObservationOwner` 只需提供 `defer`、`child` 和 `spawn`；它返回的子所有者实现标准异步释放协议。父所有者无需公开释放入口。
 
 观察只需要知道排空任务何时结束。`ObservationTask` 没有类型参数，`result` 为 `PromiseLike<unknown>`；`spawn` 接收返回 `void | PromiseLike<void>` 的任务。拥有更多能力的泛型 `spawn` 和携带结果数据的 Task 仍可通过这个窄协议接入，观察不会解释任务的结果载荷。原先显式使用 `ObservationTask<T>` 的类型声明需要移除类型参数。

@@ -72,7 +72,8 @@ class Observation<T, Child extends AsyncDisposable> {
       // Once cancellation is available, rollback owns the runner even if its result is malformed.
       this.#drainTask = cancel;
       const settled = () => {
-        this.#drainTask = undefined;
+        // A scheduler can cancel without dispatching the drain. The handle retains any cleanup failure.
+        if (this.#binding) void this.#stop().catch(() => undefined);
       };
       onPromiseSettlement(Promise.resolve(runner.result), settled, settled);
     } finally {
@@ -229,11 +230,11 @@ class Observation<T, Child extends AsyncDisposable> {
     return runner;
   }
 
-  async #stop() {
+  #stop() {
     this.#releaseBinding();
-    // The drain is the caller here; joining it from the owner's cleanup would wait on itself.
+    // A stopping or settled drain must not join itself through the owner's cleanup.
     this.#drainTask = undefined;
-    await this.#closeRegistration();
+    return this.#closeRegistration();
   }
 
   #requireBinding() {
