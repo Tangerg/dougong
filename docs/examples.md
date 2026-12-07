@@ -5,7 +5,7 @@ pnpm examples
 pnpm examples:benchmark
 ```
 
-全部示例位于根目录 `examples/src`，只使用包的公开入口。benchmark 对比独立插件和依赖链；时间用于观察，不充当正确性门槛。
+全部示例位于根目录 `examples/src`，只使用包的公开入口。benchmark 对比独立插件和依赖链，再启动、停止并激活 2000 个独立插件，让随插件数增长的单插件开销保持可见。时间用于观察，不充当正确性门槛。
 
 ## 第一段 · 原子 {#stage-1}
 

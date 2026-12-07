@@ -55,8 +55,7 @@ describe("structured lifetime", () => {
   });
 
   it("uses actual cancellation to close every scoped operation and reclaim late acquisitions", async () => {
-    const controller = new AbortController();
-    const owner = new Lifetime({ label: "owner", startupSignal: controller.signal, report() {} });
+    const owner = new Lifetime({ label: "owner", report() {} });
     const ready = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
     const release = vi.fn<() => void>();
@@ -70,7 +69,7 @@ describe("structured lifetime", () => {
     const token = extensionPoint<number>("items");
     const contribution = contributions.add(token, "a", 1);
     await ready.promise;
-    controller.abort(null);
+    owner.cancel(null);
     try {
       expect(() => owner.handle.defer(() => undefined)).toThrow("closed");
       expect(() => events.on(event("test"), () => undefined)).toThrow("closed");

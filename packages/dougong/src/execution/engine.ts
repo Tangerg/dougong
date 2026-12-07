@@ -390,30 +390,34 @@ export class Engine {
     for (const layer of layers) {
       this.#requireHealthy();
       transition.checkpoint();
-      // Prepared providers must stay available until their consumers finish cleanup.
-      const layerCancellation = new AbortController();
-      const detachCancellation = onAbort(transition.signal, (reason) =>
-        layerCancellation.abort(reason),
-      );
+      const instances = layer.map((record) => {
+        const instance = new Instance(
+          record,
+          scope.graph.declarationFor(record),
+          this.#environment,
+          generation,
+        );
+        this.#owned.add(instance);
+        scope.instances.set(record, instance);
+        return instance;
+      });
+      // One failure cancels its layer peers once. Prepared providers of earlier layers stay
+      // available until their consumers finish cleanup.
+      let cancelled = false;
+      const cancelLayer = (reason: unknown) => {
+        if (cancelled) return;
+        cancelled = true;
+        for (const instance of instances) instance.lifetime.cancel(reason);
+      };
+      const detachCancellation = onAbort(transition.signal, cancelLayer);
       try {
-        const instances = layer.map((record) => {
-          const instance = new Instance(
-            record,
-            scope.graph.declarationFor(record),
-            this.#environment,
-            { generation, signal: layerCancellation.signal },
-          );
-          this.#owned.add(instance);
-          scope.instances.set(record, instance);
-          return instance;
-        });
         const prepare = async (instance: Instance) => {
           const signal = instance.lifetime.signal;
           try {
             await instance.prepare(scope);
           } catch (error) {
             if (!isCancellationReason(signal, error)) failures.add(error);
-            layerCancellation.abort(error);
+            cancelLayer(error);
             throw error;
           }
         };
@@ -422,7 +426,7 @@ export class Engine {
         this.#requireHealthy();
         for (const instance of instances) instance.lifetime.signal.throwIfAborted();
       } catch (error) {
-        layerCancellation.abort(error);
+        cancelLayer(error);
         throw error;
       } finally {
         detachCancellation();

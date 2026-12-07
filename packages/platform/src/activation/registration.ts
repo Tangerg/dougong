@@ -6,7 +6,7 @@ import {
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
-import { registrationUnavailableCode, selectionSupersededCode } from "../errors/error-codes.js";
+import { registrationUnavailableCode } from "../errors/error-codes.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
 
@@ -54,9 +54,9 @@ export interface RegistrationPort<Reference> {
   readonly operation: (selection: Selection<Reference>) => "activating" | "removing" | undefined;
 }
 
-// Attempts capture this exact revision, including its failure and its cancellation boundary.
+// Attempts capture this exact revision and its failure. Reselection supersedes the attempts
+// that captured the previous revision.
 export class Selection<Reference> {
-  readonly #validity = new AbortController();
   readonly registration: RegistrationRecord<Reference>;
   readonly artifact: Artifact<Reference>;
   readonly revision: number;
@@ -75,21 +75,6 @@ export class Selection<Reference> {
   get action(): "install" | "update" | "reuse" {
     if (matchesArtifact(this.registration.activeOrigin, this.artifact.origin)) return "reuse";
     return this.registration.installation ? "update" : "install";
-  }
-
-  get signal() {
-    return this.#validity.signal;
-  }
-
-  supersede() {
-    this.#validity.abort(
-      Object.freeze(
-        new PlatformError(
-          selectionSupersededCode,
-          `Selection for '${this.registration.name}' changed during activation`,
-        ),
-      ),
-    );
   }
 }
 

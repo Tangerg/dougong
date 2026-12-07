@@ -225,7 +225,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return registration.facade;
       });
       if (retired.length || this.#registrations.size !== previousSize)
-        this.#publishBeforeCancellation(() => retireSelections(retired));
+        this.#publishBeforeCancellation(() => this.#supersede(retired));
       return Object.freeze(selected) as {
         readonly [Index in keyof typeof artifacts]: Registration<Reference>;
       };
@@ -433,7 +433,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       batchSnapshotNotifications(() => {
         // Foreign withdrawal can synchronously read both the boundary and its snapshot.
         this.#publisher.invalidate();
-        retireSelections(selections);
         this.#hostObservation.close();
       });
     } finally {
@@ -445,7 +444,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     for (const selection of plan.selections) selection.error = undefined;
     if (plan.removals.size) {
       this.#commitRemovals(plan.removals);
-      this.#publishBeforeCancellation(() => retireSelections(plan.removals));
+      this.#publishBeforeCancellation(() => this.#supersede(plan.removals));
     }
   }
 
@@ -454,6 +453,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#registrations.delete(registration.name);
       registration.remove();
     }
+  }
+
+  #supersede(selections: Iterable<Selection<Reference>>) {
+    for (const selection of selections)
+      for (const operation of this.#operations) operation.supersede(selection);
   }
 
   #publishBeforeCancellation(cancel: () => void) {
@@ -598,10 +602,6 @@ function stageRemovals<Reference>(
     change.remove(installation);
   }
   return change;
-}
-
-function retireSelections<Reference>(selections: Iterable<Selection<Reference>>) {
-  for (const selection of selections) selection.supersede();
 }
 
 export function createPlatform<Reference>(

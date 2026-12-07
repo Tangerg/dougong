@@ -107,9 +107,10 @@ describe("Host execution", () => {
     await starting;
   });
 
-  it("cancels and joins sibling preparation after a failure", async () => {
+  it("cancels sibling preparation with the failure and joins it", async () => {
     const entered = Promise.withResolvers<void>();
-    const completed = vi.fn<() => void>();
+    const failure = new Error("broken");
+    const completed = vi.fn<(reason: unknown) => void>();
     const host = createHost();
     const initial = host.change();
     stagePlugin(initial, {
@@ -119,19 +120,19 @@ describe("Host execution", () => {
         await new Promise<void>((resolve) =>
           lifetime.signal.addEventListener("abort", () => resolve(), { once: true }),
         );
-        completed();
+        completed(lifetime.signal.reason);
       },
     });
     stagePlugin(initial, {
       name: "failure",
       async setup() {
         await entered.promise;
-        throw new Error("broken");
+        throw failure;
       },
     });
     await host.apply(await host.plan(initial));
     await expect(host.start()).rejects.toMatchObject({ details: { outcome: "restored" } });
-    expect(completed).toHaveBeenCalledOnce();
+    expect(completed).toHaveBeenCalledExactlyOnceWith(failure);
     expect(host.status).toBe("stopped");
   });
 

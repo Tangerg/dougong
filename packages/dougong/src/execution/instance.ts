@@ -29,12 +29,6 @@ export interface InstanceEnvironment {
   readonly changed: (instance: Instance) => void;
 }
 
-// Cancellation spans the candidate's layer.
-export interface InstanceStartup {
-  readonly generation: number;
-  readonly signal: AbortSignal;
-}
-
 export class Instance {
   readonly installation: InstallationRecord;
   readonly #declaration: ResolvedInstallationDeclaration;
@@ -53,18 +47,17 @@ export class Instance {
     installation: InstallationRecord,
     declaration: ResolvedInstallationDeclaration,
     environment: InstanceEnvironment,
-    startup: InstanceStartup,
+    generation: number,
   ) {
     this.installation = installation;
     this.#declaration = declaration;
-    this.generation = startup.generation;
+    this.generation = generation;
     this.#environment = environment;
     this.lifetime = new Lifetime({
-      label: `${installation.id}@${startup.generation}`,
+      label: `${installation.id}@${generation}`,
       report: environment.report,
       releaseFailed: (failure) => environment.releaseFailed(this, failure),
       changed: () => environment.changed(this),
-      startupSignal: startup.signal,
       shutdownTimeoutMilliseconds: environment.shutdownTimeoutMilliseconds,
     });
     this.settled = Object.freeze(this.lifetime.settled.then(() => this.#services.clear()));

@@ -56,7 +56,6 @@ export interface LifetimeOptions {
   readonly report: (error: unknown) => void;
   readonly releaseFailed?: ((failure: ReleaseFailure) => void) | undefined;
   readonly changed?: (() => void) | undefined;
-  readonly startupSignal?: AbortSignal;
   readonly shutdownTimeoutMilliseconds?: number | undefined;
 }
 
@@ -98,7 +97,6 @@ export class Lifetime {
   #binding: LifetimeBinding | undefined;
   #phase: LifetimePhase = "active";
   #sequence = 0;
-  #detachStartupAbort: (() => void) | undefined;
   #detachFromParent: ((child: Lifetime) => void) | undefined;
   #completion: Promise<void> | undefined;
   #timeoutFailure: ErrorSnapshot | undefined;
@@ -118,11 +116,6 @@ export class Lifetime {
     Object.freeze(this.#settlement.promise);
     // A deadline may end the caller's wait before the real shutdown rejects.
     void this.#settlement.promise.catch(() => undefined);
-    if (options.startupSignal) {
-      this.#detachStartupAbort = onAbort(options.startupSignal, (reason) =>
-        this.#cancelTree(reason),
-      );
-    }
   }
 
   get handle(): LifetimeContext {
@@ -422,6 +415,12 @@ export class Lifetime {
     this.#root.#treeSnapshot = undefined;
   }
 
+  // Cancels the tree's work without beginning shutdown. Engine cancels the unpublished candidates of
+  // a failed or cancelled layer together, then stops them; published work ends only through stop().
+  cancel(reason: unknown) {
+    this.#cancelTree(reason);
+  }
+
   #cancelTree(reason: unknown) {
     this.block();
     // The owner broadcasts over its records. A listener on a public signal may stop DOM event propagation.
@@ -431,20 +430,13 @@ export class Lifetime {
     }
   }
 
-  // Publication ends startup: a later startup cancellation can no longer revoke committed work.
   publish() {
-    this.#detachStartupSignal();
     this.#requireActive();
     if (this.#published) return;
     this.#published = true;
     for (const scope of this.#tree()) {
       for (const record of scope.#publications) record.publish();
     }
-  }
-
-  #detachStartupSignal() {
-    this.#detachStartupAbort?.();
-    this.#detachStartupAbort = undefined;
   }
 
   // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.
@@ -477,7 +469,6 @@ export class Lifetime {
   #beginShutdown(errors: unknown[]) {
     this.#phase = "disposing";
     this.#root.#treeSnapshot = undefined;
-    this.#detachStartupSignal();
     void Promise.resolve()
       .then(() => this.#finishShutdown(errors))
       .then(this.#settlement.resolve, this.#settlement.reject);
