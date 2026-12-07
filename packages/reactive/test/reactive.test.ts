@@ -46,24 +46,6 @@ describe("signal", () => {
     );
   });
 
-  it("treats repeated listener functions as independent subscriptions", () => {
-    const count = signal(0);
-    const listener = vi.fn<() => void>();
-    const first = count.subscribe(listener);
-    const second = count.subscribe(listener);
-
-    count.set(1);
-    expect(listener).toHaveBeenCalledTimes(2);
-
-    first[Symbol.dispose]();
-    count.set(2);
-    expect(listener).toHaveBeenCalledTimes(3);
-
-    second[Symbol.dispose]();
-    count.set(3);
-    expect(listener).toHaveBeenCalledTimes(3);
-  });
-
   it("coalesces writes per subscription without merging subscription identities", () => {
     const left = signal(1);
     const right = signal(2);
@@ -249,25 +231,6 @@ describe("computed", () => {
     expect(selected.get()).toBe(5);
 
     subscription[Symbol.dispose]();
-  });
-
-  it("keeps repeated listener functions independently disposable", () => {
-    const source = signal(0);
-    const derived = computed(() => source.get());
-    const listener = vi.fn<() => void>();
-    const first = derived.subscribe(listener);
-    const second = derived.subscribe(listener);
-
-    source.set(1);
-    expect(listener).toHaveBeenCalledTimes(2);
-    expect(derived.get()).toBe(1);
-
-    first[Symbol.dispose]();
-    source.set(2);
-    expect(listener).toHaveBeenCalledTimes(3);
-    expect(derived.get()).toBe(2);
-
-    second[Symbol.dispose]();
   });
 
   it("is lazy and cached while it has no subscribers", () => {

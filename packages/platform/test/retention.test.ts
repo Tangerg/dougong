@@ -1,8 +1,9 @@
+import { setImmediate } from "node:timers/promises";
+import { type AnyPlugin, createHost, definePlugin } from "dougong";
 import { expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
-import { createHost, definePlugin } from "dougong";
-import { createPlatform } from "../src";
-import { select } from "./fixtures";
+import { createPlatform } from "../src/index";
+import { add, emptyPlugin, select } from "./fixtures";
 
 it("detaches terminal handles, diagnostic views and historical failures from live capabilities", async () => {
   const fixture = await createDetachedViews();
@@ -166,4 +167,65 @@ it("releases loading, admission and error reporting callbacks while application 
   const { platform, references } = await dispose();
   await expectCollected(references);
   expect(platform.status).toBe("disposed");
+});
+
+it("does not pin withdrawn artifact references or loaded plugins for a live Platform", async () => {
+  await using platform = createPlatform({
+    id: "cache-lifetime",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    load: (reference: { plugin: AnyPlugin }) => reference.plugin,
+  });
+  async function retired() {
+    const plugin = emptyPlugin("retired");
+    const reference = { plugin };
+    const artifact = add(platform, "retired", reference);
+    const [registration] = await platform.select([artifact]);
+    await platform.activate([registration]);
+    await platform.activate([], { remove: [registration] });
+    platform.catalog.remove(artifact);
+    return {
+      reference: new WeakRef(reference),
+      plugin: new WeakRef(plugin),
+      artifact: new WeakRef(artifact),
+    };
+  }
+  await expectCollected(await retired());
+  expect(platform.status).toBe("active");
+});
+
+it("detaches an aborted caller while a different caller still waits on a shared module", async () => {
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const platform = createPlatform({
+    id: "waiter-lifetime",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    async load() {
+      entered.resolve();
+      await resume.promise;
+      return emptyPlugin("sample");
+    },
+  });
+  const registration = await select(platform, "sample", "one");
+  const pending = platform.activate([registration]);
+  await entered.promise;
+  async function cancelled() {
+    const controller = new AbortController();
+    const reason = { request: "aborted" };
+    const attempt = platform
+      .activate([registration], { signal: controller.signal })
+      .catch((error: unknown) => error);
+    await setImmediate();
+    controller.abort(reason);
+    expect(await attempt).toBe(reason);
+    return new WeakRef(reason);
+  }
+  try {
+    await expectCollected({ reason: await cancelled() });
+  } finally {
+    resume.resolve();
+    await pending;
+    await platform[Symbol.asyncDispose]();
+  }
 });

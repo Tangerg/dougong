@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
 import { createHost, definePlugin } from "dougong";
-import { createPlatform, type RegistrationSnapshot } from "../src";
+import { expect, it, vi } from "vitest";
+import { createPlatform, type RegistrationSnapshot } from "../src/index";
 import { add, emptyPlugin, fixture, select } from "./fixtures";
 
 it("pairs installed origins with stopped, changing and running execution", async () => {
@@ -196,4 +196,64 @@ it("preserves a selected revision's failure when its previous execution is quara
     expect(observed.activeOrigin).toBe(previousOrigin);
     expect(observed.error).toBe(previousError);
   }
+});
+
+it("enumerates current command handles independently of historical snapshots", async () => {
+  const { platform } = fixture();
+  const artifact = add(platform, "sample", "module");
+  const [first] = await platform.select([artifact]);
+  const previous = platform.registrations();
+  expect(Object.isFrozen(previous)).toBe(true);
+  await platform.activate([], { remove: [first] });
+  const [second] = await platform.select([artifact]);
+  expect(previous[0]).toBe(first);
+  expect(platform.registrations()[0]).toBe(second);
+  expect(second).not.toBe(first);
+  await platform[Symbol.asyncDispose]();
+  expect(platform.registrations()).toEqual([]);
+});
+
+it("does not accept a different artifact name as the selected revision's active origin", async () => {
+  const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
+  const sample = await select(platform, "sample", "sample");
+  await platform.activate([sample]);
+  const change = host.change();
+  change.replace(sample.installation!, {
+    plugin: emptyPlugin("replacement"),
+    origin: {
+      kind: "artifact",
+      platformId: platform.id,
+      revision: sample.selectedArtifact.origin.revision,
+      manifest: { name: "different", version: "1.0.0" },
+    },
+  });
+  await host.apply(await host.plan(change));
+  expect(sample.snapshot?.activeOrigin).toBeUndefined();
+  expect(platform.preview([sample]).selections[0]?.action).toBe("update");
+  await platform.activate([sample]);
+  expect(sample.snapshot?.activeOrigin?.manifest.name).toBe("sample");
+  await platform[Symbol.asyncDispose]();
+});
+
+it("records one immutable diagnostic for selections rejected by the same atomic activation", async () => {
+  const message = vi.fn<() => string>(() => "access denied");
+  const failure = Object.defineProperties(new Error(), {
+    message: { get: message },
+    stack: { value: "policy" },
+  });
+  await using platform = createPlatform({
+    id: "batch",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    load: emptyPlugin,
+    authorize() {
+      throw failure;
+    },
+  });
+  const first = await select(platform, "first", "first");
+  const second = await select(platform, "second", "second");
+  await expect(platform.activate([first, second])).rejects.toBe(failure);
+  expect(first.snapshot?.error?.message).toBe("access denied");
+  expect(second.snapshot?.error).toBe(first.snapshot?.error);
+  expect(message).toHaveBeenCalledTimes(1);
 });

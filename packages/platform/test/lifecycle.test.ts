@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
-import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "dougong";
-import { createPlatform, memoryLoader } from "../src";
+import { describe, expect, it, vi } from "vitest";
+import { createPlatform, memoryLoader, type Platform, type Registration } from "../src/index";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("Platform lifecycle", () => {
@@ -439,3 +439,61 @@ it("lets an activation policy await disposal without joining its own callback", 
   expect(registration.snapshot).toBeUndefined();
   expect(host.installation(registration.id)).toBeUndefined();
 });
+
+it.each(["validation", "admission", "setup", "release"] as const)(
+  "rejects commands that would await their own %s callback",
+  async (phase) => {
+    let platform!: Platform<string>;
+    let registration!: Registration<string>;
+    let outcome: unknown;
+    const probe = async () => {
+      const attempt =
+        phase === "release"
+          ? platform[Symbol.asyncDispose]()
+          : phase === "setup"
+            ? platform.activate([], { remove: [registration] })
+            : phase === "admission"
+              ? platform.activate([])
+              : platform.select([registration.selectedArtifact]);
+      outcome = await Promise.race([
+        attempt.then(
+          () => "resolved",
+          (error: unknown) => error,
+        ),
+        setImmediate().then(() => "blocked on itself"),
+      ]);
+    };
+    const plugin = definePlugin({
+      name: "sample",
+      configuration: {
+        "~standard": {
+          version: 1,
+          vendor: "test",
+          async validate(input) {
+            if (phase === "validation") await probe();
+            return { value: input };
+          },
+        },
+      },
+      async setup({ lifetime }) {
+        if (phase === "setup") await probe();
+        if (phase === "release") lifetime.defer(probe);
+      },
+    });
+    await using host = createHost();
+    platform = createPlatform({
+      id: "reentry",
+      host,
+      apiVersion: "1.0.0",
+      load: () => plugin,
+      async authorize({ operation }) {
+        if (phase === "admission" && operation === "activate") await probe();
+      },
+    });
+    await host.start();
+    registration = await select(platform, "sample", "one");
+    await platform.activate([registration]);
+    await platform[Symbol.asyncDispose]();
+    expect(outcome).toMatchObject({ code: "PLATFORM_BUSY", details: { outcome: "rejected" } });
+  },
+);

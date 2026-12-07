@@ -1,8 +1,8 @@
+import { type AnyPlugin, createHost, definePlugin, optional, service } from "dougong";
 import { describe, expect, it, vi } from "vitest";
-import { createHost, definePlugin, optional, service, type AnyPlugin } from "dougong";
-import { createPlatform, memoryLoader, type Platform } from "../src";
 import { ActivationPlan } from "../src/activation/plan";
 import { RegistrationRecord } from "../src/activation/registration";
+import { createPlatform, memoryLoader, type Platform } from "../src/index";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("activation compilation", () => {
@@ -775,4 +775,48 @@ it("plans deep delivery closures without consuming the JS call stack or copying 
   expect(new ActivationPlan(records, [root]).preview().blockers[0]?.dependencyPath).toEqual(
     [count - 1, count - 2, count - 1].map(String),
   );
+});
+
+it("does not mark an installed selected root as failed because another root failed", async () => {
+  const { platform } = fixture([["good", emptyPlugin("good")]]);
+  const good = await select(platform, "good", "good");
+  const bad = await select(platform, "bad", "missing");
+  await platform.activate([good]);
+  await expect(platform.activate([good, bad])).rejects.toMatchObject({
+    code: "MODULE_LOAD_FAILED",
+  });
+  expect(good.snapshot?.status).toBe("installed");
+  expect(good.snapshot?.error).toBeUndefined();
+  expect(bad.snapshot?.status).toBe("failed");
+  await platform[Symbol.asyncDispose]();
+});
+
+it("validates cycles in retained committed origins as well as the selected closure", async () => {
+  const { host, platform } = fixture([
+    ["existing", emptyPlugin("existing")],
+    ["new", emptyPlugin("new")],
+  ]);
+  const existing = await select(platform, "existing", "existing");
+  const next = await select(platform, "new", "new");
+  await platform.activate([existing]);
+  const change = host.change();
+  change.replace(existing.installation!, {
+    plugin: emptyPlugin("existing"),
+    origin: {
+      kind: "artifact",
+      platformId: platform.id,
+      revision: "external",
+      manifest: { name: "existing", version: "1.0.0", dependencies: { existing: "*" } },
+    },
+  });
+  await host.apply(await host.plan(change));
+  expect(platform.preview([next]).blockers).toEqual([
+    expect.objectContaining({
+      code: "REGISTRATION_CYCLE",
+      dependencyPath: ["existing", "existing"],
+    }),
+  ]);
+  await expect(platform.activate([next])).rejects.toMatchObject({ code: "REGISTRATION_CYCLE" });
+  await platform.activate([next], { remove: [existing] });
+  await platform[Symbol.asyncDispose]();
 });
