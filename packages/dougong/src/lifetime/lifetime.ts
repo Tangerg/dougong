@@ -74,20 +74,18 @@ interface LifetimeBinding {
 }
 
 interface ChildOwnership {
-  readonly visibility: Visibility;
+  readonly root: Lifetime;
   readonly detach: (child: Lifetime) => void;
-}
-
-// Only the root publishes; its children share the flag so later registrations publish at once.
-class Visibility {
-  published = false;
 }
 
 export class Lifetime {
   readonly #label: string;
   #cancellation: { readonly signal: AbortSignal; abort?(reason: unknown): void } =
     new AbortController();
-  readonly #visibility: Visibility;
+  // Only the root publishes and projects; its children report to it.
+  readonly #root: Lifetime;
+  #published = false;
+  #treeSnapshot: LifetimeSnapshot | undefined;
   readonly #children = new Set<Lifetime>();
   readonly #cleanups = new Set<CleanupRecord>();
   readonly #interrupts = new Set<CleanupRecord>();
@@ -115,7 +113,7 @@ export class Lifetime {
       changed: options.changed,
     };
     this.#shutdownTimeoutMilliseconds = options.shutdownTimeoutMilliseconds;
-    this.#visibility = ownership?.visibility ?? new Visibility();
+    this.#root = ownership?.root ?? this;
     this.#detachFromParent = ownership?.detach;
     Object.freeze(this.#settlement.promise);
     // A deadline may end the caller's wait before the real shutdown rejects.
@@ -184,14 +182,21 @@ export class Lifetime {
     return this.#phase === "active";
   }
   get published() {
-    return this.#visibility.published;
+    return this.#root.#published;
   }
   get busy(): boolean {
     for (const scope of this.#tree()) if (scope.#foreground.size > 0) return true;
     return false;
   }
 
+  // Every change in the tree reaches the root through #changed, so the root's projection stays
+  // valid until then. Diagnostics read it after each borrow, so rebuilding it would cost O(tree).
   snapshot(): LifetimeSnapshot {
+    if (this === this.#root) return (this.#treeSnapshot ??= this.#projectTree());
+    return this.#projectTree();
+  }
+
+  #projectTree(): LifetimeSnapshot {
     const snapshots = new Map<Lifetime, LifetimeSnapshot>();
     for (const scope of [...this.#tree()].reverse())
       snapshots.set(
@@ -269,7 +274,7 @@ export class Lifetime {
     const child = new Lifetime(
       { label, ...binding, shutdownTimeoutMilliseconds: this.#shutdownTimeoutMilliseconds },
       {
-        visibility: this.#visibility,
+        root: this.#root,
         detach: (current) => this.#children.delete(current),
       },
     );
@@ -414,6 +419,7 @@ export class Lifetime {
 
   block() {
     for (const scope of this.#tree()) if (scope.#phase === "active") scope.#phase = "sealed";
+    this.#root.#treeSnapshot = undefined;
   }
 
   #cancelTree(reason: unknown) {
@@ -429,8 +435,8 @@ export class Lifetime {
   publish() {
     this.#detachStartupSignal();
     this.#requireActive();
-    if (this.#visibility.published) return;
-    this.#visibility.published = true;
+    if (this.#published) return;
+    this.#published = true;
     for (const scope of this.#tree()) {
       for (const record of scope.#publications) record.publish();
     }
@@ -470,6 +476,7 @@ export class Lifetime {
 
   #beginShutdown(errors: unknown[]) {
     this.#phase = "disposing";
+    this.#root.#treeSnapshot = undefined;
     this.#detachStartupSignal();
     void Promise.resolve()
       .then(() => this.#finishShutdown(errors))
@@ -489,6 +496,7 @@ export class Lifetime {
       );
       this.#phase = "quarantined";
       this.#timeoutFailure = RecordedFailure.capture(failure);
+      this.#root.#treeSnapshot = undefined;
       batchSnapshotNotifications(() => {
         this.#notifyReleaseFailure(failure, "shutdown");
         this.#changed();
@@ -547,6 +555,7 @@ export class Lifetime {
     detach?.(this);
     const binding = this.#binding;
     this.#binding = undefined;
+    this.#root.#treeSnapshot = undefined;
     binding?.changed?.();
   }
 
@@ -572,6 +581,7 @@ export class Lifetime {
   }
 
   #changed() {
+    this.#root.#treeSnapshot = undefined;
     this.#binding?.changed?.();
   }
 

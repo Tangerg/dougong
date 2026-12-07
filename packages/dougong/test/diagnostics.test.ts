@@ -87,6 +87,25 @@ it("caches immutable projections while resource changes do not advance stateRevi
   expect(host.diagnostics.get().installations[0]?.lifetime).toBeUndefined();
 });
 
+it("keeps the entries of Installations a borrow does not touch", async () => {
+  const value = service<number>("diagnostics/borrowed");
+  const host = createHost();
+  const change = host.change();
+  stagePlugin(change, { name: "provider", provides: { value }, setup: () => ({ value: 1 }) });
+  stagePlugin(change, { name: "bystander", setup() {} });
+  await host.apply(await host.plan(change));
+  await host.start();
+  const before = host.diagnostics.get();
+  const during = await host.use(value, () => host.diagnostics.get());
+  expect(during).not.toBe(before);
+  expect(during.installations[0]?.lifetime).toMatchObject({ foreground: 1 });
+  expect(during.installations[1]).toBe(before.installations[1]);
+  expect(during.groups).toBe(before.groups);
+  expect(during.unresolved).toBe(before.unresolved);
+  expect(host.diagnostics.get().installations[0]?.lifetime).toMatchObject({ foreground: 0 });
+  await host.stop();
+});
+
 it("publishes committed Host availability only with the matching contribution snapshot", async () => {
   const value = service<number>("audit/committed-value");
   const values = extensionPoint<number>("audit/committed-values");

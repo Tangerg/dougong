@@ -22,7 +22,7 @@ if (id !== undefined) {
 
 `get()` 返回按发布顺序排列的冻结 ID 数组，每个 ID 都包含所有者标识。保留快照不会保留处理函数。枚举这些 ID，通过 `await commands.use(id, command => command.title)` 读取要展示的标题。用户执行命令时再借用当前值。`use` 借用当前已发布的条目，不可用时返回 rejected Promise。条目的值更新或被替换，即使 ID 不变，也发布新的快照。Host 切换期间，仍接纳借用的提供方继续提供上次发布的值，待提交后切换到更新值。
 
-`host.diagnostics.get()` 是读取 Host 稳定快照的唯一入口。订阅不会立即重放，通知没有载荷，回调中调用 `get()` 读取。取消订阅时，从 `dougong` 导入 `disposeSymbol` 并调用 `subscription[disposeSymbol]()`。错误诊断使用有界的 `RecordedFailure`，不保留插件异常里的任意资源图。
+`host.diagnostics.get()` 是读取 Host 稳定快照的唯一入口。订阅不会立即重放，通知没有载荷，回调中调用 `get()` 读取。未变化的部分保持原有对象：只有某个 Installation 自身变化时，它的条目才会替换，观察者可以按引用比较条目。取消订阅时，从 `dougong` 导入 `disposeSymbol` 并调用 `subscription[disposeSymbol]()`。错误诊断使用有界的 `RecordedFailure`，不保留插件异常里的任意资源图。
 
 要在隔离后显示贡献，请在 Host 健康时取得 `host.contributions(point)` 的视图。隔离后新调用会同步抛出 [`HOST_QUARANTINED`](../reference/errors.md)。已有视图和诊断会继续交付迟到的变化。退出义务完成并交付最终通知后，`get()` 保留最终快照，原订阅自动解除。普通 `stop()` 后 Host 仍可重启。[隔离后的处理](./transactions.md#quarantine)
 

@@ -103,7 +103,10 @@ export class Engine {
       graph: InstallationGraph.empty(),
       phase: "stopped",
     });
-    this.#publisher = new SnapshotPublisher(() => this.#snapshot(), this.reportError);
+    this.#publisher = new SnapshotPublisher(
+      (previous) => this.#snapshot(previous),
+      this.reportError,
+    );
     Object.freeze(this);
   }
 
@@ -656,15 +659,18 @@ export class Engine {
     }
   }
 
-  #snapshot(): HostSnapshot {
-    return projectHostSnapshot({
-      name: this.name,
-      status: this.status,
-      state: this.#state,
-      changing: this.#transition?.affected,
-      unresolved: this.#isQuarantined() ? [...this.#owned] : [],
-      failure: this.#lastTransitionFailure,
-    });
+  #snapshot(previous?: HostSnapshot): HostSnapshot {
+    return projectHostSnapshot(
+      {
+        name: this.name,
+        status: this.status,
+        state: this.#state,
+        changing: this.#transition?.affected,
+        unresolved: this.#isQuarantined() ? [...this.#owned] : [],
+        failure: this.#lastTransitionFailure,
+      },
+      previous,
+    );
   }
 
   #instanceChanged(instance: Instance) {

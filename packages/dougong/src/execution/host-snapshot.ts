@@ -30,11 +30,26 @@ export function installationExecution(
   return { status: isChanging ? "changing" : "stopped", instance: undefined };
 }
 
-export function projectHostSnapshot(facts: ExecutionFacts): HostSnapshot {
+// A borrow changes one Instance's Lifetime. Unchanged entries keep their identity, so the
+// projection does not allocate per Installation and observers can compare entries directly.
+export function projectHostSnapshot(facts: ExecutionFacts, previous?: HostSnapshot): HostSnapshot {
   const { state } = facts;
-  const installations: InstallationSnapshot[] = [...state.graph.declarations].map(
-    ([record, declaration]) => {
-      const execution = installationExecution(record, state, facts.changing);
+  const installations = reuse(
+    previous?.installations,
+    Array.from(state.graph.declarations, ([record, declaration], index) => {
+      const prior = previous?.installations[index];
+      const { status, instance } = installationExecution(record, state, facts.changing);
+      const lifetime = instance?.lifetime.snapshot();
+      if (
+        prior?.id === record.id &&
+        prior.groupId === record.groupId &&
+        prior.plugin === declaration.plugin.contracts &&
+        prior.origin === declaration.origin &&
+        prior.status === status &&
+        prior.generation === instance?.generation &&
+        prior.lifetime === lifetime
+      )
+        return prior;
       const description = {
         id: record.id,
         groupId: record.groupId,
@@ -42,40 +57,63 @@ export function projectHostSnapshot(facts: ExecutionFacts): HostSnapshot {
         origin: declaration.origin,
       };
       return Object.freeze(
-        execution.instance
-          ? {
-              ...description,
-              status: execution.status,
-              generation: execution.instance.generation,
-              lifetime: execution.instance.lifetime.snapshot(),
-            }
-          : {
-              ...description,
-              status: execution.status,
-              generation: undefined,
-              lifetime: undefined,
-            },
-      );
-    },
+        instance
+          ? { ...description, status, generation: instance.generation, lifetime: lifetime! }
+          : { ...description, status, generation: undefined, lifetime: undefined },
+      ) as InstallationSnapshot;
+    }),
   );
+  const groups = reuse(
+    previous?.groups,
+    Array.from(state.groups.values(), ({ id, parentId }, index) => {
+      const prior = previous?.groups[index];
+      return prior?.id === id && prior.parentId === parentId
+        ? prior
+        : Object.freeze({ id, parentId });
+    }),
+  );
+  const unresolved = reuse(
+    previous?.unresolved,
+    facts.unresolved.map((instance, index) => {
+      const prior = previous?.unresolved[index];
+      const lifetime = instance.lifetime.snapshot();
+      return prior?.installation === instance.installation.id &&
+        prior.generation === instance.generation &&
+        prior.lifetime === lifetime
+        ? prior
+        : Object.freeze({
+            installation: instance.installation.id,
+            generation: instance.generation,
+            lifetime,
+          });
+    }),
+  );
+  const error = state.phase === "quarantined" ? state.failures.snapshot : facts.failure;
+  if (
+    previous?.name === facts.name &&
+    previous.status === facts.status &&
+    previous.stateRevision === state.revision &&
+    previous.installations === installations &&
+    previous.groups === groups &&
+    previous.bindings === state.graph.bindings &&
+    previous.unresolved === unresolved &&
+    previous.error === error
+  )
+    return previous;
   return Object.freeze({
     name: facts.name,
     status: facts.status,
     stateRevision: state.revision,
-    installations: Object.freeze(installations),
-    groups: Object.freeze(
-      Array.from(state.groups.values(), ({ id, parentId }) => Object.freeze({ id, parentId })),
-    ),
+    installations,
+    groups,
     bindings: state.graph.bindings,
-    unresolved: Object.freeze(
-      facts.unresolved.map((instance) =>
-        Object.freeze({
-          installation: instance.installation.id,
-          generation: instance.generation,
-          lifetime: instance.lifetime.snapshot(),
-        }),
-      ),
-    ),
-    error: state.phase === "quarantined" ? state.failures.snapshot : facts.failure,
+    unresolved,
+    error,
   });
+}
+
+function reuse<T>(previous: ReadonlyArray<T> | undefined, next: T[]): ReadonlyArray<T> {
+  if (previous?.length === next.length && next.every((item, index) => item === previous[index]))
+    return previous;
+  return Object.freeze(next);
 }
