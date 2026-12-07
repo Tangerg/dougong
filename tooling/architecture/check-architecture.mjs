@@ -10,7 +10,6 @@ import { architectureRules } from "./rules.mjs";
 import {
   DeclarationOwnership,
   inspectDeclarationContracts,
-  inspectRuntimeEffects,
   inspectVocabulary,
 } from "./source-policy.mjs";
 
@@ -114,7 +113,7 @@ for (const [file, { source, imports, dependencies }] of modules) {
   const repositorySource = /^(?:tooling|shared)\//.test(file);
   const test = /^(?:packages\/[^/]+|examples|tooling)\/test\//.test(file);
   const typedAssertions = test && file.endsWith("/public-api.types.ts");
-  const sourceContext = Object.freeze({ file, source, owner, test, typedAssertions });
+  const sourceContext = Object.freeze({ file, owner });
   const report = (rule, message, node) => violation(file, rule, message, node, source);
   // These are the directives the compiler parsed, including in JavaScript tooling.
   const directives = source.commentDirectives ?? [];
@@ -195,12 +194,9 @@ for (const [file, { source, imports, dependencies }] of modules) {
   }
 
   const visit = (node) => {
-    inspectDeclarationContracts(node, checker, sourceContext, report);
+    inspectDeclarationContracts(node, checker, report);
     if (owner || (repositorySource && !test)) inspectVocabulary(node, publicImports, owner, report);
-    if (owner) {
-      inspectRuntimeEffects(node, owner, report);
-      declarationOwnership.inspect(node, sourceContext, report);
-    }
+    if (owner) declarationOwnership.inspect(node, sourceContext, report);
     typescript.forEachChild(node, visit);
   };
   visit(source);

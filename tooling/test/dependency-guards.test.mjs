@@ -177,24 +177,9 @@ describe("layer violations", () => {
     ).toHaveLength(1);
   });
 
-  it("applies independent source policies without giving examples the library's ambient restrictions", () => {
-    for (const [line, rule] of [
-      [1, "modules.esm"],
-      [2, "types.precise"],
-      [3, "callbacks.readonly"],
-      [4, "logging.port"],
-      [5, "policy.explicit"],
-      [6, "policy.explicit"],
-      [7, "policy.explicit"],
-    ])
-      expect(output).toContain(`policy-probe.ts:${line}: [${rule}]`);
-    expect(output.match(/policy-probe\.ts:3: \[callbacks\.readonly\]/g)).toHaveLength(1);
-    expect(output).not.toContain("examples/src/ambient-policy.ts:");
-  });
-
-  it("keeps compile-only assertions in their dedicated source boundary", () => {
-    expect(output).toContain("type-placement-probe.ts:2: [tests.types]");
-    expect(output).not.toContain("public-api.types.ts:");
+  it("requires runtime import extensions and readonly Port callbacks", () => {
+    expect(output).toContain("policy-probe.ts:1: [modules.esm]");
+    expect(output.match(/policy-probe\.ts:2: \[callbacks\.readonly\]/g)).toHaveLength(1);
   });
 
   it("checks compiler directives in source and tooling while allowing their names as data", () => {
@@ -209,7 +194,6 @@ describe("layer violations", () => {
     expect(output).toContain("access-probe.ts:1: [exports.public]");
     expect(output).toContain("access-probe.ts:2: [exports.public]");
     expect(output.match(/access-probe\.ts:\d+: \[exports\.public\]/g)).toHaveLength(2);
-    expect(output).toContain("access-probe.ts:3: [runtime.portable]");
   });
 
   it("checks the defining Lifetime constructor, production source roots and readonly callback types", () => {
@@ -217,15 +201,6 @@ describe("layer violations", () => {
     expect(output.match(/owner-probe\.ts:\d+: \[lifetime\.owner\]/g)).toHaveLength(1);
     expect(output).toContain("owner-probe.ts:6: [ownership.module]");
     expect(output).toContain("owner-probe.ts:8: [callbacks.readonly]");
-  });
-
-  it("checks TypeScript and JavaScript modules reachable from portable source", () => {
-    expect(output).toContain("contracts/test/portable.ts:1: [runtime.portable]");
-    expect(output).toContain("source.mts:1: [runtime.portable]");
-    expect(output).toContain("common.cts:1: [runtime.portable]");
-    expect(output).toContain("common.cts:2: [runtime.portable]");
-    expect(output).not.toContain("common.cts:5:");
-    expect(output).toContain("portable-probe.mjs:1: [runtime.portable]");
   });
 
   it("checks project-authored names without treating data and foreign keys as declarations", () => {

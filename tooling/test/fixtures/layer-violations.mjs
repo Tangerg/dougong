@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const toolingSourceExtensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"];
@@ -60,27 +60,14 @@ const files = {
   ],
   "packages/dougong/src/composition/policy-probe.ts": [
     'import "../contracts/contracts";',
-    "export type UnknownInput = any;",
     "interface PolicyPort { notify(): void; readonly receive: () => void }",
-    'console.info("unscoped");',
-    "Date.now();",
-    "performance.now();",
-    "Math.random();",
   ],
   "packages/platform/src/activation/access-probe.ts": [
     'export type Hidden = import("../../../dougong/src/execution/engine.js").Engine;',
     'export { Engine } from "../../../dougong/src/execution/engine.js";',
-    'export const load = () => import("fs");',
   ],
-  "packages/dougong/src/contracts/test/portable.ts": ['import "node:fs";'],
   "packages/dougong/test/helper.ts": ["export type Helper = string;"],
-  "packages/dougong/test/type-placement-probe.ts": [
-    'import { expectTypeOf } from "vitest";',
-    "expectTypeOf(1).toBeNumber();",
-  ],
   "packages/dougong/test/public-api.types.ts": [
-    'import { expectTypeOf } from "vitest";',
-    "expectTypeOf(1).toBeNumber();",
     "// @ts-expect-error intentional type assertion",
     "const value: number = false;",
   ],
@@ -94,10 +81,6 @@ const files = {
   "tooling/commands/example.mjs": [
     'export const directives = ["@ts-ignore", "@ts-nocheck", "@ts-expect-error"];',
   ],
-  "examples/src/ambient-policy.ts": [
-    'export { readFile } from "node:fs";',
-    "console.info(Date.now(), performance.now(), Math.random());",
-  ],
   "packages/dougong/src/composition/owner-probe.ts": [
     'import { Lifetime as Scope } from "../lifetime/lifetime.js";',
     "const Alias = Scope;",
@@ -107,18 +90,6 @@ const files = {
     'export type TestHelper = import("../../test/helper.js").Helper;',
     "type Notify = () => void;",
     "interface ProbePort { notify?: Notify; readonly receive: Notify; count: number }",
-  ],
-  "packages/reactive/src/source.mts": [
-    'export { readFile as read } from "node:fs";',
-    'import "./portable-probe.mjs";',
-  ],
-  "packages/reactive/src/portable-probe.mjs": ['import "node:path";'],
-  "packages/reactive/src/common.cts": [
-    'import fs = require("node:fs");',
-    'const path = require("node:path");',
-    "export const read = fs.readFile;",
-    "export const separator = path.sep;",
-    'export function local(require: (id: string) => string) { return require("node:os"); }',
   ],
   "packages/reactive/src/names.ts": [
     'export interface Options { readonly ["deps"]: string }',
@@ -185,9 +156,4 @@ export function arrangeLayerViolations(workspace) {
       join(workspace, `tooling/commands/arguments.${extension}`),
       "export const args = [];\n",
     );
-  const reactive = join(workspace, "packages/reactive");
-  appendFileSync(
-    join(reactive, "src/index.ts"),
-    '\nexport { read } from "./source.mjs";\nexport { separator } from "./common.cjs";\n',
-  );
 }

@@ -3,9 +3,7 @@ import { abbreviatedDeclaration, retiredVocabulary } from "./vocabulary.mjs";
 
 const retired = new Set(retiredVocabulary);
 
-export function inspectDeclarationContracts(node, checker, { test, typedAssertions }, report) {
-  if (node.kind === typescript.SyntaxKind.AnyKeyword)
-    report("types.precise", "explicit any loses contract information", node);
+export function inspectDeclarationContracts(node, checker, report) {
   if (typescript.isInterfaceDeclaration(node) && /(?:Port|Control)$/.test(node.name.text)) {
     for (const member of node.members)
       if (
@@ -23,8 +21,6 @@ export function inspectDeclarationContracts(node, checker, { test, typedAssertio
           member,
         );
   }
-  if (test && !typedAssertions && typescript.isIdentifier(node) && node.text === "expectTypeOf")
-    report("tests.types", "compile-only assertions belong in public-api.types.ts", node);
 }
 
 export function inspectVocabulary(node, publicImports, runtimeOwner, report) {
@@ -36,24 +32,6 @@ export function inspectVocabulary(node, publicImports, runtimeOwner, report) {
     retired.has(node.text)
   )
     report("vocabulary.current", `retired vocabulary '${node.text}'`, node);
-}
-
-export function inspectRuntimeEffects(node, owner, report) {
-  if (
-    owner.package === "examples" ||
-    !typescript.isCallExpression(node) ||
-    !typescript.isPropertyAccessExpression(node.expression)
-  )
-    return;
-  const expression = node.expression;
-  if (!typescript.isIdentifier(expression.expression)) return;
-  const base = expression.expression.text;
-  if (base === "console") report("logging.port", "library logging must use the Logger port", node);
-  if (
-    ((base === "Date" || base === "performance") && expression.name.text === "now") ||
-    (base === "Math" && expression.name.text === "random")
-  )
-    report("policy.explicit", "library policy cannot read ambient clocks or entropy", node);
 }
 
 export class DeclarationOwnership {

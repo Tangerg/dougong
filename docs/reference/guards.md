@@ -11,18 +11,15 @@
 | `direction.package` | 包依赖只能沿声明方向 |
 | `direction.module` | 低层不得导入高层责任 |
 | `types.suppressions` | 禁止静默禁用类型检查 |
-| `types.precise` | 禁止显式 any |
 | `callbacks.readonly` | Port 与 Control 使用只读函数属性 |
-| `tests.types` | 编译期断言归 public-api.types.ts |
-| `runtime.portable` | 运行库的 ESM 导入、import-equals 和全局 CommonJS `require` 均禁止依赖 Node 内建模块 |
 | `exports.public` | 跨包导入须经包清单声明的源码入口，公开入口只包含具名再导出 |
 | `modules.esm` | 相对源码导入具有显式运行时扩展名，发行类型支持 NodeNext |
 | `reactive.independent` | reactive 保持零外部依赖 |
 | `vocabulary.current` | 在运行库与公开 API 中检查退休词汇；运行库、examples 与 tooling 的项目自有生产声明须使用完整名称 |
-| `logging.port` | 库日志由 Logger 端口控制 |
-| `policy.explicit` | 库策略不读取环境时钟或随机数 |
 | `lifetime.owner` | Lifetime 根仅由执行层或既有树创建 |
 | `contracts.owner` | 固定 Contract ID 只有一个定义所有者 |
+
+机械性的源码规则由 [oxlint 配置](https://github.com/Tangerg/dougong/blob/main/.oxlintrc.json)执行：全库禁止显式 `any`；运行库不得导入 Node 内建模块、不得输出到 console，也不得读取 `Date.now`、`performance.now` 或 `Math.random`；测试只在 public-api.types.ts 中导入 `expectTypeOf`。
 
 ## 修改源码后如何验证
 

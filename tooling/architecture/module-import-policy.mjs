@@ -1,5 +1,5 @@
 export function inspectModuleImport(
-  { node, specifier, builtin, target },
+  { node, specifier, target },
   sourcePackage,
   targetPackage,
   publicEntries,
@@ -9,8 +9,6 @@ export function inspectModuleImport(
     sourcePackage === "examples" ? /\.(?:ts|js|mjs|cjs|json)$/ : /\.(?:js|mjs|cjs|json)$/;
   if (specifier.startsWith(".") && !runtimeExtension.test(specifier))
     report("modules.esm", "relative source imports require an explicit runtime extension", node);
-  if (sourcePackage !== "examples" && builtin)
-    report("runtime.portable", "runtime libraries cannot import Node built-ins", node);
   if (sourcePackage === "reactive" && !specifier.startsWith("."))
     report("reactive.independent", "reactive must have zero external imports", node);
   if (!target) return;

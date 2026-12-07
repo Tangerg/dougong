@@ -11,18 +11,15 @@ Run `pnpm check` before committing. It checks generated files, types, lint, form
 | `direction.package` | Package imports follow declared directions |
 | `direction.module` | Lower responsibilities do not import higher ones |
 | `types.suppressions` | Silent type-check suppression is forbidden |
-| `types.precise` | Explicit any is forbidden |
 | `callbacks.readonly` | Port and Control callbacks are readonly function properties |
-| `tests.types` | Compile-only assertions belong to public-api.types.ts |
-| `runtime.portable` | Runtime libraries cannot import Node built-ins through ESM, import-equals or the global CommonJS `require` |
 | `exports.public` | Cross-package imports resolve to the manifest's source entrypoints, which contain explicit named re-exports |
 | `modules.esm` | Relative source imports carry runtime extensions so emitted declarations support NodeNext |
 | `reactive.independent` | Reactive has zero external dependencies |
 | `vocabulary.current` | Rejects retired vocabulary in runtime libraries and public APIs; checks project-owned production declarations in runtime libraries, examples and tooling for abbreviated names |
-| `logging.port` | Library logging uses the Logger port |
-| `policy.explicit` | Library policy does not read ambient clocks or entropy |
 | `lifetime.owner` | Lifetime roots belong to execution or an existing tree |
 | `contracts.owner` | Fixed Contract IDs have one defining owner |
+
+Mechanical source rules live in the [oxlint configuration](https://github.com/Tangerg/dougong/blob/main/.oxlintrc.json): explicit `any` is forbidden everywhere; runtime libraries cannot import Node built-ins, log to the console or read `Date.now`, `performance.now` or `Math.random`; and tests import `expectTypeOf` only in public-api.types.ts.
 
 ## Verify a source change
 

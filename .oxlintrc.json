@@ -5,6 +5,7 @@
     "unicorn/no-useless-spread": "off",
     "typescript/no-this-alias": "off",
     "typescript/consistent-type-imports": "error",
+    "typescript/no-explicit-any": "error",
     "vitest/expect-expect": [
       "warn",
       {
@@ -12,6 +13,61 @@
       }
     ]
   },
+  "overrides": [
+    {
+      "files": ["packages/*/src/**", "shared/runtime-primitives/**"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-console": "error",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "Library policy receives time explicitly."
+          },
+          {
+            "object": "performance",
+            "property": "now",
+            "message": "Library policy receives time explicitly."
+          },
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Library policy receives randomness explicitly."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/*/test/**",
+        "examples/test/**",
+        "tooling/test/**",
+        "shared/test-support/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vitest",
+                "importNames": ["expectTypeOf"],
+                "message": "Compile-only assertions belong in public-api.types.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/public-api.types.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     "/*",
     "!/packages",

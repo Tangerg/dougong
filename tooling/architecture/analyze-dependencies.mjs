@@ -103,7 +103,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
             unresolved.add(specifier);
           }
         }
-        imports.push({ node, specifier, builtin, target });
+        imports.push({ node, specifier, target });
       }
       typescript.forEachChild(node, visit);
     };
