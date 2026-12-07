@@ -1,5 +1,10 @@
 import type { AnyPlugin } from "dougong";
-import { capturePluginDeclaration, onAbort, waitForResult } from "dougong/advanced";
+import {
+  capturePluginDeclaration,
+  freezeAbortReason,
+  onAbort,
+  waitForResult,
+} from "dougong/advanced";
 import type { Authorizer } from "../admission/permissions.js";
 import type { Artifact } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
@@ -112,7 +117,7 @@ class SharedLoad {
       if (!state.waiters.delete(waiter)) return;
       if (!state.waiters.size) {
         this.#state = "cancelled";
-        state.controller.abort();
+        state.controller.abort(freezeAbortReason());
       }
       reject(reason);
     });

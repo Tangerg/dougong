@@ -1,5 +1,6 @@
 import type { InstallationRecord } from "../composition/installation.js";
 import { onAbort } from "../primitives/abort.js";
+import { freezeAbortReason } from "../primitives/abort-reason.js";
 
 type CancellationSource =
   | { readonly phase: "request"; readonly controller: AbortController; readonly detach: () => void }
@@ -46,7 +47,11 @@ export class ExecutionTransition {
       timeoutMilliseconds === undefined
         ? undefined
         : setTimeout(() => {
-            controller.abort(new DOMException("Restoration preparation timed out", "TimeoutError"));
+            controller.abort(
+              freezeAbortReason(
+                new DOMException("Restoration preparation timed out", "TimeoutError"),
+              ),
+            );
           }, timeoutMilliseconds);
     this.#cancellation = { phase: "restoration", controller, timer };
   }

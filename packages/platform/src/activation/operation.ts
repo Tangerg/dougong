@@ -1,3 +1,4 @@
+import { freezeAbortReason } from "dougong/advanced";
 import type { Selection } from "./registration.js";
 import type { ActivationPlan } from "./plan.js";
 import { PlatformError } from "../errors/platform-error.js";
@@ -48,7 +49,7 @@ export class ActivationOperation<Reference> {
   supersede(selection: Selection<Reference>) {
     if (this.#superseded.signal.aborted || !this.statusFor(selection)) return;
     this.#superseded.abort(
-      Object.freeze(
+      freezeAbortReason(
         new PlatformError(
           selectionSupersededCode,
           `Selection for '${selection.registration.name}' changed during activation`,

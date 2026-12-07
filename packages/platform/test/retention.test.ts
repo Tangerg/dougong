@@ -118,6 +118,47 @@ it("lets a live Host release a disposed Platform", async () => {
   expect(host.status).toBe("stopped");
 });
 
+it.each(["reselection", "disposal"] as const)(
+  "retained delivery signals and receipts release their owners after %s",
+  async (mode) => {
+    async function cancel() {
+      const entered = Promise.withResolvers<AbortSignal>();
+      const finish = Promise.withResolvers<AnyPlugin>();
+      const host = createHost();
+      const reference = { revision: 1 };
+      const load = (_reference: typeof reference, signal: AbortSignal) => {
+        entered.resolve(signal);
+        return finish.promise;
+      };
+      const platform = createPlatform({ id: "library", host, apiVersion: "1.0.0", load });
+      const chosen = await select(platform, "sample", reference);
+      const receipt = platform.activate([chosen]).catch((error: unknown) => error);
+      const delivery = await entered.promise;
+      if (mode === "reselection")
+        await platform.select([add(platform, "sample", { revision: 2 }, "2.0.0")]);
+      await platform[Symbol.asyncDispose]();
+      finish.resolve(emptyPlugin("sample"));
+      return {
+        reason: await receipt,
+        delivery,
+        references: {
+          platform: new WeakRef(platform),
+          host: new WeakRef(host),
+          load: new WeakRef(load),
+          reference: new WeakRef(reference),
+        },
+      };
+    }
+    const { reason, delivery, references } = await cancel();
+    await expectCollected(references);
+    expect(reason).toMatchObject(
+      mode === "reselection" ? { code: "SELECTION_SUPERSEDED" } : { name: "AbortError" },
+    );
+    expect(delivery.reason).toMatchObject({ name: "AbortError" });
+    expect(delivery.reason).not.toBe(reason);
+  },
+);
+
 it("a retained Catalog releases its Platform and delivery ports after disposal", async () => {
   async function dispose() {
     const host = createHost();

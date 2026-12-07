@@ -687,6 +687,30 @@ it("keeps stale Plan reports and pending identities without retaining their plug
   await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
 });
 
+it("lets a retained superseded Plan outlive its Engine and committed plugin", async () => {
+  async function retire() {
+    const onError = () => {};
+    const host = createHost({ onError });
+    const payload = { starts: 0 };
+    await installPlugin(host, {
+      name: "committed",
+      setup() {
+        payload.starts++;
+      },
+    });
+    const plan = await host.plan(host.change());
+    await host.start();
+    await host.stop();
+    return { plan, references: { onError: new WeakRef(onError), payload: new WeakRef(payload) } };
+  }
+  const { plan, references } = await retire();
+  await expectCollected(references);
+  expect(plan.revisionSignal.reason).toMatchObject({
+    code: "PLAN_STALE",
+    details: { expectedRevision: plan.report.baseStateRevision },
+  });
+});
+
 async function retainedCandidate(host: Host) {
   const payload = { uses: 0 };
   const change = host.change();

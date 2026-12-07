@@ -1,4 +1,5 @@
 import { DougongError } from "../errors/dougong-error.js";
+import { freezeAbortReason } from "../primitives/abort-reason.js";
 import type { BindingReport, InstallationGraph, InstallationLayers } from "./installation-graph.js";
 import { PendingInstallations, type InstallationRecord } from "./installation.js";
 import type { Group, InstallationOrigin } from "./declarations.js";
@@ -99,7 +100,7 @@ class PlanRevision {
   }
 
   retire(reason: DougongError) {
-    this.#entries = Object.freeze(reason);
+    this.#entries = freezeAbortReason(reason);
     this.pending.retire();
     return () => this.#controller.abort(reason);
   }

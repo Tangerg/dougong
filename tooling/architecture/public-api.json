@@ -122,6 +122,7 @@
       "isTrimmedText",
       "capturePluginDeclaration",
       "onAbort",
+      "freezeAbortReason",
       "walkDependencies",
       "waitForResult",
       "batchSnapshotNotifications"

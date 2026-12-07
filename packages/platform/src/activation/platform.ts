@@ -14,6 +14,7 @@ import {
   batchSnapshotNotifications,
   captureDataArray,
   capturePlainRecord,
+  freezeAbortReason,
   isTrimmedText,
   onAbort,
   recordFields,
@@ -293,7 +294,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       Array.from(this.#operations, (operation) => operation.settled),
     ).then(() => this.#execute(disposalCommand, () => this.#release(completion)));
     this.#session.state = { phase: "disposing", ports: state.ports, completion };
-    this.#publishBeforeCancellation(() => state.cancellation.abort());
+    this.#publishBeforeCancellation(() => state.cancellation.abort(freezeAbortReason()));
     return completion;
   };
 
@@ -541,7 +542,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       failure = new PlatformError(platformUnavailableCode, "Platform Group has been removed", {
         details: { outcome: "rejected", phase: admissionPhase },
       });
-    if (failure) this.#placement.abort(Object.freeze(failure));
+    if (failure) this.#placement.abort(freezeAbortReason(failure));
     return signal;
   }
 

@@ -1,4 +1,5 @@
 import { isCancellationReason } from "../errors/dougong-error.js";
+import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import {
   asyncDisposeSymbol,
@@ -64,10 +65,7 @@ export type CleanupKind = Extract<ObligationKind, "cleanup" | "interrupt">;
 export type CleanupProtocol = "synchronous" | "asynchronous";
 
 export function createDisposalReason() {
-  const reason = new DOMException("Resource disposed", "AbortError");
-  // Independent cancellation needs its own identity, without retaining completed stack frames.
-  Reflect.set(reason, "stack", undefined);
-  return Object.freeze(reason);
+  return freezeAbortReason(new DOMException("Resource disposed", "AbortError"));
 }
 
 interface ReleaseObserver {

@@ -1,4 +1,5 @@
 import { onAbort } from "./abort.js";
+import { freezeAbortReason } from "./abort-reason.js";
 import { onPromiseSettlement } from "./async-result.js";
 
 // The caller owns the reason. External work receives only its own cancellation signal.
@@ -22,7 +23,7 @@ export function waitForResult<T>(
     const current = finish();
     if (!current) return;
     current.completion.reject(reason);
-    current.controller.abort();
+    current.controller.abort(freezeAbortReason());
   });
   const reject = (error: unknown) => finish()?.completion.reject(error);
   try {
