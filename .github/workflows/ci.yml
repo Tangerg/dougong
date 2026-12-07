@@ -17,13 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       node: ${{ steps.versions.outputs.node }}
+      playwright: ${{ steps.versions.outputs.playwright }}
     steps:
       - uses: actions/checkout@v7.0.1
       - id: versions
         run: >-
           node --input-type=module -e
-          'import { runtimeBaseline } from "./tooling/runtime-baseline.mjs";
-          console.log("node=" + JSON.stringify(runtimeBaseline.nodeTestVersions));'
+          'import manifest from "./package.json" with { type: "json" };
+          import { runtimeBaseline } from "./tooling/runtime-baseline.mjs";
+          console.log("node=" + JSON.stringify(runtimeBaseline.nodeTestVersions));
+          console.log("playwright=" + manifest.devDependencies.playwright);'
           >> "$GITHUB_OUTPUT"
 
   check:
@@ -33,6 +36,8 @@ jobs:
       matrix:
         node: ${{ fromJSON(needs.runtimes.outputs.node) }}
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.runtimes.outputs.playwright }}-noble
     timeout-minutes: 15
     env:
       # CI runs full verification directly; local Git hooks would repeat its checks.
@@ -50,9 +55,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Install consumer browsers
-        run: pnpm exec playwright install --with-deps
 
       - name: Run repository verification
         run: pnpm check
