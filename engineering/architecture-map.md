@@ -16,7 +16,7 @@ flowchart LR
 
 ## 运行中替换插件
 
-`host.plan(change)` 捕获当前修订、绑定和影响范围。下图跟踪一笔会替换运行中 Instance 的 `host.apply(plan)`。已停止的 Host 可以直接提交声明，下次启动再运行 setup。
+`host.plan(change)` 捕获当前修订、绑定和影响范围。下图跟踪一笔会替换运行中 Instance 的 `host.apply(plan)`。已停止的 Host 可以直接提交声明，下次启动再运行 setup。[Engine 执行入口](../packages/dougong/src/execution/engine.ts) · [事务与恢复](../docs/guide/transactions.md)
 
 ```mermaid
 flowchart TD
@@ -24,14 +24,13 @@ flowchart TD
     Gate -->|无效| Rejected["执行前拒绝"]
     Gate -->|有效| Borrow{"受影响的代次有前台借用？"}
     Borrow -->|有| Busy["返回 HOST_BUSY，保留 Plan"]
-    Borrow -->|无| Contract{"消费 Plan，核对契约种类"}
-    Contract -->|冲突| Rejected
-    Contract -->|通过| Stop["按依赖关系停止旧代次"]
+    Borrow -->|无| Stop["消费 Plan，按依赖关系停止旧代次"]
     Stop -->|安全退出| Setup["按依赖层准备候选代次"]
     Setup -->|全部就绪| Commit["Engine 一次提交并发布"]
     Setup -->|准备失败| Restore["清理候选，按旧声明和已验证配置重建"]
     Restore -->|恢复成功| Failed["旧声明继续服务，本次变更失败"]
     Stop -->|退出失败| Quarantine["隔离整个 Host，报告未完成义务"]
+    Commit -->|发布失败| Quarantine
     Restore -->|清理或恢复失败| Quarantine
 ```
 
