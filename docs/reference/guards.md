@@ -35,5 +35,5 @@
 ## 发布
 
 1. 在与 `origin/main` 一致的干净 `main` 上执行 `pnpm release <version>`，例如 `pnpm release 0.17.0`。脚本先运行 `pnpm check`，再更新各包版本，提交 `chore: release <version>`，创建注释标签 `v<version>`，最后原子推送 `main` 与标签。
-2. 标签触发 [Release 工作流](https://github.com/Tangerg/dougong/blob/main/.github/workflows/release.yml)。它构建各包，核对包版本与标签一致，再通过 npm trusted publishing 发布并附带来源证明。正式版本发布到 `latest`，预发布版本按标识发布，例如 `0.17.0-beta.1` 发布到 `beta`。
+2. 标签触发构建。工作流核对发布清单中每个包的版本与标签一致，通过 npm trusted publishing 发布这些包并要求来源证明。正式版使用 `latest`。预发布版以第一个标识作为 npm 通道，例如 `0.18.0-beta.1` 发布到 `beta`。若该标识为 `latest`，或被 npm 解释为 SemVer 范围（如 `1`、`x`），发布命令会在创建提交或标签前拒绝该版本。[Release 工作流](https://github.com/Tangerg/dougong/blob/main/.github/workflows/release.yml)
 3. 每个包都须在 npm 上把该工作流登记为 trusted publisher。发布中途失败时，修正原因后重新运行工作流，`pnpm publish` 会跳过已经发布的版本。

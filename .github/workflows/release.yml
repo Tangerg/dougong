@@ -34,17 +34,4 @@ jobs:
         run: pnpm build
 
       - name: Publish packages
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          for manifest in packages/*/package.json; do
-            actual="$(node -p "require('./$manifest').version")"
-            if [ "$actual" != "$version" ]; then
-              echo "::error::$manifest declares $actual, but the tag is $GITHUB_REF_NAME"
-              exit 1
-            fi
-          done
-          channel=latest
-          case "$version" in
-            *-*) channel="${version#*-}" && channel="${channel%%.*}" ;;
-          esac
-          pnpm publish --recursive --access public --provenance --no-git-checks --tag "$channel"
+        run: node tooling/publish.mjs "${GITHUB_REF_NAME#v}"

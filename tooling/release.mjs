@@ -3,14 +3,16 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gt, valid } from "semver";
+import { gt } from "semver";
 import { publishedDirectories } from "./packages.mjs";
+import { releaseChannel } from "./publish.mjs";
 
 // Releases are tagged here and published by .github/workflows/release.yml from the pushed tag.
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const [version, ...extra] = process.argv.slice(2);
-if (extra.length || valid(version) !== version)
+if (!version || extra.length)
   throw new Error("Usage: pnpm release <version>, for example pnpm release 0.17.0");
+releaseChannel(version);
 
 const git = (...parameters) => execFileSync("git", parameters, { encoding: "utf8" }).trim();
 const run = (command, ...parameters) => execFileSync(command, parameters, { stdio: "inherit" });
