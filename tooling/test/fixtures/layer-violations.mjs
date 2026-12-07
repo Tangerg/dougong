@@ -127,13 +127,9 @@ function writeSources(workspace, sources) {
   }
 }
 
-export function arrangeValidToolingVocabulary(workspace) {
-  writeSources(workspace, validTooling);
-}
-
 export function arrangeLayerViolations(workspace) {
   writeSources(workspace, files);
-  arrangeValidToolingVocabulary(workspace);
+  writeSources(workspace, validTooling);
   const manifestFile = join(workspace, "packages/dougong/package.json");
   const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
   for (const [subpath, output] of [

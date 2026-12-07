@@ -14,11 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  arrangeLayerViolations,
-  arrangeValidToolingVocabulary,
-  toolingSourceExtensions,
-} from "./fixtures/layer-violations.mjs";
+import { arrangeLayerViolations, toolingSourceExtensions } from "./fixtures/layer-violations.mjs";
 
 const guardTestTimeout = 30000;
 vi.setConfig({ testTimeout: guardTestTimeout });
@@ -70,60 +66,66 @@ function runGuard(arrange) {
   return { ...result, output: result.stdout + result.stderr };
 }
 
-it("rejects a graph with an unresolved import", () => {
-  const result = runGuard((workspace) => {
-    appendFileSync(
-      join(workspace, "packages/dougong/src/contracts/contracts.ts"),
-      '\nimport "./missing-dependency";\n',
-    );
-  });
-  expect(result.status).not.toBe(0);
-  expect(result.output).toContain("missing-dependency");
-  expect(result.output).not.toContain("OK:");
-});
-
-it("accepts the complete valid source graph", () => {
-  const result = runGuard(arrangeValidToolingVocabulary);
-  expect(result).toMatchObject({ status: 0, output: expect.stringContaining("OK: 0 cycles") });
-});
-
-it("requires the dependency map to reflect a newly used permitted direction", () => {
-  const result = runGuard((workspace) => {
-    appendFileSync(
-      join(workspace, "packages/dougong/src/events/event-hub.ts"),
-      '\nimport "../primitives/failures.js";\n',
-    );
-  });
-  expect(result.status).toBe(1);
-  expect(result.output).toContain("pnpm check:architecture --write-map");
-});
-
-it("rejects a dependency cycle across TypeScript and JavaScript", () => {
-  const result = runGuard((workspace) => {
-    const directory = join(workspace, "packages/reactive/src");
-    writeFileSync(
-      join(directory, "cycle-a.ts"),
-      "export const load = () => import(`./cycle-b.mjs`);\n",
-    );
-    writeFileSync(join(directory, "cycle-b.mjs"), 'import "./cycle-a.js";\nexport const b = 1;\n');
-  });
-  expect(result.status).toBe(1);
-  expect(result.output).toContain("circular dependency");
-  expect(result.output).toContain("cycle-a.ts");
-  expect(result.output).toContain("cycle-b.mjs");
-});
-
-describe("layer violations", () => {
+// One compiler graph carries every planted violation next to its legal lookalikes.
+describe("architecture violations", () => {
   let output;
 
   beforeAll(() => {
-    const result = runGuard(arrangeLayerViolations);
+    const result = runGuard((workspace) => {
+      arrangeLayerViolations(workspace);
+      appendFileSync(
+        join(workspace, "packages/dougong/src/contracts/contracts.ts"),
+        '\nimport "./missing-dependency";\n',
+      );
+      appendFileSync(
+        join(workspace, "packages/dougong/src/events/event-hub.ts"),
+        '\nimport "../primitives/failures.js";\n',
+      );
+      const reactive = join(workspace, "packages/reactive/src");
+      writeFileSync(
+        join(reactive, "cycle-a.ts"),
+        "export const load = () => import(`./cycle-b.mjs`);\n",
+      );
+      writeFileSync(join(reactive, "cycle-b.mjs"), 'import "./cycle-a.js";\nexport const b = 1;\n');
+    });
     if (result.status !== 1)
       throw new Error(
-        `Expected the layer guard to reject the fixture (status ${result.status}):\n${result.output}`,
+        `Expected the guard to reject the fixture (status ${result.status}):\n${result.output}`,
       );
     output = result.output;
   }, guardTestTimeout);
+
+  it("reports no unmodified repository source", () => {
+    const reported = output
+      .split("\n")
+      .filter((line) => line.startsWith("  "))
+      .map((line) => line.trim().split(":")[0])
+      .filter((file) => existsSync(join(repository, file)));
+    expect(new Set(reported)).toEqual(
+      new Set([
+        "packages/dougong/src/contracts/contracts.ts",
+        "engineering/module-dependencies.md",
+      ]),
+    );
+  });
+
+  it("reports an unresolved import without hiding the other violations", () => {
+    expect(output).toContain(
+      "packages/dougong/src/contracts/contracts.ts: unresolved import './missing-dependency'",
+    );
+  });
+
+  it("rejects a dependency cycle across TypeScript and JavaScript", () => {
+    const cycle = output.split("\n").find((line) => line.includes("circular dependency"));
+    expect(cycle).toContain("cycle-a.ts");
+    expect(cycle).toContain("cycle-b.mjs");
+  });
+
+  it("requires the dependency map to record a newly used permitted direction", () => {
+    const map = output.split("\n").find((line) => line.includes("--write-map"));
+    expect(map).toContain("`dougong/events`");
+    expect(output).not.toContain("event-hub.ts:");
+  });
 
   it("rejects an actual upward layer dependency", () => {
     expect(output).toContain(

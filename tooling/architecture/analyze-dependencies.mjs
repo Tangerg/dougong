@@ -64,7 +64,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
     options,
   );
   const modules = new Map();
-  const unresolved = new Set();
+  const unresolved = [];
   const relativePath = (file) => relative(workspace, file).split(sep).join("/");
 
   for (const source of program.getSourceFiles()) {
@@ -100,7 +100,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
             // Site styles are side-effect imports checked on disk, outside the source module graph.
             target = relativePath(resolve(dirname(source.fileName), specifier));
           } else {
-            unresolved.add(specifier);
+            unresolved.push(`${file}: unresolved import '${specifier}'`);
           }
         }
         imports.push({ node, specifier, target });
@@ -110,12 +110,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
     visit(source);
     modules.set(file, { source, imports, dependencies });
   }
-  if (unresolved.size) {
-    throw new Error(
-      `Dependency analysis could not resolve imports:\n${[...unresolved].sort().join("\n")}`,
-    );
-  }
-  return { modules, program };
+  return { modules, program, unresolved };
 }
 
 export function findDependencyCycle(modules) {

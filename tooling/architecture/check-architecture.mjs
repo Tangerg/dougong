@@ -62,21 +62,19 @@ const moduleDependencies = {
   },
 };
 
-const { modules, program } = analyzeDependencies();
+// Every violation is collected, so one run reports the complete state of the graph.
+const { modules, program, unresolved } = analyzeDependencies();
+const failures = [...unresolved];
 const cycle = findDependencyCycle(modules);
-if (cycle) {
-  console.error(`[check-architecture] Found a circular dependency:\n  ${cycle.join(" > ")}`);
-  console.error(
-    "Move the shared protocol to its owning lower responsibility before adding the dependency.",
+if (cycle)
+  failures.push(
+    `circular dependency ${cycle.join(" > ")}; move the shared protocol to its owning lower responsibility`,
   );
-  process.exit(1);
-}
 
 const publicEntries = workspaceSourceEntrypoints(process.cwd());
 const publicImports = [...publicEntries.keys()];
 const publicFiles = new Set(publicEntries.values());
 const usedDirections = new Map();
-const failures = [];
 const checker = program.getTypeChecker();
 const declarationOwnership = new DeclarationOwnership(program);
 
@@ -202,12 +200,6 @@ for (const [file, { source, imports, dependencies }] of modules) {
   visit(source);
 }
 
-if (failures.length) {
-  console.error(
-    `[check-architecture] ${failures.length} architecture violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
-  );
-  process.exit(1);
-}
 const mapFile = "engineering/module-dependencies.md";
 const rows = [...usedDirections.keys()].sort().map((name) => {
   const used = [...usedDirections.get(name)].sort().map((target) => `\`${target}\``);
@@ -223,9 +215,20 @@ const map = [
   ...rows,
   "",
 ].join("\n");
+const recorded = existsSync(mapFile) ? readFileSync(mapFile, "utf8") : "";
 if (process.argv.includes("--write-map")) writeFileSync(mapFile, map);
-else if (!existsSync(mapFile) || readFileSync(mapFile, "utf8") !== map) {
-  console.error(`[check-architecture] Refresh ${mapFile} with pnpm check:architecture --write-map`);
+else if (recorded !== map) {
+  const recordedRows = new Set(recorded.split("\n"));
+  const changed = rows.filter((row) => !recordedRows.has(row)).map((row) => row.split(" | ")[0]);
+  failures.push(
+    `${mapFile}: run pnpm check:architecture --write-map to record ${changed.join(", ") || "removed modules"}`,
+  );
+}
+
+if (failures.length) {
+  console.error(
+    `[check-architecture] ${failures.length} architecture violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
+  );
   process.exit(1);
 }
 console.log(

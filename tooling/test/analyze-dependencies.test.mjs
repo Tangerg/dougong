@@ -28,11 +28,11 @@ function analyze(sources) {
     mkdirSync(join(absolute, ".."), { recursive: true });
     writeFileSync(absolute, content);
   }
-  return analyzeDependencies(workspace).modules;
+  return analyzeDependencies(workspace);
 }
 
 function dependenciesOf(source) {
-  const modules = analyze({ "packages/index.ts": source });
+  const { modules } = analyze({ "packages/index.ts": source });
   return [...modules.get("packages/index.ts").dependencies].sort();
 }
 
@@ -44,7 +44,7 @@ it("resolves ESM exports while retaining type-only and dynamic import edges", ()
 });
 
 it("finds cycles between standalone repository tools", () => {
-  const modules = analyze({
+  const { modules } = analyze({
     "tooling/release/run.mjs": 'import "../consumer/check.mjs";',
     "tooling/consumer/check.mjs": 'import "../release/run.mjs";',
   });
@@ -64,7 +64,7 @@ it.each([
     "../config.mjs",
   ],
 ])("finds independent configuration cycles rooted at %s", (first, second, toSecond, toFirst) => {
-  const modules = analyze({
+  const { modules } = analyze({
     [first]: `import "${toSecond}";`,
     [second]: `import "${toFirst}";`,
     "docs/.vitepress/dist/bundled.js": 'import "./generated-output";',
@@ -76,8 +76,9 @@ it("checks local theme assets without treating them as source modules", () => {
   const theme = "docs/.vitepress/theme/index.ts";
   const stylesheet = "docs/.vitepress/theme/style.css";
   const imports = { [theme]: 'import "./style.css";' };
-  const modules = analyze({ ...imports, [stylesheet]: "body {}" });
+  const { modules, unresolved } = analyze({ ...imports, [stylesheet]: "body {}" });
+  expect(unresolved).toEqual([]);
   expect(modules.get(theme).imports[0].target).toBe(stylesheet);
   expect(modules.get(theme).dependencies.size).toBe(0);
-  expect(() => analyze(imports)).toThrow("./style.css");
+  expect(analyze(imports).unresolved).toEqual([`${theme}: unresolved import './style.css'`]);
 });
