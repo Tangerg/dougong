@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import * as core from "../src/index";
 
-describe("public API surface", () => {
+describe("structured errors", () => {
   it("captures structured error context as data without retaining custom resources", () => {
     const path = ["consumer", "provider"];
     const error = new core.DougongError("SERVICE_CYCLE", "cycle", {
@@ -328,21 +328,6 @@ describe("public API surface", () => {
     const failure = new core.ConfigurationValidationError([issue]);
     expect(failure.issues).toEqual([{ message: "expected value", path: ["original"] }]);
     expect(failure.message).toBe("Invalid Plugin configuration:\n  - expected value");
-  });
-
-  it("keeps installation identity and status under the Host's control", async () => {
-    const plugin = core.definePlugin({ name: "surface.plugin", setup() {} });
-    await using host = core.createHost();
-    const initial = host.change();
-    initial.install("installed", { plugin });
-    await host.apply(await host.plan(initial));
-    const installation = host.installation("installed")!;
-    expect(Reflect.set(installation, "id", "other")).toBe(false);
-    expect(Reflect.defineProperty(installation, "status", { value: "running" })).toBe(false);
-    expect(installation.status).toBe("stopped");
-    await host.start();
-    expect(host.installation("installed")).toBe(installation);
-    expect(installation.status).toBe("running");
   });
 });
 

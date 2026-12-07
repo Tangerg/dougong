@@ -252,3 +252,15 @@ it("keeps the admitted log sink for both the original plugin and Host errors", a
   await host.stop();
   expect(calls).toEqual(["info", "error"]);
 });
+
+it("keeps installation identity and status under the Host's control", async () => {
+  await using host = createHost();
+  await installPlugin(host, { name: "installed", setup() {} });
+  const installation = host.installation("installed")!;
+  expect(Reflect.set(installation, "id", "other")).toBe(false);
+  expect(Reflect.defineProperty(installation, "status", { value: "running" })).toBe(false);
+  expect(installation.status).toBe("stopped");
+  await host.start();
+  expect(host.installation("installed")).toBe(installation);
+  expect(installation.status).toBe("running");
+});
