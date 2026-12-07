@@ -5,7 +5,12 @@ pnpm examples
 pnpm examples:benchmark
 ```
 
-All examples live in root-level `examples/src` and consume public package entrypoints. The benchmark compares startup for independent plugins and a dependency chain, then measures start, stop and Platform activation for 2000 independent plugins. It also times registering one listener in each of 4000 child Lifetimes and reading a computed value with 2000 inputs after each of 20000 unrelated writes. Each run checks event delivery and computed results. Use the timings to compare revisions.
+All examples live in root-level `examples/src` and consume public package entrypoints. Use `pnpm examples:benchmark` to compare revisions. The command prints the size and elapsed time for each workload.
+
+- Compare startup for independent plugins and a dependency chain, then measure bulk start, stop and Platform activation.
+- Register one listener in each child Lifetime, emit an event and check the delivery count.
+- Read a computed value with many inputs after each unrelated write, then change one input and check the subscriber result.
+- Repeatedly update one contribution in a large extension point and check the notification count, final value and snapshot ID order.
 
 ## Stage 1 · Atoms {#stage-1}
 

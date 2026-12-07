@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHost, definePlugin, event, service, type AnyPlugin } from "dougong";
+import { createHost, definePlugin, event, extensionPoint, service, type AnyPlugin } from "dougong";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
 import { computed, signal } from "@dougongjs/reactive";
 
@@ -121,5 +121,42 @@ export function benchmarkObservedReads(inputCount: number, readCount: number) {
   assert.ok(first);
   first.set(2);
   assert.equal(observed, inputCount + 1);
+  return elapsed;
+}
+
+export async function benchmarkContributionUpdates(entryCount: number, updateCount: number) {
+  await using host = createHost({ name: "benchmark-contributions" });
+  const point = extensionPoint<number>("examples/benchmark/items");
+  const update = service<(value: number) => void>("examples/benchmark/update");
+  const change = host.change();
+  change.install("producer", {
+    plugin: definePlugin({
+      name: "examples.benchmark.contributions",
+      provides: { update },
+      setup({ contributions }) {
+        const active = contributions.add(point, "active", 0);
+        for (let index = 1; index < entryCount; index++) contributions.add(point, String(index), 0);
+        return { update: active.update };
+      },
+    }),
+  });
+  await host.apply(await host.plan(change));
+  await host.start();
+  const view = host.contributions(point);
+  const before = view.get();
+  let notifications = 0;
+  using _subscription = view.subscribe(() => {
+    notifications++;
+  });
+  const elapsed = await host.use(update, (write) => {
+    const started = performance.now();
+    for (let revision = 1; revision <= updateCount; revision++) write(revision);
+    return performance.now() - started;
+  });
+  assert.equal(before.length, entryCount);
+  assert.equal(notifications, updateCount);
+  assert.notEqual(view.get(), before);
+  assert.deepEqual(view.get(), before);
+  assert.equal(await view.use("producer/active", (value) => value), updateCount);
   return elapsed;
 }

@@ -734,24 +734,31 @@ it("publishes executable contribution values at the same boundary as their colle
   });
   const existing = retainedContext.contributions.add(point, "existing", first);
   retainedContext.contributions.add(point, "stable", first);
+  const retiring = retainedContext.contributions.add(point, "retiring", first);
   const updating = host.apply(await host.plan(change));
   await entered.promise;
   try {
     existing.update(next);
+    retiring[Symbol.dispose]();
+    const transient = retainedContext.contributions.add(point, "transient", next);
+    transient[Symbol.dispose]();
     retainedContext.contributions.add(point, "new", next);
-    expect(view.get()).toEqual(["owner/existing", "owner/stable"]);
+    retainedContext.contributions.add(point, "retiring", next);
+    expect(view.get()).toEqual(["owner/existing", "owner/stable", "owner/retiring"]);
     expect(await view.use("owner/existing", (action) => action())).toBe(1);
     expect(await view.use("owner/stable", (action) => action())).toBe(1);
     await expect(view.use("owner/new", (action) => action())).rejects.toMatchObject({
       code: "CONTRIBUTION_UNAVAILABLE",
     });
+    expect(view.retain("owner/retiring")).toBeUndefined();
   } finally {
     gate.resolve();
     await updating;
     try {
-      expect(view.get()).toEqual(["owner/existing", "owner/stable", "owner/new"]);
+      expect(view.get()).toEqual(["owner/existing", "owner/stable", "owner/new", "owner/retiring"]);
       expect(await view.use("owner/existing", (action) => action())).toBe(2);
       expect(await view.use("owner/new", (action) => action())).toBe(2);
+      expect(await view.use("owner/retiring", (action) => action())).toBe(2);
     } finally {
       await host.stop();
     }

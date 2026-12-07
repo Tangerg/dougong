@@ -53,22 +53,19 @@ function contributionPublication<T>(
   };
 }
 
-interface ContributionValue<T> {
-  readonly value: T;
-}
-
 interface Claim<T> {
   readonly owner: Lifetime;
-  current: ContributionValue<T>;
-  // An update replaces current. Readers keep borrowing publication until the snapshot commits.
-  publication: "staged" | "queued" | ContributionValue<T>;
+  value: T;
+  // A live claim can change before its next publication. Borrowers use the committed value.
+  publication: "staged" | "queued" | { readonly value: T };
 }
 
 export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatchMember {
   readonly #callbacks: StoreCallbacks;
   readonly #claims = new Map<string, Claim<T>>();
+  readonly #publishedIds = new Set<string>();
+  readonly #pending = new Set<string>();
   readonly #publisher: SnapshotPublisher<ReadonlyArray<string>>;
-  #snapshot: ReadonlyArray<string> = Object.freeze([]);
   #views = 0;
   #hostView:
     { readonly view: ContributionView<T>; readonly state: ContributionViewState<T> } | undefined;
@@ -76,7 +73,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
 
   constructor(callbacks: StoreCallbacks, report: (error: unknown) => void) {
     this.#callbacks = callbacks;
-    this.#publisher = new SnapshotPublisher(() => this.#snapshot, report);
+    this.#publisher = new SnapshotPublisher(() => Object.freeze([...this.#publishedIds]), report);
   }
 
   stage(id: string, value: T, owner: Lifetime): Contribution<T> {
@@ -84,10 +81,10 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     try {
       if (this.#claims.has(id)) throw new TypeError(`Duplicate contribution '${id}'`);
       return owner.stage((withdraw) => {
-        const claim: Claim<T> = { owner, current: { value }, publication: "staged" };
+        const claim: Claim<T> = { owner, value, publication: "staged" };
         this.#claims.set(id, claim);
         return contributionPublication<T>(id, withdraw, {
-          update: (next) => this.#updateClaim(claim, next),
+          update: (next) => this.#updateClaim(id, claim, next),
           publish: () => this.#publishClaim(id, claim),
           remove: () => this.#removeClaim(id, claim),
         });
@@ -126,7 +123,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     const current = this.#hostView;
     if (!current) return;
     this.#hostView = undefined;
-    current.state.binding = { phase: "sealed", snapshot: this.#snapshot };
+    current.state.binding = { phase: "sealed", snapshot: this.snapshot.get() };
     this.#releaseIfUnused();
   }
 
@@ -158,42 +155,51 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
   #publishClaim(id: string, claim: Claim<T>) {
     if (claim.publication !== "staged") return;
     claim.publication = "queued";
-    // Publication order is snapshot order, so a newly published claim moves behind earlier ones.
-    this.#claims.delete(id);
-    this.#claims.set(id, claim);
-    this.#callbacks.invalidate(this);
+    // A replacement may reuse an ID withdrawn earlier in this batch. Its new publication
+    // determines its position relative to other additions.
+    this.#pending.delete(id);
+    this.#invalidate(id);
   }
 
-  #updateClaim(claim: Claim<T>, value: T) {
+  #updateClaim(id: string, claim: Claim<T>, value: T) {
     if (!claim.owner.acceptsWork)
       throw new DougongError(lifetimeDisposedCode, "Contribution owner is closed");
-    if (Object.is(claim.current.value, value)) return;
-    claim.current = { value };
-    if (claim.publication !== "staged") this.#callbacks.invalidate(this);
+    if (Object.is(claim.value, value)) return;
+    claim.value = value;
+    if (claim.publication !== "staged") this.#invalidate(id);
   }
 
   #removeClaim(id: string, claim: Claim<T>) {
     try {
       this.#claims.delete(id);
-      if (claim.publication !== "staged") this.#callbacks.invalidate(this);
+      if (claim.publication !== "staged") this.#invalidate(id);
     } finally {
       this.#releaseIfUnused();
     }
   }
 
+  #invalidate(id: string) {
+    this.#pending.add(id);
+    this.#callbacks.invalidate(this);
+  }
+
   publishSnapshot() {
-    const ids: string[] = [];
     let changed = false;
-    for (const [id, claim] of this.#claims) {
-      if (claim.publication === "staged") continue;
-      if (claim.publication !== claim.current || this.#snapshot[ids.length] !== id) changed = true;
-      ids.push(id);
-      claim.publication = claim.current;
+    for (const id of this.#pending) {
+      const claim = this.#claims.get(id);
+      if (!claim || claim.publication === "staged") {
+        if (this.#publishedIds.delete(id)) changed = true;
+        continue;
+      }
+      if (claim.publication === "queued") {
+        this.#publishedIds.delete(id);
+        this.#publishedIds.add(id);
+      }
+      claim.publication = { value: claim.value };
+      changed = true;
     }
-    if (!changed && ids.length === this.#snapshot.length) return;
-    // A snapshot may outlive the generation. Only the store lends its executable values.
-    this.#snapshot = Object.freeze(ids);
-    this.#publisher.invalidate();
+    this.#pending.clear();
+    if (changed) this.#publisher.invalidate();
   }
 
   // Owned subscriptions close before their view's Lifetime releases the store.

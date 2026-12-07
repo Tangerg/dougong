@@ -1,4 +1,5 @@
 import {
+  benchmarkContributionUpdates,
   benchmarkObservedReads,
   benchmarkScale,
   benchmarkScopedListeners,
@@ -26,3 +27,8 @@ const cachedReads = benchmarkObservedReads(inputs, reads);
 console.log(
   `${reads} cached reads of ${inputs} inputs after unrelated writes: ${cachedReads.toFixed(2)} ms`,
 );
+
+const entries = 6000;
+const updates = 12000;
+const publication = await benchmarkContributionUpdates(entries, updates);
+console.log(`${updates} updates to one of ${entries} contributions: ${publication.toFixed(2)} ms`);
