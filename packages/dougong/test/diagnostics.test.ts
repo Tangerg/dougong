@@ -107,6 +107,44 @@ it("keeps the entries of Installations a borrow does not touch", async () => {
   await host.stop();
 });
 
+it("preserves an unread Lifetime change across a Group commit and reuses its rows during removal", async () => {
+  await using host = createHost();
+  let scope!: LifetimeContext;
+  await installPlugin(host, {
+    name: "member",
+    setup({ lifetime }) {
+      scope = lifetime;
+    },
+  });
+  await host.start();
+  const before = host.diagnostics.get();
+  scope.defer(() => undefined);
+  const create = host.change();
+  const group = create.group("empty");
+  await host.apply(await host.plan(create));
+  const after = host.diagnostics.get();
+  expect(after.groups.map(({ id }) => id)).toEqual(["empty"]);
+  expect(after.stateRevision).toBe(before.stateRevision + 1);
+  expect(after.installations[0]!.lifetime!.cleanups).toBe(
+    before.installations[0]!.lifetime!.cleanups + 1,
+  );
+
+  const received: HostSnapshot[] = [];
+  using _subscription = host.diagnostics.subscribe(() => {
+    received.push(host.diagnostics.get());
+  });
+  const remove = host.change();
+  remove.removeGroup(group);
+  await host.apply(await host.plan(remove));
+  expect(
+    received.map(({ status, stateRevision, groups }) => [status, stateRevision, groups.length]),
+  ).toEqual([
+    ["changing", after.stateRevision, 1],
+    ["running", after.stateRevision + 1, 0],
+  ]);
+  for (const snapshot of received) expect(snapshot.installations).toBe(after.installations);
+});
+
 it("shares unchanged Lifetime branches across borrows and nested resource changes", async () => {
   const value = service<number>("diagnostics/tree");
   let left!: LifetimeContext;

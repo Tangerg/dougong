@@ -49,16 +49,29 @@ export function projectQuarantinedGraph(graph: InstallationGraph): QuarantinedGr
   });
 }
 
-function patchInstallations(
-  state: HealthyState,
+function projectInstallations(
+  state: CommittedState,
   changing: ExecutionFacts["changing"],
-  previous: HostSnapshot,
-  changed: ReadonlySet<InstallationRecord>,
-): HostSnapshot {
+  previous: ReadonlyArray<InstallationSnapshot> | undefined,
+  changed: ReadonlySet<InstallationRecord> | undefined,
+): ReadonlyArray<InstallationSnapshot> {
+  if (state.phase === "quarantined") return reuse(previous, state.graph.installations);
+  if (!previous || !changed)
+    return reuse(
+      previous,
+      Array.from(state.graph.declarations, ([record, declaration], index) =>
+        projectInstallation(
+          record,
+          declaration,
+          installationExecution(record, state, changing),
+          previous?.[index],
+        ),
+      ),
+    );
   let installations: InstallationSnapshot[] | undefined;
   for (const record of changed) {
     const position = state.graph.positionOf(record);
-    const prior = previous.installations[position];
+    const prior = previous[position];
     const next = projectInstallation(
       record,
       state.graph.declarationFor(record),
@@ -66,32 +79,14 @@ function patchInstallations(
       prior,
     );
     if (next === prior) continue;
-    installations ??= [...previous.installations];
+    installations ??= [...previous];
     installations[position] = next;
   }
-  if (!installations) return previous;
-  return Object.freeze({ ...previous, installations: Object.freeze(installations) });
+  return installations ? Object.freeze(installations) : previous;
 }
 
-export function projectHostSnapshot(
-  facts: ExecutionFacts,
-  previous: HostSnapshot | undefined,
-  changedLifetimes: ReadonlySet<InstallationRecord> | undefined,
-): HostSnapshot {
-  const { state } = facts;
-  if (state.phase !== "quarantined" && previous && changedLifetimes)
-    return patchInstallations(state, facts.changing, previous, changedLifetimes);
-  const installations =
-    state.phase === "quarantined"
-      ? state.graph.installations
-      : Array.from(state.graph.declarations, ([record, declaration], index) =>
-          projectInstallation(
-            record,
-            declaration,
-            installationExecution(record, state, facts.changing),
-            previous?.installations[index],
-          ),
-        );
+function projectGroups(state: CommittedState, previous: HostSnapshot | undefined) {
+  if (previous?.stateRevision === state.revision) return previous.groups;
   const groups: GroupSnapshot[] = [];
   for (const { id, parentId } of state.groups.values()) {
     const prior = previous?.groups[groups.length];
@@ -99,6 +94,15 @@ export function projectHostSnapshot(
       prior?.id === id && prior.parentId === parentId ? prior : Object.freeze({ id, parentId }),
     );
   }
+  return reuse(previous?.groups, groups);
+}
+
+export function projectHostSnapshot(
+  facts: ExecutionFacts,
+  previous: HostSnapshot | undefined,
+  changedInstallations: ReadonlySet<InstallationRecord> | undefined,
+): HostSnapshot {
+  const { state } = facts;
   const unresolved: Array<HostSnapshot["unresolved"][number]> = [];
   for (const instance of facts.unresolved) {
     const prior = previous?.unresolved[unresolved.length];
@@ -119,8 +123,13 @@ export function projectHostSnapshot(
     name: facts.name,
     status: facts.status,
     stateRevision: state.revision,
-    installations: reuse(previous?.installations, installations),
-    groups: reuse(previous?.groups, groups),
+    installations: projectInstallations(
+      state,
+      facts.changing,
+      previous?.installations,
+      changedInstallations,
+    ),
+    groups: projectGroups(state, previous),
     bindings: state.graph.bindings,
     unresolved: reuse(previous?.unresolved, unresolved),
     error: state.phase === "quarantined" ? state.failures.snapshot : facts.failure,

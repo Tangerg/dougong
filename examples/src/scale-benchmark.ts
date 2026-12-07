@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { createHost, definePlugin, event, extensionPoint, service, type AnyPlugin } from "dougong";
+import {
+  createHost,
+  definePlugin,
+  event,
+  extensionPoint,
+  service,
+  type AnyPlugin,
+  type Host,
+} from "dougong";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
 import { computed, signal } from "@dougongjs/reactive";
 
@@ -12,6 +20,7 @@ export interface ScaleBenchmark {
   readonly stopMilliseconds: number;
   readonly groupPairs: number;
   readonly groupMilliseconds: number;
+  readonly observedGroupMilliseconds: number;
   readonly activationMilliseconds: number;
 }
 
@@ -28,14 +37,7 @@ async function measure(operation: () => Promise<unknown>) {
   return performance.now() - started;
 }
 
-async function measureHost() {
-  await using host = createHost({ name: "benchmark-scale" });
-  const change = host.change();
-  for (const [id, plugin] of independentPlugins("installation")) change.install(id, { plugin });
-  await host.apply(await host.plan(change));
-  const startMilliseconds = await measure(() => host.start());
-  const stopMilliseconds = await measure(() => host.stop());
-  const groupPairs = 120;
+async function measureGroupChanges(host: Host, groupPairs: number) {
   const revision = host.stateRevision;
   const groupMilliseconds = await measure(async () => {
     for (let i = 0; i < groupPairs; i++) {
@@ -51,7 +53,33 @@ async function measureHost() {
   });
   assert.equal(host.stateRevision, revision + 2 * groupPairs);
   assert.equal(host.group("empty"), undefined);
-  return { startMilliseconds, stopMilliseconds, groupPairs, groupMilliseconds };
+  return groupMilliseconds;
+}
+
+async function measureHost() {
+  await using host = createHost({ name: "benchmark-scale" });
+  const change = host.change();
+  for (const [id, plugin] of independentPlugins("installation")) change.install(id, { plugin });
+  await host.apply(await host.plan(change));
+  const startMilliseconds = await measure(() => host.start());
+  const stopMilliseconds = await measure(() => host.stop());
+  const groupPairs = 120;
+  const groupMilliseconds = await measureGroupChanges(host, groupPairs);
+  const { installations } = host.diagnostics.get();
+  let notifications = 0;
+  using _subscription = host.diagnostics.subscribe(() => {
+    assert.equal(host.diagnostics.get().installations, installations);
+    notifications++;
+  });
+  const observedGroupMilliseconds = await measureGroupChanges(host, groupPairs);
+  assert.equal(notifications, groupPairs * 4);
+  return {
+    startMilliseconds,
+    stopMilliseconds,
+    groupPairs,
+    groupMilliseconds,
+    observedGroupMilliseconds,
+  };
 }
 
 async function measureActivation() {

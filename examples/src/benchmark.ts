@@ -20,6 +20,9 @@ console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} 
 console.log(
   `  ${scale.groupPairs} empty Group create/remove pairs: ${scale.groupMilliseconds.toFixed(2)} ms`,
 );
+console.log(
+  `  ${scale.groupPairs} empty Group create/remove pairs with diagnostics: ${scale.observedGroupMilliseconds.toFixed(2)} ms`,
+);
 
 const scopes = 4000;
 const registration = await benchmarkScopedListeners(scopes);

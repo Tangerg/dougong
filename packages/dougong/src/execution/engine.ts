@@ -71,8 +71,8 @@ export class Engine {
   readonly #plans = new PlanAuthority();
   readonly #drafts = new ChangeSets();
   readonly #retirements: Retirements;
-  // A full invalidation drops the patch set, including references to retired Installations.
-  #changedLifetimes: Set<InstallationRecord> | undefined;
+  // Dropping the row changes on execution replacement releases retired Installations before the next read.
+  #changedInstallations: Set<InstallationRecord> | undefined;
   readonly #publisher: SnapshotPublisher<HostSnapshot>;
   #state: CommittedState;
   #transition: ExecutionTransition | undefined;
@@ -247,7 +247,7 @@ export class Engine {
     // Diagnostics observers may register new contributions synchronously at transition ingress.
     const publishContributions = this.#contributions.deferPublication();
     try {
-      this.#notify();
+      this.#notify(prepared.affected);
       if (prepared.intent === "start") transition.checkpoint();
       if (
         prepared.intent === "change" &&
@@ -269,7 +269,7 @@ export class Engine {
       this.#detachUncommitted(prepared.affected);
       batchSnapshotNotifications(() => {
         publishContributions();
-        this.#notify();
+        this.#notify(prepared.affected);
       });
     }
   }
@@ -490,7 +490,12 @@ export class Engine {
     const previous = this.#requireHealthy();
     const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
-    this.#changedLifetimes = undefined;
+    if (
+      next.phase === "quarantined" ||
+      next.graph !== previous.graph ||
+      next.instances !== previous.instances
+    )
+      this.#changedInstallations = undefined;
     // Identity projections must be current before invalidation can reenter the Host.
     if (next.phase === "quarantined") {
       for (const { id, origin, status } of next.graph.installations)
@@ -670,9 +675,9 @@ export class Engine {
         failure: this.#lastTransitionFailure,
       },
       previous,
-      this.#changedLifetimes,
+      this.#changedInstallations,
     );
-    (this.#changedLifetimes ??= new Set()).clear();
+    (this.#changedInstallations ??= new Set()).clear();
     return snapshot;
   }
 
@@ -680,14 +685,15 @@ export class Engine {
     if (instance.lifetime.phase === "disposed") this.#owned.delete(instance);
     const state = this.#state;
     if (state.phase === "quarantined") this.#notify();
-    else if (state.phase === "running" && state.instances.get(instance.installation) === instance)
-      this.#notify(instance.installation);
+    else if (state.phase === "running" && state.instances.get(instance.installation) === instance) {
+      this.#changedInstallations?.add(instance.installation);
+      this.#notify();
+    }
   }
 
-  #notify(installation?: InstallationRecord) {
+  #notify(affected?: ReadonlySet<InstallationRecord>) {
     if (this.#observationPhase === "closed") return;
-    if (installation) this.#changedLifetimes?.add(installation);
-    else this.#changedLifetimes = undefined;
+    if (affected?.size) this.#changedInstallations = undefined;
     batchSnapshotNotifications(() => {
       this.#publisher.invalidate();
       this.#plans.publish();
