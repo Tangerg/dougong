@@ -119,7 +119,9 @@ it("keeps old Lifetime capabilities during rejected candidate validation", async
   expect(host.status).toBe("running");
   expect(retainedInstallation.status).toBe("running");
   expect(
-    await host.contributions(items).use(`${retainedInstallation.id}/old`, (value) => value),
+    await host
+      .contributions(items)
+      .use({ installation: retainedInstallation.id, key: "old" }, (value) => value),
   ).toBe("running");
   await host.stop();
   await expect(retainedContext.events.emit(message, "too late")).rejects.toMatchObject({
@@ -641,10 +643,14 @@ it("opens contribution publication before announcing an admitted transition to o
     await entered.promise;
     expect(added).toBe(true);
     expect(view.get()).toBe(before);
-    await expect(view.use("owner/current", (value) => value)).resolves.toBe(0);
-    using lease = view.retain("owner/current");
+    await expect(
+      view.use({ installation: "owner", key: "current" }, (value) => value),
+    ).resolves.toBe(0);
+    using lease = view.retain({ installation: "owner", key: "current" });
     expect(lease?.value).toBe(0);
-    await expect(view.use("owner/later", (value) => value)).rejects.toMatchObject({
+    await expect(
+      view.use({ installation: "owner", key: "later" }, (value) => value),
+    ).rejects.toMatchObject({
       code: "CONTRIBUTION_UNAVAILABLE",
     });
   } finally {
@@ -652,8 +658,13 @@ it("opens contribution publication before announcing an admitted transition to o
     finish.resolve();
     await applying;
   }
-  expect(view.get()).toEqual(["owner/current", "owner/later"]);
-  await expect(view.use("owner/current", (value) => value)).resolves.toBe(2);
+  expect(view.get()).toEqual([
+    { installation: "owner", key: "current" },
+    { installation: "owner", key: "later" },
+  ]);
+  await expect(view.use({ installation: "owner", key: "current" }, (value) => value)).resolves.toBe(
+    2,
+  );
 });
 
 it("keeps the revision authority's shared rejection stable across planning callers", async () => {

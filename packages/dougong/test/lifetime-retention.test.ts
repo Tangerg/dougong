@@ -270,7 +270,7 @@ async function releasedStore(registry: ContributionRegistry) {
   const point = extensionPoint<number>("retention/released-store");
   const store = registry.store<number>(point.id);
   const reference = new WeakRef(store);
-  store.stage("owner/item", 1, owner);
+  store.stage("owner", "item", 1, owner);
   store.view(owner);
   owner.publish();
   await owner.stop();

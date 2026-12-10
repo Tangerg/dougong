@@ -55,7 +55,7 @@ describe("the learning path", () => {
     );
 
     expect(facts.get("08")).toContain(
-      "Action 'remote.run' supplied the title 'Run remote command' and the contribution 'platform:commands%2Fexamples.platform.remote-command/remote.run'; its event 'command:remote.run' loaded the Artifact",
+      "Action 'remote.run' supplied the title 'Run remote command' and the contribution 'remote.run' from Installation 'platform:commands/examples.platform.remote-command'; its event 'command:remote.run' loaded the Artifact",
     );
 
     expect(facts.get("09")).toContain(

@@ -11,10 +11,10 @@
 | 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationDeclaration`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `InstallationImpact`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable`, `disposeSymbol`, `asyncDisposeSymbol` |
-| 事件与贡献 / Events and contributions | `Contribution`, `ContributionLease`, `ContributionView`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
+| 事件与贡献 / Events and contributions | `Contribution`, `ContributionEntry`, `ContributionLease`, `ContributionView`, `RetainedContribution`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
 | 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
-多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。接入时绑定同一来源的 `get`、`subscribe`、`retain`。这三个方法足以构造共享读者。要切换来源，先释放旧句柄，再为新来源调用 `retainContributions`。借用前，读者按自有下标捕获 `get()` 返回的 ID 数组。每个不同的 ID 只调用一次 `retain`，跳过暂不可用的条目。每份租约只读取一次值，释放时使用取得租约时捕获的方法。选择函数按展示顺序返回要保留的 ID。源更新前多次读取会得到同一个数组。
+多个渲染读者可以共用 `retainContributions(view, select, onChange)` 返回的 `RetainedContributions`。接入时绑定同一来源的 `get`、`subscribe`、`retain`。这三个方法足以构造共享读者。要切换来源，先释放旧句柄，再为新来源调用 `retainContributions`。借用前，读者按自有下标捕获 `get()` 返回的条目数组。每个不同的 Installation 与 key 组合只调用一次 `retain`，跳过暂不可用的条目。每份租约只读取一次值，释放时使用取得租约时捕获的方法。选择函数接收冻结的 `RetainedContribution` 数组，每项含 `installation`、`key` 与 `value`，并按展示顺序返回要保留的项；`get()` 返回这些项。源更新前多次读取会得到同一个数组。
 
 `onChange` 作为源的快照订阅者，在已持有的租约归还后运行，必须同步完成；它的失败与其他订阅者一样由源报告。关闭句柄会归还选中的全部租约，并释放对源订阅、选择函数和通知回调的引用。同一次发布内递归读取会被拒绝。选择期间如源重新发布或句柄关闭，该次读取会抛错并归还尚未交付的租约。每项资源都会尝试归还一次。单个错误按原值抛出，多个错误按发生顺序放入 `AggregateError`，其中选择或退订的原始错误排在最前。
 
@@ -105,7 +105,7 @@ Host 快照中的每个分组包含 `id` 和 `parentId`。通过 `snapshot.insta
 
 Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`quarantined`。隔离是整个 Host 的终止状态，不提供原地恢复；操作边界与替换前提见[隔离后的应用处理](../guide/transactions.md#quarantine)。`Plan.report` 可序列化，不包含模块、函数、真实配置载荷或可变运行对象。`HostSnapshot` 中 Lifetime 也是普通数据快照。
 
-订阅统一 `get/subscribe`，不重放，使用标准 Disposable 取消。`ContributionView.use(id, callback)` 借用贡献所有者，同样返回 `Promise<Awaited<Result>>`；`get()` 仅给出冻结的有序 ID 数组；调用处理函数通过 `use`。需要跨同步渲染持有值的读取方调用 `retain(id)`，得到带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`；条目尚未发布、已撤回或提供方已封闭时返回 `undefined`。租约与未完成的 `use` 一样让所有者保持忙碌：影响该所有者的 Host 变更以 `HOST_BUSY` 拒绝，显式释放子 Lifetime 会立即撤回子树，再等待未归还的租约。读者观察到贡献退出快照时应归还租约。归还会立即解除对值的引用，再次读取该租约的 `value` 会抛出 `LIFETIME_DISPOSED`。需要再次访问时通过视图重新借用。租约是控制句柄，不能用 `lifetime.use` 认领。`EventOperations.on/emit` 支持同步或异步监听，emit 等待所有监听结果并汇总失败；每次监听调用借用其所有者。`ContributionOperations.add` 登记带 owner 的贡献。
+订阅统一 `get/subscribe`，不重放，使用标准 Disposable 取消。`ContributionView.use(entry, callback)` 借用贡献所有者，同样返回 `Promise<Awaited<Result>>`；`get()` 仅给出冻结的有序 `ContributionEntry` 数组，每项给出贡献方 `installation` 与其 `key`。条目是数据，副本指向同一贡献。调用处理函数通过 `use`。需要跨同步渲染持有值的读取方调用 `retain(entry)`，得到带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`；条目尚未发布、已撤回或提供方已封闭时返回 `undefined`。租约与未完成的 `use` 一样让所有者保持忙碌：影响该所有者的 Host 变更以 `HOST_BUSY` 拒绝，显式释放子 Lifetime 会立即撤回子树，再等待未归还的租约。读者观察到贡献退出快照时应归还租约。归还会立即解除对值的引用，再次读取该租约的 `value` 会抛出 `LIFETIME_DISPOSED`。需要再次访问时通过视图重新借用。租约是控制句柄，不能用 `lifetime.use` 认领。`EventOperations.on/emit` 支持同步或异步监听，emit 等待所有监听结果并汇总失败；每次监听调用借用其所有者。`ContributionOperations.add` 登记带 owner 的贡献。
 
 Host 转换期间，未受影响的所有者更新贡献时，新值随下一次贡献快照一起发布。发布前 `use` 和 `retain` 从该所有者借用上一次发布的值。
 

@@ -2,22 +2,23 @@ import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
+import type { ContributionEntry } from "./contribution-entry.js";
 
 // A synchronous borrow for readers that hold a value across renders instead of inside a callback.
 export interface ContributionLease<T> extends Disposable {
   readonly value: T;
 }
 
-export interface ContributionView<T> extends SnapshotView<ReadonlyArray<string>> {
+export interface ContributionView<T> extends SnapshotView<ReadonlyArray<ContributionEntry>> {
   readonly use: <Result>(
-    id: string,
+    entry: ContributionEntry,
     callback: (value: T) => Awaitable<Result>,
   ) => Promise<Awaited<Result>>;
-  readonly retain: (id: string) => ContributionLease<T> | undefined;
+  readonly retain: (entry: ContributionEntry) => ContributionLease<T> | undefined;
 }
 
 export interface ContributionSource<T> extends Pick<ContributionView<T>, "use" | "retain"> {
-  readonly snapshot: SnapshotView<ReadonlyArray<string>>;
+  readonly snapshot: SnapshotView<ReadonlyArray<ContributionEntry>>;
 }
 
 interface ActiveViewBinding<T> {
@@ -28,7 +29,7 @@ interface ActiveViewBinding<T> {
 
 interface SealedViewBinding {
   readonly phase: "sealed";
-  readonly snapshot: ReadonlyArray<string>;
+  readonly snapshot: ReadonlyArray<ContributionEntry>;
 }
 
 // Revocable bindings prevent a retained view from keeping its released store alive.
@@ -47,17 +48,17 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
     this.#state = state;
     this.get = () => this.#read();
     this.subscribe = (listener) => this.#subscribe(listener);
-    this.use = (id, callback) => {
+    this.use = (entry, callback) => {
       try {
         const { source } = this.#requireBinding();
         if (typeof callback !== "function")
           throw new TypeError("Contribution callback must be a function");
-        return source.use(id, callback);
+        return source.use(entry, callback);
       } catch (error) {
         return Promise.reject(error);
       }
     };
-    this.retain = (id) => this.#requireBinding().source.retain(id);
+    this.retain = (entry) => this.#requireBinding().source.retain(entry);
     Object.freeze(this);
   }
 

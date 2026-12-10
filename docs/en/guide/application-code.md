@@ -14,13 +14,13 @@ Borrow the owner when invoking executable contributions:
 
 ```ts
 const commands = host.contributions(COMMANDS);
-const id = commands.get()[0];
-if (id !== undefined) {
-  await commands.use(id, (command) => command.run());
+const entry = commands.get()[0];
+if (entry !== undefined) {
+  await commands.use(entry, (command) => command.run());
 }
 ```
 
-`get()` returns a frozen array of owner-qualified IDs in publication order. Holding a snapshot never retains a handler. Enumerate the IDs and read display data with `await commands.use(id, command => command.title)`. Borrow the current value again when the user invokes the command. `use` borrows the current published entry and returns a rejected Promise if unavailable. Changed or replaced values publish a fresh snapshot even when the IDs are unchanged. During a Host transition, providers still open to borrows lend their previously published values until the update commits.
+`get()` returns a frozen array of `ContributionEntry` records in publication order. Each names the contributing `installation` and its `key`. Holding a snapshot never retains a handler. Enumerate the entries and read display data with `await commands.use(entry, command => command.title)`. Borrow the current value again when the user invokes the command. `use` borrows the current published entry and returns a rejected Promise if unavailable. Changed or replaced values publish a fresh snapshot even when the entries are unchanged. During a Host transition, providers still open to borrows lend their previously published values until the update commits.
 
 `host.diagnostics.get()` is the sole entrypoint for reading a stable Host snapshot. Subscriptions do not replay immediately; notifications carry no payload, so read through `get()` in the callback. Unchanged parts keep their identity: an Installation entry is replaced only when that Installation changes, so observers can compare entries by reference. Import `disposeSymbol` from `dougong` and call `subscription[disposeSymbol]()` to unsubscribe. Bounded `RecordedFailure` diagnostics avoid retaining arbitrary plugin resource graphs through exceptions.
 

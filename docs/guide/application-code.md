@@ -14,13 +14,13 @@ const answer = await host.use(SEARCH, async (search) => {
 
 ```ts
 const commands = host.contributions(COMMANDS);
-const id = commands.get()[0];
-if (id !== undefined) {
-  await commands.use(id, (command) => command.run());
+const entry = commands.get()[0];
+if (entry !== undefined) {
+  await commands.use(entry, (command) => command.run());
 }
 ```
 
-`get()` 返回按发布顺序排列的冻结 ID 数组，每个 ID 都包含所有者标识。保留快照不会保留处理函数。枚举这些 ID，通过 `await commands.use(id, command => command.title)` 读取要展示的标题。用户执行命令时再借用当前值。`use` 借用当前已发布的条目，不可用时返回 rejected Promise。条目的值更新或被替换，即使 ID 不变，也发布新的快照。Host 切换期间，仍接纳借用的提供方继续提供上次发布的值，待提交后切换到更新值。
+`get()` 返回按发布顺序排列的冻结 `ContributionEntry` 数组，每项给出贡献方 `installation` 与其 `key`。保留快照不会保留处理函数。枚举这些条目，通过 `await commands.use(entry, command => command.title)` 读取要展示的标题。用户执行命令时再借用当前值。`use` 借用当前已发布的条目，不可用时返回 rejected Promise。条目的值更新或被替换，即使条目不变，也发布新的快照。Host 切换期间，仍接纳借用的提供方继续提供上次发布的值，待提交后切换到更新值。
 
 `host.diagnostics.get()` 是读取 Host 稳定快照的唯一入口。订阅不会立即重放，通知没有载荷，回调中调用 `get()` 读取。未变化的部分保持原有对象：只有某个 Installation 自身变化时，它的条目才会替换，观察者可以按引用比较条目。取消订阅时，从 `dougong` 导入 `disposeSymbol` 并调用 `subscription[disposeSymbol]()`。错误诊断使用有界的 `RecordedFailure`，不保留插件异常里的任意资源图。
 

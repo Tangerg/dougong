@@ -16,7 +16,7 @@
 
 `ErrorSnapshot` 中的 `error` 与 `suppressed` 总是同时存在或同时缺省。检查 `snapshot.error !== undefined` 后，两条分支均可作为 `ErrorSnapshot` 读取；原错误只提供其中一个字段时，诊断不将它解释为抑制关系。
 
-贡献视图列出最近一次发布的 ID。提供方仍可借用时，待发布的更新继续对外提供上次发布的值。条目尚未发布、已撤回或提供方已封闭时，`view.retain(id)` 返回 `undefined`，`view.use(id, callback)` 以 `CONTRIBUTION_UNAVAILABLE` 拒绝。订阅发布通知后可重新读取。若读取方自己的视图已关闭，两个入口都报告 `LIFETIME_DISPOSED`。
+贡献视图列出最近一次发布的条目。提供方仍可借用时，待发布的更新继续对外提供上次发布的值。条目尚未发布、已撤回或提供方已封闭时，`view.retain(entry)` 返回 `undefined`，`view.use(entry, callback)` 以 `CONTRIBUTION_UNAVAILABLE` 拒绝。订阅发布通知后可重新读取。若读取方自己的视图已关闭，两个入口都报告 `LIFETIME_DISPOSED`。
 
 从 `host.diagnostics.get().error?.errors` 读取隔离期间报告的各次失败。迟到的失败追加到同一列表，每次失败保留自己的原因链。先前取得的快照继续持有原列表和条目。整个隔离记录共用一份诊断额度。
 

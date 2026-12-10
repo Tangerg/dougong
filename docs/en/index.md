@@ -17,5 +17,5 @@ Declare plugin dependencies in TypeScript. The Host starts plugins in dependency
 ## Upgrading
 
 - [Upgrade guide](./guide/upgrading.md)
+- [0.19.0 release notes and migration](./reference/release-0.19.0.md)
 - [0.18.0 release notes and migration](./reference/release-0.18.0.md)
-- [0.17.0 release notes and migration](./reference/release-0.17.0.md)

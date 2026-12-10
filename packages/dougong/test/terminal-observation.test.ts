@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin, extensionPoint, type HostSnapshot } from "../src";
+import {
+  createHost,
+  definePlugin,
+  extensionPoint,
+  type ContributionEntry,
+  type HostSnapshot,
+} from "../src";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
@@ -18,7 +24,7 @@ it("seals terminal views after delivering the final committed snapshot", async (
   const diagnostics = host.diagnostics;
   const contributions = host.contributions(items);
   const snapshots: HostSnapshot[] = [];
-  const values: ReadonlyArray<string>[] = [];
+  const values: ReadonlyArray<ContributionEntry>[] = [];
   using _diagnosticSubscription = diagnostics.subscribe(() => {
     snapshots.push(diagnostics.get());
   });
@@ -48,7 +54,9 @@ it("seals terminal views after delivering the final committed snapshot", async (
   expect(contributions.get()).toEqual([]);
   expect(() => diagnostics.subscribe(() => {})).toThrow("disposed");
   expect(() => contributions.subscribe(() => {})).toThrow("sealed");
-  await expect(contributions.use("original/item", () => {})).rejects.toMatchObject({
+  await expect(
+    contributions.use({ installation: "original", key: "item" }, () => {}),
+  ).rejects.toMatchObject({
     code: "LIFETIME_DISPOSED",
   });
   expect(host.installation("original")).toBe(original);
@@ -79,8 +87,10 @@ it("keeps stopped Host views active across restart", async () => {
   using _contributionSubscription = contributions.subscribe(() => {});
   await host.start();
   expect(diagnostics.get().status).toBe("running");
-  expect(contributions.get()).toEqual(["owner/item"]);
-  await expect(contributions.use("owner/item", (value) => value)).resolves.toEqual(1);
+  expect(contributions.get()).toEqual([{ installation: "owner", key: "item" }]);
+  await expect(
+    contributions.use({ installation: "owner", key: "item" }, (value) => value),
+  ).resolves.toEqual(1);
 });
 
 it("delivers late shutdown progress before sealing observation without a new revision", async () => {

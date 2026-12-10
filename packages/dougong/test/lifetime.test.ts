@@ -355,7 +355,7 @@ describe("structured lifetime", () => {
     const token = extensionPoint<string>("disposable");
     const listener = vi.fn<() => void>();
     const subscription = hub.stage("notice", listener, owner);
-    const contribution = registry.store<string>(token.id).stage("owner/item", "first", owner);
+    const contribution = registry.store<string>(token.id).stage("owner", "item", "first", owner);
     owner.publish();
     {
       using owned = subscription;
@@ -407,7 +407,7 @@ describe("structured lifetime", () => {
       await registry
         .store<string>(token.id)
         .hostView()
-        .use("owner/kept", (value) => [value]),
+        .use({ installation: "owner", key: "kept" }, (value) => [value]),
     ).toEqual(["value"]);
     draining.resolve();
     await closing;
@@ -673,7 +673,7 @@ it.each(["listener", "contribution"] as const)(
     const handle =
       kind === "listener"
         ? hub.stage("notice", () => undefined, child)
-        : store.stage("owner/item", 1, child);
+        : store.stage("owner", "item", 1, child);
     const fail = () => {
       throw failure;
     };

@@ -8,13 +8,20 @@ import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
 import { captureDataArray } from "../primitives/data-array.js";
+import { captureContributionEntry, type ContributionEntry } from "./contribution-entry.js";
 import type { ContributionView } from "./contribution-view.js";
 
-export interface RetainedContributions<T> extends Disposable {
-  readonly get: () => ReadonlyArray<T>;
+export interface RetainedContribution<T> extends ContributionEntry {
+  readonly value: T;
 }
 
-type ContributionSelection<T> = (values: ReadonlyMap<string, T>) => Iterable<string>;
+export interface RetainedContributions<T> extends Disposable {
+  readonly get: () => ReadonlyArray<RetainedContribution<T>>;
+}
+
+type ContributionSelection<T> = (
+  contributions: ReadonlyArray<RetainedContribution<T>>,
+) => Iterable<RetainedContribution<T>>;
 type ContributionSelectionSource<T> = Pick<ContributionView<T>, "get" | "subscribe" | "retain">;
 
 function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
@@ -22,11 +29,14 @@ function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
   const retain = source.retain;
   if (typeof retain !== "function")
     throw new TypeError("Contribution source must implement retain");
-  return { ...readable, retain: (id: string) => Reflect.apply(retain, source, [id]) };
+  return {
+    ...readable,
+    retain: (entry: ContributionEntry) => Reflect.apply(retain, source, [entry]),
+  };
 }
 
 interface RetainedSelection<T> {
-  readonly values: ReadonlyArray<T>;
+  readonly values: ReadonlyArray<RetainedContribution<T>>;
   readonly releases: ReadonlyArray<() => void>;
 }
 
@@ -40,8 +50,8 @@ interface SelectionBinding<T, Result> {
   selection: SelectionState<T>;
 }
 
-// select orders the IDs to expose. A rejected candidate need only be borrowed
-// during selection; retained IDs live until the next publication or disposal.
+// select orders the contributions to expose. A rejected candidate need only be
+// borrowed during selection; retained ones live until the next publication or disposal.
 // onChange is the source's snapshot subscriber, so the source checks and reports its result.
 export function retainContributions<T, Result>(
   source: ContributionSelectionSource<T>,
@@ -90,33 +100,34 @@ export function retainContributions<T, Result>(
       if (current.selection) return current.selection.values;
       current.selection = "selecting";
 
-      const releases = new Map<string, () => void>();
-      const values = new Map<string, T>();
+      const releases = new Map<RetainedContribution<T>, () => void>();
       try {
-        const offered = captureDataArray(current.source.get(), "Contribution source IDs");
-        for (const id of new Set(offered)) {
-          const lease = current.source.retain(id);
+        const offered = captureDataArray(current.source.get(), "Contribution source entries");
+        const seen = new Set<string>();
+        for (const candidate of offered) {
+          const { entry, id } = captureContributionEntry(candidate);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const lease = current.source.retain(entry);
           if (lease === undefined) continue;
-          releases.set(
-            id,
-            captureSynchronousDisposer(
-              lease,
-              "ContributionView.retain() must return a disposable lease",
-            ),
+          const release = captureSynchronousDisposer(
+            lease,
+            "ContributionView.retain() must return a disposable lease",
           );
-          values.set(id, lease.value);
+          releases.set(Object.freeze({ ...entry, value: lease.value }), release);
         }
-        const selected = new Set<string>();
+        const selected = new Set<RetainedContribution<T>>();
         const { select } = current;
-        // A JavaScript selector can mutate its input Map. Publication uses the acquired values.
-        for (const id of select(new Map(values))) {
-          if (!releases.has(id) || selected.has(id))
-            throw new TypeError("Contribution selection must return distinct offered IDs");
-          selected.add(id);
+        for (const contribution of select(Object.freeze([...releases.keys()]))) {
+          if (!releases.has(contribution) || selected.has(contribution))
+            throw new TypeError(
+              "Contribution selection must return distinct offered contributions",
+            );
+          selected.add(contribution);
         }
-        for (const [id, release] of releases) {
-          if (selected.has(id)) continue;
-          releases.delete(id);
+        for (const [contribution, release] of releases) {
+          if (selected.has(contribution)) continue;
+          releases.delete(contribution);
           release();
         }
         if (!binding)
@@ -127,10 +138,10 @@ export function retainContributions<T, Result>(
             "Contribution source changed during selection",
           );
 
-        const snapshot = Object.freeze(Array.from(selected, (id) => values.get(id)!));
+        const snapshot = Object.freeze([...selected]);
         current.selection = {
           values: snapshot,
-          releases: Array.from(selected, (id) => releases.get(id)!),
+          releases: Array.from(selected, (contribution) => releases.get(contribution)!),
         };
         return snapshot;
       } catch (error) {

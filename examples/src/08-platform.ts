@@ -51,9 +51,9 @@ export async function lazyPlatform(): Promise<ExampleResult> {
   const preview = platform.preview(actionActivation(remoteAction));
   const before = commands.get().length;
   await platform.activate(actionActivation(remoteAction));
-  const commandId = commands.get()[0];
-  if (!commandId) throw new Error("Activation did not publish the command");
-  const command = await commands.use(commandId, ({ title, run }) => ({
+  const published = commands.get()[0];
+  if (!published) throw new Error("Activation did not publish the command");
+  const command = await commands.use(published, ({ title, run }) => ({
     title,
     output: run(),
   }));
@@ -65,7 +65,7 @@ export async function lazyPlatform(): Promise<ExampleResult> {
       `The data-only preview described ${preview.selections.length} selection and ${preview.blockers.length} blockers.`,
       `Before activation the ExtensionPoint held ${before} executable commands; loading published ${after}.`,
       `The borrowed command returned '${command.output}', and its implementation came from the committed Artifact origin.`,
-      `Action '${remoteAction.id}' supplied the title '${command.title}' and the contribution '${commandId}'; its event '${actionActivation(remoteAction)}' loaded the Artifact.`,
+      `Action '${remoteAction.id}' supplied the title '${command.title}' and the contribution '${published.key}' from Installation '${published.installation}'; its event '${actionActivation(remoteAction)}' loaded the Artifact.`,
       "Manifest, permission and loading policy stayed in Platform; capability semantics stayed in Core.",
     ],
   };

@@ -37,7 +37,7 @@ it.each(adoptionMethods)(
     const hub = new EventHub();
     const subscription = hub.stage("owned/notice", listener, owner);
     const store = new ContributionRegistry(() => undefined).store<number>("owned/items");
-    const contribution = store.stage("owner/item", 1, owner);
+    const contribution = store.stage("owner", "item", 1, owner);
     const handles = [task, deferred, interruption, subscription, contribution];
     owner.publish();
     const signal = await entered.promise;
@@ -55,7 +55,7 @@ it.each(adoptionMethods)(
       await hub.emit("owned/notice", undefined);
       expect(listener).toHaveBeenCalledOnce();
       contribution.update(2);
-      expect(await store.use("owner/item", (value) => value)).toBe(2);
+      expect(await store.use({ installation: "owner", key: "item" }, (value) => value)).toBe(2);
 
       const taskCompletion = task[Symbol.asyncDispose]();
       expect(task[Symbol.asyncDispose]()).toBe(taskCompletion);
@@ -122,7 +122,7 @@ it("retains the first ownership and terminal detachment of contribution view sub
   const other = new Lifetime({ label: "other", report() {} });
   const registry = new ContributionRegistry(() => undefined);
   const point = extensionPoint<number>("owned/subscriptions");
-  const contribution = registry.store<number>(point.id).stage("owner/item", 1, owner);
+  const contribution = registry.store<number>(point.id).stage("owner", "item", 1, owner);
   const view = registry.store<number>(point.id).view(owner);
   owner.publish();
   const before = owner.snapshot();

@@ -119,7 +119,7 @@ expectTypeOf<core.OptionalService<Entity>>().not.toExtend<core.OptionalService<U
 expectTypeOf<core.Contribution<User>>().not.toExtend<core.Contribution<Entity>>();
 expectTypeOf<core.Contribution<Entity>>().toExtend<core.Contribution<User>>();
 expectTypeOf<ReturnType<core.ContributionView<User>["get"]>>().toEqualTypeOf<
-  ReadonlyArray<string>
+  ReadonlyArray<core.ContributionEntry>
 >();
 expectTypeOf<core.ContributionView<User>>().toExtend<core.ContributionView<Entity>>();
 expectTypeOf<core.ContributionView<Entity>>().not.toExtend<core.ContributionView<User>>();
@@ -700,15 +700,19 @@ expectTypeOf<Parameters<core.ContributionOperations["add"]>[3]>().toEqualTypeOf<
   core.LifetimeContext | undefined
 >();
 expectTypeOf<core.Task<number>["result"]>().toEqualTypeOf<Promise<number>>();
-const verifyResultTypes = (lifetime: core.LifetimeContext, values: core.ContributionView<User>) => {
+const verifyResultTypes = (
+  lifetime: core.LifetimeContext,
+  values: core.ContributionView<User>,
+  user: core.ContributionEntry,
+) => {
   expectTypeOf(lifetime.spawn(() => 1).result).toEqualTypeOf<Promise<number>>();
   expectTypeOf(lifetime.spawn(async () => 1).result).toEqualTypeOf<Promise<number>>();
   expectTypeOf(lifetime.spawn<Promise<number>>(() => Promise.resolve(42)).result).toEqualTypeOf<
     Promise<number>
   >();
-  expectTypeOf(values.use("user", (user) => user.email)).toEqualTypeOf<Promise<string>>();
-  expectTypeOf(values.use("user", async (user) => user.email)).toEqualTypeOf<Promise<string>>();
-  expectTypeOf(values.use<Promise<number>>("user", () => Promise.resolve(42))).toEqualTypeOf<
+  expectTypeOf(values.use(user, (value) => value.email)).toEqualTypeOf<Promise<string>>();
+  expectTypeOf(values.use(user, async (value) => value.email)).toEqualTypeOf<Promise<string>>();
+  expectTypeOf(values.use<Promise<number>>(user, () => Promise.resolve(42))).toEqualTypeOf<
     Promise<number>
   >();
 };
@@ -905,7 +909,7 @@ function verifySynchronousSnapshotCallbacks(
   view.subscribe(synchronous);
   view.subscribe<void>(synchronous);
   contributions.subscribe(() => undefined);
-  core.retainContributions(contributions, (values) => values.keys(), synchronous);
+  core.retainContributions(contributions, (values) => values, synchronous);
   batchSnapshotNotifications(() => undefined);
   batchSnapshotNotifications(() => 1);
   batchSnapshotNotifications(() => (uncertain ? 1 : "unavailable"));
@@ -925,7 +929,7 @@ function verifySynchronousSnapshotCallbacks(
   contributions.subscribe(async () => undefined);
   core.retainContributions(
     contributions,
-    (values) => values.keys(),
+    (values) => values,
     // @ts-expect-error A retained reader's change callback is the source's snapshot subscriber.
     async () => undefined,
   );

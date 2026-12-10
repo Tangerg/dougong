@@ -247,6 +247,9 @@ export async function benchmarkContributionUpdates(entryCount: number, updateCou
   assert.equal(notifications, updateCount);
   assert.notEqual(view.get(), before);
   assert.deepEqual(view.get(), before);
-  assert.equal(await view.use("producer/active", (value) => value), updateCount);
+  assert.equal(
+    await view.use({ installation: "producer", key: "active" }, (value) => value),
+    updateCount,
+  );
   return elapsed;
 }

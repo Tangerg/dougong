@@ -179,14 +179,14 @@ describe("structured work boundaries", () => {
     contributions.add(point, "run", { run: () => pending.promise });
     const view = registry.store<{ run(): Promise<void> }>(point.id).hostView();
     owner.publish();
-    const invocation = view.use("plugin/run", (command) => command.run());
+    const invocation = view.use({ installation: "plugin", key: "run" }, (command) => command.run());
     expect(owner.busy).toBe(true);
     pending.resolve();
     await invocation;
     await owner.stop();
-    await expect(view.use("plugin/run", (command) => command.run())).rejects.toThrow(
-      "not available",
-    );
+    await expect(
+      view.use({ installation: "plugin", key: "run" }, (command) => command.run()),
+    ).rejects.toThrow("not available");
   });
 
   it("retains failed release obligations and never blindly retries them", async () => {

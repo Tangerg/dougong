@@ -7,6 +7,11 @@ import type { Lifetime } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import { SnapshotPublisher } from "../observation/snapshot-view.js";
 import {
+  captureContributionEntry,
+  describeContribution,
+  type ContributionEntry,
+} from "./contribution-entry.js";
+import {
   ContributionViewHandle,
   type ContributionLease,
   type ContributionSource,
@@ -29,7 +34,7 @@ interface StoreCallbacks {
 }
 
 function contributionPublication<T>(
-  id: string,
+  entry: ContributionEntry,
   withdraw: () => void,
   operations: { update(value: T): void; publish(): void; remove(): void },
 ) {
@@ -37,7 +42,8 @@ function contributionPublication<T>(
   return {
     handle: Object.freeze({
       update(value: T) {
-        if (!active) throw new TypeError(`Contribution '${id}' has been disposed`);
+        if (!active)
+          throw new TypeError(`Contribution ${describeContribution(entry)} has been disposed`);
         active.update(value);
       },
       [disposeSymbol]: withdraw,
@@ -54,6 +60,7 @@ function contributionPublication<T>(
 }
 
 interface Claim<T> {
+  readonly entry: ContributionEntry;
   readonly owner: Lifetime;
   value: T;
   // A live claim can change before its next publication. Borrowers use the committed value.
@@ -63,9 +70,9 @@ interface Claim<T> {
 export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatchMember {
   readonly #callbacks: StoreCallbacks;
   readonly #claims = new Map<string, Claim<T>>();
-  readonly #publishedIds = new Set<string>();
+  readonly #published = new Map<string, ContributionEntry>();
   readonly #pending = new Set<string>();
-  readonly #publisher: SnapshotPublisher<ReadonlyArray<string>>;
+  readonly #publisher: SnapshotPublisher<ReadonlyArray<ContributionEntry>>;
   #views = 0;
   #hostView:
     { readonly view: ContributionView<T>; readonly state: ContributionViewState<T> } | undefined;
@@ -73,17 +80,22 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
 
   constructor(callbacks: StoreCallbacks, report: (error: unknown) => void) {
     this.#callbacks = callbacks;
-    this.#publisher = new SnapshotPublisher(() => Object.freeze([...this.#publishedIds]), report);
+    this.#publisher = new SnapshotPublisher(
+      () => Object.freeze([...this.#published.values()]),
+      report,
+    );
   }
 
-  stage(id: string, value: T, owner: Lifetime): Contribution<T> {
+  stage(installation: string, key: string, value: T, owner: Lifetime): Contribution<T> {
     // A failed claim can create a zero-reference store without a cleanup to release it.
     try {
-      if (this.#claims.has(id)) throw new TypeError(`Duplicate contribution '${id}'`);
+      const { entry, id } = captureContributionEntry({ installation, key });
+      if (this.#claims.has(id))
+        throw new TypeError(`Duplicate contribution ${describeContribution(entry)}`);
       return owner.stage((withdraw) => {
-        const claim: Claim<T> = { owner, value, publication: "staged" };
+        const claim: Claim<T> = { entry, owner, value, publication: "staged" };
         this.#claims.set(id, claim);
-        return contributionPublication<T>(id, withdraw, {
+        return contributionPublication<T>(entry, withdraw, {
           update: (next) => this.#updateClaim(id, claim, next),
           publish: () => this.#publishClaim(id, claim),
           remove: () => this.#removeClaim(id, claim),
@@ -128,12 +140,15 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
   }
 
   async use<Result>(
-    id: string,
+    entry: ContributionEntry,
     callback: (value: T) => Awaitable<Result>,
   ): Promise<Awaited<Result>> {
-    const lease = this.retain(id);
+    const lease = this.retain(entry);
     if (!lease)
-      throw new DougongError(contributionUnavailableCode, `Contribution '${id}' is not available`);
+      throw new DougongError(
+        contributionUnavailableCode,
+        `Contribution ${describeContribution(entry)} is not available`,
+      );
     try {
       return await callback(lease.value);
     } finally {
@@ -141,8 +156,8 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     }
   }
 
-  retain(id: string): ContributionLease<T> | undefined {
-    const claim = this.#claims.get(id);
+  retain(entry: ContributionEntry): ContributionLease<T> | undefined {
+    const claim = this.#claims.get(captureContributionEntry(entry).id);
     if (!claim || typeof claim.publication !== "object") return undefined;
     return claim.owner.tryLease(claim.publication.value);
   }
@@ -187,12 +202,12 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     for (const id of this.#pending) {
       const claim = this.#claims.get(id);
       if (!claim || claim.publication === "staged") {
-        if (this.#publishedIds.delete(id)) changed = true;
+        if (this.#published.delete(id)) changed = true;
         continue;
       }
       if (claim.publication === "queued") {
-        this.#publishedIds.delete(id);
-        this.#publishedIds.add(id);
+        this.#published.delete(id);
+        this.#published.set(id, claim.entry);
       }
       claim.publication = { value: claim.value };
       changed = true;

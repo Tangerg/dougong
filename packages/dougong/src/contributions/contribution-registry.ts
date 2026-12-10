@@ -67,15 +67,6 @@ export class ContributionRegistry {
   }
 }
 
-// Escaping prevents different Installation/key pairs from producing the same contribution id.
-function contributionId(installationId: string, key: string) {
-  return `${escapeIdPart(installationId)}/${escapeIdPart(key)}`;
-}
-
-function escapeIdPart(value: string) {
-  return value.replaceAll("%", "%25").replaceAll("/", "%2F");
-}
-
 // Plugins may pass this operation around detached; the owner's cleanup revokes it.
 class ContributionScope implements ContributionOperations {
   #binding:
@@ -107,8 +98,6 @@ class ContributionScope implements ContributionOperations {
     const identity = captureContract(token, "extensionPoint");
     assertTrimmedText(key, "Contribution key");
     const owner = binding.owner.resolveOwner(lifetime);
-    return binding.registry
-      .store<T>(identity.id)
-      .stage(contributionId(binding.installationId, key), value, owner);
+    return binding.registry.store<T>(identity.id).stage(binding.installationId, key, value, owner);
   };
 }

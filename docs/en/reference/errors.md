@@ -16,7 +16,7 @@ Native errors from other realms and both branches of a suppression are captured.
 
 The `error` and `suppressed` fields of `ErrorSnapshot` are either both present or both absent. After checking `snapshot.error !== undefined`, both branches can be read as `ErrorSnapshot` values. If the original error provides only one field, diagnostics do not interpret it as a suppression relationship.
 
-Contribution IDs reflect the last publication. While an update is pending and its provider accepts borrows, the previously published value remains available. An unpublished or withdrawn entry, or a provider closed to new work, yields `undefined` from `view.retain(id)` and `CONTRIBUTION_UNAVAILABLE` from `view.use(id, callback)`. Read again on the next publication. A closed reader view reports `LIFETIME_DISPOSED` from either operation.
+Contribution entries reflect the last publication. While an update is pending and its provider accepts borrows, the previously published value remains available. An unpublished or withdrawn entry, or a provider closed to new work, yields `undefined` from `view.retain(entry)` and `CONTRIBUTION_UNAVAILABLE` from `view.use(entry, callback)`. Read again on the next publication. A closed reader view reports `LIFETIME_DISPOSED` from either operation.
 
 Read `host.diagnostics.get().error?.errors` for the failures reported during a quarantine. Each additional failure is appended to that list, including its own nested causes. Earlier snapshots keep their original list and entries. The list shares the diagnostic capture budget across updates.
 

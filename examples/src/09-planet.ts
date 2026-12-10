@@ -7,6 +7,7 @@ import {
   isCancellationReason,
   service,
   type ChildLifetime,
+  type ContributionEntry,
 } from "dougong";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
@@ -87,13 +88,15 @@ export async function planetScenario(): Promise<ExampleResult> {
 
       async function playTrack(query: string, signal: AbortSignal) {
         signal.throwIfAborted();
-        let selected: { id: string; score: number } | undefined;
-        for (const id of context.dependencies.sources.get()) {
-          const score = await context.dependencies.sources.use(id, (source) => source.score(query));
-          if (!selected || score > selected.score) selected = { id, score };
+        let selected: { entry: ContributionEntry; score: number } | undefined;
+        for (const entry of context.dependencies.sources.get()) {
+          const score = await context.dependencies.sources.use(entry, (source) =>
+            source.score(query),
+          );
+          if (!selected || score > selected.score) selected = { entry, score };
         }
         if (!selected) throw new Error("No media source is available");
-        const track = await context.dependencies.sources.use(selected.id, async (source) => {
+        const track = await context.dependencies.sources.use(selected.entry, async (source) => {
           const uri = await source.resolve(query, signal);
           signal.throwIfAborted();
           await context.dependencies.audio.play(uri, signal);

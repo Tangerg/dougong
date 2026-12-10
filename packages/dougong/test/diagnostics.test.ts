@@ -256,7 +256,7 @@ it("publishes committed Host availability only with the matching contribution sn
     revision = snapshot.stateRevision;
     readings.push(
       host.use(value, (current) => {
-        return contributions.use(`${installation.id}/value`, (entry) => {
+        return contributions.use({ installation: installation.id, key: "value" }, (entry) => {
           observations.push([current, entry]);
         });
       }),

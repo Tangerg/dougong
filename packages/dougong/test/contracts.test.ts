@@ -95,7 +95,11 @@ it("captures ContributionStore identity independently of a mutable input token",
   mutable.id = "owned/changed";
   first[Symbol.dispose]();
   const second = retainedContext.contributions.add(original, "second", 2);
-  expect(await host.contributions(original).use("owner/second", (value) => [value])).toEqual([2]);
+  expect(
+    await host
+      .contributions(original)
+      .use({ installation: "owner", key: "second" }, (value) => [value]),
+  ).toEqual([2]);
   second[Symbol.dispose]();
 });
 
@@ -119,5 +123,7 @@ it("keeps each Contract kind in its own namespace", async () => {
   await host.start();
   await host.use(value, (provided) => provided.announce());
   expect(heard).toHaveBeenCalledExactlyOnceWith(1);
-  expect(await host.contributions(items).use("owner/entry", (entry) => entry)).toBe(2);
+  expect(
+    await host.contributions(items).use({ installation: "owner", key: "entry" }, (entry) => entry),
+  ).toBe(2);
 });
