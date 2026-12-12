@@ -45,15 +45,17 @@ export class Retirements {
     };
     // Register every branch before looking up joins, including bindings across generations.
     const settled = Promise.resolve().then(async () => {
-      const dependents = consumers.map((consumer) => this.#retirements.get(consumer));
-      void Promise.allSettled(dependents.map((dependent) => dependent?.receipt)).then(() => {
-        // A failed receipt cannot hold the quarantine report open until actual work settles.
-        if (consumers.some((consumer) => consumer.lifetime.phase !== "disposed")) deferReceipt();
-      });
-      await Promise.allSettled(
-        consumers.map((consumer, index) => dependents[index]?.settled ?? consumer.settled),
-      );
-      if (consumers.some((consumer) => consumer.lifetime.phase !== "disposed")) return;
+      if (consumers.length) {
+        const dependents = consumers.map((consumer) => this.#retirements.get(consumer));
+        void Promise.allSettled(dependents.map((dependent) => dependent?.receipt)).then(() => {
+          // A failed receipt cannot hold the quarantine report open until actual work settles.
+          if (consumers.some((consumer) => consumer.lifetime.phase !== "disposed")) deferReceipt();
+        });
+        await Promise.allSettled(
+          consumers.map((consumer, index) => dependents[index]?.settled ?? consumer.settled),
+        );
+        if (consumers.some((consumer) => consumer.lifetime.phase !== "disposed")) return;
+      }
 
       const busy = instance.lifetime.busy;
       const release = instance.lifetime.stop();

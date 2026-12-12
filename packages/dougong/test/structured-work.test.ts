@@ -92,6 +92,29 @@ describe("structured work boundaries", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it("joins all borrows and leases once even when a holder releases twice", async () => {
+    const owner = lifetime();
+    const released = vi.fn<() => void>();
+    owner.defer(released);
+    const pending = Promise.withResolvers<void>();
+    const borrow = owner.borrow(() => pending.promise);
+    const first = owner.tryLease(1)!;
+    const last = owner.tryLease(2)!;
+    const stopping = owner.stop();
+    expect(owner.tryLease(3)).toBeUndefined();
+    expect(owner.snapshot().foreground).toBe(3);
+    first[Symbol.dispose]();
+    first[Symbol.dispose]();
+    pending.resolve();
+    await borrow;
+    expect(owner.snapshot().foreground).toBe(1);
+    expect(released).not.toHaveBeenCalled();
+    last[Symbol.dispose]();
+    await stopping;
+    expect(owner.busy).toBe(false);
+    expect(released).toHaveBeenCalledOnce();
+  });
+
   it("returns the original operation and joins it before releasing later resources", async () => {
     const report = vi.fn<(error: unknown) => void>();
     const child = lifetime({ report }).child("io");

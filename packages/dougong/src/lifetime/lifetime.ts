@@ -67,6 +67,7 @@ export interface ReleaseFailure {
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
+  readonly controller: AbortController;
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
@@ -79,8 +80,7 @@ const empty = Object.freeze([]);
 export class Lifetime {
   static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
   readonly #label: string;
-  #cancellation: { readonly signal: AbortSignal; abort?(reason: unknown): void } =
-    new AbortController();
+  #retiredSignal: AbortSignal | undefined;
   #published = false;
   #cachedSnapshot: LifetimeSnapshot | undefined;
   #childSnapshots: LifetimeSnapshot["children"] | undefined = empty;
@@ -91,7 +91,8 @@ export class Lifetime {
   readonly #publications = new Set<PublicationRecord>();
   readonly #tasks = new Set<{ readonly settled: Promise<void>; cancel?(reason: unknown): void }>();
   readonly #acquisitions = new Set<Promise<void>>();
-  readonly #foreground = new Set<Promise<void>>();
+  #foreground = 0;
+  #drained: (() => void) | undefined;
   readonly #settlement = Promise.withResolvers<void>();
   readonly #shutdownTimeoutMilliseconds: number | undefined;
   #binding: LifetimeBinding | undefined;
@@ -105,6 +106,7 @@ export class Lifetime {
     assertTrimmedText(options.label, "Lifetime label");
     this.#label = options.label;
     this.#binding = {
+      controller: new AbortController(),
       root: parent ? parent.#root : this,
       parent,
       report: options.report,
@@ -165,12 +167,17 @@ export class Lifetime {
     while (stack.length) {
       const scope = stack.pop()!;
       yield scope;
-      for (const child of [...scope.#children].reverse()) stack.push(child);
+      if (scope.#children.size)
+        for (const child of [...scope.#children].reverse()) stack.push(child);
     }
   }
 
   get signal() {
-    return this.#cancellation.signal;
+    // A retained handle must not pin the original signal's listeners or share a terminal EventTarget.
+    return (
+      this.#binding?.controller.signal ??
+      (this.#retiredSignal ??= AbortSignal.abort(createDisposalReason()))
+    );
   }
   get phase() {
     return this.#phase;
@@ -185,7 +192,7 @@ export class Lifetime {
     return this.#root.#published;
   }
   get busy(): boolean {
-    for (const scope of this.#tree()) if (scope.#foreground.size > 0) return true;
+    for (const scope of this.#tree()) if (scope.#foreground > 0) return true;
     return false;
   }
 
@@ -208,7 +215,7 @@ export class Lifetime {
         tasks: scope.#tasks.size,
         acquisitions: scope.#acquisitions.size,
         publications: scope.#publications.size,
-        foreground: scope.#foreground.size,
+        foreground: scope.#foreground,
         unresolved: (scope.#unresolved ??= scope.#projectUnresolved()),
         children,
       });
@@ -415,11 +422,12 @@ export class Lifetime {
   }
 
   #hold(): () => void {
-    const obligation = Promise.withResolvers<void>();
-    this.#foreground.add(obligation.promise);
+    this.#foreground++;
     return () => {
-      this.#foreground.delete(obligation.promise);
-      obligation.resolve();
+      if (--this.#foreground === 0) {
+        this.#drained?.();
+        this.#drained = undefined;
+      }
       this.#changed();
     };
   }
@@ -436,16 +444,14 @@ export class Lifetime {
   // Cancels the tree's work without beginning shutdown. Engine cancels the unpublished candidates of
   // a failed or cancelled layer together, then stops them; published work ends only through stop().
   cancel(reason: unknown) {
-    this.#cancelTree(reason);
+    this.block();
+    for (const scope of this.#tree()) scope.#abort(reason);
   }
 
-  #cancelTree(reason: unknown) {
-    this.block();
-    // The owner broadcasts over its records. A listener on a public signal may stop DOM event propagation.
-    for (const scope of this.#tree()) {
-      scope.#cancellation.abort?.(reason);
-      for (const task of scope.#tasks) task.cancel?.(reason);
-    }
+  #abort(reason: unknown) {
+    // A listener on the public signal may stop DOM event propagation.
+    this.#binding?.controller.abort(reason);
+    for (const task of this.#tasks) task.cancel?.(reason);
   }
 
   publish() {
@@ -460,12 +466,8 @@ export class Lifetime {
   // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.
   stop(): Promise<void> {
     if (this.#completion) return this.#completion;
-    this.block();
-    return this.#shutdown();
-  }
-
-  #shutdown(): Promise<void> {
-    const entering = [...this.#tree()].filter((scope) => !scope.#completion);
+    const entering: Lifetime[] = [];
+    for (const scope of this.#tree()) if (!scope.#completion) entering.push(scope);
     const errors: unknown[] = [];
     // Reserve every real join before withdrawal or cancellation can reenter a child or its parent.
     for (let index = entering.length - 1; index >= 0; index--) {
@@ -480,7 +482,10 @@ export class Lifetime {
     } catch (error) {
       errors.push(error);
     }
-    batchSnapshotNotifications(() => this.#cancelTree(createDisposalReason()));
+    const reason = createDisposalReason();
+    batchSnapshotNotifications(() => {
+      for (const scope of entering) scope.#abort(reason);
+    });
     return this.#completion!;
   }
 
@@ -528,16 +533,24 @@ export class Lifetime {
       if (record.failure) errors.push(record.failure.reason);
     }
     // A child's deadline ends its caller's wait, not its use of parent-owned resources.
-    const children = Promise.allSettled([...this.#children].map((child) => child.settled));
-    // An interruption may await work unblocked by another one in the same scope.
-    const interruptions = [...this.#interrupts].reverse().map((record) => record.dispose());
-    for (const result of await Promise.allSettled(interruptions)) {
-      if (result.status === "rejected") errors.push(result.reason);
+    const children = this.#children.size
+      ? Promise.allSettled(Array.from(this.#children, (child) => child.settled))
+      : undefined;
+    if (this.#interrupts.size) {
+      // An interruption may await work unblocked by another one in the same scope.
+      const interruptions = [...this.#interrupts].reverse().map((record) => record.dispose());
+      for (const result of await Promise.allSettled(interruptions)) {
+        if (result.status === "rejected") errors.push(result.reason);
+      }
     }
-    await Promise.all([...this.#tasks].map((task) => task.settled));
-    await Promise.allSettled([...this.#acquisitions]);
-    await Promise.all(this.#foreground);
-    const childResults = await children;
+    if (this.#tasks.size) await Promise.all(Array.from(this.#tasks, (task) => task.settled));
+    if (this.#acquisitions.size) await Promise.allSettled(this.#acquisitions);
+    // Ingress is sealed. Only this shutdown can wait, and only the final release can wake it.
+    if (this.#foreground)
+      await new Promise<void>((resolve) => {
+        this.#drained = resolve;
+      });
+    const childResults = children ? await children : [];
     for (const result of childResults) if (result.status === "rejected") errors.push(result.reason);
     if (childResults.every((result) => result.status === "fulfilled")) {
       for (const record of [...this.#cleanups].reverse()) {
@@ -558,9 +571,6 @@ export class Lifetime {
       throw new AggregateError(errors, "Lifetime has unresolved cleanup obligations");
     }
     this.#phase = "disposed";
-    // Detach the original signal's listeners/reason without pinning every retired scope's
-    // future listeners to a globally shared EventTarget.
-    this.#cancellation = { signal: AbortSignal.abort(createDisposalReason()) };
     const binding = this.#binding!;
     this.#binding = undefined;
     this.#cachedSnapshot = undefined;

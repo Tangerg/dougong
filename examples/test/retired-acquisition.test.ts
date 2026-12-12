@@ -66,18 +66,22 @@ describe("resource acquisition with explicit waiter retirement", () => {
       if (timing === "earlier microtask") queueMicrotask(retire);
       const start = vi.fn<() => Promise<object>>(() => Promise.resolve({}));
       const dispose = vi.fn<(value: object) => void>();
+      const submittedSignal = generation.signal;
       const result = acquireForLifetime(generation, submission, start, dispose);
       if (timing === "synchronously") retire();
       if (timing === "later microtask") queueMicrotask(retire);
 
       const failure = await result.catch((error: unknown) => error);
-      expect(failure).toBe(generation.signal.reason);
       await retirement;
+      expect(failure).toBe(submittedSignal.reason);
+      expect(submittedSignal.aborted).toBe(true);
+      expect(generation.signal === submittedSignal).toBe(timing === "already retired");
       await operations[Symbol.asyncDispose]();
       expect(admitted).toEqual(timing === "later microtask" ? [false] : []);
       expect(start).not.toHaveBeenCalled();
       expect(dispose).not.toHaveBeenCalled();
       expect(report).not.toHaveBeenCalled();
+      expect(getEventListeners(submittedSignal, "abort")).toHaveLength(0);
       expect(getEventListeners(generation.signal, "abort")).toHaveLength(0);
     },
   );
@@ -204,13 +208,14 @@ describe("resource acquisition with explicit waiter retirement", () => {
     const release = Promise.withResolvers<void>();
     const resource = { id: "transferred" };
     const dispose = vi.fn<(value: object) => Promise<void>>(() => release.promise);
+    const submittedSignal = generation.signal;
     const waiter = generation.spawn(() =>
       acquireForLifetime(generation, operations, () => Promise.resolve(resource), dispose),
     );
     try {
       await transferred.promise;
       const retiring = generation[Symbol.asyncDispose]();
-      await expect(waiter.result).rejects.toBe(generation.signal.reason);
+      await expect(waiter.result).rejects.toBe(submittedSignal.reason);
       await operations[Symbol.asyncDispose]();
       expect(dispose).toHaveBeenCalledExactlyOnceWith(resource);
       release.resolve();
