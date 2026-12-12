@@ -163,11 +163,14 @@ describe("Catalog and selection ownership", () => {
     const one = add(platform, "sample", "one");
     const two = add(platform, "sample", "two", "2.0.0");
     const [registration] = await platform.select([one]);
+    const registrations = platform.registrations();
     const coreRevision = host.stateRevision;
     expect((await platform.select([one]))[0]).toBe(registration);
     expect(registration.snapshot?.selectionRevision).toBe(1);
     expect((await platform.select([two]))[0]).toBe(registration);
     expect(registration.snapshot?.selectionRevision).toBe(2);
+    expect(platform.registrations()).toBe(registrations);
+    expect(registrations[0]!.selectedArtifact).toBe(two);
     expect(registration.selectedArtifact).toBe(two);
     expect(host.stateRevision).toBe(coreRevision);
     await platform[Symbol.asyncDispose]();
@@ -193,18 +196,29 @@ describe("Catalog and selection ownership", () => {
     }
   });
 
-  it("lists live revisions in addition order and preserves snapshots across withdrawal", () => {
+  it("lists live revisions in addition order and preserves snapshots across withdrawal", async () => {
     const { platform } = fixture();
     const { list, remove } = platform.catalog;
     const first = add(platform, "sample", "first");
     const other = add(platform, "other", "second");
+    const before = list();
     const latest = add(platform, "sample", "third", "2.0.0");
     const snapshot = list();
+    expect(before).toEqual([first, other]);
+    expect(snapshot).toEqual([first, other, latest]);
+    expect(list()).toBe(snapshot);
     expect(Object.isFrozen(snapshot)).toBe(true);
     remove(first);
-    expect(list()).toEqual([other, latest]);
+    const remaining = list();
+    expect(remaining).toEqual([other, latest]);
     expect(snapshot).toEqual([first, other, latest]);
     expect(() => remove(first)).toThrow(expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }));
+    expect(list()).toBe(remaining);
+    remove(other);
+    remove(latest);
+    const empty = list();
+    await platform[Symbol.asyncDispose]();
+    expect(list()).toBe(empty);
   });
 
   it("keeps manifests compatible with concrete application API and prerelease versions", () => {

@@ -44,6 +44,8 @@ await platform.activate([selected, another], { remove: [obsolete] });
 
 应用可以通过 `platform.registrations()` 核对当前选择，不需要自行维护另一份“名称 → 句柄”注册表。诊断用于渲染状态，当前句柄列表用于明确命令目标。
 
+`platform.catalog.list()` 和 `platform.registrations()` 分别返回冻结的成员列表。成员不变时，重复读取返回同一个数组。重新选择同名 Artifact 会更新原 Registration 的目标，保留的句柄也会反映新选择。需要历史状态时请保存诊断快照。
+
 将一组关联目标作为一次 `select([firstArtifact, secondArtifact])` 请求提交。Platform 在改变选择前验证整个集合，并按输入顺序返回 Registration；外来、已撤回或同名的 Artifact 会使整组拒绝。订阅回调和取消回调只能看到完整的新选择。空数组不改变选择，未列出的 Registration 也不会被隐式移除。
 
 同次增、改、删编译成一笔 Core Plan。只移除时不传激活目标：`platform.activate([], { remove: [obsolete] })`。Catalog 删除只忘记发现记录，不隐式删除已经选择或运行的能力。

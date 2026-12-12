@@ -44,6 +44,8 @@ await platform.activate([selected, another], { remove: [obsolete] });
 
 Applications can reconcile selections with `platform.registrations()` instead of maintaining another name-to-handle registry. Use diagnostics to render state, and this read-only membership list to select command targets.
 
+`platform.catalog.list()` and `platform.registrations()` each return the same frozen array until their membership changes. Reselecting an Artifact under the same name updates the existing Registration. Retained handles reflect the new selection. Keep a diagnostic snapshot for historical state.
+
 Submit related targets as one `select([firstArtifact, secondArtifact])` request. Platform validates the complete batch before changing selections and returns Registrations in input order. A foreign or withdrawn Artifact, or duplicate name, rejects the whole batch. Subscription and cancellation callbacks see the complete new selection. An empty batch changes nothing, and omitted Registrations are not implicitly removed.
 
 Combined additions, updates and removals compile to one Core Plan. A removal on its own passes no activation roots: `platform.activate([], { remove: [obsolete] })`. Deleting a Catalog entry forgets discovery data; it does not implicitly remove selected or running capabilities.

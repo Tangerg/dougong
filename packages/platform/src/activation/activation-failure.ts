@@ -14,8 +14,7 @@ export function recordActivationFailure<Reference>(
         cause: error,
       });
   let recorded: ErrorSnapshot | undefined;
-  for (const selection of plan.selections) {
-    if (selection.action === "reuse") continue;
+  for (const selection of plan.pendingSelections()) {
     recorded ??= RecordedFailure.capture(failure);
     selection.error = recorded;
   }

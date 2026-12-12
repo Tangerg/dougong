@@ -204,6 +204,7 @@ it("enumerates current command handles independently of historical snapshots", a
   const [first] = await platform.select([artifact]);
   const previous = platform.registrations();
   expect(Object.isFrozen(previous)).toBe(true);
+  expect(platform.registrations()).toBe(previous);
   await platform.activate([], { remove: [first] });
   const [second] = await platform.select([artifact]);
   expect(previous[0]).toBe(first);

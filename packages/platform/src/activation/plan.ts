@@ -100,6 +100,15 @@ export class ActivationPlan<Reference> {
     Object.freeze(this);
   }
 
+  // A different Core commit can change which selections need work while modules load.
+  pendingSelections() {
+    const pending: Selection<Reference>[] = [];
+    for (const selection of this.selections) {
+      if (selection.action !== "reuse") pending.push(selection);
+    }
+    return pending;
+  }
+
   preview(): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(

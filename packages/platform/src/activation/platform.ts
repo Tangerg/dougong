@@ -148,6 +148,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly diagnostics: SnapshotView<PlatformSnapshot>;
   readonly #catalog: ArtifactCatalog<Reference>;
   readonly #registrations = new Map<string, RegistrationRecord<Reference>>();
+  #members: ReadonlyArray<Registration<Reference>> | undefined;
   readonly #handles = new WeakMap<Registration<Reference>, RegistrationRecord<Reference>>();
   readonly #queue = new SerialQueue();
   readonly #operations = new Set<ActivationOperation<Reference>>();
@@ -204,7 +205,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   // Every operation is a standalone function, like the Host facade, so callers may pass it around.
   readonly registrations: Platform<Reference>["registrations"] = () =>
-    Object.freeze([...this.#registrations.values()].map((record) => record.facade));
+    (this.#members ??= Object.freeze(
+      Array.from(this.#registrations.values(), (record) => record.facade),
+    ));
 
   readonly select: Platform<Reference>["select"] = async (artifacts) => {
     this.#session.requireActive();
@@ -222,6 +225,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         } else {
           registration = new RegistrationRecord(this.id, artifact, this.#registrationPort);
           this.#registrations.set(registration.name, registration);
+          this.#members = undefined;
           this.#handles.set(registration.facade, registration);
         }
         return registration.facade;
@@ -265,7 +269,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const { loadModule } = this.#session.ports;
       const loaded = new Map(
         await waitForAll(
-          [...operation.plan.selections].filter((selection) => selection.action !== "reuse"),
+          operation.plan.pendingSelections(),
           AbortSignal.any([operation.signal, this.#placement.signal]),
           async ({ artifact }, signal) => [artifact, await loadModule(artifact, signal)] as const,
         ),
@@ -342,7 +346,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     operation.signal.throwIfAborted();
     activation.assertValid();
     const { host, group, authorize } = this.#session.ports;
-    const pending = [...activation.selections].filter((selection) => selection.action !== "reuse");
+    const pending = activation.pendingSelections();
     const removal = stageRemovals(host.change, activation.removals);
     if (!pending.length && !removal) {
       this.#commitSelections(activation);
@@ -454,6 +458,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #commitRemovals(selections: Iterable<Selection<Reference>>) {
     for (const { registration } of selections) {
       this.#registrations.delete(registration.name);
+      this.#members = undefined;
       registration.remove();
     }
   }

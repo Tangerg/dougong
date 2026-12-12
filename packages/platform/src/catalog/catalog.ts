@@ -15,6 +15,7 @@ export class ArtifactCatalog<Reference> {
   // The address index also reserves withdrawn revisions. Only live handles authorize selection.
   readonly #revisions = new Map<string, Map<string, Artifact<Reference> | undefined>>();
   readonly #available = new Set<Artifact<Reference>>();
+  #listed: ReadonlyArray<Artifact<Reference>> | undefined;
   readonly #requireActive: () => void;
   readonly facade = Object.freeze<Catalog<Reference>>({
     add: (input) => {
@@ -34,16 +35,18 @@ export class ArtifactCatalog<Reference> {
       revisions.set(artifact.origin.revision, artifact);
       this.#revisions.set(name, revisions);
       this.#available.add(artifact);
+      this.#listed = undefined;
       return artifact;
     },
     get: (name, revision) => this.#revisions.get(name)?.get(revision),
-    list: () => Object.freeze([...this.#available]),
+    list: () => (this.#listed ??= Object.freeze([...this.#available])),
     remove: (artifact) => {
       this.#requireActive();
       this.assertAvailable(artifact);
       // A removed revision stays reserved without retaining its module reference or configuration.
       this.#revisions.get(artifact.origin.manifest.name)!.set(artifact.origin.revision, undefined);
       this.#available.delete(artifact);
+      this.#listed = undefined;
     },
   });
 
@@ -62,6 +65,8 @@ export class ArtifactCatalog<Reference> {
 
   clear() {
     this.#revisions.clear();
+    if (!this.#available.size) return;
     this.#available.clear();
+    this.#listed = undefined;
   }
 }

@@ -165,10 +165,14 @@ it("a retained Catalog releases its Platform and delivery ports after disposal",
     const load = () => {};
     const platform = createPlatform({ id: "catalog", apiVersion: "1.0.0", host, load });
     const { catalog } = platform;
+    const reference = { module: "released" };
+    add(platform, "sample", reference);
+    expect(catalog.list()[0]?.reference).toBe(reference);
     await platform[Symbol.asyncDispose]();
     return {
       catalog,
       references: {
+        reference: new WeakRef(reference),
         platform: new WeakRef(platform),
         host: new WeakRef(host),
         load: new WeakRef(load),
