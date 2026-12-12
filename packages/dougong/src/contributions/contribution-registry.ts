@@ -1,5 +1,4 @@
 import { captureContract, type ExtensionPoint } from "../contracts/contracts.js";
-import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import {
@@ -48,7 +47,16 @@ export class ContributionRegistry {
   }
 
   scope(owner: Lifetime, installationId: string): ContributionOperations {
-    return new ContributionScope(this, owner, installationId);
+    const binding = owner.bind({ owner, registry: this, installationId });
+    return Object.freeze<ContributionOperations>({
+      add<T>(token: ExtensionPoint<T>, key: string, value: T, lifetime?: LifetimeContext) {
+        const { id } = captureContract(token, "extensionPoint");
+        assertTrimmedText(key, "Contribution key");
+        const scope = binding();
+        const target = scope.owner.resolveOwner(lifetime);
+        return scope.registry.store<T>(id).stage(scope.installationId, key, value, target);
+      },
+    });
   }
 
   deferPublication() {
@@ -65,39 +73,4 @@ export class ContributionRegistry {
     if (this.#pending) this.#pending.add(store);
     else store.publishSnapshot();
   }
-}
-
-// Plugins may pass this operation around detached; the owner's cleanup revokes it.
-class ContributionScope implements ContributionOperations {
-  #binding:
-    | {
-        readonly registry: ContributionRegistry;
-        readonly owner: Lifetime;
-        readonly installationId: string;
-      }
-    | undefined;
-
-  constructor(registry: ContributionRegistry, owner: Lifetime, installationId: string) {
-    this.#binding = { registry, owner, installationId };
-    owner.defer(() => {
-      this.#binding = undefined;
-    });
-    Object.freeze(this);
-  }
-
-  readonly add = <T>(
-    token: ExtensionPoint<T>,
-    key: string,
-    value: T,
-    lifetime?: LifetimeContext,
-  ): Contribution<T> => {
-    const binding = this.#binding;
-    if (!binding || !binding.owner.acceptsWork) {
-      throw new DougongError(lifetimeDisposedCode, "Contribution scope is closed");
-    }
-    const identity = captureContract(token, "extensionPoint");
-    assertTrimmedText(key, "Contribution key");
-    const owner = binding.owner.resolveOwner(lifetime);
-    return binding.registry.store<T>(identity.id).stage(binding.installationId, key, value, owner);
-  };
 }

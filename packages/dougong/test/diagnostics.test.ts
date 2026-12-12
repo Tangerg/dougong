@@ -118,6 +118,7 @@ it("preserves an unread Lifetime change across a Group commit and reuses its row
   });
   await host.start();
   const before = host.diagnostics.get();
+  expect(before.installations[0]!.lifetime!.cleanups).toBe(0);
   scope.defer(() => undefined);
   const create = host.change();
   const group = create.group("empty");

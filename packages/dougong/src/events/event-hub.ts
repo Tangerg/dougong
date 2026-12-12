@@ -1,5 +1,5 @@
 import { captureContract, type Event } from "../contracts/contracts.js";
-import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
+import { DougongError } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Publication } from "../lifetime/resource.js";
 
@@ -59,51 +59,31 @@ class ListenerRegistration<T> implements Publication {
   }
 }
 
-// Plugins may pass these operations around detached; the owner's cleanup revokes them.
-class EventScope implements EventOperations {
-  #binding: { readonly hub: EventHub; readonly owner: Lifetime } | undefined;
-
-  constructor(hub: EventHub, owner: Lifetime) {
-    this.#binding = { hub, owner };
-    owner.defer(() => {
-      this.#binding = undefined;
-    });
-    Object.freeze(this);
-  }
-
-  readonly on = <T>(token: Event<T>, listener: EventListener<T>, lifetime?: LifetimeContext) => {
-    if (typeof listener !== "function") throw new TypeError("Event listener must be a function");
-    const { identity, binding } = this.#enter(token);
-    const owner = binding.owner.resolveOwner(lifetime);
-    return binding.hub.stage(identity.id, listener, owner);
-  };
-
-  readonly emit = async <T>(token: Event<T>, ...payload: EventArguments<T>) => {
-    const { identity, binding } = this.#enter(token);
-    if (!binding.owner.published) {
-      throw new DougongError(
-        "EVENT_BEFORE_COMMIT",
-        "Candidate setup cannot emit into the committed event graph",
-      );
-    }
-    await binding.hub.emit(identity.id, payload[0] as T);
-  };
-
-  #enter(token: unknown) {
-    const identity = captureContract(token, "event");
-    const binding = this.#binding;
-    if (!binding || !binding.owner.acceptsWork) {
-      throw new DougongError(lifetimeDisposedCode, "Event scope is closed");
-    }
-    return { identity, binding };
-  }
-}
-
 export class EventHub {
   readonly #listeners = new Map<string, Set<ListenerRegistration<unknown>>>();
 
   scope(owner: Lifetime): EventOperations {
-    return new EventScope(this, owner);
+    const binding = owner.bind({ owner, hub: this });
+    return Object.freeze<EventOperations>({
+      on(token, listener, lifetime) {
+        if (typeof listener !== "function")
+          throw new TypeError("Event listener must be a function");
+        const { id } = captureContract(token, "event");
+        const scope = binding();
+        return scope.hub.stage(id, listener, scope.owner.resolveOwner(lifetime));
+      },
+      async emit(token, ...payload) {
+        const { id } = captureContract(token, "event");
+        const scope = binding();
+        if (!scope.owner.resolveOwner().published) {
+          throw new DougongError(
+            "EVENT_BEFORE_COMMIT",
+            "Candidate setup cannot emit into the committed event graph",
+          );
+        }
+        await scope.hub.emit(id, payload[0]);
+      },
+    });
   }
 
   stage<T>(eventId: string, listener: EventListener<T>, owner: Lifetime): Disposable {

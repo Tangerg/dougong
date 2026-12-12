@@ -536,6 +536,30 @@ describe("Host execution", () => {
     },
   );
 
+  it("revokes detached logging when a failed child prevents parent cleanup", async () => {
+    const log = vi.fn<(record: HostLogRecord) => void>();
+    const host = createHost({ log });
+    const release = vi.fn<() => void>();
+    let write!: PluginContext<{}>["logger"]["info"];
+    await installPlugin(host, {
+      name: "parent",
+      setup({ lifetime, logger }) {
+        write = logger.info;
+        lifetime.defer(release);
+        lifetime.child("child").defer(() => {
+          throw new Error("failed child release");
+        });
+      },
+    });
+    await host.start();
+    await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
+    expect(release).not.toHaveBeenCalled();
+    expect(() => write("late")).toThrowError(
+      expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
+    );
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it("adds immutable instance identity to log records and revokes a retained logger", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
     let retainedContext!: PluginContext<{}>;
@@ -567,6 +591,7 @@ describe("Host execution", () => {
     expect(Object.isFrozen(retainedContext.metadata)).toBe(true);
     expect(Symbol.dispose in retainedContext.logger).toBe(false);
     await host.stop();
+    expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ message: "closing" }));
     expect(() => retainedContext.logger.info("late")).toThrowError(
       expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
     );

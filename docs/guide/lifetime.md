@@ -60,6 +60,8 @@ Lifetime 通过自己拥有的任务和子树直接传播取消，不依赖公�
 
 每次独立退出创建独立的取消原因，同一次树形取消向后代传播同一原因。操作应保存开始时取得的 signal，并用它判断该操作的取消；`spawn` 和 `acquire` 已把对应信号传给回调。成功退出后的句柄暴露脱离原资源图的已取消信号，不再用于重建此前操作的原因身份。
 
+事件、贡献和日志方法由创建它们的 Lifetime 统一撤销。它们本身不计入快照的 `cleanups`。清理回调执行期间仍可写日志。关闭工作实际结束时，即使子资源释放失败导致父清理无法执行，保留的日志方法也会失效。单独发生等待超时不会提前切断仍在执行的清理。
+
 Task 自己拥有后台异常报告。前台 `host.use` 和贡献 `use` 的失败传播给调用者；不要把同一个错误再次作为后台失败抛出。任务完成和借用释放都以交给调用者的同一个 Promise 为准。Lifetime 快照中的任务数、中断数、借用数和未完成义务是资源事实的只读投影。事件监听器、快照订阅者和错误回调的 JavaScript `this` 不携带内部所有者；请使用插件显式获得的能力。
 
 `host.diagnostics.get().installations` 只投影已提交的 Installation。`running` 行同时包含同一 Instance 的 `generation` 与 `lifetime`；`stopped`、`quarantined` 行的两者均为 `undefined`；`changing` 行可以保留两者，也可以两者都不存在。`pending` 与 `removed` 属于 Installation 句柄状态，不会出现在这份已提交集合中。

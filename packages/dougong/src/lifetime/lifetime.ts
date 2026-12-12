@@ -147,6 +147,21 @@ export class Lifetime {
     return markControlHandle(handle);
   }
 
+  // Detached operations keep their target through cleanup, including after a timeout.
+  // An internal reference has no release protocol of its own and cannot fail shutdown.
+  bind<T extends object>(target: T): () => T {
+    this.#requireActive();
+    let binding: T | undefined = target;
+    const revoke = () => {
+      binding = undefined;
+    };
+    void this.settled.then(revoke, revoke);
+    return () => {
+      if (!binding) throw new DougongError(lifetimeDisposedCode, "Lifetime is closed");
+      return binding;
+    };
+  }
+
   resolveOwner(context?: LifetimeContext): Lifetime {
     this.#requireActive();
     if (context === undefined) return this;
