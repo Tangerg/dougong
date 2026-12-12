@@ -1,10 +1,11 @@
 import { DougongError } from "../errors/dougong-error.js";
-import { InstallationGraph } from "./installation-graph.js";
+import { InstallationGraph, type InstallationSet } from "./installation-graph.js";
+import { resolvePluginConfiguration } from "./configuration.js";
 import type { ChangeOperation } from "./change-set.js";
 import type { Group } from "./declarations.js";
 import {
   installationIds,
-  type GraphDeclaration,
+  type PluginSource,
   type InstallationRecord,
   type StagedInstallationDeclaration,
 } from "./installation.js";
@@ -20,10 +21,9 @@ import {
 const changeConflictCode = "CHANGE_CONFLICT";
 const groupUncommittedCode = "GROUP_UNCOMMITTED";
 
-export interface CompositionState {
+export interface CompositionState extends InstallationSet {
   readonly revision: number;
   readonly groups: ReadonlyMap<string, Group>;
-  readonly graph: InstallationGraph;
 }
 
 // Planning sees whether the committed graph runs, never how execution reached that state.
@@ -44,15 +44,20 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const draft = new CompositionDraft(current);
   const planned = operations.map((operation) => Object.freeze(draft.apply(operation)));
   draft.cascadeGroupRemovals();
-  const graph = draft.edits.size ? await draft.buildGraph(validity) : current.graph;
+  const graph = draft.bind();
+  const declarations = draft.edits.size ? await draft.resolve(validity) : current.declarations;
   const affected = current.graph.affectedByTransitionTo(graph, draft.edits.keys());
+  const running = current.phase === "running";
+  const previousLayers = running ? current.graph.layersFor(affected) : [];
   const transition: PreparedTransition = Object.freeze({
     intent: "change",
     groups: draft.groups,
     graph,
+    declarations,
     affected,
-    previousLayers: current.phase === "running" ? current.graph.layersFor(affected) : [],
-    candidateLayers: current.phase === "running" ? graph.layersFor(affected) : [],
+    previousLayers,
+    candidateLayers:
+      running && graph !== current.graph ? graph.layersFor(affected) : previousLayers,
   });
   return {
     report: describeChange(current, planned, transition, draft.edits.keys()),
@@ -79,15 +84,36 @@ class CompositionDraft {
     return (this.#editedGroups ??= new Map(this.#committed.groups));
   }
 
-  buildGraph(validity: AbortSignal) {
-    const declarations = new Map<InstallationRecord, GraphDeclaration>(
-      this.#committed.graph.declarations,
-    );
-    for (const [record, declaration] of this.edits) {
-      if (declaration === null) declarations.delete(record);
-      else declarations.set(record, declaration);
+  // Resolve conflicts, missing providers and cycles before calling application validators.
+  bind() {
+    const { graph, declarations } = this.#committed;
+    let sources: Map<InstallationRecord, PluginSource> | undefined;
+    for (const [record, edit] of this.edits) {
+      if (edit && edit.plugin === declarations.get(record)?.plugin) continue;
+      sources ??= new Map(declarations);
+      if (edit) sources.set(record, edit);
+      else sources.delete(record);
     }
-    return InstallationGraph.build(declarations, validity);
+    return sources ? new InstallationGraph(sources) : graph;
+  }
+
+  async resolve(validity: AbortSignal) {
+    const declarations = new Map(this.#committed.declarations);
+    for (const [record, edit] of this.edits) {
+      if (!edit) {
+        declarations.delete(record);
+        continue;
+      }
+      const { plugin, origin, configurationInput } = edit;
+      const configuration = await resolvePluginConfiguration(
+        plugin.configuration,
+        configurationInput,
+        record.id,
+        validity,
+      );
+      declarations.set(record, Object.freeze({ plugin, origin, configuration }));
+    }
+    return declarations;
   }
 
   apply(operation: ChangeOperation): PlanOperation {
@@ -189,7 +215,7 @@ class CompositionDraft {
   }
 
   #declared(record: InstallationRecord) {
-    const declaration = this.#committed.graph.declarations.get(record);
+    const declaration = this.#committed.declarations.get(record);
     if (!declaration)
       throw new DougongError(
         "INSTALLATION_UNCOMMITTED",
@@ -211,32 +237,32 @@ function describeChange(
   transition: PreparedTransition | null,
   changed: Iterable<InstallationRecord>,
 ): PlanReport {
-  const graph = transition?.graph ?? current.graph;
+  const candidate = transition ?? current;
   const affected = transition?.affected ?? new Set<InstallationRecord>();
   const running = current.phase === "running";
   const candidates = running
     ? (transition?.candidateLayers.flat() ?? [])
-    : Array.from(changed).filter((record) => graph.declarations.has(record));
+    : Array.from(changed).filter((record) => candidate.declarations.has(record));
   return Object.freeze({
     baseStateRevision: current.revision,
     operations: Object.freeze(operations),
     bindings: Object.freeze({
       before: current.graph.bindings,
-      after: graph.bindings,
+      after: candidate.graph.bindings,
     }),
-    impact: describeImpact(current.graph, graph, affected),
+    impact: describeImpact(current, candidate, affected),
     stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
     candidates: Object.freeze({
       action: running ? "prepare" : "declare",
       installations: Object.freeze(
         candidates.map((record) =>
-          Object.freeze({ id: record.id, origin: graph.declarationFor(record).origin }),
+          Object.freeze({ id: record.id, origin: candidate.declarations.get(record)!.origin }),
         ),
       ),
     }),
   });
 }
 
-function describeDeclaration(declaration: GraphDeclaration): DeclarationSnapshot {
+function describeDeclaration(declaration: PluginSource): DeclarationSnapshot {
   return Object.freeze({ plugin: declaration.plugin.contracts, origin: declaration.origin });
 }

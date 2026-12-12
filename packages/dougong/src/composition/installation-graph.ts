@@ -2,11 +2,17 @@ import { walkDependencies } from "../primitives/walk-dependencies.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { Group } from "./declarations.js";
 import type {
-  GraphDeclaration,
   InstallationRecord,
+  PluginSource,
   ResolvedInstallationDeclaration,
 } from "./installation.js";
-import { resolvePluginConfiguration } from "./configuration.js";
+
+export interface InstallationSet {
+  readonly graph: InstallationGraph;
+  readonly declarations: ReadonlyMap<InstallationRecord, ResolvedInstallationDeclaration>;
+}
+
+type Sources = ReadonlyMap<InstallationRecord, PluginSource>;
 
 type ServiceBinding<Provider> = { readonly contract: string } & (
   | { readonly optional: false; readonly provider: Provider }
@@ -21,13 +27,9 @@ export type BindingReport = { readonly installation: string } & ServiceBinding<s
 
 export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>>;
 
-function isResolved(declaration: GraphDeclaration): declaration is ResolvedInstallationDeclaration {
-  return Object.hasOwn(declaration, "configuration");
-}
-
-// Immutable candidate graphs preserve the previous declaration versions for rollback.
+// Only membership and Plugin contracts determine bindings. Configuration and origin belong
+// to the declaration version and can change without rebuilding this graph.
 export class InstallationGraph {
-  readonly #declarations = new Map<InstallationRecord, ResolvedInstallationDeclaration>();
   readonly #groupsWithMembers = new Set<Group>();
   readonly byId: ReadonlyMap<string, InstallationRecord>;
   readonly order: ReadonlyArray<InstallationRecord>;
@@ -38,11 +40,11 @@ export class InstallationGraph {
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
   #positions: ReadonlyMap<InstallationRecord, number> | undefined;
 
-  private constructor(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
-    const providers = collectProviders(declarations);
-    const { bindings, dependents } = bindRequirements(declarations, providers);
+  constructor(sources: Sources) {
+    const providers = collectProviders(sources);
+    const { bindings, dependents } = bindRequirements(sources, providers);
     const byId = new Map<string, InstallationRecord>();
-    for (const record of declarations.keys()) {
+    for (const record of sources.keys()) {
       byId.set(record.id, record);
       if (record.group) this.#groupsWithMembers.add(record.group);
     }
@@ -54,49 +56,10 @@ export class InstallationGraph {
     this.#dependencies = bindings;
   }
 
-  static empty() {
-    return new InstallationGraph(new Map());
-  }
-
-  get declarations(): ReadonlyMap<InstallationRecord, ResolvedInstallationDeclaration> {
-    return this.#declarations;
-  }
-
-  static async build(
-    declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
-    validity: AbortSignal,
-  ) {
-    // Reject invalid bindings before calling any application validator.
-    const candidate = new InstallationGraph(declarations);
-    for (const [record, declaration] of declarations) {
-      if (isResolved(declaration)) {
-        candidate.#declarations.set(record, declaration);
-        continue;
-      }
-      const configuration = await resolvePluginConfiguration(
-        declaration.plugin.configuration,
-        declaration.configurationInput,
-        record.id,
-        validity,
-      );
-      candidate.#declarations.set(
-        record,
-        Object.freeze({ plugin: declaration.plugin, origin: declaration.origin, configuration }),
-      );
-    }
-    return candidate;
-  }
-
-  declarationFor(installation: InstallationRecord) {
-    const declaration = this.#declarations.get(installation);
-    if (!declaration) throw new Error(`Installation '${installation.id}' is not in this graph`);
-    return declaration;
-  }
-
   *membersOf(groups: ReadonlySet<Group>) {
     if (!Array.from(groups).some((group) => this.#groupsWithMembers.has(group))) return;
     // A nonempty removal rebuilds the graph and must report members in declaration order.
-    for (const record of this.#declarations.keys()) {
+    for (const record of this.byId.values()) {
       if (record.group && groups.has(record.group)) yield record;
     }
   }
@@ -105,7 +68,7 @@ export class InstallationGraph {
   positionOf(installation: InstallationRecord): number {
     if (!this.#positions) {
       const positions = new Map<InstallationRecord, number>();
-      for (const record of this.#declarations.keys()) positions.set(record, positions.size);
+      for (const record of this.byId.values()) positions.set(record, positions.size);
       this.#positions = positions;
     }
     return this.#positions.get(installation)!;
@@ -144,10 +107,12 @@ export class InstallationGraph {
   // Use both graphs because replacing a Service affects both its old consumers and its new consumers.
   affectedByTransitionTo(other: InstallationGraph, changed: Iterable<InstallationRecord>) {
     const previous = new Set(changed);
-    const next = new Set(previous);
+    const next = other === this ? undefined : new Set(previous);
     this.#includeDependents(previous);
-    other.#includeDependents(next);
-    for (const record of next) previous.add(record);
+    if (next) {
+      other.#includeDependents(next);
+      for (const record of next) previous.add(record);
+    }
     return previous;
   }
 
@@ -158,10 +123,10 @@ export class InstallationGraph {
   }
 }
 
-function collectProviders(declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>) {
+function collectProviders(sources: Sources) {
   const providers = new Map<string, InstallationRecord>();
-  for (const [installation, declaration] of declarations) {
-    for (const { id } of declaration.plugin.contracts.provides) {
+  for (const [installation, { plugin }] of sources) {
+    for (const { id } of plugin.contracts.provides) {
       const previous = providers.get(id);
       if (previous) {
         throw new DougongError(
@@ -182,16 +147,13 @@ function collectProviders(declarations: ReadonlyMap<InstallationRecord, GraphDec
   return providers;
 }
 
-function bindRequirements(
-  declarations: ReadonlyMap<InstallationRecord, GraphDeclaration>,
-  providers: ReadonlyMap<string, InstallationRecord>,
-) {
+function bindRequirements(sources: Sources, providers: ReadonlyMap<string, InstallationRecord>) {
   const bindings = new Map<InstallationRecord, ReadonlyArray<DependencyBinding>>();
   const dependents = new Map<InstallationRecord, Set<InstallationRecord>>();
 
-  for (const [installation, declaration] of declarations) {
+  for (const [installation, { plugin }] of sources) {
     const dependencies: DependencyBinding[] = [];
-    for (const requirement of declaration.plugin.contracts.requires) {
+    for (const requirement of plugin.contracts.requires) {
       const { alias, id: contract } = requirement;
       if (requirement.kind === "extensionPoint") {
         dependencies.push({ alias, point: contract });

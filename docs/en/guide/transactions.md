@@ -11,7 +11,7 @@ const result = await host.apply(plan);
 console.log(result.stateRevision, result.affectedInstallations);
 ```
 
-Planning captures configuration, runs schemas, validates contracts and groups, resolves bindings, computes affected closure and produces a read-only `PlanReport`. It does not run setup, acquire plugin runtime resources or publish listeners. Schema validators are application code and should avoid external effects. The report contains the baseline revision, operations, before/after bindings, origin changes, impact reasons, preparation order and stop order.
+Planning checks groups and service bindings before validating new or edited configurations in change order. It computes the affected installations and produces a read-only `PlanReport`. Configuration-only changes reuse the committed bindings. Applying them to a running Host still restarts the provider and affected consumers in dependency order. Planning does not run setup, acquire plugin runtime resources or publish listeners. Schema validators are application code and should avoid external effects. The report contains the baseline revision, operations, before/after bindings, origin changes, impact reasons, preparation order and stop order.
 
 A Plan is issued by one Host and can be consumed once. Before execution effects, apply checks authority, consumption and `stateRevision`. Another commit or a failure that changes running state invalidates old Plans. Task counts and notification counts do not.
 

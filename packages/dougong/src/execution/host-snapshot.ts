@@ -9,7 +9,7 @@ import type {
   HostStatus,
   InstallationSnapshot,
 } from "../inspection/diagnostics.js";
-import type { InstallationGraph } from "../composition/installation-graph.js";
+import type { InstallationSet } from "../composition/installation-graph.js";
 import type { CommittedState, HealthyState, QuarantinedGraph } from "./committed-state.js";
 import type { Instance } from "./instance.js";
 
@@ -38,8 +38,11 @@ export function installationExecution(
   return { status: isChanging ? "changing" : "stopped", instance: undefined };
 }
 
-export function projectQuarantinedGraph(graph: InstallationGraph): QuarantinedGraph {
-  const installations = Array.from(graph.declarations, ([record, declaration]) =>
+export function projectQuarantinedGraph({
+  graph,
+  declarations,
+}: InstallationSet): QuarantinedGraph {
+  const installations = Array.from(declarations, ([record, declaration]) =>
     projectInstallation(record, declaration, { status: "quarantined", instance: undefined }),
   );
   return Object.freeze({
@@ -59,7 +62,7 @@ function projectInstallations(
   if (!previous || !changed)
     return reuse(
       previous,
-      Array.from(state.graph.declarations, ([record, declaration], index) =>
+      Array.from(state.declarations, ([record, declaration], index) =>
         projectInstallation(
           record,
           declaration,
@@ -74,7 +77,7 @@ function projectInstallations(
     const prior = previous[position];
     const next = projectInstallation(
       record,
-      state.graph.declarationFor(record),
+      state.declarations.get(record)!,
       installationExecution(record, state, changing),
       prior,
     );

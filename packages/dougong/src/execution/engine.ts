@@ -107,7 +107,8 @@ export class Engine {
     this.#state = Object.freeze({
       revision: 0,
       groups: new Map(),
-      graph: InstallationGraph.empty(),
+      graph: new InstallationGraph(new Map()),
+      declarations: new Map(),
       phase: "stopped",
     });
     this.#publisher = new SnapshotPublisher(
@@ -220,6 +221,7 @@ export class Engine {
       const prepared: PreparedTransition = {
         intent,
         graph: current.graph,
+        declarations: current.declarations,
         groups: current.groups,
         affected: new Set(current.graph.order),
         previousLayers: running ? current.graph.layers : [],
@@ -323,7 +325,7 @@ export class Engine {
   ): Promise<ApplyResult> {
     const instances = new Map(previous.instances);
     for (const record of prepared.affected) instances.delete(record);
-    const scope = { graph: prepared.graph, instances };
+    const scope = { graph: prepared.graph, declarations: prepared.declarations, instances };
     const failures = new PreparationFailures(this.reportError);
     try {
       await this.#prepare(scope, prepared.candidateLayers, failures, transition);
@@ -445,7 +447,7 @@ export class Engine {
     transition: ExecutionTransition,
   ) {
     this.#requireHealthy();
-    const scope = { graph: previous.graph, instances };
+    const scope = { graph: previous.graph, declarations: previous.declarations, instances };
     const failures = new PreparationFailures(this.reportError);
     try {
       transition.beginRestoration(this.#restorationTimeoutMilliseconds);
@@ -455,7 +457,7 @@ export class Engine {
       const recorded = RecordedFailure.capture(error);
       this.#advance({ ...previous, instances });
       this.#lastTransitionFailure = recorded;
-      this.#publishAffected(instances, failed.affected);
+      this.#publish(instances, failed.previousLayers);
     } catch (restoreError) {
       transition.close();
       throw await this.#quarantine([error, failures.seal(restoreError)], failed, "restore");
@@ -466,23 +468,23 @@ export class Engine {
     this.#advance({
       groups: prepared.groups,
       graph: prepared.graph,
+      declarations: prepared.declarations,
       ...(instances === undefined
         ? { phase: "stopped" as const }
         : { phase: "running" as const, instances }),
     });
     this.#lastTransitionFailure = undefined;
     this.#requireHealthy();
-    if (instances && prepared.affected.size) this.#publishAffected(instances, prepared.affected);
+    if (instances) this.#publish(instances, prepared.candidateLayers);
   }
 
   // Publication runs application code that can quarantine the Host, so each step rechecks health.
-  #publishAffected(
-    instances: ReadonlyMap<InstallationRecord, Instance>,
-    affected: ReadonlySet<InstallationRecord>,
-  ) {
-    for (const [record, instance] of instances) {
-      if (affected.has(record)) instance.lifetime.publish();
-      this.#requireHealthy();
+  #publish(instances: ReadonlyMap<InstallationRecord, Instance>, layers: InstallationLayers) {
+    for (const layer of layers) {
+      for (const record of layer) {
+        instances.get(record)!.lifetime.publish();
+        this.#requireHealthy();
+      }
     }
   }
 
@@ -492,7 +494,7 @@ export class Engine {
     this.#state = Object.freeze({ ...next, revision });
     if (
       next.phase === "quarantined" ||
-      next.graph !== previous.graph ||
+      next.declarations !== previous.declarations ||
       next.instances !== previous.instances
     )
       this.#changedInstallations = undefined;
@@ -504,9 +506,9 @@ export class Engine {
       this.#plans.invalidate(quarantinedHost(revision));
     } else {
       if (next.graph !== previous.graph) {
-        for (const record of next.graph.declarations.keys())
-          if (!previous.graph.declarations.has(record)) this.#attachInstallation(record);
-        this.#detachUncommitted(previous.graph.declarations.keys());
+        for (const record of next.declarations.keys())
+          if (!previous.declarations.has(record)) this.#attachInstallation(record);
+        this.#detachUncommitted(previous.declarations.keys());
       }
       this.#plans.invalidate(stalePlan(revision - 1, revision));
     }
@@ -575,7 +577,7 @@ export class Engine {
       phase: "quarantined",
       failures,
       groups: previous.groups,
-      graph: projectQuarantinedGraph(previous.graph),
+      graph: projectQuarantinedGraph(previous),
     });
     this.#lastTransitionFailure = undefined;
     failures.append(errors);
@@ -652,7 +654,7 @@ export class Engine {
           .status;
       },
       get origin() {
-        return engine.#requireHealthy().graph.declarationFor(record).origin;
+        return engine.#requireHealthy().declarations.get(record)!.origin;
       },
     });
   }

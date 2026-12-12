@@ -13,7 +13,7 @@ import {
   type ConfigurationValue,
 } from "./configuration.js";
 
-interface PluginSource {
+export interface PluginSource {
   readonly plugin: CapturedPlugin;
   readonly origin: InstallationOrigin | undefined;
 }
@@ -21,8 +21,6 @@ interface PluginSource {
 export interface StagedInstallationDeclaration extends PluginSource {
   readonly configurationInput: ConfigurationValue | undefined;
 }
-
-export type GraphDeclaration = StagedInstallationDeclaration | ResolvedInstallationDeclaration;
 
 export interface ResolvedInstallationDeclaration extends PluginSource {
   readonly configuration: ConfigurationValue | undefined;

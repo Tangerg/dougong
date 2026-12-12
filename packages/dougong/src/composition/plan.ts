@@ -1,6 +1,6 @@
 import { DougongError } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
-import type { BindingReport, InstallationGraph, InstallationLayers } from "./installation-graph.js";
+import type { BindingReport, InstallationSet, InstallationLayers } from "./installation-graph.js";
 import { PendingInstallations, type InstallationRecord } from "./installation.js";
 import type { Group, InstallationOrigin } from "./declarations.js";
 import type { PluginContractDescriptor } from "./plugin.js";
@@ -64,10 +64,9 @@ export declare abstract class Plan {
   readonly report: PlanReport;
   readonly revisionSignal: AbortSignal;
 }
-export interface PreparedTransition {
+export interface PreparedTransition extends InstallationSet {
   readonly intent: "change" | "start" | "stop";
   readonly groups: ReadonlyMap<string, Group>;
-  readonly graph: InstallationGraph;
   readonly affected: ReadonlySet<InstallationRecord>;
   readonly previousLayers: InstallationLayers;
   readonly candidateLayers: InstallationLayers;
@@ -165,8 +164,8 @@ export class PlanAuthority {
 }
 
 export function describeImpact(
-  previous: InstallationGraph,
-  candidate: InstallationGraph,
+  previous: InstallationSet,
+  candidate: InstallationSet,
   affected: ReadonlySet<InstallationRecord>,
 ): ReadonlyArray<InstallationImpact> {
   return Object.freeze(
@@ -180,10 +179,10 @@ export function describeImpact(
 
       // An indirect restart keeps its declaration but can cross several changed Service bindings.
       const services: ServiceProviderChange[] = [];
-      for (const binding of candidate.dependenciesFor(record)) {
+      for (const binding of candidate.graph.dependenciesFor(record)) {
         if ("point" in binding) continue;
         const { contract, provider } = binding;
-        const previousProvider = previous.providers.get(contract);
+        const previousProvider = previous.graph.providers.get(contract);
         if (provider && affected.has(provider)) {
           services.push(
             Object.freeze({

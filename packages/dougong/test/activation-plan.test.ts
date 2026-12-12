@@ -97,6 +97,69 @@ it("reports the exact declarations and provider identities for each change kind"
   await host.apply(removing);
 });
 
+it("keeps bindings across configuration revisions while restarting the bound consumer", async () => {
+  await using host = createHost();
+  const initial = host.change();
+  const seen: number[] = [];
+  const writer = initial.install("writer", {
+    plugin: definePlugin({
+      name: "writer",
+      provides: { value },
+      setup: (_context, configuration: number) => ({ value: configuration }),
+    }),
+    configuration: 1,
+  });
+  initial.install("reader", {
+    plugin: definePlugin({
+      name: "reader",
+      requires: { value },
+      setup({ dependencies }) {
+        seen.push(dependencies.value);
+      },
+    }),
+  });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const before = host.diagnostics.get();
+  const change = host.change();
+  change.configure(writer, 2);
+  const plan = await host.plan(change);
+  expect(plan.report.bindings.after).toBe(before.bindings);
+  expect(plan.report.stopOrder).toEqual(["reader", "writer"]);
+  expect(plan.report.impact.map((item) => item.kind)).toEqual(["updated", "providerChanged"]);
+  await host.apply(plan);
+  expect(host.diagnostics.get().bindings).toBe(before.bindings);
+  expect(seen).toEqual([1, 2]);
+});
+
+it("validates only edited declarations in change order without reordering peers", async () => {
+  await using host = createHost();
+  const validate = vi.fn<(input: unknown) => { value: number }>((input) => ({
+    value: Number(input),
+  }));
+  const plugin = definePlugin({
+    name: "configured",
+    configuration: { "~standard": { version: 1, vendor: "test", validate } },
+    setup() {},
+  });
+  const initial = host.change();
+  const first = initial.install("first", { plugin, configuration: 0 });
+  const second = initial.install("second", { plugin, configuration: 0 });
+  initial.install("untouched", { plugin, configuration: 0 });
+  await host.apply(await host.plan(initial));
+  validate.mockClear();
+  const change = host.change();
+  change.configure(second, 2);
+  change.configure(first, 1);
+  await host.apply(await host.plan(change));
+  expect(validate.mock.calls).toEqual([[2], [1]]);
+  expect(host.diagnostics.get().installations.map(({ id }) => id)).toEqual([
+    "first",
+    "second",
+    "untouched",
+  ]);
+});
+
 it("reports both changed Services on the one Installation that restarts", async () => {
   const other = service<number>("plan/other");
   const observed: Array<[number | undefined, number | undefined]> = [];

@@ -3,7 +3,7 @@ import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime, type ReleaseFailure } from "../lifetime/lifetime.js";
-import type { InstallationGraph } from "../composition/installation-graph.js";
+import type { InstallationSet } from "../composition/installation-graph.js";
 import type {
   InstallationRecord,
   ResolvedInstallationDeclaration,
@@ -13,8 +13,7 @@ import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
 
-export interface PreparationScope {
-  readonly graph: InstallationGraph;
+export interface PreparationScope extends InstallationSet {
   readonly instances: Map<InstallationRecord, Instance>;
 }
 
@@ -65,7 +64,7 @@ export class Instance {
   prepare(scope: PreparationScope): Promise<void> {
     this.lifetime.signal.throwIfAborted();
     return this.#setup(
-      scope.graph.declarationFor(this.installation),
+      scope.declarations.get(this.installation)!,
       this.#resolveDependencies(scope),
     );
   }
