@@ -47,6 +47,8 @@ Observers register resources synchronously. Use `generation.spawn` for asynchron
 
 Each connection captures the source and owner methods on entry and calls them on their original objects for its lifetime. The source value can update normally. To replace the reader, subscription or child factory, close the observation or the bridge’s owning Lifetime and connect again. When taking ownership of a `Disposable` or `AsyncDisposable`, the adapter binds the release method to its original object. When unsubscribing, it drops the stored cleanup callback before invoking it once. When an observation starts releasing a child, the resulting promise replaces the bound release method. Any failure remains in the owner's release outcome and is returned by later close requests.
 
+Closing the observation handle waits for both local cleanup and removal of the owner registration. Even if the owner rejects before invoking its callback, the observation unsubscribes, closes the drain task and releases the current child. Independent failures produce an `AggregateError` with the local error first. If the owner forwards the same failure, the caller receives it once.
+
 After an observation finishes closing, retaining its handle or the cleanup callback registered with its owner no longer keeps the source, observer or owner alive through the observation. Failed construction also releases the local observation binding.
 
 ## Asynchronous result protocol

@@ -41,15 +41,13 @@ interface ObservationBinding<T, Child extends AsyncDisposable> {
 
 // Serialize replacement so the previous resource owner finishes before the next observer begins.
 class Observation<T, Child extends AsyncDisposable> {
-  // Stopping and disposal both end the binding; their different joins live in #stop and dispose.
   #binding: ObservationBinding<T, Child> | undefined;
   #unsubscribe: (() => void) | undefined;
   #current: ObservationGeneration<T> | undefined;
   #starting = false;
   #dirty = false;
   #drainTask: Release | undefined;
-  #ownerCleanup: Release | undefined;
-  #closingRegistration: Promise<void> | undefined;
+  #registration: Release | Promise<void> | undefined;
   #wakeDrain: (() => void) | undefined;
   #disposePromise: Promise<void> | undefined;
 
@@ -57,10 +55,15 @@ class Observation<T, Child extends AsyncDisposable> {
     this.#binding = binding;
   }
 
-  start(subscribe: CapturedReadable<T>["subscribe"], spawn: ObservationOwner<Child>["spawn"]) {
+  start(
+    registration: Release,
+    subscribe: CapturedReadable<T>["subscribe"],
+    spawn: ObservationOwner<Child>["spawn"],
+  ) {
     this.#starting = true;
     try {
       this.#requireBinding();
+      this.#registration = registration;
       this.#unsubscribe = subscribe(() => this.#invalidate());
       this.#createCurrent();
       this.#requireBinding();
@@ -83,24 +86,28 @@ class Observation<T, Child extends AsyncDisposable> {
     }
   }
 
-  attachOwnerCleanup(cleanup: Release) {
-    if (!this.#disposePromise) this.#ownerCleanup = cleanup;
-  }
-
   readonly handle = Object.freeze({ [asyncDisposeSymbol]: () => this.#closeRegistration() });
 
   #closeRegistration() {
-    if (this.#closingRegistration) return this.#closingRegistration;
-    const cleanup = this.#ownerCleanup;
-    if (!cleanup) return this.dispose();
-    // A structural owner can reenter or reject after our own resources have finished closing.
+    const registration = this.#registration;
+    if (!registration) return this.dispose();
+    if (typeof registration !== "function") return registration;
+    // The owner may reject without invoking the cleanup or reenter while closing it.
     const completion = Promise.withResolvers<void>();
-    this.#closingRegistration = completion.promise;
-    try {
-      onPromiseSettlement(Promise.resolve(cleanup()), completion.resolve, completion.reject);
-    } catch (error) {
-      completion.reject(error);
-    }
+    this.#registration = completion.promise;
+    const resources = this.dispose();
+    void Promise.allSettled([resources, runDeferred(registration)]).then(([local, owner]) => {
+      // An owner can forward the failure of the very cleanup it registered.
+      const errors: unknown[] = [];
+      if (local.status === "rejected") errors.push(local.reason);
+      if (
+        owner.status === "rejected" &&
+        (local.status === "fulfilled" || !Object.is(local.reason, owner.reason))
+      )
+        errors.push(owner.reason);
+      if (errors.length) completion.reject(combineFailures(errors, "Observation shutdown failed"));
+      else completion.resolve();
+    });
     return completion.promise;
   }
 
@@ -108,8 +115,10 @@ class Observation<T, Child extends AsyncDisposable> {
     if (this.#disposePromise) return this.#disposePromise;
     const completion = Promise.withResolvers<void>();
     this.#disposePromise = completion.promise;
-    this.#ownerCleanup = undefined;
-    this.#releaseBinding();
+    if (typeof this.#registration === "function") this.#registration = undefined;
+    this.#binding = undefined;
+    if (this.#current) this.#current.observed = undefined;
+    this.#dirty = false;
     this.#wakeDrain?.();
     // A reentrant close must also join resources the active factory has not returned yet.
     const work = this.#starting
@@ -233,7 +242,6 @@ class Observation<T, Child extends AsyncDisposable> {
   }
 
   #stop() {
-    this.#releaseBinding();
     // A stopping or settled drain must not join itself through the owner's cleanup.
     this.#drainTask = undefined;
     return this.#closeRegistration();
@@ -243,12 +251,6 @@ class Observation<T, Child extends AsyncDisposable> {
     const binding = this.#binding;
     if (!binding) throw new Error("Observation is not active");
     return binding;
-  }
-
-  #releaseBinding() {
-    this.#binding = undefined;
-    if (this.#current) this.#current.observed = undefined;
-    this.#dirty = false;
   }
 }
 
@@ -270,19 +272,22 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
     observer,
   });
   // A retained cleanup must not capture this factory's scope, which holds the owner.
-  let close: Release = observation.dispose.bind(observation);
+  let unregister: Release | undefined;
   try {
-    close = asyncDisposerOf(
-      Reflect.apply(defer, owner, [close]),
+    unregister = asyncDisposerOf(
+      Reflect.apply(defer, owner, [observation.dispose.bind(observation)]),
       "ObservationOwner.defer() must return an AsyncDisposable",
     );
-    observation.attachOwnerCleanup(close);
-    observation.start(readable.subscribe, (task) => Reflect.apply(spawn, owner, [task]));
+    observation.start(unregister, readable.subscribe, (task) =>
+      Reflect.apply(spawn, owner, [task]),
+    );
     return observation.handle;
   } catch (error) {
-    // Roll back the owner's registration as well as the subscription; failed cleanup stays owned.
+    // A failed registration release must not leave the subscription or initial child live.
+    void observation.dispose().catch(() => undefined);
     try {
-      onPromiseSettlement(Promise.resolve(close()), undefined, () => undefined);
+      if (unregister)
+        onPromiseSettlement(Promise.resolve(unregister()), undefined, () => undefined);
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], "Observation construction failed");
     }

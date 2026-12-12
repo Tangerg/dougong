@@ -478,6 +478,87 @@ it("still releases the child after its drain task fails to close", async () => {
   expect(released).toHaveBeenCalledOnce();
 });
 
+it("closes local work even when the owner rejects before invoking its callback", async () => {
+  const failure = new Error("unregister failed");
+  const released = vi.fn<() => void>();
+  const source = new ControlledReadable(1);
+  const unregister = vi.fn<() => Promise<never>>(async () => {
+    throw failure;
+  });
+  const base = manualOwner(manualLifetime(released));
+  const cancel = vi.fn<() => void>();
+  const handle = observe(
+    {
+      ...base,
+      defer: () => asyncDisposable(unregister),
+      spawn(task) {
+        const runner = base.spawn(task);
+        return {
+          result: runner.result,
+          async [Symbol.asyncDispose]() {
+            cancel();
+            await runner[Symbol.asyncDispose]();
+          },
+        };
+      },
+    },
+    source,
+    () => undefined,
+  );
+  const closing = handle[Symbol.asyncDispose]();
+  expect(handle[Symbol.asyncDispose]()).toBe(closing);
+  await expect(closing).rejects.toBe(failure);
+  expect(source.subscriptionsDisposed).toBe(1);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(released).toHaveBeenCalledOnce();
+  expect(unregister).toHaveBeenCalledOnce();
+});
+
+it("retains independent child and registration failures on one close receipt", async () => {
+  const childFailure = new Error("child failed");
+  const ownerFailure = new Error("release failed");
+  const owner = manualOwner(
+    manualLifetime(() => {
+      throw childFailure;
+    }),
+  );
+  const handle = observe(
+    {
+      ...owner,
+      defer: () =>
+        asyncDisposable(() => {
+          throw ownerFailure;
+        }),
+    },
+    signal(1),
+    () => undefined,
+  );
+  await expect(handle[Symbol.asyncDispose]()).rejects.toMatchObject({
+    errors: [childFailure, ownerFailure],
+  });
+});
+
+it("unwinds the initial child and subscription if owner rollback throws", async () => {
+  const source = new ControlledReadable(1);
+  const failure = new Error("observer failed");
+  const ownerFailure = new Error("registration failed");
+  const released = Promise.withResolvers<void>();
+  const owner = {
+    ...manualOwner(manualLifetime(released.resolve)),
+    defer: () =>
+      asyncDisposable(() => {
+        throw ownerFailure;
+      }),
+  };
+  expect(() =>
+    observe(owner, source, () => {
+      throw failure;
+    }),
+  ).toThrow(expect.objectContaining({ errors: [failure, ownerFailure] }));
+  expect(source.subscriptionsDisposed).toBe(1);
+  await released.promise;
+});
+
 it("reports both registration and synchronous rollback failures on observation construction", () => {
   const sourceFailure = new Error("subscribe failed");
   const cleanupFailure = new Error("owner release failed");
