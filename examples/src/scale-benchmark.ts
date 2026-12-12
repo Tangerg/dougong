@@ -7,6 +7,7 @@ import {
   service,
   type AnyPlugin,
   type Host,
+  type LifetimeContext,
 } from "dougong";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
 import { computed, signal } from "@dougongjs/reactive";
@@ -113,7 +114,7 @@ export async function benchmarkScale(): Promise<ScaleBenchmark> {
   });
 }
 
-export async function benchmarkScopedListeners(scopeCount: number) {
+export async function benchmarkScopedListeners(scopeCount: number, shape: "siblings" | "chain") {
   await using host = createHost({ name: "benchmark-scopes" });
   const probe = event<void>("examples/benchmark/probe");
   const result = service<() => Promise<number>>("examples/benchmark/scoped-result");
@@ -121,7 +122,12 @@ export async function benchmarkScopedListeners(scopeCount: number) {
     name: "examples.benchmark.scopes",
     provides: { result },
     setup({ events, lifetime }) {
-      const children = Array.from({ length: scopeCount }, () => lifetime.child("item"));
+      let parent: LifetimeContext = lifetime;
+      const children = Array.from({ length: scopeCount }, () => {
+        const child = parent.child("item");
+        if (shape === "chain") parent = child;
+        return child;
+      });
       let delivered = 0;
       const listener = () => {
         delivered++;

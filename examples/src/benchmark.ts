@@ -25,8 +25,10 @@ console.log(
 );
 
 const scopes = 4000;
-const registration = await benchmarkScopedListeners(scopes);
+const registration = await benchmarkScopedListeners(scopes, "siblings");
 console.log(`${scopes} child Lifetimes, one listener each: ${registration.toFixed(2)} ms`);
+const nested = await benchmarkScopedListeners(scopes, "chain");
+console.log(`${scopes} nested Lifetimes, one listener each: ${nested.toFixed(2)} ms`);
 
 const borrows = 600;
 for (const [children, cleanups] of [

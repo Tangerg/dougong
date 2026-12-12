@@ -165,16 +165,13 @@ export class Lifetime {
   resolveOwner(context?: LifetimeContext): Lifetime {
     this.#requireActive();
     if (context === undefined) return this;
+    // An Instance issues both operation scopes from its root. A child keeps that root
+    // for its entire live generation, regardless of nesting depth.
     const owner = Lifetime.#contexts.get(context);
-    if (owner) {
-      for (let scope: Lifetime | undefined = owner; scope; scope = scope.#binding?.parent) {
-        if (scope === this) {
-          owner.#requireActive();
-          return owner;
-        }
-      }
-    }
-    throw new TypeError("Lifetime owner must belong to the current scope tree");
+    if (!owner || owner.#root !== this)
+      throw new TypeError("Lifetime owner must belong to the current scope tree");
+    owner.#requireActive();
+    return owner;
   }
 
   *#tree(): IterableIterator<Lifetime> {

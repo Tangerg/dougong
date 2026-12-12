@@ -189,6 +189,16 @@ describe("structured work boundaries", () => {
     const notice = event<void>("foreign");
     expect(() => events.on(notice, () => undefined, other.handle)).toThrow("current scope tree");
     expect(() => events.on(notice, () => undefined, {} as never)).toThrow("current scope tree");
+    const point = extensionPoint<number>("scoped");
+    const contributions = new ContributionRegistry(() => undefined).scope(owner, "plugin");
+    const nested = owner.child("parent").child("leaf");
+    const foreign = other.child("parent").child("leaf");
+    expect(() => contributions.add(point, "foreign", 1, foreign)).toThrow("current scope tree");
+    contributions.add(point, "nested", 1, nested);
+    events.on(notice, () => undefined, owner.handle);
+    await nested[Symbol.asyncDispose]();
+    expect(() => events.on(notice, () => undefined, nested)).toThrow("current scope tree");
+    expect(() => contributions.add(point, "retired", 2, nested)).toThrow("current scope tree");
     await owner.stop();
     await other.stop();
   });
