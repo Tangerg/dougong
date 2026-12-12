@@ -55,7 +55,9 @@ it.each(adoptionMethods)(
       await hub.emit("owned/notice", undefined);
       expect(listener).toHaveBeenCalledOnce();
       contribution.update(2);
-      expect(await store.use({ installation: "owner", key: "item" }, (value) => value)).toBe(2);
+      expect(
+        await store.hostView().use({ installation: "owner", key: "item" }, (value) => value),
+      ).toBe(2);
 
       const taskCompletion = task[Symbol.asyncDispose]();
       expect(task[Symbol.asyncDispose]()).toBe(taskCompletion);

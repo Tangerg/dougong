@@ -43,11 +43,11 @@ describe("ContributionStore invariants", () => {
     contribution.update(2);
     expect(store.snapshot.get().length).toBe(0);
     lifetime.publish();
-    expect(await store.use(item, (value) => value)).toBe(2);
+    expect(await store.hostView().use(item, (value) => value)).toBe(2);
     contribution.update(1);
-    expect(await store.use(item, (value) => value)).toBe(1);
+    expect(await store.hostView().use(item, (value) => value)).toBe(1);
     lifetime.publish();
-    expect(await store.use(item, (value) => value)).toBe(1);
+    expect(await store.hostView().use(item, (value) => value)).toBe(1);
     await lifetime.stop();
   });
 

@@ -37,7 +37,7 @@ function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
 
 interface RetainedSelection<T> {
   readonly values: ReadonlyArray<RetainedContribution<T>>;
-  readonly releases: ReadonlyArray<() => void>;
+  readonly releases: ReadonlySet<() => void>;
 }
 
 type SelectionState<T> = RetainedSelection<T> | "selecting" | undefined;
@@ -100,34 +100,38 @@ export function retainContributions<T, Result>(
       if (current.selection) return current.selection.values;
       current.selection = "selecting";
 
-      const releases = new Map<RetainedContribution<T>, () => void>();
+      const releases = new Set<() => void>();
       try {
-        const offered = captureDataArray(current.source.get(), "Contribution source entries");
-        const seen = new Set<string>();
-        for (const candidate of offered) {
-          const { entry, id } = captureContributionEntry(candidate);
-          if (seen.has(id)) continue;
-          seen.add(id);
+        const entries = captureDataArray(current.source.get(), "Contribution source entries");
+        const seen = new Map<string, Set<string>>();
+        const offered = new Map<RetainedContribution<T>, () => void>();
+        for (const candidate of entries) {
+          const entry = captureContributionEntry(candidate);
+          const keys = seen.get(entry.installation) ?? new Set<string>();
+          if (keys.has(entry.key)) continue;
+          keys.add(entry.key);
+          seen.set(entry.installation, keys);
           const lease = current.source.retain(entry);
           if (lease === undefined) continue;
           const release = captureSynchronousDisposer(
             lease,
             "ContributionView.retain() must return a disposable lease",
           );
-          releases.set(Object.freeze({ ...entry, value: lease.value }), release);
+          // The lease is ours before its value getter can run application code.
+          releases.add(release);
+          offered.set(Object.freeze({ ...entry, value: lease.value }), release);
         }
-        const selected = new Set<RetainedContribution<T>>();
+        const selected: RetainedContribution<T>[] = [];
         const { select } = current;
-        for (const contribution of select(Object.freeze([...releases.keys()]))) {
-          if (!releases.has(contribution) || selected.has(contribution))
+        for (const contribution of select(Object.freeze([...offered.keys()]))) {
+          if (!offered.delete(contribution))
             throw new TypeError(
               "Contribution selection must return distinct offered contributions",
             );
-          selected.add(contribution);
+          selected.push(contribution);
         }
-        for (const [contribution, release] of releases) {
-          if (selected.has(contribution)) continue;
-          releases.delete(contribution);
+        for (const release of offered.values()) {
+          releases.delete(release);
           release();
         }
         if (!binding)
@@ -138,16 +142,12 @@ export function retainContributions<T, Result>(
             "Contribution source changed during selection",
           );
 
-        const snapshot = Object.freeze([...selected]);
-        current.selection = {
-          values: snapshot,
-          releases: Array.from(selected, (contribution) => releases.get(contribution)!),
-        };
-        return snapshot;
+        current.selection = { values: Object.freeze(selected), releases };
+        return current.selection.values;
       } catch (error) {
         current.selection = undefined;
         throw combineFailures(
-          [error, ...releaseFailures(releases.values())],
+          [error, ...releaseFailures(releases)],
           "Contribution selection and release failed",
         );
       }

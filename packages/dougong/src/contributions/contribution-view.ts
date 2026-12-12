@@ -1,8 +1,16 @@
-import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
+import {
+  DougongError,
+  lifetimeDisposedCode,
+  contributionUnavailableCode,
+} from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
-import type { ContributionEntry } from "./contribution-entry.js";
+import {
+  captureContributionEntry,
+  describeContribution,
+  type ContributionEntry,
+} from "./contribution-entry.js";
 
 // A synchronous borrow for readers that hold a value across renders instead of inside a callback.
 export interface ContributionLease<T> extends Disposable {
@@ -17,7 +25,7 @@ export interface ContributionView<T> extends SnapshotView<ReadonlyArray<Contribu
   readonly retain: (entry: ContributionEntry) => ContributionLease<T> | undefined;
 }
 
-export interface ContributionSource<T> extends Pick<ContributionView<T>, "use" | "retain"> {
+export interface ContributionSource<T> extends Pick<ContributionView<T>, "retain"> {
   readonly snapshot: SnapshotView<ReadonlyArray<ContributionEntry>>;
 }
 
@@ -48,17 +56,29 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
     this.#state = state;
     this.get = () => this.#read();
     this.subscribe = (listener) => this.#subscribe(listener);
-    this.use = (entry, callback) => {
+    this.use = async <Result>(
+      input: ContributionEntry,
+      callback: (value: T) => Awaitable<Result>,
+    ): Promise<Awaited<Result>> => {
+      if (typeof callback !== "function")
+        throw new TypeError("Contribution callback must be a function");
+      const entry = captureContributionEntry(input);
+      const lease = this.#requireBinding().source.retain(entry);
+      if (!lease)
+        throw new DougongError(
+          contributionUnavailableCode,
+          `Contribution ${describeContribution(entry)} is not available`,
+        );
       try {
-        const { source } = this.#requireBinding();
-        if (typeof callback !== "function")
-          throw new TypeError("Contribution callback must be a function");
-        return source.use(entry, callback);
-      } catch (error) {
-        return Promise.reject(error);
+        return await callback(lease.value);
+      } finally {
+        lease[disposeSymbol]();
       }
     };
-    this.retain = (entry) => this.#requireBinding().source.retain(entry);
+    this.retain = (input) => {
+      const entry = captureContributionEntry(input);
+      return this.#requireBinding().source.retain(entry);
+    };
     Object.freeze(this);
   }
 

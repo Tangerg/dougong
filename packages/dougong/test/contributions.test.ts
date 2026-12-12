@@ -152,6 +152,47 @@ it("rejects a sparse source snapshot before borrowing any contribution", async (
   expect(retain).not.toHaveBeenCalled();
 });
 
+it("returns a real lease even when the source fails while exposing its value", async () => {
+  const host = await contributingHost();
+  await host.start();
+  const view = host.contributions(labels);
+  const failure = new Error("unreadable value");
+  using reader = retainContributions(
+    {
+      ...view,
+      retain(offered) {
+        const lease = view.retain(offered)!;
+        return {
+          get value(): never {
+            throw failure;
+          },
+          [Symbol.dispose]: lease[Symbol.dispose],
+        };
+      },
+    },
+    (values) => values,
+    () => undefined,
+  );
+  expect(() => reader.get()).toThrow(failure);
+  await expect(host.stop()).resolves.toMatchObject({ affectedInstallations: ["producer"] });
+});
+
+it("reports the unavailable contribution using the entry captured for the lookup", async () => {
+  const view = createHost().contributions(labels);
+  let reads = 0;
+  const missing = {
+    installation: "producer",
+    get key() {
+      if (reads++) throw new Error("read twice");
+      return "missing";
+    },
+  };
+  await expect(view.use(missing, (value) => value)).rejects.toMatchObject({
+    code: "CONTRIBUTION_UNAVAILABLE",
+    message: "Contribution 'missing' from Installation 'producer' is not available",
+  });
+});
+
 it("retires a callback retained by a source that fails to supply a subscription", () => {
   let notify: (() => unknown) | undefined;
   const onChange = vi.fn<() => void>();
@@ -829,6 +870,28 @@ it("publishes executable contribution values at the same boundary as their colle
   }
 });
 
+it("drops an updated value while its contribution and Host are still live", async () => {
+  const point = extensionPoint<object>("authority/updated");
+  let initial!: WeakRef<object>;
+  let handle!: Contribution<object>;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup({ contributions }) {
+      const value = {};
+      initial = new WeakRef(value);
+      handle = contributions.add(point, "item", value);
+    },
+  });
+  await host.start();
+  const current = {};
+  handle.update(current);
+  await expectCollected({ initial });
+  expect(await host.contributions(point).use(entry("item", "owner"), (value) => value)).toBe(
+    current,
+  );
+});
+
 it("binds a detached public contribution updater to its original entry", async () => {
   const point = extensionPoint<number>("authority/detached");
   let update!: (value: number) => void;
@@ -962,8 +1025,8 @@ it("keeps contributions whose Installation and key join to the same text distinc
   const store = registry.store<number>(token.id);
   const entries = store.snapshot.get();
   expect(entries).toEqual([entry("nested:2/item", "owner:1"), entry("item", "owner:1/nested:2")]);
-  expect(await Promise.all(entries.map((offered) => store.use(offered, (value) => value)))).toEqual(
-    [1, 2],
-  );
+  expect(
+    await Promise.all(entries.map((offered) => store.hostView().use(offered, (value) => value))),
+  ).toEqual([1, 2]);
   await owner.stop();
 });
