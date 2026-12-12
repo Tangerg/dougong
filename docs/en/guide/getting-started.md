@@ -1,19 +1,19 @@
 # Getting started
 
-Install Dougong 0.17.0 in your application.
+Install Dougong 0.20.0 in your application.
 
 ```sh
-npm install dougong@0.17.0
+npm install dougong@0.20.0
 ```
 
-To run the repository examples, check out `v0.17.0` and run these commands at the repository root.
+To run the repository examples, check out `v0.20.0` and run these commands at the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm examples
 ```
 
-This snippet installs and starts a plugin, borrows its greeting service to get `Hello, Dougong`, and disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/v0.17.0/packages/dougong/README.md)
+This snippet installs and starts a plugin, borrows its greeting service to get `Hello, Dougong`, and disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/v0.20.0/packages/dougong/README.md)
 
 <!--@include: ../../../packages/dougong/README.md#quickstart-->
 

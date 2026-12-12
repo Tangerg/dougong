@@ -1,19 +1,19 @@
 # 快速开始
 
-在应用中安装 Dougong 0.17.0。
+在应用中安装 Dougong 0.20.0。
 
 ```sh
-npm install dougong@0.17.0
+npm install dougong@0.20.0
 ```
 
-要运行仓库中的示例，请检出 `v0.17.0`，在仓库根目录执行以下命令。
+要运行仓库中的示例，请检出 `v0.20.0`，在仓库根目录执行以下命令。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm examples
 ```
 
-这段代码安装并启动一个提供问候服务的插件，借用服务得到 `Hello, Dougong`，然后释放 Host。[示例源码](https://github.com/Tangerg/dougong/blob/v0.17.0/packages/dougong/README.md)
+这段代码安装并启动一个提供问候服务的插件，借用服务得到 `Hello, Dougong`，然后释放 Host。[示例源码](https://github.com/Tangerg/dougong/blob/v0.20.0/packages/dougong/README.md)
 
 <!--@include: ../../packages/dougong/README.md#quickstart-->
 
