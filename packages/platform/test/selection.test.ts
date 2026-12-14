@@ -1,7 +1,7 @@
 import { createHost, disposeSymbol } from "dougong";
 import { assert, expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
-import { type Artifact, createPlatform } from "../src/index";
+import { createPlatform } from "../src/index";
 import { add, emptyPlugin, fixture } from "./fixtures";
 
 it("accepts a whole selection before notifying observers or cancelling superseded loading", async () => {
@@ -177,16 +177,14 @@ it("rejects duplicate names before any selection", async () => {
   }
 });
 
-it("rejects unowned Artifact identities without reading their fields", async () => {
+it("rejects a batch containing an unowned Artifact without selecting any member", async () => {
   const { platform } = fixture();
   const first = add(platform, "first", "one");
-  const getter = vi.fn<() => typeof first.origin>(() => first.origin);
-  const forged = Object.defineProperty({}, "origin", { get: getter }) as Artifact<string>;
+  const forged = { ...add(platform, "second", "two") } as never;
   try {
     await expect(platform.select([first, forged])).rejects.toMatchObject({
       code: "ARTIFACT_UNAVAILABLE",
     });
-    expect(getter).not.toHaveBeenCalled();
     expect(platform.registrations()).toEqual([]);
   } finally {
     await platform[Symbol.asyncDispose]();

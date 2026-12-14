@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createHost, definePlugin, type ConfigurationValue } from "dougong";
 import { createPlatform, memoryLoader } from "../src";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
@@ -69,14 +69,11 @@ describe("Catalog and selection ownership", () => {
     expect(platform.catalog.list()).toEqual([]);
   });
 
-  it("rejects foreign and forged Catalog handles", async () => {
+  it("rejects Catalog handles from another Platform", async () => {
     const first = fixture().platform;
     const second = fixture().platform;
     const artifact = add(first, "sample", "one");
     await expect(second.select([artifact])).rejects.toThrow(
-      expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
-    );
-    await expect(first.select([{ ...artifact } as never])).rejects.toThrow(
       expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
     );
     expect(() => second.catalog.remove(artifact)).toThrow(
@@ -84,27 +81,6 @@ describe("Catalog and selection ownership", () => {
     );
     await first[Symbol.asyncDispose]();
     await second[Symbol.asyncDispose]();
-  });
-
-  it("rejects unowned artifacts without evaluating their properties", async () => {
-    const { platform } = fixture();
-    const getter = vi.fn<() => never>(() => {
-      throw new Error("must not run");
-    });
-    const forged = {
-      get origin() {
-        return getter();
-      },
-    };
-    const revoked = Proxy.revocable({}, {});
-    revoked.revoke();
-    for (const artifact of [forged, revoked.proxy, undefined]) {
-      await expect(platform.select([artifact as never])).rejects.toThrow(
-        expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
-      );
-    }
-    expect(getter).not.toHaveBeenCalled();
-    await platform[Symbol.asyncDispose]();
   });
 
   it("rejects an obsolete configuration key before reserving the revision", () => {

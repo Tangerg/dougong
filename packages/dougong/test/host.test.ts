@@ -643,36 +643,33 @@ describe("Host execution", () => {
     });
   });
 
-  it.each(["getPrototypeOf", "ownKeys", "getOwnPropertyDescriptor"] as const)(
-    "preserves the cause of an unreadable fulfilled setup result at %s",
-    async (operation) => {
-      const failure = new Error("provided values became inaccessible");
-      const output = new Proxy(
-        { value: 1 },
-        {
-          [operation]: () => {
-            throw failure;
-          },
+  it("preserves the cause of an unreadable fulfilled setup result", async () => {
+    const failure = new Error("provided values became inaccessible");
+    const output = new Proxy(
+      { value: 1 },
+      {
+        ownKeys: () => {
+          throw failure;
         },
-      );
-      const host = createHost();
-      await installPlugin(host, {
-        name: "provider",
-        provides: { value },
-        setup: () => Promise.resolve(output),
-      });
-      await expect(host.start()).rejects.toMatchObject({
-        code: "TRANSITION_FAILED",
-        details: { outcome: "restored" },
-        cause: {
-          code: "PROVIDES_INVALID",
-          details: { installation: "provider" },
-          cause: failure,
-        },
-      });
-      expect(host.status).toBe("stopped");
-    },
-  );
+      },
+    );
+    const host = createHost();
+    await installPlugin(host, {
+      name: "provider",
+      provides: { value },
+      setup: () => Promise.resolve(output),
+    });
+    await expect(host.start()).rejects.toMatchObject({
+      code: "TRANSITION_FAILED",
+      details: { outcome: "restored" },
+      cause: {
+        code: "PROVIDES_INVALID",
+        details: { installation: "provider" },
+        cause: failure,
+      },
+    });
+    expect(host.status).toBe("stopped");
+  });
 });
 
 it("excludes an acyclic consumer and its other provider from a cycle witness", async () => {

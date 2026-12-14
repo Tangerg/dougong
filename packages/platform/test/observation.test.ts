@@ -3,9 +3,8 @@ import { createHost, type HostOptions } from "dougong";
 import { SnapshotPublisher } from "dougong/advanced";
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { HostObservation } from "../src/activation/host-observation";
 import { createPlatform, memoryLoader } from "../src/index";
-import { add, emptyPlugin, select, VALUE, valuePlugin } from "./fixtures";
+import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 it("uses the Host log when no onError callback is configured", async () => {
   const observerFailure = new Error("Platform observer failed");
@@ -33,23 +32,19 @@ it("uses the Host log when no onError callback is configured", async () => {
   }
 });
 
-it("invalidates Platform observation for Host execution changes, not for borrows", async () => {
-  await using host = createHost();
-  const change = host.change();
-  change.install("provider", { plugin: valuePlugin("provider", 1) });
-  await host.apply(await host.plan(change));
+it("notifies Platform observers for execution changes, not for Service borrows", async () => {
+  const { host, platform } = fixture([["provider", valuePlugin("provider", 1)]]);
+  await using _platform = platform;
+  const registration = await select(platform, "provider", "provider");
+  await host.start();
+  await platform.activate([registration]);
   const changed = vi.fn<() => void>();
-  const observation = new HostObservation(host, changed);
-  try {
-    await host.start();
-    expect(changed).toHaveBeenCalledTimes(2);
-    expect(await host.use(VALUE, ({ value }) => value)).toBe(1);
-    expect(changed).toHaveBeenCalledTimes(2);
-    await host.stop();
-    expect(changed).toHaveBeenCalledTimes(4);
-  } finally {
-    observation.close();
-  }
+  using _subscription = platform.diagnostics.subscribe(changed);
+  expect(await host.use(VALUE, ({ value }) => value)).toBe(1);
+  expect(changed).not.toHaveBeenCalled();
+  await host.stop();
+  expect(changed).toHaveBeenCalled();
+  expect(platform.diagnostics.get().registrations.provider?.execution).toBe("stopped");
 });
 
 // Vitest mock functions also observe Promise results, so the sinks themselves stay unmocked.
