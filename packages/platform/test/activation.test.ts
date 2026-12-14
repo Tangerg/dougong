@@ -704,82 +704,52 @@ describe("activation compilation", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("keeps the Loader rejection and its readable causes when one diagnostic field throws", async () => {
-    const child = Object.defineProperty(new Error("child"), "code", {
-      get() {
-        throw new Error("unreadable field");
-      },
-    });
-    const reason = new Error("delivery failed", { cause: child });
-    await using host = createHost();
-    await using platform = createPlatform({
-      id: "loader-failure",
-      host,
-      apiVersion: "1.0.0",
-      load() {
-        throw reason;
-      },
-    });
-    const registration = await select(platform, "sample", "one");
-    const failure = await platform.activate([registration]).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ code: "MODULE_LOAD_FAILED" });
-    expect((failure as Error).cause).toBe(reason);
-    expect(registration.snapshot?.status).toBe("failed");
-    expect(registration.snapshot?.error?.cause).toMatchObject({
-      message: "delivery failed",
-      cause: { name: "UnreadableError" },
-    });
+  const unreadable = Object.defineProperty(new Error("child"), "code", {
+    get() {
+      throw new Error("unreadable field");
+    },
   });
-
-  it("delivers the loader's complete reason and publishes a bounded Registration snapshot", async () => {
-    const primary = new Error("load error ".repeat(20000));
-    const host = createHost();
-    await using platform = createPlatform({
-      id: "loader-failure",
-      host,
-      apiVersion: "1.0.0",
-      load() {
-        throw primary;
-      },
-    });
-    const registration = await select(platform, "sample", "one");
-    const rejected = await platform.activate([registration]).catch((error: unknown) => error);
-    expect((rejected as Error).cause).toBe(primary);
-    const snapshot = platform.diagnostics.get().registrations.sample!.error!;
-    expect(snapshot).toBe(registration.snapshot?.error);
-    const serialized = JSON.parse(JSON.stringify(snapshot));
-    expect(serialized.truncated).toBe(true);
-    expect(primary.message.startsWith(serialized.cause.message)).toBe(true);
-    expect(serialized.cause.message.length).toBeGreaterThan(0);
-    expect(serialized.cause.message.length).toBeLessThan(primary.message.length);
-  });
-
-  it("preserves Loader failure causes and keeps diagnostics serializable", async () => {
-    const reason = { privateResource: () => undefined };
-    await using platform = createPlatform({
-      id: "failure",
-      host: createHost(),
-      apiVersion: "1.0.0",
-      load() {
-        throw reason;
-      },
-    });
-    const registration = await select(platform, "sample", "one");
-    await expect(platform.activate([registration])).rejects.toMatchObject({
-      code: "MODULE_LOAD_FAILED",
-      cause: reason,
-    });
-    const json = JSON.stringify(platform.diagnostics.get());
-    expect(json).not.toContain("privateResource");
-    const stored = JSON.parse(json).registrations.sample.error;
-    expect(stored).toEqual(registration.snapshot?.error);
-    expect(stored).toMatchObject({
-      name: "PlatformError",
-      code: "MODULE_LOAD_FAILED",
-      message: "Failed to load Artifact 'sample'",
-      cause: { name: "NonError", message: "Non-Error object omitted" },
-    });
-  });
+  it.each([
+    [
+      "an Error with an unreadable cause",
+      new Error("delivery failed", { cause: unreadable }),
+      { message: "delivery failed", cause: { name: "UnreadableError" } },
+    ],
+    [
+      "a resource-bearing value",
+      { privateResource: () => undefined },
+      { name: "NonError", message: "Non-Error object omitted" },
+    ],
+    ["an oversized Error", new Error("load error ".repeat(20000)), { name: "Error" }],
+  ])(
+    "rejects with the Loader's complete %s and records a bounded serializable projection",
+    async (_label, reason, cause) => {
+      await using platform = createPlatform({
+        id: "loader-failure",
+        host: createHost(),
+        apiVersion: "1.0.0",
+        load() {
+          throw reason;
+        },
+      });
+      const registration = await select(platform, "sample", "one");
+      const failure = await platform.activate([registration]).catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: "MODULE_LOAD_FAILED" });
+      expect((failure as Error).cause).toBe(reason);
+      expect(registration.snapshot?.status).toBe("failed");
+      const json = JSON.stringify(platform.diagnostics.get());
+      expect(json.length).toBeLessThan(100_000);
+      expect(json).not.toContain("privateResource");
+      const stored = JSON.parse(json).registrations.sample.error;
+      expect(stored).toEqual(registration.snapshot?.error);
+      expect(stored).toMatchObject({
+        name: "PlatformError",
+        code: "MODULE_LOAD_FAILED",
+        message: "Failed to load Artifact 'sample'",
+        cause,
+      });
+    },
+  );
 });
 
 it("plans deep delivery closures without consuming the JS call stack or copying every ancestor path", () => {

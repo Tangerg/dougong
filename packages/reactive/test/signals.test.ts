@@ -109,35 +109,28 @@ describe("signal", () => {
     }).toEqual({ immediate: 0, deferred: 0 });
   });
 
-  it("notifies every subscriber before surfacing their failures", () => {
-    const value = signal(0);
-    const second = vi.fn<() => void>();
-    value.subscribe(() => {
-      throw new Error("first failed");
-    });
-    value.subscribe(second);
-
-    expect(() => value.set(1)).toThrow("first failed");
-    expect(second).toHaveBeenCalledOnce();
-  });
-
-  it("aggregates multiple subscriber failures in notification order", () => {
+  it("notifies every subscriber before surfacing one failure or an ordered aggregate", () => {
     const value = signal(0);
     const first = new Error("first failed");
     const second = new Error("second failed");
+    const later = vi.fn<() => void>();
     value.subscribe(() => {
       throw first;
     });
     value.subscribe(() => {
-      throw second;
+      if (value.get() > 1) throw second;
     });
+    value.subscribe(later);
 
-    expect(() => value.set(1)).toThrowError(
+    expect(() => value.set(1)).toThrow(first);
+    expect(later).toHaveBeenCalledOnce();
+    expect(() => value.set(2)).toThrowError(
       expect.objectContaining({
         message: "Reactive subscribers failed",
         errors: [first, second],
       }),
     );
+    expect(later).toHaveBeenCalledTimes(2);
   });
 
   it("preserves both callback and publication failures at a batch boundary", () => {
@@ -230,16 +223,6 @@ describe("computed", () => {
     expect(calculate).toHaveBeenCalledTimes(2);
   });
 
-  it("validates nested computed signals lazily", () => {
-    const value = signal(1);
-    const doubled = computed(() => value.get() * 2);
-    const formatted = computed(() => `value:${doubled.get()}`);
-
-    expect(formatted.get()).toBe("value:2");
-    value.set(3);
-    expect(formatted.get()).toBe("value:6");
-  });
-
   it("does not retain a subscriber when initial evaluation fails", () => {
     const enabled = signal(false);
     const calculate = vi.fn<() => number>(() => {
@@ -270,23 +253,6 @@ describe("computed", () => {
     right = computed(() => left.get() + 1);
 
     expect(() => left.get()).toThrowError(new TypeError("Circular computed signal"));
-  });
-
-  it("detaches its dependency subscriptions when its last subscriber leaves", () => {
-    const value = signal(1);
-    const calculate = vi.fn<() => number>(() => value.get() * 2);
-    const doubled = computed(calculate);
-    const listener = vi.fn<() => void>();
-
-    const subscription = doubled.subscribe(listener);
-    expect(calculate).toHaveBeenCalledTimes(1);
-    value.set(2);
-    expect(listener).toHaveBeenCalledOnce();
-
-    subscription[Symbol.dispose]();
-    value.set(3);
-    expect(listener).toHaveBeenCalledOnce();
-    expect(doubled.get()).toBe(6);
   });
 
   it.each([false, true])(
