@@ -21,7 +21,6 @@ TypeScript 插件装配内核：不可变计划、原子发布、结构化资源
 
 ```sh
 pnpm install
-pnpm exec playwright install
 pnpm check
 pnpm examples
 pnpm docs:dev

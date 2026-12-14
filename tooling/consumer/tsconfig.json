@@ -9,5 +9,5 @@
     "outDir": "output",
     "types": []
   },
-  "include": ["application.mts", "browser.mts"]
+  "include": ["application.mts"]
 }

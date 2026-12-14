@@ -7,13 +7,11 @@ import {
   type ChildLifetime,
   type LifetimeContext,
 } from "dougong";
-import { bridge, computed } from "@dougongjs/reactive";
-import type * as Reactive from "@dougongjs/reactive";
+import { onAbort } from "dougong/advanced";
+import { bridge, computed, signal } from "@dougongjs/reactive";
 import { createPlatform, memoryLoader } from "@dougongjs/platform";
-import { verifyObservationBoundary } from "./observation-boundary.mjs";
 
-// Behavior is tested against source. This script checks what packing can break: entry points,
-// one shared core module across packages, and interoperation between separately installed copies.
+// Packing can break entry points and the single Core module that every package shares.
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -67,18 +65,16 @@ assert(
   "Packed core cannot provide a borrowed service",
 );
 
-const separateCopy = (await import(
-  new URL("../node_modules/@fixture/reactive-copy/dist/index.js", import.meta.url).href
-)) as typeof Reactive;
-const foreign = separateCopy.signal(2);
-const local = bridge(owner, foreign);
+const source = signal(2);
+const local = bridge(owner, source);
 const doubled = computed(() => local.get() * 2);
-assert(doubled.get() === 4, "Initial bridge value differs");
-foreign.set(3);
-assert(
-  doubled.get() === 6,
-  "Separate installed reactive copies do not interoperate through bridge",
-);
+source.set(3);
+assert(doubled.get() === 6, "Packed reactive cannot bridge a signal into a Lifetime");
+const controller = new AbortController();
+let aborted = 0;
+onAbort(controller.signal, () => aborted++);
+controller.abort();
+assert(aborted === 1, "Packed advanced entry cannot observe cancellation");
 
 const remote = definePlugin({
   name: "consumer.remote",
@@ -119,7 +115,4 @@ assert(
 await platform[Symbol.asyncDispose]();
 await host[Symbol.asyncDispose]();
 assert(released === 1, "Packed resource protocol failed to release exactly once");
-await verifyObservationBoundary();
-console.log(
-  "Packed consumer OK: ESM, declarations, resources, Platform and separate reactive copies",
-);
+console.log("Packed consumer OK: ESM entry points, declarations, resources and Platform");

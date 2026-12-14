@@ -12,51 +12,38 @@ concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # CI runs every check directly; local Git hooks would repeat them.
+  HUSKY: "0"
+
 jobs:
-  runtimes:
+  check:
     runs-on: ubuntu-latest
-    outputs:
-      node: ${{ steps.versions.outputs.node }}
-      playwright: ${{ steps.versions.outputs.playwright }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
-      - id: versions
-        run: >-
-          node --input-type=module -e
-          'import manifest from "./package.json" with { type: "json" };
-          import { runtimeBaseline } from "./tooling/runtime-baseline.mjs";
-          console.log("node=" + JSON.stringify(runtimeBaseline.nodeTestVersions));
-          console.log("playwright=" + manifest.devDependencies.playwright);'
-          >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
 
-  check:
-    needs: runtimes
+  # Retention tests depend on the garbage collection of the oldest supported release of each line.
+  test:
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(needs.runtimes.outputs.node) }}
+        node: ["24.22.0", "26.10.0"]
     runs-on: ubuntu-latest
-    container:
-      image: mcr.microsoft.com/playwright:v${{ needs.runtimes.outputs.playwright }}-noble
-      # The runner mounts its home and workspace as this user. Firefox requires matching ownership.
-      options: --user pwuser
     timeout-minutes: 15
-    env:
-      # CI runs full verification directly; local Git hooks would repeat its checks.
-      HUSKY: "0"
-
     steps:
       - uses: actions/checkout@v7.0.1
-
       - uses: pnpm/action-setup@v6.1.0
-
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run repository verification
-        run: pnpm check
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test

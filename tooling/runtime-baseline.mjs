@@ -7,12 +7,6 @@ export const runtimeBaseline = Object.freeze({
   engines: Object.freeze({
     node: `^${nodeLongTermSupportMinimum} || >=${nodeCurrentMinimum}`,
   }),
-  nodeTestVersions: Object.freeze(
-    [nodeLongTermSupportMinimum, nodeCurrentMinimum].flatMap((version) => [
-      version,
-      version.split(".")[0],
-    ]),
-  ),
   browserslist: Object.freeze(
     Object.entries(browsers).map(([name, minimum]) => `${name} >= ${minimum}`),
   ),

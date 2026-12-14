@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import "./mask-native-disposal.mjs";
+
+// Browsers below the supported baseline lack these keys; native keys can be nonconfigurable,
+// so replace the constructor before any package loads.
+const maskedSymbol = Symbol.bind(undefined);
+const descriptors = Object.getOwnPropertyDescriptors(Symbol);
+delete descriptors.dispose;
+delete descriptors.asyncDispose;
+Object.defineProperties(maskedSymbol, descriptors);
+globalThis.Symbol = maskedSymbol;
 
 const { bridge, signal, disposeSymbol, asyncDisposeSymbol } = await import("@dougongjs/reactive");
 const value = signal(0);
