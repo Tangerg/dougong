@@ -14,7 +14,7 @@ npm install dougong@0.20.0
 
 ## 运行环境
 
-支持 <!-- runtime-baseline:start -->Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4<!-- runtime-baseline:end -->。发行物是 ESM，TypeScript 需要 `ES2024`、`DOM` 与 `ESNext.Disposable` 的 lib 定义，类型同时支持 Bundler 与 NodeNext 模块解析。
+支持 Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4。发行物是 ESM，TypeScript 需要 `ES2024`、`DOM` 与 `ESNext.Disposable` 的 lib 定义，类型同时支持 Bundler 与 NodeNext 模块解析。
 
 释放协议使用标准 `Symbol.dispose` 与 `Symbol.asyncDispose`。运行时没有内建释放符号时，从 `dougong` 导入 `disposeSymbol` 或 `asyncDisposeSymbol` 作为键，例如 `await host[asyncDisposeSymbol]()`；不会修改全局 Symbol。
 

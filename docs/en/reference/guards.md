@@ -1,6 +1,6 @@
 # Repository checks and releases
 
-Run `pnpm check` before committing. It checks generated files, types, lint, formatting, tests and coverage, unused code and architecture. It then checks the reference documentation, builds and runs the examples, verifies the packed consumer and builds the documentation site. CI runs `pnpm check` once and runs the tests on the oldest supported release of each Node line.
+Run `pnpm check` before committing. It checks generated files, types, lint, formatting, tests and coverage, unused code and architecture. It then checks the reference documentation, builds the packages, verifies the packed consumer and builds the documentation site. The examples run with the tests. CI runs `pnpm check` once and runs the tests on the oldest supported release of each Node line.
 
 ## Architecture rules
 
@@ -15,9 +15,10 @@ Mechanical source rules live in the [oxlint configuration](https://github.com/Ta
 
 ## Verify a source change
 
-- After changing package `exports`, shared protocols or the runtime baseline, run `pnpm generate` and verify the generated copies with `pnpm check:generated`. Runtime versions are defined in `tooling/runtime-baseline.mjs`.
-- `pnpm check:architecture` checks the architecture rules above. `pnpm check:examples` builds the workspace packages, runs the example and benchmark commands in separate Node processes, and checks their output. [Engineering architecture diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- `pnpm check:docs` reads the source and confirms that the reference pages name every public export in both languages and that each error-code table lists exactly the codes the source throws. `pnpm check:consumer` installs the packed tarballs in an isolated application, compiles it with NodeNext and runs it in Node, once more with the native disposal symbols removed.
+- After changing `shared/runtime-primitives`, run `pnpm generate` to update the copies in both packages; `pnpm check:generated` verifies that they are current. When adding a public subpath, also register its source entrypoint in the `paths` of `tsconfig.base.json`.
+- Node requirements live in the `engines` field of each `package.json`. The browser baseline is the root `package.json` `browserslist`, from which the library build derives its compilation targets. When changing the supported range, also update the CI test matrix and the getting-started guide.
+- `pnpm check:architecture` checks the architecture rules above. [Engineering architecture diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
+- `pnpm check:docs` reads the source and confirms that the reference pages name every public export in both languages and that each error-code table lists exactly the codes the source throws. After a build, `pnpm check:consumer` installs the packed tarballs in an isolated application, compiles it with NodeNext and runs it in Node, once more with the native disposal symbols removed.
 - `pnpm docs:build` builds both locales, checks documentation links and confirms that the navigation in the VitePress configuration lists every page exactly once. Update both homepages and navigation when adding or removing pages. Keep the two most recent released versions in the upgrade guide. Older versions are available by Git tag. [Upgrade guide](../guide/upgrading.md)
 
 The test suite enforces these coverage floors per package. [Testing guidelines](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)

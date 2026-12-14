@@ -1,6 +1,6 @@
 # 仓库检查与发布
 
-提交前运行 `pnpm check`。它会依次检查生成文件、类型、lint、格式、测试与覆盖率、未使用代码和架构约束，随后核对参考文档，构建并执行示例，验证打包消费者，最后构建文档站点。CI 完整运行一次 `pnpm check`，并在每条 Node 发行线的最低支持版本上运行测试。
+提交前运行 `pnpm check`。它会依次检查生成文件、类型、lint、格式、测试与覆盖率、未使用代码和架构约束，随后核对参考文档，构建发行包并验证打包消费者，最后构建文档站点。示例随测试一起运行。CI 完整运行一次 `pnpm check`，并在每条 Node 发行线的最低支持版本上运行测试。
 
 ## 架构规则
 
@@ -15,9 +15,10 @@
 
 ## 修改源码后如何验证
 
-- 修改包的 `exports`、共享协议或运行版本策略后，运行 `pnpm generate`，再用 `pnpm check:generated` 检查仓库中的生成副本。运行版本由 `tooling/runtime-baseline.mjs` 定义。
-- `pnpm check:architecture` 检查上述架构规则。`pnpm check:examples` 构建工作区包，在独立 Node 进程中执行示例和基准命令并核对输出。[工程架构图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- `pnpm check:docs` 从源码核对：参考页的中英文版本都写到了每个公开导出，错误码表恰好列出源码抛出的错误码。`pnpm check:consumer` 把打包后的 tarball 安装到隔离应用，用 NodeNext 编译并在 Node 中运行，再在去掉原生释放符号的环境中运行一次。
+- 修改 `shared/runtime-primitives` 后运行 `pnpm generate` 更新两个包内的副本，`pnpm check:generated` 检查副本是否最新。新增公开子入口时，同时在 `tsconfig.base.json` 的 `paths` 中登记它的源码入口。
+- Node 版本要求写在各 `package.json` 的 `engines` 中。浏览器基线是根 `package.json` 的 `browserslist`，库构建据此确定编译目标。调整支持范围时，一并更新 CI 测试矩阵和快速开始中的说明。
+- `pnpm check:architecture` 检查上述架构规则。[工程架构图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
+- `pnpm check:docs` 从源码核对：参考页的中英文版本都写到了每个公开导出，错误码表恰好列出源码抛出的错误码。构建后，`pnpm check:consumer` 把打包后的 tarball 安装到隔离应用，用 NodeNext 编译并在 Node 中运行，再在去掉原生释放符号的环境中运行一次。
 - `pnpm docs:build` 构建双语站点，检查文档链接，并确认 VitePress 配置中的导航恰好列出每一页一次。新增或删除页面时，一起更新两种语言的首页和导航。升级指南保留最近两个已发布版本的说明，历史版本通过 Git 标签查阅。[升级指南](../guide/upgrading.md)
 
 测试按包执行以下覆盖率下限。[测试准则](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)

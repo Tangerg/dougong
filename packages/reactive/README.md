@@ -22,6 +22,6 @@ subscription[disposeSymbol]();
 
 Callbacks passed to `batch`, `computed`, `subscribe` and `observe` must complete synchronously; types and runtime checks both reject asynchronous results. Use `generation.spawn` for asynchronous observer work.
 
-ESM; <!-- runtime-baseline:start -->Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4<!-- runtime-baseline:end -->.
+ESM; Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4.
 
 [Guide](https://tangerg.github.io/dougong/en/guide/reactive)

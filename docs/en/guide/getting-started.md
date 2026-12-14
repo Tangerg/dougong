@@ -14,7 +14,7 @@ Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive`
 
 ## Runtime requirements
 
-Supported: <!-- runtime-baseline:start -->Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4<!-- runtime-baseline:end -->. The packages are ESM. TypeScript needs the `ES2024`, `DOM` and `ESNext.Disposable` lib definitions, and the types support both Bundler and NodeNext module resolution.
+Supported: Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4. The packages are ESM. TypeScript needs the `ES2024`, `DOM` and `ESNext.Disposable` lib definitions, and the types support both Bundler and NodeNext module resolution.
 
 Disposal uses the standard `Symbol.dispose` and `Symbol.asyncDispose`. When the runtime lacks built-in disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong` as keys, for example `await host[asyncDisposeSymbol]()`; the global Symbol is never modified.
 

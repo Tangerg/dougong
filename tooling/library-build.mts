@@ -1,16 +1,21 @@
 import { defineConfig } from "vite";
 import generateDeclarations from "unplugin-dts/vite";
-import { libraryEntrypoints } from "./packages.mjs";
-import { runtimeBaseline } from "./runtime-baseline.mjs";
+import workspace from "../package.json" with { type: "json" };
+import { sourceEntrypoints } from "./packages.mjs";
+
+// The workspace browserslist is the browser baseline; "Chrome >= 119" becomes "chrome119".
+const browserTargets = workspace.browserslist.map((query) => {
+  const [browser, version] = query.split(" >= ");
+  return browser!.toLowerCase() + version;
+});
 
 export function libraryBuild(manifest: {
   readonly name: string;
-  readonly type: string;
-  readonly exports: Readonly<Record<string, { readonly types: string; readonly import: string }>>;
+  readonly exports: Readonly<Record<string, unknown>>;
   readonly dependencies?: Readonly<Record<string, string>>;
 }) {
   const entries = Object.fromEntries(
-    libraryEntrypoints(manifest).map(({ name, source }) => [name, source]),
+    sourceEntrypoints(manifest).map(({ name, source }) => [name, source]),
   );
   const dependencies = Object.keys(manifest.dependencies ?? {});
   return defineConfig({
@@ -23,7 +28,7 @@ export function libraryBuild(manifest: {
       }),
     ],
     build: {
-      target: [...runtimeBaseline.buildTargets],
+      target: browserTargets,
       lib: {
         entry: entries,
         formats: ["es"],

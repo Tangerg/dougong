@@ -1,9 +1,6 @@
 import { readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isDeepStrictEqual } from "node:util";
-import { workspaceSourceEntrypoints } from "./packages.mjs";
-import { runtimeProjectionChanges } from "./runtime-projections.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const flags = process.argv.slice(2);
@@ -11,12 +8,8 @@ if (flags.length > 1 || (flags.length && flags[0] !== "--check")) {
   throw new Error("Usage: pnpm generate [--check]");
 }
 
-// Validate every source before updating any of the workspace's derived files.
-const changes = [
-  ...primitiveChanges(),
-  ...runtimeProjectionChanges(root),
-  ...(await workspacePathChanges()),
-];
+// Validate every source before updating any generated copy.
+const changes = primitiveChanges();
 if (flags[0] === "--check") {
   if (changes.length) {
     console.error(
@@ -59,23 +52,4 @@ function primitiveChanges() {
     }
   }
   return changes;
-}
-
-async function workspacePathChanges() {
-  const path = "tsconfig.base.json";
-  const filepath = join(root, path);
-  const configuration = JSON.parse(readFileSync(filepath, "utf8"));
-  const entries = workspaceSourceEntrypoints(root);
-  const paths = Object.fromEntries(
-    [...entries].map(([specifier, source]) => [specifier, [source]]),
-  );
-  const { compilerOptions } = configuration;
-  if (compilerOptions.baseUrl === "." && isDeepStrictEqual(compilerOptions.paths, paths)) return [];
-  Object.assign(compilerOptions, { baseUrl: ".", paths });
-  const prettier = await import("prettier");
-  const generated = await prettier.format(JSON.stringify(configuration), {
-    ...(await prettier.resolveConfig(filepath)),
-    filepath,
-  });
-  return [{ path, generated }];
 }

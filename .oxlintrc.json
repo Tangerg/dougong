@@ -61,12 +61,7 @@
       }
     },
     {
-      "files": [
-        "packages/*/test/**",
-        "examples/test/**",
-        "tooling/test/**",
-        "shared/test-support/**"
-      ],
+      "files": ["packages/*/test/**", "examples/test/**", "shared/test-support/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

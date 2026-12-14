@@ -5,12 +5,6 @@
   "engines": {
     "node": "^24.22.0 || >=26.10.0"
   },
-  "browserslist": [
-    "Chrome >= 119",
-    "Edge >= 119",
-    "Firefox >= 124",
-    "Safari >= 17.4"
-  ],
   "sideEffects": false,
   "files": [
     "dist",

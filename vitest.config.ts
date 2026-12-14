@@ -20,11 +20,7 @@ export default defineConfig({
   },
 
   test: {
-    include: [
-      "packages/*/test/**/*.test.ts",
-      "tooling/test/**/*.test.mjs",
-      "examples/test/**/*.test.ts",
-    ],
+    include: ["packages/*/test/**/*.test.ts", "examples/test/**/*.test.ts"],
 
     // V8 flags require forked workers for the GC boundary used by retention tests.
     pool: "forks",
