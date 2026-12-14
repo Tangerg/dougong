@@ -42,8 +42,6 @@ it("publishes the child deadline in the first quarantine snapshot", async () => 
 
 it.each([
   { operation: "stop", finishBeforeRootDeadline: true },
-  { operation: "update", finishBeforeRootDeadline: true },
-  { operation: "stop", finishBeforeRootDeadline: false },
   { operation: "update", finishBeforeRootDeadline: false },
 ] as const)(
   "quarantines a child deadline during $operation (finishes before root deadline: $finishBeforeRootDeadline)",

@@ -12,7 +12,7 @@ import {
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
 
-it("releases independent branches while retaining a failed consumer's transitive providers", async () => {
+it("releases independent branches, retains failed consumers' providers and reports each failure once", async () => {
   const root = service<number>("release/root");
   const middle = service<number>("release/middle");
   const independent = service<number>("release/independent");
@@ -59,69 +59,50 @@ it("releases independent branches while retaining a failed consumer's transitive
       });
     },
   });
+  const consumerFailure = new Error("consumer cleanup failed");
+  const standaloneFailure = new Error("standalone cleanup failed");
   stagePlugin(initial, {
     name: "failed-consumer",
     requires: { middle },
     setup({ lifetime }) {
       lifetime.defer(() => {
         released.push("failed-consumer");
-        throw new Error("consumer cleanup failed");
+        throw consumerFailure;
       });
     },
   });
-  await host.apply(await host.plan(initial));
-  await host.start();
-  await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
-  expect(released).toEqual(["failed-consumer", "independent-consumer", "independent-provider"]);
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    "root",
-    "middle",
-    "failed-consumer",
-  ]);
-});
-
-it("aggregates independent cleanup failures once while continuing safe teardown", async () => {
-  const first = new Error("first cleanup failure");
-  const second = new Error("second cleanup failure");
-  const clean = vi.fn<() => void>();
-  const releaseFirst = vi.fn<() => never>(() => {
-    throw first;
-  });
-  const releaseSecond = vi.fn<() => never>(() => {
-    throw second;
-  });
-  const host = createHost();
-  const initial = host.change();
   stagePlugin(initial, {
-    name: "clean",
-    setup: ({ lifetime }) => {
-      lifetime.defer(clean);
-    },
-  });
-  stagePlugin(initial, {
-    name: "first",
-    setup: ({ lifetime }) => {
-      lifetime.defer(releaseFirst);
-    },
-  });
-  stagePlugin(initial, {
-    name: "second",
-    setup: ({ lifetime }) => {
-      lifetime.defer(releaseSecond);
+    name: "failed-standalone",
+    setup({ lifetime }) {
+      lifetime.defer(() => {
+        released.push("failed-standalone");
+        throw standaloneFailure;
+      });
     },
   });
   await host.apply(await host.plan(initial));
   await host.start();
   const error = await host.stop().catch((error: unknown) => error);
   expect(error).toMatchObject({ code: "HOST_QUARANTINED" });
-  expect(errorTree(error).filter((cause) => cause === first)).toHaveLength(1);
-  expect(errorTree(error).filter((cause) => cause === second)).toHaveLength(1);
-  expect(clean).toHaveBeenCalledOnce();
-  expect(releaseFirst).toHaveBeenCalledOnce();
-  expect(releaseSecond).toHaveBeenCalledOnce();
+  for (const failure of [consumerFailure, standaloneFailure])
+    expect(errorTree(error).filter((cause) => cause === failure)).toHaveLength(1);
+  expect(released.toSorted()).toEqual([
+    "failed-consumer",
+    "failed-standalone",
+    "independent-consumer",
+    "independent-provider",
+  ]);
+  expect(released.indexOf("independent-consumer")).toBeLessThan(
+    released.indexOf("independent-provider"),
+  );
+  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
+    "root",
+    "failed-standalone",
+    "middle",
+    "failed-consumer",
+  ]);
   await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
-  expect(releaseFirst).toHaveBeenCalledOnce();
-  expect(releaseSecond).toHaveBeenCalledOnce();
+  expect(released).toHaveLength(4);
 });
 
 it("retains the previous optional binding after removal fails and drains unaffected instances", async () => {
