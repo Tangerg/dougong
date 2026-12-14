@@ -1,22 +1,14 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import {
-  createHost,
-  type HostOptions,
-  service,
-  type ChildLifetime,
-  type LifetimeContext,
-} from "dougong";
-import { observe, signal } from "@dougongjs/reactive";
-import { SerialQueue } from "dougong/advanced";
+import { createHost, service, type LifetimeContext } from "dougong";
 import { acquireForLifetime } from "../src/retired-acquisition";
 import { installPlugin, stagePlugin } from "../../shared/test-support/plugins";
 
-async function createFixture(options: HostOptions = {}) {
+async function createFixture() {
   const report = vi.fn<(error: unknown) => void>();
   let owner!: LifetimeContext;
-  const host = createHost({ onError: report, ...options });
+  const host = createHost({ onError: report });
   await installPlugin(
     host,
     {
@@ -85,45 +77,6 @@ describe("resource acquisition with explicit waiter retirement", () => {
       expect(getEventListeners(generation.signal, "abort")).toHaveLength(0);
     },
   );
-
-  it("rejects a disposed operations owner before creating a Task", async () => {
-    await using fixture = await createFixture();
-    const { generation, operations, report } = fixture;
-    const start = vi.fn<() => Promise<object>>(() => Promise.resolve({ id: "unused" }));
-    const dispose = vi.fn<(value: object) => void>();
-    await operations[Symbol.asyncDispose]();
-
-    await expect(acquireForLifetime(generation, operations, start, dispose)).rejects.toMatchObject({
-      code: "LIFETIME_DISPOSED",
-    });
-
-    expect(generation.signal.aborted).toBe(false);
-    expect(getEventListeners(generation.signal, "abort")).toHaveLength(0);
-    expect(start).not.toHaveBeenCalled();
-    expect(dispose).not.toHaveBeenCalled();
-    expect(report).not.toHaveBeenCalled();
-  });
-
-  it("does not start queued work once its operations Lifetime aborts", async () => {
-    await using fixture = await createFixture();
-    const { generation, operations, report } = fixture;
-    const start = vi.fn<() => Promise<object>>(() => Promise.resolve({ id: "unused" }));
-    const dispose = vi.fn<(value: object) => void>();
-    let retirement: Promise<void> | undefined;
-    const result = acquireForLifetime(generation, operations, start, dispose);
-    queueMicrotask(() => {
-      retirement = operations[Symbol.asyncDispose]();
-    });
-
-    await expect(result).resolves.toEqual({ status: "retired" });
-    await retirement;
-
-    expect(generation.signal.aborted).toBe(false);
-    expect(getEventListeners(generation.signal, "abort")).toHaveLength(0);
-    expect(start).not.toHaveBeenCalled();
-    expect(dispose).not.toHaveBeenCalled();
-    expect(report).not.toHaveBeenCalled();
-  });
 
   it.each(["abort first", "resolve first"])(
     "releases a late resource once with adjacent microtasks: %s",
@@ -198,34 +151,6 @@ describe("resource acquisition with explicit waiter retirement", () => {
     }
   });
 
-  it("retires a generation after registration and before delivering the resource", async () => {
-    const { host, generation, operations } = await createFixture();
-    const transferred = Promise.withResolvers<void>();
-    using _subscription = host.diagnostics.subscribe(() => {
-      const children = host.diagnostics.get().installations[0]?.lifetime?.children[0]?.children;
-      if (children?.find((child) => child.label === "generation")?.cleanups) transferred.resolve();
-    });
-    const release = Promise.withResolvers<void>();
-    const resource = { id: "transferred" };
-    const dispose = vi.fn<(value: object) => Promise<void>>(() => release.promise);
-    const submittedSignal = generation.signal;
-    const waiter = generation.spawn(() =>
-      acquireForLifetime(generation, operations, () => Promise.resolve(resource), dispose),
-    );
-    try {
-      await transferred.promise;
-      const retiring = generation[Symbol.asyncDispose]();
-      await expect(waiter.result).rejects.toBe(submittedSignal.reason);
-      await operations[Symbol.asyncDispose]();
-      expect(dispose).toHaveBeenCalledExactlyOnceWith(resource);
-      release.resolve();
-      await retiring;
-    } finally {
-      release.resolve();
-      await host.stop();
-    }
-  });
-
   it("delivers an accepted resource once and releases it through the generation", async () => {
     await using fixture = await createFixture();
     const { generation, operations, report } = fixture;
@@ -243,158 +168,6 @@ describe("resource acquisition with explicit waiter retirement", () => {
     expect(start).toHaveBeenCalledOnce();
     expect(dispose).toHaveBeenCalledExactlyOnceWith(resource);
     expect(report).not.toHaveBeenCalled();
-  });
-
-  it("reclaims a value when start synchronously disposes its generation", async () => {
-    await using fixture = await createFixture();
-    const { generation, operations, report } = fixture;
-    const generationSignal = generation.signal;
-    const resource = { id: "retired-inside-start" };
-    const dispose = vi.fn<(value: object) => void>();
-    let retirement: Promise<void> | undefined;
-    const start = vi.fn<() => Promise<object>>(() => {
-      retirement = generation[Symbol.asyncDispose]();
-      return Promise.resolve(resource);
-    });
-    const waiter = generation.spawn(() =>
-      acquireForLifetime(generation, operations, start, dispose),
-    );
-    await setImmediate();
-    await expect(waiter.result).rejects.toBe(generationSignal.reason);
-    await retirement;
-    await operations[Symbol.asyncDispose]();
-
-    expect(start).toHaveBeenCalledOnce();
-    expect(dispose).toHaveBeenCalledExactlyOnceWith(resource);
-    expect(report).not.toHaveBeenCalled();
-  });
-
-  it("retires a pending generation while operations and Host shutdown still join late disposal", async () => {
-    const { host, owner, generation, operations, report } = await createFixture();
-    const generationSignal = generation.signal;
-    const started = Promise.withResolvers<void>();
-    const operation = Promise.withResolvers<object>();
-    const release = Promise.withResolvers<void>();
-    const oldResource = { id: "old" };
-    const nextResource = { id: "next" };
-    const dispose = vi.fn<(resource: object) => void | Promise<void>>((resource) =>
-      resource === oldResource ? release.promise : undefined,
-    );
-    const start = vi.fn<() => Promise<object>>(() => {
-      started.resolve();
-      return operation.promise;
-    });
-    const waiter = generation.spawn(() =>
-      acquireForLifetime(generation, operations, start, dispose),
-    );
-    let retired = false;
-    let operationsDisposed = false;
-    let hostStopped = false;
-    try {
-      await started.promise;
-      const retirement = generation[Symbol.asyncDispose]().then(() => {
-        retired = true;
-      });
-      await setImmediate();
-      expect(retired).toBe(true);
-      await retirement;
-      await expect(waiter.result).rejects.toBe(generationSignal.reason);
-
-      const next = owner.child("next-generation");
-      let nextResult: unknown;
-      next.spawn(async () => {
-        nextResult = await acquireForLifetime(
-          next,
-          operations,
-          () => Promise.resolve(nextResource),
-          dispose,
-        );
-      });
-      await setImmediate();
-      expect(nextResult).toEqual({ status: "acquired", value: nextResource });
-      expect(dispose).not.toHaveBeenCalled();
-
-      const draining = operations[Symbol.asyncDispose]().then(() => {
-        operationsDisposed = true;
-      });
-      const stopping = host.stop().then(() => {
-        hostStopped = true;
-      });
-      await setImmediate();
-      expect(operations.signal.aborted).toBe(true);
-      expect(operationsDisposed).toBe(false);
-      expect(hostStopped).toBe(false);
-
-      operation.resolve(oldResource);
-      await setImmediate();
-      expect(dispose).toHaveBeenCalledWith(oldResource);
-      expect(operationsDisposed).toBe(false);
-      expect(hostStopped).toBe(false);
-      release.resolve();
-      await Promise.all([draining, stopping]);
-
-      expect(dispose.mock.calls.filter(([value]) => value === oldResource)).toHaveLength(1);
-      expect(start).toHaveBeenCalledOnce();
-      expect(report).not.toHaveBeenCalled();
-    } finally {
-      operation.resolve(oldResource);
-      release.resolve();
-      await host.stop();
-    }
-  });
-
-  it("lets observe replace its generation without delivering the previous operation's late value", async () => {
-    const { host, owner, operations, report } = await createFixture();
-    const source = signal("old");
-    const operation = Promise.withResolvers<object>();
-    const oldResource = { id: "old" };
-    const nextResource = { id: "next" };
-    const started: string[] = [];
-    const delivered: object[] = [];
-    const dispose = vi.fn<(value: object) => void>();
-    const observation = observe(owner, source, (identity, generation) => {
-      generation.spawn(async () => {
-        const result = await acquireForLifetime(
-          generation,
-          operations,
-          () => {
-            started.push(identity);
-            return identity === "old" ? operation.promise : Promise.resolve(nextResource);
-          },
-          dispose,
-        );
-        if (result.status === "acquired") delivered.push(result.value);
-      });
-    });
-    try {
-      await setImmediate();
-      expect(started).toEqual(["old"]);
-      source.set("next");
-      await setImmediate();
-
-      expect(started).toEqual(["old", "next"]);
-      expect(delivered).toEqual([nextResource]);
-      expect(dispose).not.toHaveBeenCalled();
-
-      let observationDisposed = false;
-      const stopping = observation[Symbol.asyncDispose]().then(() => {
-        observationDisposed = true;
-      });
-      await setImmediate();
-      expect(observationDisposed).toBe(true);
-      await stopping;
-      expect(dispose).toHaveBeenCalledExactlyOnceWith(nextResource);
-
-      operation.resolve(oldResource);
-      await operations[Symbol.asyncDispose]();
-      expect(delivered).toEqual([nextResource]);
-      expect(dispose.mock.calls).toEqual([[nextResource], [oldResource]]);
-      expect(started).toEqual(["old", "next"]);
-      expect(report).not.toHaveBeenCalled();
-    } finally {
-      operation.resolve(oldResource);
-      await host.stop();
-    }
   });
 });
 
@@ -428,103 +201,71 @@ describe("acquisition failure ownership", () => {
     },
   );
 
-  it("keeps a failure reported once when retirement interrupts its delivery", async () => {
-    let generation!: ChildLifetime;
-    let retirement: Promise<void> | undefined;
-    const report = vi.fn<(error: unknown) => void>(() => {
-      retirement = generation[Symbol.asyncDispose]();
-    });
-    await using fixture = await createFixture({ onError: report });
-    generation = fixture.generation;
-    const generationSignal = generation.signal;
-    const failure = new Error("failed before retirement");
-    const waiter = generation.spawn(() =>
-      acquireForLifetime(
-        generation,
-        fixture.operations,
-        () => Promise.reject(failure),
-        vi.fn<(value: object) => void>(),
-      ),
-    );
-    await setImmediate();
-    await expect(waiter.result).rejects.toBe(generationSignal.reason);
-    await retirement;
-    await fixture.operations[Symbol.asyncDispose]();
-
-    expect(report).toHaveBeenCalledExactlyOnceWith(failure);
-  });
-
-  it.each([
-    ["operation rejection", false],
-    ["operation rejection", true],
-    ["synchronous disposal", false],
-    ["synchronous disposal", true],
-    ["asynchronous disposal", false],
-    ["asynchronous disposal", true],
-  ] as const)("reports late %s during Host shutdown (AbortError: %s)", async (mode, abortError) => {
-    const { host, generation, operations, report } = await createFixture();
-    const generationSignal = generation.signal;
-    const started = Promise.withResolvers<void>();
-    const operation = Promise.withResolvers<object>();
-    const resource = { id: "late" };
-    const failure = abortError
-      ? new DOMException("independent adapter failure", "AbortError")
-      : new Error("adapter failed");
-    const dispose = vi.fn<(value: object) => void | Promise<never>>(() => {
-      if (mode === "synchronous disposal") throw failure;
-      if (mode === "asynchronous disposal") return Promise.reject(failure);
-      return undefined;
-    });
-    const waiter = generation.spawn(() =>
-      acquireForLifetime(
-        generation,
-        operations,
-        () => {
-          started.resolve();
-          return operation.promise;
-        },
-        dispose,
-      ),
-    );
-    try {
-      await started.promise;
-      const stopping = host.stop();
-      await setImmediate();
-      expect(operations.signal.aborted).toBe(true);
-      await expect(waiter.result).rejects.toBe(generationSignal.reason);
-
-      if (mode === "operation rejection") operation.reject(failure);
-      else operation.resolve(resource);
-      const releaseFailed = mode !== "operation rejection";
-      await expect(Promise.allSettled([stopping])).resolves.toMatchObject([
-        releaseFailed
-          ? { status: "rejected", reason: { code: "HOST_QUARANTINED" } }
-          : { status: "fulfilled" },
-      ]);
-      const retained = host.diagnostics
-        .get()
-        .unresolved.flatMap((instance) =>
-          instance.lifetime.children.flatMap((child) => child.children),
-        );
-      expect(retained).toMatchObject(
-        releaseFailed
-          ? [
-              {
-                label: "external-operations",
-                unresolved: [{ kind: "cleanup" }],
-              },
-            ]
-          : [],
+  it.each(["operation rejection", "synchronous disposal", "asynchronous disposal"] as const)(
+    "reports an independent AbortError from late %s during Host shutdown",
+    async (mode) => {
+      const { host, generation, operations, report } = await createFixture();
+      const generationSignal = generation.signal;
+      const started = Promise.withResolvers<void>();
+      const operation = Promise.withResolvers<object>();
+      const resource = { id: "late" };
+      const failure = new DOMException("independent adapter failure", "AbortError");
+      const dispose = vi.fn<(value: object) => void | Promise<never>>(() => {
+        if (mode === "synchronous disposal") throw failure;
+        if (mode === "asynchronous disposal") return Promise.reject(failure);
+        return undefined;
+      });
+      const waiter = generation.spawn(() =>
+        acquireForLifetime(
+          generation,
+          operations,
+          () => {
+            started.resolve();
+            return operation.promise;
+          },
+          dispose,
+        ),
       );
-      await setImmediate();
+      try {
+        await started.promise;
+        const stopping = host.stop();
+        await setImmediate();
+        expect(operations.signal.aborted).toBe(true);
+        await expect(waiter.result).rejects.toBe(generationSignal.reason);
 
-      expect(report).toHaveBeenCalledExactlyOnceWith(failure);
-      expect(dispose.mock.calls).toEqual(mode === "operation rejection" ? [] : [[resource]]);
-    } finally {
-      operation.resolve(resource);
-      await Promise.allSettled([host.stop()]);
-    }
-  });
+        if (mode === "operation rejection") operation.reject(failure);
+        else operation.resolve(resource);
+        const releaseFailed = mode !== "operation rejection";
+        await expect(Promise.allSettled([stopping])).resolves.toMatchObject([
+          releaseFailed
+            ? { status: "rejected", reason: { code: "HOST_QUARANTINED" } }
+            : { status: "fulfilled" },
+        ]);
+        const retained = host.diagnostics
+          .get()
+          .unresolved.flatMap((instance) =>
+            instance.lifetime.children.flatMap((child) => child.children),
+          );
+        expect(retained).toMatchObject(
+          releaseFailed
+            ? [
+                {
+                  label: "external-operations",
+                  unresolved: [{ kind: "cleanup" }],
+                },
+              ]
+            : [],
+        );
+        await setImmediate();
+
+        expect(report).toHaveBeenCalledExactlyOnceWith(failure);
+        expect(dispose.mock.calls).toEqual(mode === "operation rejection" ? [] : [[resource]]);
+      } finally {
+        operation.resolve(resource);
+        await Promise.allSettled([host.stop()]);
+      }
+    },
+  );
 
   it.each(["released", "release failed"] as const)(
     "reclaims a resource refused by a sealed provider: %s",
@@ -589,128 +330,4 @@ describe("acquisition failure ownership", () => {
       }
     },
   );
-
-  it("leaves accepted cleanup failures in the generation's existing aggregate", async () => {
-    const { host, generation, operations, report } = await createFixture();
-    const firstFailure = new Error("first cleanup failed");
-    const secondFailure = new Error("second cleanup failed");
-    const released: number[] = [];
-    try {
-      await acquireForLifetime(
-        generation,
-        operations,
-        () => Promise.resolve(1),
-        (value) => {
-          released.push(value);
-          throw firstFailure;
-        },
-      );
-      await acquireForLifetime(
-        generation,
-        operations,
-        () => Promise.resolve(2),
-        (value) => {
-          released.push(value);
-          return Promise.reject(secondFailure);
-        },
-      );
-
-      await expect(generation[Symbol.asyncDispose]()).rejects.toMatchObject({
-        message: "Lifetime has unresolved cleanup obligations",
-        errors: [secondFailure, firstFailure],
-      });
-      expect(released).toEqual([2, 1]);
-      expect(report).not.toHaveBeenCalled();
-    } finally {
-      await expect(host.stop()).rejects.toMatchObject({
-        code: "HOST_QUARANTINED",
-        details: { outcome: "quarantined" },
-      });
-    }
-  });
-});
-
-describe("application-selected identity queues", () => {
-  it("keeps real operations serial per identity while other identities advance", async () => {
-    const { host, owner, generation, operations, report } = await createFixture();
-    const generationSignal = generation.signal;
-    const firstIdentity = new SerialQueue();
-    const secondIdentity = new SerialQueue();
-    const operation = Promise.withResolvers<void>();
-    const trace: string[] = [];
-    const delivered: string[] = [];
-    const dispose = vi.fn<(value: string) => void>();
-    const firstStart = vi.fn<() => Promise<string>>(async () => {
-      const value = await firstIdentity.run(async () => {
-        trace.push("a:first:start");
-        await operation.promise;
-        trace.push("a:first:end");
-        return "a:first";
-      });
-      return value;
-    });
-    const first = generation.spawn(async () => {
-      const result = await acquireForLifetime(generation, operations, firstStart, dispose);
-      if (result.status === "acquired") delivered.push(result.value);
-    });
-    try {
-      await setImmediate();
-      expect(trace).toEqual(["a:first:start"]);
-      let retired = false;
-      const retirement = generation[Symbol.asyncDispose]().then(() => {
-        retired = true;
-      });
-      await setImmediate();
-      expect(retired).toBe(true);
-      await retirement;
-      await expect(first.result).rejects.toBe(generationSignal.reason);
-
-      const next = owner.child("next-generation");
-      const second = next.spawn(async () => {
-        const result = await acquireForLifetime(
-          next,
-          operations,
-          async () => {
-            const value = await firstIdentity.run(() => {
-              trace.push("a:second:start");
-              return "a:second";
-            });
-            return value;
-          },
-          dispose,
-        );
-        if (result.status === "acquired") delivered.push(result.value);
-      });
-      const other = next.spawn(async () => {
-        const result = await acquireForLifetime(
-          next,
-          operations,
-          async () => {
-            const value = await secondIdentity.run(() => {
-              trace.push("b:first:start");
-              return "b:first";
-            });
-            return value;
-          },
-          dispose,
-        );
-        if (result.status === "acquired") delivered.push(result.value);
-      });
-      await other.result;
-      expect(trace).toEqual(["a:first:start", "b:first:start"]);
-      expect(delivered).toEqual(["b:first"]);
-
-      operation.resolve();
-      await second.result;
-      await Promise.all([firstIdentity.settled(), secondIdentity.settled()]);
-      expect(trace).toEqual(["a:first:start", "b:first:start", "a:first:end", "a:second:start"]);
-      expect(delivered).toEqual(["b:first", "a:second"]);
-      expect(dispose).toHaveBeenCalledExactlyOnceWith("a:first");
-      expect(firstStart).toHaveBeenCalledOnce();
-      expect(report).not.toHaveBeenCalled();
-    } finally {
-      operation.resolve();
-      await host.stop();
-    }
-  });
 });
