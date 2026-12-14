@@ -892,6 +892,38 @@ it("drops an updated value while its contribution and Host are still live", asyn
   );
 });
 
+it("publishes setup updates, rejects a duplicate key and keeps a withdrawn handle away from its successor", async () => {
+  const point = extensionPoint<number>("authority/claims");
+  let add!: (value: number) => Contribution<number>;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup({ contributions }) {
+      add = (value) => contributions.add(point, "item", value);
+      contributions.add(point, "draft", 1).update(2);
+    },
+  });
+  await host.start();
+  const first = add(1);
+  expect(() => add(2)).toThrow("Duplicate contribution 'item' from Installation 'owner'");
+  const view = host.contributions(point);
+  const listener = vi.fn<() => void>();
+  const subscription = view.subscribe(listener);
+  using _duplicate = view.subscribe(listener);
+  first[Symbol.dispose]();
+  expect(listener).toHaveBeenCalledTimes(2);
+  const second = add(2);
+  expect(() => first.update(3)).toThrow(
+    "Contribution 'item' from Installation 'owner' has been disposed",
+  );
+  first[Symbol.dispose]();
+  subscription[Symbol.dispose]();
+  second.update(4);
+  expect(listener).toHaveBeenCalledTimes(5);
+  expect(await view.use(entry("item", "owner"), (value) => value)).toBe(4);
+  expect(await view.use(entry("draft", "owner"), (value) => value)).toBe(2);
+});
+
 it("binds a detached public contribution updater to its original entry", async () => {
   const point = extensionPoint<number>("authority/detached");
   let update!: (value: number) => void;

@@ -8,7 +8,6 @@ import {
   service,
   type ChildLifetime,
   type Service,
-  type Task,
 } from "../src/index";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
@@ -385,55 +384,6 @@ it("drains a borrower after its callback receives quarantine without releasing i
   await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
   expect(releaseConsumer).toHaveBeenCalledOnce();
   expect(releaseProvider).toHaveBeenCalledOnce();
-});
-
-it("retains a timed out consumer while releasing independent work", async () => {
-  vi.useFakeTimers();
-  const value = service<number>("release/timeout");
-  const releaseProvider = vi.fn<() => void>();
-  const releaseIndependent = vi.fn<() => void>();
-  const resume = Promise.withResolvers<void>();
-  let task!: Task;
-  const host = createHost({ shutdownTimeoutMilliseconds: 5 });
-  const initial = host.change();
-  stagePlugin(initial, {
-    name: "provider",
-    provides: { value },
-    setup({ lifetime }) {
-      lifetime.defer(releaseProvider);
-      return { value: 1 };
-    },
-  });
-  stagePlugin(initial, {
-    name: "independent",
-    setup({ lifetime }) {
-      lifetime.defer(releaseIndependent);
-    },
-  });
-  stagePlugin(initial, {
-    name: "consumer",
-    requires: { value },
-    setup({ lifetime }) {
-      task = lifetime.spawn(async () => {
-        await resume.promise;
-      });
-    },
-  });
-  await host.apply(await host.plan(initial));
-  try {
-    await host.start();
-    const stopping = host.stop().catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(5);
-    expect(await stopping).toMatchObject({ code: "HOST_QUARANTINED" });
-    expect(releaseIndependent).toHaveBeenCalledOnce();
-    expect(releaseProvider).not.toHaveBeenCalled();
-    resume.resolve();
-    await task.result;
-    expect(releaseProvider).not.toHaveBeenCalled();
-  } finally {
-    resume.resolve();
-    vi.useRealTimers();
-  }
 });
 
 it("joins an already running shutdown without retrying it or quarantining successful release", async () => {

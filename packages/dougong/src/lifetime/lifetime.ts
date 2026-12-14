@@ -468,7 +468,6 @@ export class Lifetime {
 
   publish() {
     this.#requireActive();
-    if (this.#published) return;
     this.#published = true;
     for (const scope of this.#tree()) {
       for (const record of scope.#publications) record.publish();

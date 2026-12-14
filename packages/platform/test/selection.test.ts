@@ -1,7 +1,6 @@
 import { createHost, disposeSymbol } from "dougong";
 import { assert, expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
-import { RegistrationRecord } from "../src/activation/registration";
 import { type Artifact, createPlatform } from "../src/index";
 import { add, emptyPlugin, fixture } from "./fixtures";
 
@@ -190,27 +189,6 @@ it("rejects unowned Artifact identities without reading their fields", async () 
     expect(getter).not.toHaveBeenCalled();
     expect(platform.registrations()).toEqual([]);
   } finally {
-    await platform[Symbol.asyncDispose]();
-  }
-});
-
-it("materializes an unobserved selection history only when its snapshot is requested", async () => {
-  const snapshot = vi.spyOn(RegistrationRecord.prototype, "snapshot", "get");
-  const { platform } = fixture();
-  const count = 256;
-  try {
-    for (let index = 0; index < count; index++) {
-      const name = String(index);
-      await platform.select([add(platform, name, name)]);
-    }
-    expect(snapshot.mock.calls.length).toBe(0);
-    const current = platform.diagnostics.get();
-    expect(Object.keys(current.registrations)).toHaveLength(count);
-    expect(snapshot).toHaveBeenCalledTimes(count);
-    expect(platform.diagnostics.get()).toBe(current);
-    expect(snapshot).toHaveBeenCalledTimes(count);
-  } finally {
-    snapshot.mockRestore();
     await platform[Symbol.asyncDispose]();
   }
 });

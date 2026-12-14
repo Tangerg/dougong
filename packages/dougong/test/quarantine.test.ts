@@ -295,7 +295,7 @@ it("cancels cooperative foreground work and joins its cancellation before destro
   }
 });
 
-it("keeps transitive providers usable until a timed-out consumer really exits and then finishes retirement", async () => {
+it("releases independent work at the deadline and keeps transitive providers until a timed-out consumer exits", async () => {
   vi.useFakeTimers();
   const root = service<() => void>("quarantine-progress/root");
   const provider = service<() => void>("quarantine-progress/provider");
@@ -337,6 +337,14 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
     },
   });
   stagePlugin(initial, {
+    name: "independent",
+    setup({ lifetime }) {
+      lifetime.defer(() => {
+        released.push("independent");
+      });
+    },
+  });
+  stagePlugin(initial, {
     name: "consumer",
     requires: { provider },
     setup({ lifetime, dependencies }) {
@@ -356,7 +364,7 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
     expect(await stopping).toMatchObject({ code: "HOST_QUARANTINED" });
     const revision = host.stateRevision;
-    expect(released).toEqual([]);
+    expect(released).toEqual(["independent"]);
     expect(rootSignal.aborted).toBe(false);
     expect(providerSignal.aborted).toBe(false);
     const snapshots: HostSnapshot[] = [];
@@ -366,7 +374,7 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
 
     resume.resolve();
     await vi.runAllTimersAsync();
-    expect(released).toEqual(["consumer", "provider", "root"]);
+    expect(released).toEqual(["independent", "consumer", "provider", "root"]);
     expect(releaseConsumer).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
     expect(rootSignal.aborted).toBe(true);
@@ -379,7 +387,7 @@ it("keeps transitive providers usable until a timed-out consumer really exits an
     expect(snapshots.at(-1)).toBe(host.diagnostics.get());
     expect(() => host.diagnostics.subscribe(() => undefined)).toThrow("disposed");
     await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
-    expect(released).toEqual(["consumer", "provider", "root"]);
+    expect(released).toEqual(["independent", "consumer", "provider", "root"]);
   } finally {
     resume.resolve();
     await vi.runAllTimersAsync();

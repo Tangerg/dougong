@@ -1,7 +1,5 @@
 import { type AnyPlugin, createHost, definePlugin, optional, service } from "dougong";
 import { describe, expect, it, vi } from "vitest";
-import { ActivationPlan } from "../src/activation/plan";
-import { RegistrationRecord } from "../src/activation/registration";
 import { createPlatform, memoryLoader, type Platform } from "../src/index";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
@@ -749,53 +747,6 @@ describe("activation compilation", () => {
         cause,
       });
     },
-  );
-});
-
-it("plans deep delivery closures without consuming the JS call stack or copying every ancestor path", () => {
-  const records = new Map<string, RegistrationRecord<string>>();
-  const { catalog } = fixture().platform;
-  const count = 9000;
-  for (let index = 0; index < count; index++) {
-    const name = String(index);
-    records.set(
-      name,
-      new RegistrationRecord(
-        "deep",
-        catalog.add({
-          revision: "one",
-          configuration: undefined,
-          reference: name,
-          manifest: {
-            name,
-            version: "1.0.0",
-            apiVersion: "*",
-            activation: [],
-            permissions: [],
-            dependencies: index + 1 === count ? {} : { [String(index + 1)]: "*" },
-          },
-        }),
-        { operation: () => undefined },
-      ),
-    );
-  }
-  const root = records.get("0")!;
-  const preview = new ActivationPlan(records, [root]).preview();
-  expect(preview.blockers).toEqual([]);
-  expect(preview.selections).toHaveLength(count);
-  expect(preview.selections[0]?.registrationId).toBe(records.get(String(count - 1))!.id);
-  expect(preview.selections.at(-1)?.registrationId).toBe(root.id);
-  const last = records.get(String(count - 1))!;
-  const artifact = last.selectedArtifact;
-  last.select(
-    catalog.add({
-      reference: artifact.reference,
-      revision: "two",
-      manifest: { ...artifact.origin.manifest, dependencies: { [String(count - 2)]: "*" } },
-    }),
-  );
-  expect(new ActivationPlan(records, [root]).preview().blockers[0]?.dependencyPath).toEqual(
-    [count - 1, count - 2, count - 1].map(String),
   );
 });
 

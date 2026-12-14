@@ -144,10 +144,12 @@ it.each(["node", "browser"])("propagates a %s minimum only to its consumers", (t
   expect(generate("--check").status).toBe(0);
 });
 
-it("validates document markers and refuses to overwrite unmarked sources before making changes", () => {
+it("rejects unknown flags, invalid markers and unmarked sources before making changes", () => {
   const copy = "packages/dougong/src/primitives/abort.ts";
   const original = read(copy);
   write(copy, original + "// stale\n");
+  expect(generate("--chek").status).toBe(1);
+  expect(read(copy)).toBe(original + "// stale\n");
   const document = documents[0];
   const before = read(document);
   write(document, before.replace("<!-- runtime-baseline:start -->", ""));
@@ -163,12 +165,4 @@ it("validates document markers and refuses to overwrite unmarked sources before 
   expect(collision.stderr).toContain(unmarked);
   expect(read(unmarked)).toContain("handmade");
   expect(read(copy)).toBe(original + "// stale\n");
-});
-
-it("rejects an unknown flag without writing", () => {
-  const path = "packages/reactive/src/abort.ts";
-  const stale = read(path) + "// drift\n";
-  write(path, stale);
-  expect(generate("--chek").status).toBe(1);
-  expect(read(path)).toBe(stale);
 });

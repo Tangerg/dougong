@@ -12,32 +12,41 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { publishedDirectories } from "../packages.mjs";
+import { releaseChannel } from "../publish.mjs";
 
 const tooling = new URL("../", import.meta.url);
 
-it("rejects unusable release channels before consulting Git", () => {
+it.each([
+  ["0.18.0", "latest"],
+  ["0.18.0-beta.1", "beta"],
+])("publishes release version %s on the %s channel", (version, channel) => {
+  expect(releaseChannel(version)).toBe(channel);
+});
+
+it.each([
+  ["0.18.0-1", "SemVer range"],
+  ["0.18.0-x.2", "SemVer range"],
+  ["0.18.0-v1.2", "SemVer range"],
+  ["0.18.0-latest.1", "reserved for stable releases"],
+  ["0.18.0+build", "canonical release version"],
+])("rejects release version %s", (version, reason) => {
+  expect(() => releaseChannel(version)).toThrow(reason);
+});
+
+it("rejects an unusable release channel before consulting Git", () => {
   using sandbox = mkdtempDisposableSync(join(tmpdir(), "dougong-release-"));
   const directory = join(sandbox.path, "tooling");
   mkdirSync(directory);
   for (const script of ["release.mjs", "publish.mjs", "packages.mjs"])
     copyFileSync(new URL(script, tooling), join(directory, script));
   symlinkSync(new URL("../node_modules", tooling), join(sandbox.path, "node_modules"), "dir");
-
-  for (const [version, reason] of [
-    ["0.18.0-1", "SemVer range"],
-    ["0.18.0-x.2", "SemVer range"],
-    ["0.18.0-v1.2", "SemVer range"],
-    ["0.18.0-latest.1", "reserved for stable releases"],
-    ["0.18.0+build", "canonical release version"],
-  ]) {
-    const result = spawnSync(process.execPath, [join(directory, "release.mjs"), version], {
-      cwd: sandbox.path,
-      env: { PATH: process.env.PATH, GIT_DIR: join(sandbox.path, ".git") },
-      encoding: "utf8",
-    });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(reason);
-  }
+  const result = spawnSync(process.execPath, [join(directory, "release.mjs"), "0.18.0-1"], {
+    cwd: sandbox.path,
+    env: { PATH: process.env.PATH, GIT_DIR: join(sandbox.path, ".git") },
+    encoding: "utf8",
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("SemVer range");
 });
 
 it("selects only matching release packages and requires provenance before upload", () => {
@@ -81,28 +90,24 @@ it("selects only matching release packages and requires provenance before upload
     );
   }
   writeManifest("packages/unlisted", "0.9.0");
-  for (const [version, channel] of [
-    ["0.18.0", "latest"],
-    ["0.18.0-beta.1", "beta"],
-  ]) {
-    for (const directory of publishedDirectories) writeManifest(directory, version);
-    const result = publish(version);
-    expect(result.status).toBe(0);
-    const packages = result.stdout
-      .split("\n")
-      .filter((line) => line.startsWith("+ "))
-      .sort();
-    expect(packages).toEqual(
-      publishedDirectories.map((directory) => `+ ${packageName(directory)}@${version}`).sort(),
-    );
-    expect(result.stderr).toContain(`with tag ${channel}`);
-  }
-  const unsigned = publish("0.18.0-beta.1", false);
+  const version = "0.18.0-beta.1";
+  for (const directory of publishedDirectories) writeManifest(directory, version);
+  const result = publish(version);
+  expect(result.status).toBe(0);
+  const packages = result.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("+ "))
+    .sort();
+  expect(packages).toEqual(
+    publishedDirectories.map((directory) => `+ ${packageName(directory)}@${version}`).sort(),
+  );
+  expect(result.stderr).toContain("with tag beta");
+  const unsigned = publish(version, false);
   expect(unsigned.status).toBe(1);
   expect(unsigned.stderr).toContain("provenance generation not supported");
   const mismatched = publishedDirectories.at(-1);
   writeManifest(mismatched, "0.17.0");
-  const mismatch = publish("0.18.0-beta.1");
+  const mismatch = publish(version);
   expect(mismatch.status).toBe(1);
   expect(mismatch.stdout).toBe("");
   expect(mismatch.stderr).toContain(`${mismatched}/package.json declares 0.17.0`);

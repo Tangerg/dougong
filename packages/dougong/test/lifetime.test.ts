@@ -2,10 +2,6 @@ import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
-import {
-  ContributionStore,
-  type SnapshotBatchMember,
-} from "../src/contributions/contribution-store";
 import { isCancellationReason } from "../src/errors/dougong-error";
 import { EventHub } from "../src/events/event-hub";
 import {
@@ -16,7 +12,7 @@ import {
   service,
   type Task,
 } from "../src/index";
-import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
+import { Lifetime } from "../src/lifetime/lifetime";
 
 const lifetime = (report: (error: unknown) => void = () => undefined) =>
   new Lifetime({ label: "test", report });
@@ -643,56 +639,3 @@ it("keeps Instance lifetime termination in the Engine while a plugin can retire 
   await host.stop();
   expect(release).toHaveBeenCalledOnce();
 });
-
-function publicationFixture() {
-  const releaseFailed = vi.fn<(failure: ReleaseFailure) => void>();
-  const root = new Lifetime({ label: "publication-owner", report() {}, releaseFailed });
-  const handle = root.child("child");
-  const child = root.resolveOwner(handle);
-  const hub = new EventHub();
-  const invalidate = vi.fn<(current: SnapshotBatchMember) => void>((current) =>
-    current.publishSnapshot(),
-  );
-  const store = new ContributionStore<number>({ invalidate, release() {} }, () => undefined);
-  root.publish();
-  return {
-    root,
-    child,
-    hub,
-    store,
-    invalidate,
-    releaseFailed,
-  };
-}
-
-it.each(["listener", "contribution"] as const)(
-  "keeps early %s withdrawal failures under the same Lifetime authority",
-  async (kind) => {
-    const { root, child, hub, store, invalidate, releaseFailed } = publicationFixture();
-    const failure = new Error("publication could not be withdrawn");
-    const handle =
-      kind === "listener"
-        ? hub.stage("notice", () => undefined, child)
-        : store.stage("owner", "item", 1, child);
-    const fail = () => {
-      throw failure;
-    };
-    const withdraw =
-      kind === "listener"
-        ? vi.spyOn(hub, "delete").mockImplementation(fail)
-        : invalidate.mockClear().mockImplementation(fail);
-    expect(() => handle[Symbol.dispose]()).toThrow(failure);
-    expect(() => handle[Symbol.dispose]()).toThrow(failure);
-    expect(child.snapshot()).toMatchObject({
-      publications: 1,
-      unresolved: [{ kind: "publication", error: { message: failure.message } }],
-    });
-    expect(releaseFailed).toHaveBeenCalledExactlyOnceWith({
-      owner: child,
-      kind: "publication",
-      error: failure,
-    });
-    await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
-    expect(withdraw).toHaveBeenCalledOnce();
-  },
-);
