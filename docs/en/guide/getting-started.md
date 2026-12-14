@@ -6,32 +6,28 @@ Install Dougong 0.20.0 in your application.
 npm install dougong@0.20.0
 ```
 
-To run the repository examples, check out `v0.20.0` and run these commands at the repository root.
+This code installs and starts a plugin that provides a greeting Service, borrows the Service to get `Hello, Dougong`, and then disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/v0.20.0/packages/dougong/README.md)
+
+<!--@include: ../../../packages/dougong/README.md#quickstart-->
+
+Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive` for signals, observation and cross-copy bridges. Continue with [Core concepts](./concepts.md) and [Writing plugins](./writing-plugins.md).
+
+## Runtime requirements
+
+Supported: <!-- runtime-baseline:start -->Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4<!-- runtime-baseline:end -->. The packages are ESM. TypeScript needs the `ES2024`, `DOM` and `ESNext.Disposable` lib definitions, and the types support both Bundler and NodeNext module resolution.
+
+Disposal uses the standard `Symbol.dispose` and `Symbol.asyncDispose`. When the runtime lacks built-in disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong` as keys, for example `await host[asyncDisposeSymbol]()`; the global Symbol is never modified.
+
+To run the repository examples, check out `v0.20.0` and run at the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm examples
 ```
 
-This snippet installs and starts a plugin, borrows its greeting service to get `Hello, Dougong`, and disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/v0.20.0/packages/dougong/README.md)
-
-<!--@include: ../../../packages/dougong/README.md#quickstart-->
-
-A Service's string ID is its shared identity; its TypeScript parameter describes the value protocol. A Plugin is a reusable declaration, an Installation is a stable position in the application, and an Instance is one running generation. Application code borrows that generation through `host.use`; the borrow ends when the callback's result settles.
-
-Runtime and repository development support <!-- runtime-baseline:start -->Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4<!-- runtime-baseline:end -->. Packages are ESM and accept the standard `Symbol.dispose` and `Symbol.asyncDispose` resource protocols. Use the pinned pnpm version.
-
-Add `@dougongjs/platform` for external plugin delivery. Add `@dougongjs/reactive` for signals, observation and cross-copy bridges. Import each capability from its own package.
-
-Continue with [core concepts](./concepts.md) and [writing plugins](./writing-plugins.md).
-
-TypeScript configuration requires the `ES2024`, `DOM` and `ESNext.Disposable` libraries. Published declarations support both Bundler and NodeNext module resolution.
-
-For explicit disposal on a runtime without native disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong`, for example `await host[asyncDisposeSymbol]()`. Packages and adapters use these same keys without modifying the global Symbol.
-
 ## Native browser modules
 
-Bundlers such as Vite resolve each package through its `exports`. To serve native modules directly, publish the shipped `dist/` directory and map the package entry points with an import map before the first module script. The example below serves the main package from `/vendor/dougong/`.
+Bundlers such as Vite resolve each package's `exports` directly. When you host native modules yourself, publish each package's `dist/` directory and map the package entries with an import map before the first module script:
 
 ```html
 <script type="importmap">

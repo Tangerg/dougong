@@ -1,8 +1,6 @@
 # External plugin delivery
 
-Platform composes Dougong's public API to manage delivery facts, selection intent, loading, admission and activation. Catalog owns immutable Artifacts; Registration owns selection. Actual running origin is read directly from the Core Installation's `origin`.
-
-Manifest `dependencies` is a plain object with Registration names as keys and semver ranges as values, such as `{ formatter: "^1.0.0" }`. Omit it for an Artifact with no dependencies.
+Platform composes Dougong's public API to discover, select, load, admit and activate delivered plugins. The Catalog owns immutable Artifacts, a Registration owns the selection, and the origin actually running is read directly from the Core Installation's `origin`.
 
 ```ts
 import { asyncDisposeSymbol } from "dougong";
@@ -31,30 +29,28 @@ await platform.activate("command:format");
 await platform[asyncDisposeSymbol]();
 ```
 
-Preview checks declaration data only; admission, module validation, configuration validation and Core binding checks run during activation. Catalog browsing, selection and preview do not execute plugin code. Lazy activation publishes no executable placeholder. Applications render discoverable Manifest data, activate, then borrow real capabilities.
+Manifest `dependencies` maps Registration names to semver ranges, such as `{ formatter: "^1.0.0" }`.
 
-Authorization has two precise boundaries: `load` before module evaluation, and `activate` after Core planning and before handing the plan to Core. Custom `Authorizer` receives Artifact identity, operation and AbortSignal. If the selected Group disappears or the Host enters quarantine during load admission or module loading, Platform ends the wait immediately and aborts the adapter signal. Unrelated Host commits do not cancel loading. One activation loads its Artifacts concurrently and then authorizes their `activate` requests concurrently, so it waits for the slowest rather than the sum; the first failure ends the remaining waits and becomes the activation's error. Cancelling an activation also stops waiting for a non-cooperative loader, validator or authorizer. After `host.apply` begins, the caller receives the actual Core outcome.
+## Preview and activation
 
-To update, add another Artifact and select it. Selection intent may lead execution. A native change can alter the committed Manifest even on the same Installation with the same revision; the next activation restores the selected declaration before treating dependent versions as satisfied. `selectedArtifact` and `activeOrigin` express that difference without copying an additional active Manifest.
+Browsing the Catalog, selecting and previewing never execute plugin code. `preview` checks only the delivery dependencies in declaration data; admission, module validation, configuration validation and Core binding all happen during activation. Before lazy activation there is no executable placeholder, so the application presents discoverable information from the Manifest.
+
+Authorization happens at two boundaries: `load` before a module is evaluated, and `activate` after Core planning and before commit. One activation loads all its Artifacts concurrently and then authorizes them concurrently; the first failure ends the remaining waits. An Authorizer that asks the user one request at a time should serialize its own calls. Aborting an activation ends the waits on loaders, validators and authorizers; once it reaches `host.apply`, the caller receives Core's actual result.
+
+## Updates and removal
+
+To update, add a new Artifact revision and select it. Selection may run ahead of execution: `registration.selectedArtifact` is the choice and `registration.snapshot?.activeOrigin` is the origin Core actually committed, which can differ after a failed replacement.
 
 ```ts
 const [selected] = await platform.select([nextArtifact]);
 await platform.activate([selected, another], { remove: [obsolete] });
 ```
 
-Applications can reconcile selections with `platform.registrations()` instead of maintaining another name-to-handle registry. Use diagnostics to render state, and this read-only membership list to select command targets.
+Submit related targets in one `select([first, second])` call; Platform validates the whole set before changing the selection. Additions, updates and removals in one call compile to one Core Plan; for removal alone write `platform.activate([], { remove: [obsolete] })`. Withdrawing an Artifact from the Catalog only affects discovery and never removes selected or running capabilities. `platform.registrations()` lists the current handles, so the application needs no separate name-to-handle map.
 
-`platform.catalog.list()` and `platform.registrations()` each return the same frozen array until their membership changes. Reselecting an Artifact under the same name updates the existing Registration. Retained handles reflect the new selection. Keep a diagnostic snapshot for historical state.
+## Loading ES modules
 
-Submit related targets as one `select([firstArtifact, secondArtifact])` request. Platform validates the complete batch before changing selections and returns Registrations in input order. A foreign or withdrawn Artifact, or duplicate name, rejects the whole batch. Subscription and cancellation callbacks see the complete new selection. An empty batch changes nothing, and omitted Registrations are not implicitly removed.
-
-Combined additions, updates and removals compile to one Core Plan. A removal on its own passes no activation roots: `platform.activate([], { remove: [obsolete] })`. Deleting a Catalog entry forgets discovery data; it does not implicitly remove selected or running capabilities.
-
-A separate Host is an assembly boundary. `importPlugin` in the same realm is not a permission sandbox. Untrusted-code execution requires a separate process, Worker or WASM executor with explicit permissions, communication and termination protocols.
-
-## Capture module specifiers in artifact declarations
-
-The built-in `importPlugin` accepts only string module specifiers and rejects `URL` objects at runtime. Read `url.href` when declaring an Artifact instead of retaining a mutable URL until asynchronous admission completes:
+The built-in `importPlugin` accepts only string module specifiers. Read `url.href` when creating the Artifact, and add a new revision to change the load target:
 
 ```ts
 import { createPlatform, importPlugin } from "@dougongjs/platform";
@@ -72,12 +68,8 @@ const artifact = importedPlugins.catalog.add({
 });
 ```
 
-Mutating the original URL cannot change the captured string. To change the loading target, add another Artifact revision, select it and activate it. Native import caching still applies; a new Artifact revision does not automatically clear the cache for the same module specifier.
-
-The generic `Loader<Reference>` protocol still permits opaque object identities. Platform preserves that identity without deep-cloning it or guessing its meaning; the corresponding Loader defines how its reference stably identifies an artifact. The string contract of `importPlugin` does not change those Loaders' reference models.
+The module cache follows native import. `importPlugin` in the same realm is not a permission sandbox; running untrusted code requires a process, Worker or Wasm executor with its own communication and termination protocol.
 
 ## Deriving activation from action declarations
 
-Application `ActionDeclaration` data owns command IDs and titles. Examples 08 and 10 derive discoverable metadata, contribution identity and the `actions.map(actionActivation)` list from those same declarations. Setup combines the real handler into each contribution. Triggers call `actionActivation(action)` too, avoiding a second handwritten event list.
-
-A fixed startup policy, requested permissions and version ranges are independent delivery facts and remain explicit. Do not guess runtime protocols from erased TypeScript interfaces.
+Examples 08 and 10 derive discoverable metadata, contribution identities and the `actions.map(actionActivation)` activation list from the application's `ActionDeclaration` data, and triggers call `actionActivation(action)` instead of repeating handwritten event strings. Startup policy, permissions and version ranges are independent delivery facts and stay explicit.

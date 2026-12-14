@@ -1,24 +1,17 @@
 # 错误码
 
-`DougongError` 提供错误码、不可变的 `details` 和可选的原始 `cause`。`ConfigurationValidationError.code` 固定为 `CONFIGURATION_INVALID`，`issues` 列出校验问题。`PlatformError` 保留传入的 `PlatformErrorCode` 字面量类型。`PermissionDeniedError.code` 固定为 `PERMISSION_DENIED`，`fields.manifestName` 和 `fields.denied` 标明被拒的清单和权限。
+`DougongError` 提供 `code`、不可变的 `details` 和可选的原始 `cause`。`details.outcome` 区分 `rejected`、`restored`、`quarantined`，其余字段见 [`ErrorDetails`](./core-api.md#errors)。`ConfigurationValidationError` 的 `code` 为 `CONFIGURATION_INVALID`，`issues` 保留完整的校验问题。`PlatformError` 保留 `PlatformErrorCode` 字面量类型；`PermissionDeniedError` 的 `code` 为 `PERMISSION_DENIED`，`fields.manifestName` 与 `fields.denied` 标明被拒的清单和权限。参数与协议误用抛出 TypeError。
 
-`DougongError` 构造时校验声明的详情字段。修订号必须是非负安全整数，安装列表和依赖路径的成员必须是字符串。未知字段或无效值会抛出 TypeError。记录外部错误时忽略无效的详情字段。
+## 诊断记录
 
-直接捕获的 `PermissionDeniedError` 与 Registration 诊断均从 `error.fields` 读取被拒绝的权限和清单名称。自定义 Error 将要公开的文本放在自身的 `[RecordedFailure.fields]` 数据属性中。`RecordedFailure.capture(error)` 捕获该记录的字符串字段和数组中的字符串，嵌套错误也遵循同一约定。
+诊断用 `RecordedFailure` 保存脱离资源图的有界数据，直接调用者仍收到原始异常。`RecordedFailure.capture(error)` 产出可序列化的 `ErrorSnapshot`：
 
-如果读取某个外部错误的属性时抛出异常，其诊断节点记为 `UnreadableError`。命令仍交付原始失败，可读的父错误和同级错误仍可检查。
+- 自定义 Error 把要公开的文本放在 `[RecordedFailure.fields]` 数据属性中，捕获其中的字符串和字符串数组。
+- 可以读取其他 Realm 的原生异常和抑制异常；重复出现或循环的异常只记录名称、消息、错误码与 `repeated: true`。读取属性时抛错的异常记为 `UnreadableError`。
+- 一份捕获最多 256 个条目和 65,536 个 UTF-16 码元的文本，超出时根快照带 `truncated: true`。
+- `error` 与 `suppressed` 总是同时存在或同时缺省。
 
-`details.outcome` 区分 rejected、restored、quarantined。Promise 正常完成即成功，`ApplyResult` 只返回状态修订与影响安装；无须用固定字段再次判断成功。`ErrorSnapshot` 保存可序列化数据。需要可抛出的记录时可以构造 `RecordedFailure`。参数与协议误用可能抛 TypeError；取消服从所属 AbortSignal，并不等于成功提交。
-
-命令异常保留完整校验问题。诊断按捕获额度复制问题和路径。有限数字键保持数值，其他数字和符号转为文本。例如 `[{ key: "port" }, 2]` 变为 `["port", 2]`。
-
-诊断可读取其他 Realm 的原生异常及抑制异常的两个分支。每个异常首次出现时展开，再次遇到时保留名称、消息、可选错误码及 `repeated: true`，循环引用同样处理。整份捕获共用 256 个条目和 65,536 个 UTF-16 码元的应用文本。错误节点、列表项和自定义字段键各占一个条目。因额度省略数据时，根快照带有 `truncated: true`。命令抛出的原始异常保留完整数据。
-
-`ErrorSnapshot` 中的 `error` 与 `suppressed` 总是同时存在或同时缺省。检查 `snapshot.error !== undefined` 后，两条分支均可作为 `ErrorSnapshot` 读取；原错误只提供其中一个字段时，诊断不将它解释为抑制关系。
-
-贡献视图列出最近一次发布的条目。提供方仍可借用时，待发布的更新继续对外提供上次发布的值。条目尚未发布、已撤回或提供方已封闭时，`view.retain(entry)` 返回 `undefined`，`view.use(entry, callback)` 以 `CONTRIBUTION_UNAVAILABLE` 拒绝。订阅发布通知后可重新读取。若读取方自己的视图已关闭，两个入口都报告 `LIFETIME_DISPOSED`。
-
-从 `host.diagnostics.get().error?.errors` 读取隔离期间报告的各次失败。迟到的失败追加到同一列表，每次失败保留自己的原因链。先前取得的快照继续持有原列表和条目。整个隔离记录共用一份诊断额度。
+Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().error?.errors`，共用一份额度。
 
 | 错误码 | 含义与处理 |
 | --- | --- |

@@ -1,24 +1,17 @@
 # Error codes
 
-`DougongError` exposes an error code, immutable `details` and an optional original `cause`. `ConfigurationValidationError.code` is always `CONFIGURATION_INVALID`, and `issues` lists the validation failures. `PlatformError` preserves the supplied `PlatformErrorCode` literal type. `PermissionDeniedError.code` is always `PERMISSION_DENIED`, and `fields.manifestName` and `fields.denied` identify the manifest and denied permissions.
+`DougongError` provides a `code`, immutable `details` and an optional original `cause`. `details.outcome` distinguishes `rejected`, `restored` and `quarantined`; see [`ErrorDetails`](./core-api.md#errors) for the other fields. `ConfigurationValidationError` has the `code` `CONFIGURATION_INVALID` and keeps the complete validation `issues`. `PlatformError` keeps its `PlatformErrorCode` literal type; `PermissionDeniedError` has the `code` `PERMISSION_DENIED`, and `fields.manifestName` and `fields.denied` name the rejected Manifest and permissions. Argument and protocol misuse throws a TypeError.
 
-The `DougongError` constructor validates the declared detail fields. Revision numbers must be nonnegative safe integers, and installation and dependency paths must contain strings. Unknown fields and invalid values throw a TypeError. Recording an external error omits malformed detail fields.
+## Diagnostic records
 
-Read a denial’s manifest and permissions from `error.fields`, both on the caught `PermissionDeniedError` and in Registration diagnostics. For a custom Error, put the text fields it publishes under its own `[RecordedFailure.fields]` data property. `RecordedFailure.capture(error)` snapshots strings and string array elements from that record, including when the error is nested.
+Diagnostics store bounded data detached from the resource graph as `RecordedFailure`, while direct callers still receive the original exception. `RecordedFailure.capture(error)` produces a serializable `ErrorSnapshot`:
 
-If reading a foreign error throws, its diagnostic node is recorded as `UnreadableError`. The command delivers its original failure and the readable parent and sibling errors remain available.
+- A custom Error places the text it wants to expose in its `[RecordedFailure.fields]` data property; capture keeps its strings and string arrays.
+- Native exceptions from other realms and suppressed exceptions are readable; a repeated or cyclic exception records only its name, message, code and `repeated: true`. An exception whose properties throw when read is recorded as `UnreadableError`.
+- One capture holds at most 256 entries and 65,536 UTF-16 code units of text; beyond that the root snapshot carries `truncated: true`.
+- `error` and `suppressed` are always present or absent together.
 
-`details.outcome` distinguishes rejected, restored and quarantined execution. Promise resolution communicates success; `ApplyResult` returns only the state revision and affected installations, without a constant success field. `ErrorSnapshot` holds serializable data. Construct a `RecordedFailure` when a throwable record is needed. Argument and protocol misuse can throw TypeError. Cancellation follows the owning AbortSignal and is not a successful commit.
-
-Command errors retain their complete validation issues. The diagnostic capture copies the issues and their paths within its budget. Finite numeric keys stay numeric. Other numbers and symbols become text. For example, `[{ key: "port" }, 2]` becomes `["port", 2]`.
-
-Native errors from other realms and both branches of a suppression are captured. Each distinct error is expanded once. Later occurrences, including cycles, carry its name, message, optional code and `repeated: true`. The whole capture shares 256 entries and 65,536 UTF-16 code units of application text. Error nodes, list items and custom field keys each consume an entry. If any data is omitted for size, the root carries `truncated: true`. The original command rejection retains its complete data.
-
-The `error` and `suppressed` fields of `ErrorSnapshot` are either both present or both absent. After checking `snapshot.error !== undefined`, both branches can be read as `ErrorSnapshot` values. If the original error provides only one field, diagnostics do not interpret it as a suppression relationship.
-
-Contribution entries reflect the last publication. While an update is pending and its provider accepts borrows, the previously published value remains available. An unpublished or withdrawn entry, or a provider closed to new work, yields `undefined` from `view.retain(entry)` and `CONTRIBUTION_UNAVAILABLE` from `view.use(entry, callback)`. Read again on the next publication. A closed reader view reports `LIFETIME_DISPOSED` from either operation.
-
-Read `host.diagnostics.get().error?.errors` for the failures reported during a quarantine. Each additional failure is appended to that list, including its own nested causes. Earlier snapshots keep their original list and entries. The list shares the diagnostic capture budget across updates.
+Failures reported while a Host is quarantined are appended to `host.diagnostics.get().error?.errors` and share one budget.
 
 | Code | Meaning and response |
 | --- | --- |
