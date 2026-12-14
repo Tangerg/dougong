@@ -3,7 +3,8 @@ import { isBuiltin } from "node:module";
 import { dirname, relative, resolve, sep } from "node:path";
 import typescript from "typescript";
 import { compilerOptions } from "./compiler-options.mjs";
-import { sourceExtensions } from "./rules.mjs";
+
+const sourceExtensions = ["ts", "mts", "cts", "tsx", "js", "mjs", "cjs", "jsx"];
 
 function workspaceFile(file) {
   return !file.startsWith("../") && !file.split("/").includes("node_modules");

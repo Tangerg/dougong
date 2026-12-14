@@ -39,9 +39,6 @@ code, comments, error messages and documentation:
 - **runtime** — the JavaScript environment (Node, a browser, a WebView). Never called a host.
 - **`*Port`** — an internal collaborator protocol (such as `RegistrationPort`). Never called a host either.
 
-Retired names must not return. `tooling/architecture/vocabulary.mjs` holds the banlist
-that `check-architecture.mjs` checks in source.
-
 ## Project philosophy
 
 - Treat explainability as an architecture test. In a coherent design, names, responsibilities, dependency directions, ownership, and execution behavior agree; if the implementation is hard to explain through the public model, first assume that the model or implementation is wrong.

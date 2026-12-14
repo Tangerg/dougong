@@ -4,27 +4,19 @@ Run `pnpm check` before committing. It checks generated files, types, lint, form
 
 ## Architecture rules
 
-| Rule | Meaning |
-| --- | --- |
-| `ownership.package` | Each source package declares its responsibility |
-| `ownership.module` | Production source belongs to declared responsibility directories and cannot depend on workspace tests or tooling |
-| `direction.package` | Package imports follow declared directions |
-| `direction.module` | Lower responsibilities do not import higher ones |
-| `types.suppressions` | Silent type-check suppression is forbidden |
-| `callbacks.readonly` | Port and Control callbacks are readonly function properties |
-| `exports.public` | Cross-package imports resolve to the manifest's source entrypoints, which contain explicit named re-exports |
-| `modules.esm` | Relative source imports carry runtime extensions so emitted declarations support NodeNext |
-| `reactive.independent` | Reactive has zero external dependencies |
-| `vocabulary.current` | Rejects retired vocabulary in runtime libraries and public APIs; checks project-owned production declarations in runtime libraries, examples and tooling for abbreviated names |
-| `lifetime.owner` | Lifetime roots belong to execution or an existing tree |
-| `contracts.owner` | Fixed Contract IDs have one defining owner |
+`pnpm check:architecture` reads the TypeScript module graph and checks that:
 
-Mechanical source rules live in the [oxlint configuration](https://github.com/Tangerg/dougong/blob/main/.oxlintrc.json): explicit `any` is forbidden everywhere; runtime libraries cannot import Node built-ins, log to the console or read `Date.now`, `performance.now` or `Math.random`; and tests import `expectTypeOf` only in public-api.types.ts.
+- No module cycle exists.
+- Packages and responsibility directories depend only in the directions declared in the [check script](https://github.com/Tangerg/dougong/blob/main/tooling/architecture/check-architecture.mjs), and production source does not depend on tests or tooling.
+- Cross-package imports go through the public entrypoints declared in each manifest, and those entrypoints contain only named re-exports. Reactive has no external dependencies.
+- Only execution and an existing Lifetime create Lifetime roots. Each fixed Contract ID has one defining location.
+
+Mechanical source rules live in the [oxlint configuration](https://github.com/Tangerg/dougong/blob/main/.oxlintrc.json): explicit `any`, `@ts-ignore` and `@ts-nocheck` are forbidden everywhere, and expected type errors appear only in public-api.types.ts; relative imports in runtime libraries and examples carry explicit extensions; runtime libraries cannot import Node built-ins, log to the console or read `Date.now`, `performance.now` or `Math.random`; and tests import `expectTypeOf` only in public-api.types.ts.
 
 ## Verify a source change
 
 - After changing package `exports`, shared protocols or the runtime baseline, run `pnpm generate` and verify the generated copies with `pnpm check:generated`. Runtime versions are defined in `tooling/runtime-baseline.mjs`.
-- `pnpm check:architecture` checks module cycles, dependency direction and the source rules above. `pnpm check:examples` builds the workspace packages, runs the example and benchmark commands in separate Node processes, and checks their output. [Engineering architecture diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
+- `pnpm check:architecture` checks the architecture rules above. `pnpm check:examples` builds the workspace packages, runs the example and benchmark commands in separate Node processes, and checks their output. [Engineering architecture diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
 - `pnpm check:docs` reads the source and confirms that the reference pages name every public export in both languages and that each error-code table lists exactly the codes the source throws. `pnpm check:consumer` installs the packed tarballs in an isolated application, compiles it with NodeNext and runs it in Node, once more with the native disposal symbols removed.
 - `pnpm docs:build` builds both locales, checks documentation links and confirms that the navigation in the VitePress configuration lists every page exactly once. Update both homepages and navigation when adding or removing pages. Keep the two most recent released versions in the upgrade guide. Older versions are available by Git tag. [Upgrade guide](../guide/upgrading.md)
 

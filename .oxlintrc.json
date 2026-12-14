@@ -11,6 +11,15 @@
       {
         "assertFunctionNames": ["expect*"]
       }
+    ],
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": true,
+        "ts-ignore": true,
+        "ts-nocheck": true,
+        "ts-check": false
+      }
     ]
   },
   "overrides": [
@@ -40,6 +49,18 @@
       }
     },
     {
+      "files": ["packages/*/src/**", "shared/runtime-primitives/**", "examples/src/**"],
+      "rules": {
+        "import/extensions": [
+          "error",
+          "always",
+          {
+            "ignorePackages": true
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "packages/*/test/**",
         "examples/test/**",
@@ -64,7 +85,16 @@
     {
       "files": ["**/public-api.types.ts"],
       "rules": {
-        "no-restricted-imports": "off"
+        "no-restricted-imports": "off",
+        "typescript/ban-ts-comment": [
+          "error",
+          {
+            "ts-expect-error": false,
+            "ts-ignore": true,
+            "ts-nocheck": true,
+            "ts-check": false
+          }
+        ]
       }
     }
   ],

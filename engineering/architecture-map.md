@@ -12,7 +12,7 @@ flowchart LR
     Platform --> Core
 ```
 
-完整模块关系由 TypeScript 导入生成。修改依赖后可运行 `pnpm check:architecture --write-map` 更新，`pnpm check:architecture` 校验。[生产模块直接依赖](./module-dependencies.md)
+包内职责目录的允许方向在[架构检查脚本](../tooling/architecture/check-architecture.mjs)中声明，`pnpm check:architecture` 按 TypeScript 导入校验。
 
 ## 运行中替换插件
 

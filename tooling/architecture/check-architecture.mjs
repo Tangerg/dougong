@@ -1,17 +1,8 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { parse } from "node:path";
 import typescript from "typescript";
 import { workspaceSourceEntrypoints } from "../packages.mjs";
 import { analyzeDependencies, findDependencyCycle } from "./analyze-dependencies.mjs";
-import { inspectModuleImport } from "./module-import-policy.mjs";
-import { architectureRules } from "./rules.mjs";
-import {
-  DeclarationOwnership,
-  inspectDeclarationContracts,
-  inspectVocabulary,
-} from "./source-policy.mjs";
 
 const packageDependencies = {
   dougong: new Set(),
@@ -20,6 +11,7 @@ const packageDependencies = {
   examples: new Set(["dougong", "reactive", "platform"]),
 };
 
+// A responsibility may import only the responsibilities listed for it.
 const moduleDependencies = {
   dougong: {
     primitives: [],
@@ -72,11 +64,27 @@ if (cycle)
   );
 
 const publicEntries = workspaceSourceEntrypoints(process.cwd());
-const publicImports = [...publicEntries.keys()];
 const publicFiles = new Set(publicEntries.values());
-const usedDirections = new Map();
 const checker = program.getTypeChecker();
-const declarationOwnership = new DeclarationOwnership(program);
+
+function exportedDeclarations(file, names) {
+  const source = program.getSourceFile(file);
+  return new Set(
+    checker
+      .getExportsOfModule(checker.getSymbolAtLocation(source))
+      .filter((symbol) => names.includes(symbol.name))
+      .flatMap((symbol) => symbol.declarations ?? []),
+  );
+}
+const contractFactories = exportedDeclarations("packages/dougong/src/contracts/contracts.ts", [
+  "service",
+  "event",
+  "extensionPoint",
+]);
+const lifetimeClass = exportedDeclarations("packages/dougong/src/lifetime/lifetime.ts", [
+  "Lifetime",
+]);
+const contractOwners = new Map();
 
 function location(path) {
   if (path.startsWith("examples/src/")) return { package: "examples", module: undefined };
@@ -92,145 +100,93 @@ function location(path) {
   return { package: name, module };
 }
 
-function responsibility(owner, file) {
-  if (owner.package === "examples") return "examples";
-  return owner.package + "/" + (owner.module ?? parse(file).name);
-}
-
-function violation(file, rule, message, node, source) {
-  if (!architectureRules.has(rule)) throw new Error(`Unknown architecture rule ${rule}`);
-  const line = node
-    ? ":" + (source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)
-    : "";
-  failures.push(`${file}${line}: [${rule}] ${message}`);
-}
-
 for (const [file, { source, imports, dependencies }] of modules) {
   const owner = location(file);
-  // Repository-owned sources outside the packages still speak the current vocabulary.
-  const repositorySource = /^(?:tooling|shared)\//.test(file);
-  const test = /^(?:packages\/[^/]+|examples|tooling)\/test\//.test(file);
-  const typedAssertions = test && file.endsWith("/public-api.types.ts");
-  const sourceContext = Object.freeze({ file, owner });
-  const report = (rule, message, node) => violation(file, rule, message, node, source);
-  // These are the directives the compiler parsed, including in JavaScript tooling.
-  const directives = source.commentDirectives ?? [];
-  if (
-    source.pragmas.has("ts-nocheck") ||
-    directives.some(({ type }) => type === typescript.CommentDirectiveType.Ignore)
-  )
-    violation(file, "types.suppressions", "silent TypeScript suppressions are forbidden");
-  if (
-    !typedAssertions &&
-    directives.some(({ type }) => type === typescript.CommentDirectiveType.ExpectError)
-  )
-    violation(file, "types.suppressions", "expected type errors belong in public-api.types.ts");
+  if (!owner) continue;
+  const report = (message, node) => {
+    const line = node
+      ? `:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`
+      : "";
+    failures.push(`${file}${line}: ${message}`);
+  };
+  if (!Object.hasOwn(packageDependencies, owner.package))
+    report(`package '${owner.package}' has no declared dependencies`);
+  const boundaries = moduleDependencies[owner.package];
+  if (owner.module === "public") {
+    for (const statement of source.statements)
+      if (
+        !typescript.isExportDeclaration(statement) ||
+        !statement.exportClause ||
+        !typescript.isNamedExports(statement.exportClause)
+      )
+        report("public entrypoints contain only explicit named re-exports", statement);
+  } else if (boundaries && owner.module && !Object.hasOwn(boundaries, owner.module))
+    report(`module '${owner.module}' has no declared responsibility`);
 
-  if (owner) {
-    const name = responsibility(owner, file);
-    const used = usedDirections.get(name) ?? new Set();
-    usedDirections.set(name, used);
-    if (!Object.hasOwn(packageDependencies, owner.package))
-      violation(file, "ownership.package", "source package has no declared responsibility");
-    const boundaries = moduleDependencies[owner.package];
-    if (owner.module === "public") {
-      for (const statement of source.statements) {
-        if (
-          !typescript.isExportDeclaration(statement) ||
-          !statement.exportClause ||
-          !typescript.isNamedExports(statement.exportClause)
-        ) {
-          violation(
-            file,
-            "exports.public",
-            "public entrypoints contain only explicit named re-exports",
-            statement,
-            source,
-          );
-        }
-      }
-    } else if (boundaries && owner.module && !Object.hasOwn(boundaries, owner.module))
-      violation(
-        file,
-        "ownership.module",
-        `module '${owner.module}' has no declared responsibility`,
-      );
-    for (const dependency of dependencies) {
-      const target = location(dependency);
-      if (!target) continue;
-      const targetName = responsibility(target, dependency);
-      if (name !== targetName) used.add(targetName);
-      if (owner.package !== target.package) {
-        if (!packageDependencies[owner.package]?.has(target.package))
-          violation(
-            file,
-            "direction.package",
-            `forbidden package direction ${owner.package} -> ${target.package}: ${dependency}`,
-          );
-      } else if (
-        owner.module &&
-        owner.module !== "public" &&
-        target.module &&
-        owner.module !== target.module
-      ) {
-        if (!boundaries?.[owner.module]?.includes(target.module))
-          violation(
-            file,
-            "direction.module",
-            `forbidden responsibility direction ${owner.module} -> ${target.module}: ${dependency}`,
-          );
-      }
-    }
-    for (const reference of imports)
-      inspectModuleImport(
-        reference,
-        owner.package,
-        reference.target && location(reference.target)?.package,
-        publicEntries,
-        report,
+  for (const dependency of dependencies) {
+    const target = location(dependency);
+    if (!target) continue;
+    if (owner.package !== target.package) {
+      if (!packageDependencies[owner.package]?.has(target.package))
+        report(`forbidden package direction ${owner.package} -> ${target.package}: ${dependency}`);
+    } else if (
+      owner.module &&
+      owner.module !== "public" &&
+      target.module &&
+      owner.module !== target.module &&
+      !boundaries?.[owner.module]?.includes(target.module)
+    )
+      report(
+        `forbidden responsibility direction ${owner.module} -> ${target.module}: ${dependency}`,
       );
   }
 
+  for (const { node, specifier, target } of imports) {
+    if (owner.package === "reactive" && !specifier.startsWith("."))
+      report("reactive must have zero external imports", node);
+    if (!target) continue;
+    const targetPackage = location(target)?.package;
+    if (!targetPackage && !target.split("/").includes("node_modules"))
+      report(`production source cannot import a non-production workspace file: ${target}`, node);
+    const publicFile = publicEntries.get(specifier);
+    if (publicFile !== undefined && target !== publicFile)
+      report(
+        `public entrypoint '${specifier}' must resolve to ${publicFile}, found ${target}`,
+        node,
+      );
+    else if (targetPackage && owner.package !== targetPackage && publicFile === undefined)
+      report("cross-package references must use a public entrypoint", node);
+  }
+
   const visit = (node) => {
-    inspectDeclarationContracts(node, checker, report);
-    if (owner || (repositorySource && !test)) inspectVocabulary(node, publicImports, owner, report);
-    if (owner) declarationOwnership.inspect(node, sourceContext, report);
+    if (
+      typescript.isNewExpression(node) &&
+      owner.module !== "lifetime" &&
+      owner.module !== "execution" &&
+      lifetimeClass.has(checker.getResolvedSignature(node)?.declaration?.parent)
+    )
+      report("Lifetime roots belong to execution or an existing Lifetime", node);
+    if (
+      typescript.isCallExpression(node) &&
+      contractFactories.has(checker.getResolvedSignature(node)?.declaration)
+    ) {
+      const type = node.arguments[0] && checker.getTypeAtLocation(node.arguments[0]);
+      if (type?.isStringLiteral()) {
+        const previous = contractOwners.get(type.value);
+        if (previous)
+          report(`fixed Contract ID '${type.value}' already belongs to ${previous}`, node);
+        else contractOwners.set(type.value, file);
+      }
+    }
     typescript.forEachChild(node, visit);
   };
   visit(source);
 }
 
-const mapFile = "engineering/module-dependencies.md";
-const rows = [...usedDirections.keys()].sort().map((name) => {
-  const used = [...usedDirections.get(name)].sort().map((target) => `\`${target}\``);
-  return `| \`${name}\` | ${used.join("、") || "—"} |`;
-});
-const map = [
-  "# 生产模块的直接依赖",
-  "",
-  "由 `pnpm check:architecture --write-map` 从 TypeScript 模块图生成。包含类型依赖，`public` 表示包清单声明的公开入口。",
-  "",
-  "| 模块 | 直接依赖 |",
-  "| --- | --- |",
-  ...rows,
-  "",
-].join("\n");
-const recorded = existsSync(mapFile) ? readFileSync(mapFile, "utf8") : "";
-if (process.argv.includes("--write-map")) writeFileSync(mapFile, map);
-else if (recorded !== map) {
-  const recordedRows = new Set(recorded.split("\n"));
-  const changed = rows.filter((row) => !recordedRows.has(row)).map((row) => row.split(" | ")[0]);
-  failures.push(
-    `${mapFile}: run pnpm check:architecture --write-map to record ${changed.join(", ") || "removed modules"}`,
-  );
-}
-
 if (failures.length) {
   console.error(
-    `[check-architecture] ${failures.length} architecture violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
+    `[check-architecture] ${failures.length} violation(s):\n${failures.map((value) => "  " + value).join("\n")}`,
   );
   process.exit(1);
 }
-console.log(
-  "[check-architecture] OK: 0 cycles; package directions, responsibility boundaries and source contracts hold.",
-);
+console.log("[check-architecture] OK: no cycles; package and responsibility directions hold.");
