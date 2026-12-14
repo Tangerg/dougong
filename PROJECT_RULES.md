@@ -39,10 +39,8 @@ code, comments, error messages and documentation:
 - **runtime** — the JavaScript environment (Node, a browser, a WebView). Never called a host.
 - **`*Port`** — an internal collaborator protocol (such as `RegistrationPort`). Never called a host either.
 
-Retired names must not return. `tooling/architecture/vocabulary.mjs` holds the banlist;
-`check-architecture.mjs` checks source tokens, while `check-api-surface.mjs` checks
-built declarations and code-shaped Markdown, so neither an `export *` nor stale
-documentation can smuggle one back in.
+Retired names must not return. `tooling/architecture/vocabulary.mjs` holds the banlist
+that `check-architecture.mjs` checks in source.
 
 ## Project philosophy
 

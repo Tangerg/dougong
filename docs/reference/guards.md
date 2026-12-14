@@ -1,6 +1,6 @@
 # 仓库检查与发布
 
-提交前运行 `pnpm check`。它会依次检查生成文件、类型、lint、格式、测试与覆盖率、未使用代码和架构约束，随后构建并执行示例，核对发行 API、打包消费者和文档。CI 完整运行一次 `pnpm check`，并在每条 Node 发行线的最低支持版本上运行测试。
+提交前运行 `pnpm check`。它会依次检查生成文件、类型、lint、格式、测试与覆盖率、未使用代码和架构约束，随后核对参考文档，构建并执行示例，验证打包消费者，最后构建文档站点。CI 完整运行一次 `pnpm check`，并在每条 Node 发行线的最低支持版本上运行测试。
 
 ## 架构规则
 
@@ -25,7 +25,7 @@
 
 - 修改包的 `exports`、共享协议或运行版本策略后，运行 `pnpm generate`，再用 `pnpm check:generated` 检查仓库中的生成副本。运行版本由 `tooling/runtime-baseline.mjs` 定义。
 - `pnpm check:architecture` 检查模块循环、依赖方向及上表的源码规则。`pnpm check:examples` 构建工作区包，在独立 Node 进程中执行示例和基准命令并核对输出。[工程架构图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- 构建后运行 `pnpm check:api`，核对发行声明、双语导出与错误码参考，以及首页是否链接每一页。`pnpm check:consumer` 把打包后的 tarball 安装到隔离应用，用 NodeNext 编译并在 Node 中运行，再在去掉原生释放符号的环境中运行一次。
+- `pnpm check:docs` 从源码核对：参考页的中英文版本都写到了每个公开导出，错误码表恰好列出源码抛出的错误码。`pnpm check:consumer` 把打包后的 tarball 安装到隔离应用，用 NodeNext 编译并在 Node 中运行，再在去掉原生释放符号的环境中运行一次。
 - `pnpm docs:build` 构建双语站点，检查文档链接，并确认 VitePress 配置中的导航恰好列出每一页一次。新增或删除页面时，一起更新两种语言的首页和导航。升级指南保留最近两个已发布版本的说明，历史版本通过 Git 标签查阅。[升级指南](../guide/upgrading.md)
 
 测试按包执行以下覆盖率下限。[测试准则](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)
