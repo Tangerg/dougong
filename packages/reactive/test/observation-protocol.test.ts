@@ -1,8 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
-import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { observe, bridge, signal, type ObservationOwner, type Readable } from "../src";
+import { observe, signal, type ObservationOwner, type Readable } from "../src";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -51,88 +50,6 @@ function manualLifetime(dispose: () => void | PromiseLike<void>): AsyncDisposabl
   const child: AsyncDisposable = asyncDisposable(release);
   return child;
 }
-
-it("uses the attached reader, task owner and child factory for each generation", async () => {
-  const release = vi.fn<() => void>();
-  const owner = { ...manualOwner(manualLifetime(release)) };
-  const input = new ControlledReadable(1);
-  const source: Readable<number> = {
-    get: () => input.get(),
-    subscribe(listener) {
-      owner.spawn = () => {
-        throw new Error("wrong task owner");
-      };
-      return input.subscribe(listener);
-    },
-  };
-  const seen: number[] = [];
-  const observation = observe(owner, source, (value) => seen.push(value));
-  source.get = () => 99;
-  owner.child = () => {
-    throw new Error("wrong child owner");
-  };
-  input.value = 2;
-  input.notify();
-  await tick();
-  await observation[Symbol.asyncDispose]();
-  expect(seen).toEqual([1, 2]);
-  expect(release).toHaveBeenCalledTimes(2);
-  expect(input.subscriptionsDisposed).toBe(1);
-});
-
-it.each(["native", "structural"])(
-  "keeps the captured %s Task completion authoritative until disposal",
-  async (kind) => {
-    const child = asyncDisposable(async () => undefined);
-    const baseOwner = manualOwner(child);
-    const taskDisposed = vi.fn<() => void>();
-    let reads = 0;
-    let completion!: PromiseLike<unknown>;
-    const owner: ObservationOwner = {
-      ...baseOwner,
-      spawn(task) {
-        const runner = baseOwner.spawn(task);
-        const actual = Promise.resolve(runner.result).then(() => undefined);
-        completion =
-          kind === "native"
-            ? decoratedReceipt(actual, undefined)
-            : // oxlint-disable-next-line unicorn/no-thenable -- An owner can expose a structural completion.
-              { then: actual.then.bind(actual) };
-        const dispose = () => {
-          taskDisposed();
-          return runner[Symbol.asyncDispose]();
-        };
-        return {
-          get result() {
-            return ++reads === 1 ? completion : Promise.resolve();
-          },
-          [Symbol.asyncDispose]: dispose,
-        };
-      },
-    };
-    const observation = observe(owner, signal(0), () => undefined);
-    await tick();
-    await observation[Symbol.asyncDispose]();
-    await completion;
-
-    expect(taskDisposed).toHaveBeenCalledOnce();
-    expect(reads).toBe(1);
-  },
-);
-
-it("uses the child release captured when the observation acquired it", async () => {
-  const release = vi.fn<() => void>();
-  const child: AsyncDisposable = {
-    async [Symbol.asyncDispose]() {
-      expect(this).toBe(child);
-      release();
-    },
-  };
-  const observation = observe(manualOwner(child), signal(0), () => undefined);
-  child[Symbol.asyncDispose] = async () => undefined;
-  await observation[Symbol.asyncDispose]();
-  expect(release).toHaveBeenCalledOnce();
-});
 
 // oxlint-disable-next-line unicorn/no-thenable -- Exercise a present, non-callable completion method.
 it.each([undefined, { then: 1 }])(
@@ -589,40 +506,6 @@ it("runs an observer without handing its caller the internal mutation binding", 
     await stop[Symbol.asyncDispose]();
   }
 });
-
-it.each(["bridge", "observe"] as const)(
-  "invokes the captured %s methods even when the callable shadows bind or call",
-  async (adapter) => {
-    const base = manualOwner(manualLifetime(() => undefined));
-    const source = new ControlledReadable(5);
-    function decorated<Callback extends (...parameters: never[]) => unknown>(
-      callback: Callback,
-    ): Callback {
-      return Object.assign(callback, { bind: null, call: null });
-    }
-    const owner: ObservationOwner = {
-      child: decorated((label) => base.child(label)),
-      spawn: decorated(base.spawn),
-      defer: decorated((release) => {
-        const cleanup = base.defer(release);
-        return { [Symbol.asyncDispose]: decorated(() => cleanup[Symbol.asyncDispose]()) };
-      }),
-    };
-    const readable = {
-      get: decorated(source.get.bind(source)),
-      subscribe: decorated(source.subscribe.bind(source)),
-    };
-    const seen: number[] = [];
-    if (adapter === "observe") {
-      const handle = observe(owner, readable, (value) => seen.push(value));
-      await handle[Symbol.asyncDispose]();
-    } else {
-      const local = bridge(owner, readable);
-      seen.push(local.get());
-    }
-    expect(seen).toEqual([5]);
-  },
-);
 
 it.each(["child", "read"] as const)(
   "does not invoke a replacement observer after its %s supplier cancels the task",

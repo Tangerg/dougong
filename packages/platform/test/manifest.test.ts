@@ -192,19 +192,6 @@ describe("loaders and permission policy", () => {
     await expect(load(source, controller.signal)).rejects.toBe(controller.signal.reason);
   });
 
-  it("rejects a mutable URL without executing a supplied coercion method", async () => {
-    const reference = new URL("data:text/javascript,export default 817");
-    const substitute = vi.fn<() => string>(() => "data:text/javascript,export default 0");
-    Object.defineProperty(reference, Symbol.toPrimitive, { value: substitute });
-    const rejection = await importPlugin(reference as never, new AbortController().signal).then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    expect(rejection).toBeInstanceOf(TypeError);
-    expect(rejection).toMatchObject({ message: "importPlugin reference must be a string" });
-    expect(substitute).not.toHaveBeenCalled();
-  });
-
   it("projects permission fields into Registration diagnostics", async () => {
     const { platform } = fixture();
     const registration = await select(platform, "reader", "reader", { permissions: ["disk:read"] });

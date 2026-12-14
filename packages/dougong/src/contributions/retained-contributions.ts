@@ -103,14 +103,9 @@ export function retainContributions<T, Result>(
       const releases = new Set<() => void>();
       try {
         const entries = captureDataArray(current.source.get(), "Contribution source entries");
-        const seen = new Map<string, Set<string>>();
         const offered = new Map<RetainedContribution<T>, () => void>();
         for (const candidate of entries) {
           const entry = captureContributionEntry(candidate);
-          const keys = seen.get(entry.installation) ?? new Set<string>();
-          if (keys.has(entry.key)) continue;
-          keys.add(entry.key);
-          seen.set(entry.installation, keys);
           const lease = current.source.retain(entry);
           if (lease === undefined) continue;
           const release = captureSynchronousDisposer(

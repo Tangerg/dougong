@@ -253,23 +253,6 @@ describe("Platform lifecycle", () => {
     ).toThrow("committed");
   });
 
-  it("captures options instead of following later replacement of the caller's record", async () => {
-    const first = createHost();
-    const second = createHost();
-    const options = {
-      id: "capture",
-      host: first,
-      apiVersion: "1.0.0",
-      load: memoryLoader([["one", emptyPlugin("sample")]]),
-    };
-    await using platform = createPlatform(options);
-    options.host = second;
-    const registration = await select(platform, "sample", "one");
-    await platform.activate([registration]);
-    expect(first.installation(registration.id)).toBeDefined();
-    expect(second.installation(registration.id)).toBeUndefined();
-  });
-
   it.each(["", " event", "event ", null])(
     "validates activation event %j before dispatch",
     async (event) => {

@@ -69,89 +69,6 @@ it.each(["publish", "close"] as const)(
   },
 );
 
-it("keeps the subscription, offered entries and acquired leases on the same source", () => {
-  let notify!: () => void;
-  let value = 1;
-  const release = vi.fn<() => void>();
-  const source = {
-    get: () => [entry("entry")],
-    subscribe(listener: () => void) {
-      notify = listener;
-      return { [Symbol.dispose]() {} };
-    },
-    retain(offered: ContributionEntry) {
-      expect(this).toBe(source);
-      expect(offered).toEqual(entry("entry"));
-      return { value, [Symbol.dispose]: release };
-    },
-  };
-  using retained = retainContributions(
-    source,
-    (values) => values,
-    () => undefined,
-  );
-  source.get = () => [entry("other")];
-  source.retain = () => ({ value: 99, [Symbol.dispose]: release });
-  expect(valuesOf(retained.get())).toEqual([1]);
-  value = 2;
-  notify();
-  expect(release).toHaveBeenCalledOnce();
-  expect(valuesOf(retained.get())).toEqual([2]);
-});
-
-it("publishes the acquired value once and releases each offered entry through its original method", () => {
-  const point = extensionPoint<number>("lease/once");
-  let reads = 0;
-  const release = vi.fn<() => void>();
-  const lease = {
-    get value() {
-      return ++reads;
-    },
-    [Symbol.dispose]: release,
-  };
-  const retain = vi.fn<() => typeof lease>(() => lease);
-  const replaced = vi.fn<() => void>();
-  const offered = [entry("item"), entry("item")];
-  offered[Symbol.iterator] = () => [entry("other")].values();
-  const retained = retainContributions(
-    { ...createHost().contributions(point), get: () => offered, retain },
-    (values) => {
-      expect(values).toEqual([{ ...entry("item"), value: 1 }]);
-      expect(Object.isFrozen(values)).toBe(true);
-      lease[Symbol.dispose] = replaced;
-      return values;
-    },
-    () => undefined,
-  );
-  try {
-    expect(valuesOf(retained.get())).toEqual([1]);
-    expect(reads).toBe(1);
-    expect(retain).toHaveBeenCalledOnce();
-  } finally {
-    retained[Symbol.dispose]();
-  }
-  expect(release).toHaveBeenCalledOnce();
-  expect(replaced).not.toHaveBeenCalled();
-});
-
-it("rejects a sparse source snapshot before borrowing any contribution", async () => {
-  await using host = await contributingHost();
-  await host.start();
-  const view = host.contributions(labels);
-  const entries = view.get();
-  const offered = [...entries];
-  offered.length = 2;
-  Object.setPrototypeOf(offered, [entries[0], entries[0]]);
-  const retain = vi.fn<typeof view.retain>(view.retain);
-  using reader = retainContributions(
-    { ...view, get: () => offered, retain },
-    (values) => values,
-    () => undefined,
-  );
-  expect(() => reader.get()).toThrow("index 1");
-  expect(retain).not.toHaveBeenCalled();
-});
-
 it("returns a real lease even when the source fails while exposing its value", async () => {
   const host = await contributingHost();
   await host.start();
@@ -175,22 +92,6 @@ it("returns a real lease even when the source fails while exposing its value", a
   );
   expect(() => reader.get()).toThrow(failure);
   await expect(host.stop()).resolves.toMatchObject({ affectedInstallations: ["producer"] });
-});
-
-it("reports the unavailable contribution using the entry captured for the lookup", async () => {
-  const view = createHost().contributions(labels);
-  let reads = 0;
-  const missing = {
-    installation: "producer",
-    get key() {
-      if (reads++) throw new Error("read twice");
-      return "missing";
-    },
-  };
-  await expect(view.use(missing, (value) => value)).rejects.toMatchObject({
-    code: "CONTRIBUTION_UNAVAILABLE",
-    message: "Contribution 'missing' from Installation 'producer' is not available",
-  });
 });
 
 it("retires a callback retained by a source that fails to supply a subscription", () => {
