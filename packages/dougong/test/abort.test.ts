@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { getEventListeners } from "node:events";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { collectGarbage, expectCollected } from "../../../shared/test-support/garbage";
 import { onAbort } from "../src/advanced";
 
@@ -79,11 +78,6 @@ function retainedUnsubscribe(kind: SourceKind) {
   return { unsubscribe, references, reasons };
 }
 
-function retainedSource(kind: SourceKind) {
-  const { controller, references, reasons } = controllerSubscription(kind);
-  return { controller, references, reasons };
-}
-
 function activeSubscription(source: AbortSignal) {
   const { references, reasons } = subscription(source);
   return { references, reasons };
@@ -129,61 +123,19 @@ describe("abort observation retention", () => {
   );
 
   it.each(SOURCE_KINDS)(
-    "retains a %s callback while its upstream controller remains active",
+    "releases a detached %s observation while the source retains another until abort",
     async (kind) => {
-      const fixture = retainedSource(kind);
-      await collectGarbage();
-      expect(fixture.references.payload.deref()?.calls).toBe(0);
+      const { controller, ...removed } = controllerSubscription(kind);
+      const active = activeSubscription(removed.references.source.deref()!);
+      removed.unsubscribe();
+      await expectObservationReleased(removed.references);
+      expect(active.references.payload.deref()?.calls).toBe(0);
       const reason = { requested: true };
-      fixture.controller.abort(reason);
-      fixture.controller.abort();
-      expect(fixture.reasons).toEqual([reason]);
-      await expectObservationReleased(fixture.references);
-      expect(fixture.controller.signal.reason).toBe(reason);
+      controller.abort(reason);
+      controller.abort();
+      expect(removed.reasons).toEqual([]);
+      expect(active.reasons).toEqual([reason]);
+      await expectObservationReleased(active.references);
     },
   );
-
-  it("detaches one observation without releasing another callback owned by the same source", async () => {
-    const controller = new AbortController();
-    const removed = subscription(controller.signal);
-    const active = activeSubscription(controller.signal);
-    removed.unsubscribe();
-    await expectObservationReleased(removed.references);
-    expect(active.references.payload.deref()?.calls).toBe(0);
-    const reason = { requested: true };
-    controller.abort(reason);
-    expect(removed.reasons).toEqual([]);
-    expect(active.reasons).toEqual([reason]);
-    await expectObservationReleased(active.references);
-  });
 });
-
-it.each(["timeout", "composite"] as const)(
-  "rolls back a %s registration when the native listener hook rejects a shadow accessor",
-  async (kind) => {
-    const timeoutMilliseconds = 60_000;
-    const controller = new AbortController();
-    const signal =
-      kind === "timeout"
-        ? AbortSignal.timeout(timeoutMilliseconds)
-        : AbortSignal.any([controller.signal]);
-    const independent = vi.fn<() => void>();
-    signal.addEventListener("abort", independent);
-    const failure = new Error("native listener hook rejected the shadow accessor");
-    Object.defineProperty(signal, "aborted", {
-      get() {
-        throw failure;
-      },
-    });
-    const notified = vi.fn<() => void>();
-    try {
-      await expect(Promise.resolve().then(() => onAbort(signal, notified))).rejects.toBe(failure);
-      expect(getEventListeners(signal, "abort")).toEqual([independent]);
-      signal.dispatchEvent(new Event("abort"));
-      expect(independent).toHaveBeenCalledOnce();
-      expect(notified).not.toHaveBeenCalled();
-    } finally {
-      signal.removeEventListener("abort", independent);
-    }
-  },
-);

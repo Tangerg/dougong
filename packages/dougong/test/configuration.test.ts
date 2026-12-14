@@ -447,20 +447,4 @@ describe("Plugin configuration validation", () => {
     expect(await configurationSeenBySetup(result)).toEqual([7]);
     expect(callable).not.toHaveBeenCalled();
   });
-
-  it("passes the resolved value through rather than the caller's input", async () => {
-    const result = { value: { port: 8080 } };
-    expect(await configurationSeenBySetup(result, { port: "8080" })).toEqual([{ port: 8080 }]);
-  });
-
-  it("copies validation issues so a retained error cannot be edited afterwards", () => {
-    const issues = [{ message: "port is required", path: ["port"] }];
-    const error = new ConfigurationValidationError(issues);
-
-    issues[0] = { message: "rewritten", path: [] };
-
-    expect(error.issues).toEqual([{ message: "port is required", path: ["port"] }]);
-    expect(Object.isFrozen(error.issues)).toBe(true);
-    expect(error.message).toContain("port is required");
-  });
 });

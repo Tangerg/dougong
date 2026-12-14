@@ -12,25 +12,47 @@ import {
 
 import { emptyPlugin, fixture, select } from "./fixtures";
 
-describe("manifest declarations", () => {
-  it("rejects declarations that are not plain records with the manifest code", () => {
-    for (const input of [
-      null,
-      [],
-      new Map(),
-      { name: "invalid", version: "1.0.0", dependencies: null },
-    ])
-      expect(() => defineManifest(input as never)).toThrow(
-        expect.objectContaining({ code: "MANIFEST_INVALID" }),
-      );
-  });
+const NON_CONCRETE_VERSIONS = ["1", "1.2", "1.2.x", "*", "01.2.3", " 1.2.3", "1.2.3 "];
+const INVALID_RANGES = ["broken", "0.0.0 || broken", "^1.0.0 || >=2.0.0 broken", "1.x.2", "1.*.2"];
+const UNENCODABLE = "part-\ud800";
+const declared = (fields: object) => ({ name: "root", version: "1.0.0", ...fields });
+const inherited = (): string[] => Object.setPrototypeOf(Array(1), ["inherited"]);
 
-  it.each([
-    ["an array", ["^1.0.0"]],
-    ["a Map", new Map([["dependency", "^1.0.0"]])],
-  ])("rejects a dependency declaration supplied as %s", (_kind, dependencies) => {
-    expect(() => defineManifest({ name: "root", version: "1.0.0", dependencies } as never)).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID" }),
+describe("manifest declarations", () => {
+  it.each<[string, unknown, string?]>([
+    ["null", null],
+    ["an array", []],
+    ["a Map", new Map()],
+    ["null dependencies", declared({ dependencies: null })],
+    ["array dependencies", declared({ dependencies: ["^1.0.0"] })],
+    ["Map dependencies", declared({ dependencies: new Map([["dependency", "^1.0.0"]]) })],
+    ["an undeclared field", declared({ extra: true })],
+    ...["", " name", "name ", UNENCODABLE].map((name): [string, unknown] => [
+      `name ${JSON.stringify(name)}`,
+      declared({ name }),
+    ]),
+    ["an unencodable dependency", declared({ dependencies: { [UNENCODABLE]: "*" } })],
+    ...NON_CONCRETE_VERSIONS.map((version): [string, unknown] => [
+      `version ${JSON.stringify(version)}`,
+      declared({ version }),
+    ]),
+    ...INVALID_RANGES.flatMap((range): [string, unknown][] => [
+      [`apiVersion ${JSON.stringify(range)}`, declared({ apiVersion: range })],
+      [
+        `dependency range ${JSON.stringify(range)}`,
+        declared({ dependencies: { dependency: range } }),
+      ],
+    ]),
+    ...(["activation", "permissions"] as const).flatMap((field): [string, unknown, string?][] => [
+      [`duplicate ${field}`, declared({ [field]: ["same", "same"] }), `${field}[1]`],
+      [`inherited ${field} entries`, declared({ [field]: inherited() })],
+    ]),
+  ])("rejects %s with the manifest code", (_label, input, message = "") => {
+    expect(() => defineManifest(input as never)).toThrow(
+      expect.objectContaining({
+        code: "MANIFEST_INVALID",
+        message: expect.stringContaining(message),
+      }),
     );
   });
 
@@ -57,6 +79,7 @@ describe("manifest declarations", () => {
     expect(Object.isFrozen(manifest)).toBe(true);
     expect(Object.isFrozen(manifest.activation)).toBe(true);
     expect(Object.isFrozen(manifest.dependencies)).toBe(true);
+    expect(defineManifest({ name: "defaults", version: "1.0.0" }).activation).toEqual(["startup"]);
   });
 
   it("validates a frozen foreign declaration on each submission", () => {
@@ -74,64 +97,16 @@ describe("manifest declarations", () => {
     );
   });
 
-  it("normalizes defaults without accepting undeclared fields", () => {
-    expect(defineManifest({ name: "defaults", version: "1.0.0" }).activation).toEqual(["startup"]);
-    expect(() =>
-      defineManifest({ name: "defaults", version: "1.0.0", extra: true } as never),
-    ).toThrow(expect.objectContaining({ code: "MANIFEST_INVALID" }));
-  });
-
-  it.each(["", " name", "name "])("rejects malformed identifiers %j", (name) => {
-    expect(() => defineManifest({ name, version: "1.0.0" })).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID" }),
-    );
-  });
-
-  it.each(["1", "1.2", "1.2.x", "*", "01.2.3", " 1.2.3", "1.2.3 "])(
-    "rejects non-concrete release versions %j",
-    (version) => {
-      expect(() => defineManifest({ name: "version", version })).toThrow(
-        expect.objectContaining({ code: "MANIFEST_INVALID" }),
-      );
-      expect(() =>
-        createPlatform({
-          id: "version",
-          host: createHost(),
-          apiVersion: version,
-          load: memoryLoader([]),
-        }),
-      ).toThrow("semantic version");
-    },
-  );
-
-  it.each(["broken", "0.0.0 || broken", "^1.0.0 || >=2.0.0 broken", "1.x.2", "1.*.2"])(
-    "checks every semver branch %j",
-    (range) => {
-      expect(() => defineManifest({ name: "range", version: "1.0.0", apiVersion: range })).toThrow(
-        expect.objectContaining({ code: "MANIFEST_INVALID" }),
-      );
-      expect(() =>
-        defineManifest({ name: "range", version: "1.0.0", dependencies: { dependency: range } }),
-      ).toThrow(expect.objectContaining({ code: "MANIFEST_INVALID" }));
-    },
-  );
-
-  it.each(["activation", "permissions"] as const)("rejects duplicate %s entries", (field) => {
-    expect(() =>
-      defineManifest({ name: "duplicate", version: "1.0.0", [field]: ["same", "same"] }),
-    ).toThrow(
-      expect.objectContaining({
-        code: "MANIFEST_INVALID",
-        message: expect.stringContaining(`${field}[1]`),
-      }),
-    );
-  });
-
-  it.each(["activation", "permissions"] as const)("requires own entries in %s", (field) => {
-    const entries: string[] = Object.setPrototypeOf(Array(1), ["inherited"]);
-    expect(() => defineManifest({ name: "sparse", version: "1.0.0", [field]: entries })).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID" }),
-    );
+  it("rejects a Platform without a concrete API version or an encodable identity", () => {
+    const options = (id: string, apiVersion: string) => ({
+      id,
+      host: createHost(),
+      apiVersion,
+      load: memoryLoader([]),
+    });
+    for (const version of NON_CONCRETE_VERSIONS)
+      expect(() => createPlatform(options("version", version))).toThrow("semantic version");
+    expect(() => createPlatform(options(UNENCODABLE, "1.0.0"))).toThrow(TypeError);
   });
 
   it("preserves the cause when a declared permission cannot be read", () => {
@@ -215,24 +190,6 @@ describe("loaders and permission policy", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(load(source, controller.signal)).rejects.toBe(controller.signal.reason);
-  });
-
-  it("rejects identities that cannot be encoded in an Installation ID at declaration", () => {
-    const invalid = "part-\ud800";
-    expect(() => defineManifest({ name: invalid, version: "1.0.0" })).toThrow(
-      expect.objectContaining({ code: "MANIFEST_INVALID" }),
-    );
-    expect(() =>
-      defineManifest({ name: "root", version: "1.0.0", dependencies: { [invalid]: "*" } }),
-    ).toThrow(expect.objectContaining({ code: "MANIFEST_INVALID" }));
-    expect(() =>
-      createPlatform({
-        id: invalid,
-        host: createHost(),
-        apiVersion: "1.0.0",
-        load: memoryLoader([]),
-      }),
-    ).toThrow(TypeError);
   });
 
   it("rejects a mutable URL without executing a supplied coercion method", async () => {

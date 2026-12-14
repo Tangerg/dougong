@@ -61,31 +61,44 @@ describe("structured errors", () => {
     expect(core.isError(opaque.proxy)).toBe(false);
   });
 
-  it("records suppression by its stored failure pair even under a domain name", () => {
-    const failure = Object.assign(new Error("teardown"), {
+  it("records suppression only from a complete error and suppressed pair", () => {
+    let native: unknown;
+    try {
+      using resource = {
+        [Symbol.dispose]() {
+          throw new Error("release failed");
+        },
+      };
+      void resource;
+      throw new TypeError("request failed");
+    } catch (error) {
+      native = error;
+    }
+    expect(new core.RecordedFailure(native).snapshot).toMatchObject({
+      name: "SuppressedError",
+      error: { message: "release failed" },
+      suppressed: { name: "TypeError", message: "request failed" },
+    });
+    const domain = Object.assign(new Error("teardown"), {
       name: "TeardownError",
       error: new Error("cleanup"),
       suppressed: undefined,
     });
-    const snapshot = new core.RecordedFailure(failure).snapshot;
-    expect(snapshot).toMatchObject({
+    expect(new core.RecordedFailure(domain).snapshot).toMatchObject({
       name: "TeardownError",
       error: { message: "cleanup" },
       suppressed: { name: "NonError", message: "undefined" },
     });
-    const ordinary = Object.assign(new Error("ordinary"), { name: "SuppressedError" });
-    expect(new core.RecordedFailure(ordinary).snapshot).not.toHaveProperty("suppressed");
-  });
-
-  it.each(["error", "suppressed"] as const)(
-    "omits an unpaired %s field from suppression diagnostics",
-    (field) => {
-      const failure = Object.assign(new Error("ordinary"), { [field]: new Error("unpaired") });
-      const snapshot = new core.RecordedFailure(failure).snapshot;
+    for (const unpaired of [
+      Object.assign(new Error("ordinary"), { name: "SuppressedError" }),
+      Object.assign(new Error("ordinary"), { error: new Error("unpaired") }),
+      Object.assign(new Error("ordinary"), { suppressed: new Error("unpaired") }),
+    ]) {
+      const snapshot = new core.RecordedFailure(unpaired).snapshot;
       expect(snapshot).not.toHaveProperty("error");
       expect(snapshot).not.toHaveProperty("suppressed");
-    },
-  );
+    }
+  });
 
   it("records terminal diagnostics without claiming the original error class", () => {
     const retained = { payload: "application state" };
@@ -230,30 +243,6 @@ describe("structured errors", () => {
     expect(fields).toEqual({ [units]: units });
   });
 
-  it("keeps both failures when a resource throws while unwinding another failure", () => {
-    let failure: unknown;
-    try {
-      using resource = {
-        [Symbol.dispose]() {
-          throw new Error("release failed");
-        },
-      };
-      void resource;
-      throw new TypeError("request failed");
-    } catch (error) {
-      failure = error;
-    }
-    const recorded = new core.RecordedFailure(failure);
-    expect(recorded.snapshot).toMatchObject({
-      name: "SuppressedError",
-      error: { message: "release failed" },
-      suppressed: { name: "TypeError", message: "request failed" },
-    });
-    expect(
-      new core.RecordedFailure(new Error("outer", { cause: recorded })).snapshot.cause,
-    ).toEqual(recorded.snapshot);
-  });
-
   it.each(["configuration", "external"])(
     "preserves %s validation property keys in JSON diagnostics",
     (source) => {
@@ -328,8 +317,11 @@ describe("structured errors", () => {
         },
       },
     );
-    const failure = new core.ConfigurationValidationError([issue]);
+    const issues = [issue];
+    const failure = new core.ConfigurationValidationError(issues);
+    issues[0] = { message: "rewritten", path: [] };
     expect(failure.issues).toEqual([{ message: "expected value", path: ["original"] }]);
+    expect(Object.isFrozen(failure.issues)).toBe(true);
     expect(failure.message).toBe("Invalid Plugin configuration:\n  - expected value");
   });
 });

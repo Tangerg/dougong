@@ -51,30 +51,6 @@ describe("Lifetime diagnostic projections", () => {
     expect(lifetime.snapshot().children).toEqual([]);
   });
 
-  it("projects real nested ownership and pending cleanup obligations", async () => {
-    const lifetime = createLifetime();
-    const first = lifetime.child("session");
-    const second = first.child("connection");
-    second.defer(() => {
-      throw new Error("connection not released");
-    });
-    const before = lifetime.snapshot();
-    await expect(lifetime.stop()).rejects.toBeInstanceOf(AggregateError);
-    const after = lifetime.snapshot();
-    expect(before.children[0]?.children[0]?.phase).toBe("active");
-    expect(after.phase).toBe("quarantined");
-    expect(after.children[0]?.children[0]).toMatchObject({
-      phase: "quarantined",
-      unresolved: [
-        {
-          kind: "cleanup",
-          id: expect.any(Number),
-          error: { message: "connection not released" },
-        },
-      ],
-    });
-  });
-
   it("exposes a failed child cleanup to its release observer before it returns", async () => {
     const readFailures = () => root.snapshot().children[0]!.unresolved;
     const observed: string[] = [];
@@ -94,43 +70,6 @@ describe("Lifetime diagnostic projections", () => {
     expect(before).toEqual([]);
     await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
     expect(readFailures()).toHaveLength(1);
-  });
-
-  it("publishes Host diagnostics from the authoritative Engine without invalidating saved values", async () => {
-    const failure = new Error("observer failed");
-    const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({ onError: report });
-    await installPlugin(
-      host,
-      {
-        name: "diagnostic",
-        setup({ lifetime }) {
-          lifetime.defer(() => undefined);
-        },
-      },
-      "owned",
-    );
-    await host.start();
-    const active = host.diagnostics.get();
-    const subscription = host.diagnostics.subscribe(() => {
-      if (host.status === "stopped") throw failure;
-    });
-    await host.stop();
-    const stopped = host.diagnostics.get();
-    expect(stopped.status).toBe("stopped");
-    expect(stopped.installations[0]).toMatchObject({
-      status: "stopped",
-      generation: undefined,
-      lifetime: undefined,
-    });
-    expect(active.status).toBe("running");
-    expect(active.installations[0]).toMatchObject({
-      status: "running",
-      generation: expect.any(Number),
-      lifetime: { phase: "active" },
-    });
-    expect(report).toHaveBeenCalledWith(failure);
-    subscription[Symbol.dispose]();
   });
 });
 

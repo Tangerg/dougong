@@ -25,78 +25,6 @@ const provider = (number: number) =>
     }),
   });
 
-it("reports the exact declarations and provider identities for each change kind", async () => {
-  await using host = createHost();
-  await installPlugin(host, {
-    name: "consumer",
-    requires: { value: optional(value) },
-    setup() {},
-  });
-  await host.start();
-  const install = host.change();
-  const installation = install.install("provider", { plugin: provider(1) });
-  const installing = await host.plan(install);
-  expect(installing.report.operations).toEqual([
-    {
-      kind: "install",
-      id: "provider",
-      before: undefined,
-      after: { plugin: providerContracts, origin: undefined },
-    },
-  ]);
-  expect(installing.report.impact).toEqual([
-    { installation: "provider", kind: "installed" },
-    {
-      installation: "consumer",
-      kind: "providerChanged",
-      services: [{ contract: value.id, provider: "provider" }],
-    },
-  ]);
-  await host.apply(installing);
-
-  const update = host.change();
-  update.replace(installation, { plugin: provider(2), origin: { revision: "next" } });
-  const updating = await host.plan(update);
-  expect(updating.report.operations).toEqual([
-    {
-      kind: "replace",
-      id: "provider",
-      before: { plugin: providerContracts, origin: undefined },
-      after: { plugin: providerContracts, origin: { revision: "next" } },
-    },
-  ]);
-  expect(updating.report.impact).toEqual([
-    { installation: "provider", kind: "updated" },
-    {
-      installation: "consumer",
-      kind: "providerChanged",
-      services: [{ contract: value.id, previousProvider: "provider", provider: "provider" }],
-    },
-  ]);
-  await host.apply(updating);
-
-  const remove = host.change();
-  remove.remove(installation);
-  const removing = await host.plan(remove);
-  expect(removing.report.operations).toEqual([
-    {
-      kind: "remove",
-      id: "provider",
-      before: { plugin: providerContracts, origin: { revision: "next" } },
-      after: undefined,
-    },
-  ]);
-  expect(removing.report.impact).toEqual([
-    { installation: "provider", kind: "removed" },
-    {
-      installation: "consumer",
-      kind: "providerChanged",
-      services: [{ contract: value.id, previousProvider: "provider" }],
-    },
-  ]);
-  await host.apply(removing);
-});
-
 it("keeps bindings across configuration revisions while restarting the bound consumer", async () => {
   await using host = createHost();
   const initial = host.change();
@@ -197,29 +125,44 @@ it("reports both changed Services on the one Installation that restarts", async 
   ]);
 });
 
-it("explains declaration origins, both binding states and publication order without configuration values", async () => {
-  const consumer = definePlugin({
+it("explains each change kind through origins, bindings, impact and order without configuration values", async () => {
+  await using host = createHost();
+  await installPlugin(host, {
     name: "consumer",
     requires: { value: optional(value) },
     setup() {},
   });
-  await using host = createHost();
-  const initial = host.change();
-  initial.install("provider", {
+  await host.start();
+  const install = host.change();
+  const installation = install.install("provider", {
     plugin: provider(1),
     configuration: { secret: "not-public" },
     origin: { revision: "one" },
   });
-  initial.install("consumer", { plugin: consumer });
-  await host.apply(await host.plan(initial));
-  await host.start();
+  const installing = await host.plan(install);
+  expect(installing.report.operations).toEqual([
+    {
+      kind: "install",
+      id: "provider",
+      before: undefined,
+      after: { plugin: providerContracts, origin: { revision: "one" } },
+    },
+  ]);
+  expect(installing.report.impact).toEqual([
+    { installation: "provider", kind: "installed" },
+    {
+      installation: "consumer",
+      kind: "providerChanged",
+      services: [{ contract: value.id, provider: "provider" }],
+    },
+  ]);
+  expect(JSON.stringify(installing.report)).not.toContain("not-public");
+  await host.apply(installing);
+
   const update = host.change();
-  update.replace(host.installation("provider")!, {
-    plugin: provider(2),
-    origin: { revision: "two" },
-  });
-  const plan = await host.plan(update);
-  expect(plan.report.operations).toEqual([
+  update.replace(installation, { plugin: provider(2), origin: { revision: "two" } });
+  const updating = await host.plan(update);
+  expect(updating.report.operations).toEqual([
     {
       kind: "replace",
       id: "provider",
@@ -227,35 +170,51 @@ it("explains declaration origins, both binding states and publication order with
       after: { plugin: providerContracts, origin: { revision: "two" } },
     },
   ]);
-  expect(plan.report.bindings.before).toEqual(plan.report.bindings.after);
-  expect(plan.report.stopOrder).toEqual(["consumer", "provider"]);
-  expect(plan.report.candidates.action).toBe("prepare");
-  expect(plan.report.candidates.installations).toEqual([
-    { id: "provider", origin: { revision: "two" } },
-    { id: "consumer", origin: undefined },
+  expect(updating.report.impact).toEqual([
+    { installation: "provider", kind: "updated" },
+    {
+      installation: "consumer",
+      kind: "providerChanged",
+      services: [{ contract: value.id, previousProvider: "provider", provider: "provider" }],
+    },
   ]);
-  expect(JSON.stringify(plan.report)).not.toContain("not-public");
-  await host.apply(plan);
+  expect(updating.report.bindings.before).toEqual(updating.report.bindings.after);
+  expect(updating.report.stopOrder).toEqual(["consumer", "provider"]);
+  expect(updating.report.candidates).toMatchObject({
+    action: "prepare",
+    installations: [
+      { id: "provider", origin: { revision: "two" } },
+      { id: "consumer", origin: undefined },
+    ],
+  });
+  await host.apply(updating);
 
   const remove = host.change();
-  remove.remove(host.installation("provider")!);
-  const removal = await host.plan(remove);
-  expect(removal.report.bindings.before).toEqual([
+  remove.remove(installation);
+  const removing = await host.plan(remove);
+  expect(removing.report.operations).toEqual([
+    {
+      kind: "remove",
+      id: "provider",
+      before: { plugin: providerContracts, origin: { revision: "two" } },
+      after: undefined,
+    },
+  ]);
+  expect(removing.report.bindings.before).toEqual([
     { installation: "consumer", contract: value.id, optional: true, provider: "provider" },
   ]);
-  expect(removal.report.bindings.after).toEqual([
+  expect(removing.report.bindings.after).toEqual([
     { installation: "consumer", contract: value.id, optional: true, provider: undefined },
   ]);
-  expect(removal.report.impact).toContainEqual({
-    installation: "consumer",
-    kind: "providerChanged",
-    services: [{ contract: value.id, previousProvider: "provider" }],
-  });
-  expect(removal.report.operations[0]).toMatchObject({
-    before: { origin: { revision: "two" } },
-    after: undefined,
-  });
-  await host.apply(removal);
+  expect(removing.report.impact).toEqual([
+    { installation: "provider", kind: "removed" },
+    {
+      installation: "consumer",
+      kind: "providerChanged",
+      services: [{ contract: value.id, previousProvider: "provider" }],
+    },
+  ]);
+  await host.apply(removing);
 });
 
 it("uses the same bindings to explain, inject and retire a consumer with several aliases", async () => {

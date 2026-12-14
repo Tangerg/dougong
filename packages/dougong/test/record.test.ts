@@ -3,17 +3,11 @@ import { describe, expect, it } from "vitest";
 import { capturePlainRecord } from "../src/advanced";
 
 describe("capturePlainRecord", () => {
-  it("uses TypeError for ordinary caller mistakes", () => {
-    expect(() => capturePlainRecord([], "Options")).toThrowError(
-      new TypeError("Options must be a plain record"),
-    );
-  });
-
   it("accepts plain records from another realm and rejects other objects", () => {
     const foreign = runInNewContext("({ name: 'foreign' })") as object;
     expect(capturePlainRecord(foreign, "Options")).toEqual({ name: "foreign" });
     expect(capturePlainRecord(Object.create(null), "Options")).toEqual({});
-    for (const value of [new (class Options {})(), new Date(0), new Map(), null, "text"]) {
+    for (const value of [[], new (class Options {})(), new Date(0), new Map(), null, "text"]) {
       expect(() => capturePlainRecord(value, "Options")).toThrow(
         new TypeError("Options must be a plain record"),
       );

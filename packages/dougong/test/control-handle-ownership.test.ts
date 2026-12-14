@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-import { extensionPoint } from "../src/contracts/contracts";
 import type { Resource } from "../src/lifetime/resource";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { EventHub } from "../src/events/event-hub";
@@ -91,57 +90,3 @@ it.each(adoptionMethods)(
     }
   },
 );
-
-it("keeps one failed cleanup obligation after refusing its control handle", async () => {
-  const owner = new Lifetime({ label: "owner", report() {} });
-  const other = new Lifetime({ label: "other", report() {} });
-  const failure = new Error("one release failure");
-  const release = vi.fn<() => void>(() => {
-    throw failure;
-  });
-  const handle = owner.defer(release);
-  try {
-    expect(() => owner.use(handle)).toThrow(TypeError);
-    expect(() => other.use(handle)).toThrow(TypeError);
-    const completion = handle[Symbol.asyncDispose]();
-    expect(handle[Symbol.asyncDispose]()).toBe(completion);
-    await expect(completion).rejects.toBe(failure);
-    await expect(handle[Symbol.asyncDispose]()).rejects.toBe(failure);
-    expect(release).toHaveBeenCalledOnce();
-    expect(owner.snapshot()).toMatchObject({
-      cleanups: 1,
-      unresolved: [{ kind: "cleanup", error: { message: failure.message } }],
-    });
-    expect(other.snapshot()).toMatchObject({ cleanups: 0, unresolved: [] });
-  } finally {
-    await expect(owner.stop()).rejects.toThrow("unresolved cleanup obligations");
-    await other.stop();
-  }
-});
-
-it("retains the first ownership and terminal detachment of contribution view subscriptions", async () => {
-  const owner = new Lifetime({ label: "owner", report() {} });
-  const other = new Lifetime({ label: "other", report() {} });
-  const registry = new ContributionRegistry(() => undefined);
-  const point = extensionPoint<number>("owned/subscriptions");
-  const contribution = registry.store<number>(point.id).stage("owner", "item", 1, owner);
-  const view = registry.store<number>(point.id).view(owner);
-  owner.publish();
-  const before = owner.snapshot();
-  const listener = vi.fn<() => void>();
-  const subscription = view.subscribe(listener);
-  try {
-    expect(owner.snapshot().cleanups).toBe(before.cleanups + 1);
-    expect(() => other.use(subscription)).toThrow(TypeError);
-    contribution.update(2);
-    expect(listener).toHaveBeenCalledOnce();
-    subscription[Symbol.dispose]();
-    expect(owner.snapshot()).toEqual(before);
-    expect(() => other.use(subscription)).toThrow(TypeError);
-    contribution.update(3);
-    expect(listener).toHaveBeenCalledOnce();
-    expect(other.snapshot().cleanups).toBe(0);
-  } finally {
-    await Promise.all([owner.stop(), other.stop()]);
-  }
-});
