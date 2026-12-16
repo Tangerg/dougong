@@ -3,40 +3,77 @@ import { disposeSymbol } from "./disposal-runtime.js";
 import { combineFailures } from "./failures.js";
 
 interface SubscriptionBinding {
-  readonly members: Set<NotificationSubscription>;
-  readonly pending: Set<NotificationSubscription>;
+  readonly group: Subscribers;
   readonly listener: () => void;
-  readonly onEmpty: (() => void) | undefined;
 }
 
-export class NotificationSubscription {
+class Subscription {
   #binding: SubscriptionBinding | undefined;
 
   constructor(binding: SubscriptionBinding) {
     this.#binding = binding;
   }
 
-  enqueue() {
-    this.#binding!.pending.add(this);
-  }
-
   notify() {
-    const { listener } = this.#binding!;
-    listener();
+    const { group, listener } = this.#binding!;
+    group.deliver(listener);
   }
 
   close() {
     const binding = this.#binding;
-    if (!binding) return;
     this.#binding = undefined;
-    binding.members.delete(this);
-    binding.pending.delete(this);
-    if (!binding.members.size) binding.onEmpty?.();
+    binding?.group.remove(this);
+  }
+}
+
+class Subscribers {
+  #members: Set<Subscription> | undefined;
+  readonly #pending: Set<Subscription>;
+  readonly #onEmpty: (() => void) | undefined;
+  #allQueued = false;
+
+  constructor(pending: Set<Subscription>, onEmpty?: () => void) {
+    this.#pending = pending;
+    this.#onEmpty = onEmpty;
+  }
+
+  get members(): ReadonlySet<Subscription> | undefined {
+    return this.#members;
+  }
+
+  subscribe(listener: () => void): Disposable {
+    const subscription = new Subscription({ group: this, listener });
+    (this.#members ??= new Set()).add(subscription);
+    this.#allQueued = false;
+    return Object.freeze({ [disposeSymbol]: () => subscription.close() });
+  }
+
+  // Entries stay ordered by their first invalidation, including subscriptions added mid-batch.
+  // Only joining or beginning delivery can leave a live member outside the pending set.
+  enqueue() {
+    if (this.#allQueued || !this.#members) return;
+    for (const subscription of this.#members) this.#pending.add(subscription);
+    this.#allQueued = true;
+  }
+
+  deliver(listener: () => void) {
+    this.#allQueued = false;
+    listener();
+  }
+
+  remove(subscription: Subscription) {
+    const members = this.#members!;
+    members.delete(subscription);
+    this.#pending.delete(subscription);
+    if (!members.size) {
+      this.#members = undefined;
+      this.#onEmpty?.();
+    }
   }
 }
 
 export class NotificationQueue {
-  readonly #pending = new Set<NotificationSubscription>();
+  readonly #pending = new Set<Subscription>();
   readonly #label: string;
   #depth = 0;
 
@@ -44,25 +81,12 @@ export class NotificationQueue {
     this.#label = label;
   }
 
-  subscribe(
-    members: Set<NotificationSubscription>,
-    listener: () => void,
-    onEmpty?: () => void,
-  ): Disposable {
-    const subscription = new NotificationSubscription({
-      members,
-      pending: this.#pending,
-      listener,
-      onEmpty,
-    });
-    members.add(subscription);
-    return Object.freeze({ [disposeSymbol]: () => subscription.close() });
+  subscribers(onEmpty?: () => void) {
+    return new Subscribers(this.#pending, onEmpty);
   }
 
-  // A nested flush leaves delivery to the outer drain. Dependents can advance once it completes.
-  flush(): boolean {
-    if (this.#depth) return false;
-    if (!this.#pending.size) return true;
+  flush() {
+    if (this.#depth || !this.#pending.size) return;
     this.#depth++;
     const errors: unknown[] = [];
     try {
@@ -79,7 +103,6 @@ export class NotificationQueue {
       this.#depth--;
     }
     if (errors.length) throw combineFailures(errors, `${this.#label} subscribers failed`);
-    return true;
   }
 
   batch<T>(operation: () => SynchronousResult<T>): T {

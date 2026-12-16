@@ -64,6 +64,25 @@ describe("signal", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it("orders subscriptions joining a batch by their first subsequent write", () => {
+    const left = signal(0);
+    const right = signal(0);
+    const order: string[] = [];
+    left.subscribe(() => order.push("first"));
+    right.subscribe(() => order.push("right"));
+    batch(() => {
+      left.set(1);
+      right.set(1);
+      left.subscribe(() => order.push("second"));
+      left.set(2);
+      left.set(3);
+      left.subscribe(() => order.push("last"));
+    });
+    expect(order).toEqual(["first", "right", "second"]);
+    left.set(4);
+    expect(order.slice(3)).toEqual(["first", "second", "last"]);
+  });
+
   it.each(["signal", "computed"] as const)(
     "withdraws only the queued %s subscription when a listener resubscribes inside a batch",
     (kind) => {
@@ -330,6 +349,27 @@ it.each([false, true])(
     expect(trace).toEqual(["source:enter", "source:leave", "target"]);
   },
 );
+
+it("invalidates a branch read midway through interleaved writes while its sibling stays dirty", () => {
+  const input = signal(0);
+  const other = signal(0);
+  const first = computed(() => input.get() + other.get());
+  const second = computed(() => input.get() * 2);
+  const results: number[] = [];
+  using _first = first.subscribe(() => results.push(first.get()));
+  using _second = second.subscribe(() => results.push(second.get()));
+  batch(() => {
+    input.set(1);
+    input.set(2);
+    other.set(4);
+    expect(first.get()).toBe(6);
+    input.set(3);
+    input.set(5);
+  });
+  expect(results).toEqual([9, 10]);
+  input.set(6);
+  expect(results).toEqual([9, 10, 10, 12]);
+});
 
 it("requeues an already notified subscriber behind those still waiting", () => {
   const source = signal(0);

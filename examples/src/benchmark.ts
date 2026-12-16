@@ -53,10 +53,11 @@ console.log(
 const width = 500;
 const batches = 40;
 const writes = 500;
-const propagation = benchmarkBatchedWrites(width, batches, writes);
-console.log(
-  `${batches} batches of ${writes} writes to ${width} computed subscribers: ${propagation.toFixed(2)} ms`,
-);
+console.log(`${batches} batches of ${writes} writes to ${width} subscribers`);
+for (const topology of ["signal", "independent", "shared"] as const) {
+  const propagation = benchmarkBatchedWrites(topology, width, batches, writes);
+  console.log(`  ${topology}: ${propagation.toFixed(2)} ms`);
+}
 
 const entries = 6000;
 const updates = 12000;

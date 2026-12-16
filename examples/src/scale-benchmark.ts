@@ -212,13 +212,21 @@ export function benchmarkObservedReads(inputCount: number, readCount: number) {
   return elapsed;
 }
 
-export function benchmarkBatchedWrites(width: number, batches: number, writes: number) {
+export function benchmarkBatchedWrites(
+  topology: "signal" | "independent" | "shared",
+  width: number,
+  batches: number,
+  writes: number,
+) {
   const input = signal(0);
-  const shared = computed(() => input.get() * 2);
+  const shared = topology === "shared" ? computed(() => input.get() * 2) : undefined;
   let notifications = 0;
   let checksum = 0;
   const subscriptions = Array.from({ length: width }, (_, index) => {
-    const output = computed(() => shared.get() + index);
+    const output =
+      topology === "signal"
+        ? input
+        : computed(() => (shared ? shared.get() : input.get() * 2) + index);
     return output.subscribe(() => {
       notifications++;
       checksum += output.get();
@@ -233,7 +241,9 @@ export function benchmarkBatchedWrites(width: number, batches: number, writes: n
   const elapsed = performance.now() - started;
   for (const subscription of subscriptions) subscription[Symbol.dispose]();
   assert.equal(notifications, width * batches);
-  assert.equal(checksum, width * batches * (writes * (batches + 1) + (width - 1) / 2));
+  const meanInput = (writes * (batches + 1)) / 2;
+  const meanOutput = topology === "signal" ? meanInput : meanInput * 2 + (width - 1) / 2;
+  assert.equal(checksum, width * batches * meanOutput);
   return elapsed;
 }
 

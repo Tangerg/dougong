@@ -1,7 +1,7 @@
 import type { Readable } from "./readable.js";
 import { assertListener } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { NotificationQueue, type NotificationSubscription } from "./notification-queue.js";
+import { NotificationQueue } from "./notification-queue.js";
 
 declare const dougongSignal: unique symbol;
 
@@ -62,10 +62,10 @@ export function computed<T>(calculate: () => SynchronousResult<T>): ReadonlySign
 }
 
 class SignalNode<T> implements ReactiveNode {
-  readonly #subscribers = new Set<NotificationSubscription>();
+  readonly #subscribers = observers.subscribers();
   readonly dependents = new Set<ComputedNode<unknown>>();
   #value: T;
-  #version = 0;
+  #version: number | undefined;
   readonly view: Signal<T>;
 
   constructor(initialValue: T) {
@@ -76,13 +76,14 @@ class SignalNode<T> implements ReactiveNode {
         return this.#value;
       },
       set: (value: T) => this.#set(value),
-      subscribe: (listener: Listener) =>
-        observers.subscribe(this.#subscribers, captureListener(listener)),
+      subscribe: (listener: Listener) => this.#subscribers.subscribe(captureListener(listener)),
     } satisfies Omit<Signal<T>, typeof dougongSignal>) as Signal<T>;
   }
 
+  // Dependencies compare versions only within one source. Writes before its next
+  // dependency read share one invalidation, even when other signals change in between.
   get version() {
-    return this.#version;
+    return (this.#version ??= writeVersion);
   }
 
   #set(value: T) {
@@ -91,9 +92,11 @@ class SignalNode<T> implements ReactiveNode {
     }
     if (Object.is(this.#value, value)) return;
     this.#value = value;
-    this.#version = ++writeVersion;
-    for (const subscription of this.#subscribers) subscription.enqueue();
-    if (this.dependents.size) {
+    writeVersion++;
+    this.#subscribers.enqueue();
+    const tracked = this.#version !== undefined;
+    this.#version = undefined;
+    if (tracked && this.dependents.size) {
       const pending = [...this.dependents];
       for (const node of pending) node.invalidate(pending);
     }
@@ -115,7 +118,9 @@ export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {
 // Unobserved computed nodes are attached to no source, so live sources cannot retain unused derived values.
 class ComputedNode<T> implements ReactiveNode {
   readonly #calculate: () => T;
-  readonly #subscribers = new Set<NotificationSubscription>();
+  readonly #subscribers = observers.subscribers(() => {
+    if (!this.dependents.size) this.#observeSources(false);
+  });
   readonly dependents = new Set<ComputedNode<unknown>>();
   #dependencies: Dependency[] = [];
   #inputIndex = -1;
@@ -140,7 +145,7 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   get #observed() {
-    return this.#subscribers.size > 0 || this.dependents.size > 0;
+    return this.#subscribers.members !== undefined || this.dependents.size > 0;
   }
 
   get #current() {
@@ -224,26 +229,20 @@ class ComputedNode<T> implements ReactiveNode {
     if (!this.#observed) this.#observeSources(true);
     // A subscription can join midway through a batch, after a read of an intermediate result.
     let delivered = this.#result!;
-    return observers.subscribe(
-      this.#subscribers,
-      () => {
-        this.#refresh();
-        const next = this.#result!;
-        if (sameOutcome(delivered, next)) return;
-        delivered = next;
-        notify();
-      },
-      () => {
-        if (!this.#observed) this.#observeSources(false);
-      },
-    );
+    return this.#subscribers.subscribe(() => {
+      this.#refresh();
+      const next = this.#result!;
+      if (sameOutcome(delivered, next)) return;
+      delivered = next;
+      notify();
+    });
   }
 
   invalidate(pending: ComputedNode<unknown>[]) {
     // Until the next read, every downstream path is already dirty and queued for delivery.
     if (this.#checkedAt === undefined) return;
     this.#checkedAt = undefined;
-    for (const subscription of this.#subscribers) subscription.enqueue();
+    this.#subscribers.enqueue();
     for (const dependent of this.dependents) pending.push(dependent);
   }
 

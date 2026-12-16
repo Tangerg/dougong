@@ -1,9 +1,6 @@
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
-import {
-  NotificationQueue,
-  type NotificationSubscription,
-} from "../primitives/notification-queue.js";
+import { NotificationQueue } from "../primitives/notification-queue.js";
 import { RecordedFailure } from "../errors/recorded-failure.js";
 import type { Readable } from "../primitives/readable.js";
 
@@ -33,7 +30,7 @@ type SnapshotResult<T> =
   | { readonly version: undefined; readonly error: RecordedFailure };
 
 export class SnapshotPublisher<T> implements Disposable {
-  readonly #subscriptions = new Set<NotificationSubscription>();
+  readonly #subscriptions = snapshotNotifications.subscribers();
   #binding: SnapshotBinding<T> | undefined;
   #snapshot: SnapshotResult<T>;
   #version = 0;
@@ -57,7 +54,7 @@ export class SnapshotPublisher<T> implements Disposable {
   invalidate() {
     this.#requireActive();
     this.#version++;
-    for (const subscription of this.#subscriptions) subscription.enqueue();
+    this.#subscriptions.enqueue();
     snapshotNotifications.flush();
   }
 
@@ -72,7 +69,7 @@ export class SnapshotPublisher<T> implements Disposable {
       // Seal the final read before detaching so retained views cannot present stale data as success.
       this.#materialize(binding.read);
     } finally {
-      for (const subscription of this.#subscriptions) subscription.close();
+      for (const subscription of this.#subscriptions.members ?? []) subscription.close();
     }
   }
 
@@ -88,9 +85,7 @@ export class SnapshotPublisher<T> implements Disposable {
     if (typeof listener !== "function") throw new TypeError("Subscriber must be a function");
     const { report } = this.#requireActive();
 
-    return snapshotNotifications.subscribe(this.#subscriptions, () =>
-      notifySnapshotSubscriber(listener, report),
-    );
+    return this.#subscriptions.subscribe(() => notifySnapshotSubscriber(listener, report));
   }
 
   #materialize(read: SnapshotBinding<T>["read"]) {
