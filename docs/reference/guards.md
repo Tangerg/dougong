@@ -18,7 +18,7 @@
 - 修改 `shared/runtime-primitives` 后运行 `pnpm generate` 更新两个包内的副本，`pnpm check:generated` 检查副本是否最新。新增公开子入口时，同时在 `tsconfig.base.json` 的 `paths` 中登记它的源码入口。
 - Node 版本要求写在各 `package.json` 的 `engines` 中。浏览器基线是根 `package.json` 的 `browserslist`，库构建据此确定编译目标。调整支持范围时，一并更新 CI 测试矩阵和快速开始中的说明。
 - `pnpm check:architecture` 检查上述架构规则。[工程架构图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- `pnpm check:docs` 核对中英文参考页与公开导出、错误码。构建后，`pnpm check:consumer` 将 tarball 安装到隔离应用。纯 ES2022 契约分别按 NodeNext 与 Bundler 编译，再在缺少执行环境能力的进程中加载。完整应用分别用 DOM、WebWorker 和 Node 类型检查，并在 Node 中验证跨包协作及缺少原生释放符号时的行为。
+- `pnpm check:docs` 核对中英文参考页与公开导出、错误码。构建后，`pnpm check:consumer` 将 tarball 安装到隔离应用。纯 ES2022 契约分别按 NodeNext 与 Bundler 编译，再在缺少执行环境能力的进程中加载。完整应用分别按两种模块解析模式使用纯 ES 类型编译，并单独检查 DOM、WebWorker 和 Node 类型。隔离的 ES 环境直接加载安装后的 ESM 文件，另在 Node 中验证缺少原生释放符号时的行为。
 - `pnpm docs:build` 构建双语站点，检查文档链接，并确认 VitePress 配置中的导航恰好列出每一页一次。新增或删除页面时，一起更新两种语言的首页和导航。升级指南保留最近两个已发布版本的说明，历史版本通过 Git 标签查阅。[升级指南](../guide/upgrading.md)
 
 测试按包执行以下覆盖率下限。[测试准则](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)
