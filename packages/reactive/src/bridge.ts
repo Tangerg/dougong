@@ -96,7 +96,7 @@ class ReadableBridge<T> implements Disposable {
       const next = this.#reader.read(binding.source.get, () => this.#binding === binding);
       if (!next) return;
       const before = binding.projection.view.get();
-      if (!before) binding.projection.reset(next);
+      if (!before) binding.projection.publishNow(next);
       else binding.projection.set(sameOutcome(before, next) ? before : next);
     });
   }
@@ -121,7 +121,7 @@ class ReadableBridge<T> implements Disposable {
     this.#binding = undefined;
     const errors: unknown[] = [];
     try {
-      binding.projection.reset(undefined);
+      binding.projection.publishNow(undefined);
     } catch (error) {
       errors.push(error);
     }

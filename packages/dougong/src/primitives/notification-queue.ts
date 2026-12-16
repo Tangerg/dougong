@@ -75,35 +75,20 @@ class Subscribers {
   }
 }
 
-interface PendingChange {
-  commit(): void;
-}
-
 export class NotificationQueue {
   #first: Subscription | undefined;
   #last: Subscription | undefined;
   readonly #label: string;
-  #changes: PendingChange[] | undefined;
+  readonly #commit: (() => void) | undefined;
   #depth = 0;
 
-  constructor(label: string) {
+  constructor(label: string, commit?: () => void) {
+    this.#commit = commit;
     this.#label = label;
   }
 
   get batching() {
     return this.#depth !== 0;
-  }
-
-  // Each source stages itself once and owns its pending value. Committing can
-  // enqueue listeners but must never execute application code.
-  stage(change: PendingChange) {
-    (this.#changes ??= []).push(change);
-  }
-
-  #commit() {
-    const changes = this.#changes!;
-    this.#changes = undefined;
-    for (const change of changes) change.commit();
   }
 
   subscribers(onEmpty?: () => void) {
@@ -132,10 +117,13 @@ export class NotificationQueue {
   }
 
   flush() {
-    if (this.batching || !this.#first) return;
+    if (this.batching) return;
     this.#depth++;
     let errors: unknown[] | undefined;
     try {
+      // A calculation inside commit can itself enter a batch. Keep the
+      // boundary closed until every snapshot for this round is ready.
+      this.#commit?.();
       // A commit can enqueue another round. Finish the current snapshot first,
       // even if one of its subscribers failed.
       while (this.#first) {
@@ -146,7 +134,7 @@ export class NotificationQueue {
         } catch (error) {
           (errors ??= []).push(error);
         }
-        if (!this.#first && this.#changes) this.#commit();
+        if (!this.#first) this.#commit?.();
       }
     } finally {
       this.#depth--;
@@ -174,8 +162,6 @@ export class NotificationQueue {
 
   #finishBatch() {
     this.#depth--;
-    if (this.batching) return;
-    if (this.#changes) this.#commit();
     this.flush();
   }
 }

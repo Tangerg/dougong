@@ -371,6 +371,24 @@ describe("computed", () => {
     expect(tip.get()).toBe(depth + 2);
     expect(seen).toEqual([depth + 1]);
   });
+
+  it("settles a deep cached chain even when every level reads a changed input first", () => {
+    const [input, write] = signal(0);
+    const depth = 6000;
+    let tip = input;
+    for (let index = 0; index < depth; index++) {
+      const previous = tip;
+      tip = computed(() => input.get() + previous.get());
+      tip.get();
+    }
+    const seen: number[] = [];
+    const subscription = tip.subscribe(() => seen.push(tip.get()));
+    write(1);
+    subscription[Symbol.dispose]();
+    expect(seen).toEqual([depth + 1]);
+    write(2);
+    expect(tip.get()).toBe(2 * (depth + 1));
+  });
 });
 
 it("does not visit subscriptions created during the same publication", () => {
@@ -765,6 +783,56 @@ it("rechecks a cached branch that becomes cyclic during dependency validation", 
   expect(() => left.get()).toThrow("Circular computed signal");
   setLinkRight(false);
   expect(left.get()).toBe(2);
+});
+
+it.each([true, false])(
+  "drops a stale path before reversing dependencies (observed=%s)",
+  (observed) => {
+    const [reverse, flip] = signal(false);
+    const first: Signal<number> = computed(() => (reverse.get() ? second.get() : 0));
+    const second: Signal<number> = computed(() => (reverse.get() ? 1 : third.get()));
+    const third = computed(() => (reverse.get() ? first.get() : 2));
+    const values = [first, second, third];
+    const read = () => values.map((node) => node.get());
+    expect(read()).toEqual([0, 2, 2]);
+    const seen: number[][] = [];
+    const subscriptions = observed
+      ? values.map((node) => node.subscribe(() => seen.push(read())))
+      : [];
+    try {
+      flip(true);
+      expect(read()).toEqual([1, 1, 1]);
+      flip(false);
+      expect(read()).toEqual([0, 2, 2]);
+      expect(seen).toEqual(
+        observed ? [...Array(3).fill([1, 1, 1]), ...Array(3).fill([0, 2, 2])] : [],
+      );
+    } finally {
+      for (const subscription of subscriptions) subscription[Symbol.dispose]();
+    }
+  },
+);
+
+it("settles observed calculations before delivering source and derived notifications", () => {
+  const [source, write] = signal(0);
+  const [other, writeOther] = signal(0);
+  const trace: string[] = [];
+  const result = computed(() => {
+    trace.push("calculate");
+    return batch(() => source.get() + other.get());
+  });
+  using _result = result.subscribe(() => trace.push("derived"));
+  using _source = source.subscribe(() => {
+    trace.push("source");
+    expect(result.get()).toBe(3);
+  });
+  using _other = other.subscribe(() => trace.push("other"));
+  trace.length = 0;
+  batch(() => {
+    write(1);
+    writeOther(2);
+  });
+  expect(trace).toEqual(["calculate", "source", "other", "derived"]);
 });
 
 it("drops inputs from the branch that preceded a cached cycle", () => {

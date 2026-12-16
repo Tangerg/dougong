@@ -35,7 +35,7 @@ Subscribers in a round see the same committed signal values. Their writes commit
 
 A `computed` calculation can run repeatedly or never run. Keep it pure. Writing signals, subscribing, creating, refreshing or disposing a bridge, and starting an observation during calculation throw a `TypeError`. Subscribe outside the calculation and give the subscription to its owner, or use `observe` to manage resources for each value.
 
-An unobserved `computed` stays lazy. A subscribed one checks its result before delivery and notifies only when its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle. Use events to record individual actions.
+An unobserved `computed` stays lazy. Each round commits all source writes and settles the observed graph before delivering callbacks. Source notifications precede derived notifications. Each computed node propagates a change to its direct dependents and subscribers only if its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle. Use events to record individual actions.
 
 ## Bridges
 

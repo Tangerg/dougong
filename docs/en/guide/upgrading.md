@@ -2,6 +2,10 @@
 
 Upgrade the Dougong packages your application uses together, then run your application's type checks and integration tests.
 
+## After 0.22.0 (unreleased)
+
+Within a round all source notifications precede derived notifications. A source subscriber can still withdraw pending callbacks, but observed computations have already settled. If one operation needs several values, read them together in a single [computed signal](./reactive.md). Keep side effects in its subscriber.
+
 ## Released versions
 
 | Released version | Upgrading from the preceding release |

@@ -256,6 +256,25 @@ export function benchmarkConvergingBranches(width: number, writes: number) {
   return elapsed;
 }
 
+export function benchmarkStableProjection(width: number, writes: number) {
+  const [input, write] = signal(0);
+  const parity = computed(() => input.get() % 2);
+  let notifications = 0;
+  const subscriptions = Array.from({ length: width }, (_, index) =>
+    computed(() => parity.get() + index).subscribe(() => {
+      notifications++;
+    }),
+  );
+  const started = performance.now();
+  for (let step = 1; step <= writes; step++) write(step * 2);
+  const elapsed = performance.now() - started;
+  assert.equal(notifications, 0);
+  write(1);
+  assert.equal(notifications, width);
+  for (const subscription of subscriptions) subscription[Symbol.dispose]();
+  return elapsed;
+}
+
 export function benchmarkBatchedWrites(
   topology: "signal" | "independent" | "shared",
   width: number,

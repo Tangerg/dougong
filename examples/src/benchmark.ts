@@ -7,6 +7,7 @@ import {
   benchmarkRepeatedReads,
   benchmarkScale,
   benchmarkScopedListeners,
+  benchmarkStableProjection,
 } from "./scale-benchmark.ts";
 import { benchmarkStartup } from "./startup-benchmark.ts";
 
@@ -63,6 +64,13 @@ const changes = 10;
 const converging = benchmarkConvergingBranches(branches, changes);
 console.log(
   `${changes} writes through ${branches} branches shared by ${branches} outputs: ${converging.toFixed(2)} ms`,
+);
+
+const projections = 2000;
+const evenWrites = 300;
+const stable = benchmarkStableProjection(projections, evenWrites);
+console.log(
+  `${evenWrites} writes preserving parity for ${projections} derived subscribers: ${stable.toFixed(2)} ms`,
 );
 
 const width = 500;
