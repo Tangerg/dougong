@@ -3,7 +3,7 @@ import { disposeSymbol } from "./disposal-runtime.js";
 import { combineFailures } from "./failures.js";
 
 interface SubscriptionBinding {
-  readonly group: Subscribers;
+  readonly group: SubscriptionGroup;
   readonly listener: () => void;
 }
 
@@ -28,24 +28,26 @@ class Subscription {
   }
 }
 
-class Subscribers {
-  #members: Set<Subscription> | undefined;
+export interface Subscribers {
+  readonly members: Iterable<Pick<Subscription, "close">>;
+  subscribe(listener: () => void): Disposable;
+  enqueue(): void;
+}
+
+class SubscriptionGroup implements Subscribers {
+  readonly members = new Set<Subscription>();
   readonly #queue: NotificationQueue;
-  readonly #onEmpty: (() => void) | undefined;
+  readonly #onEmpty: () => void;
   #allQueued = false;
 
-  constructor(queue: NotificationQueue, onEmpty?: () => void) {
+  constructor(queue: NotificationQueue, onEmpty: () => void) {
     this.#queue = queue;
     this.#onEmpty = onEmpty;
   }
 
-  get members(): ReadonlySet<Pick<Subscription, "close">> | undefined {
-    return this.#members;
-  }
-
   subscribe(listener: () => void): Disposable {
     const subscription = new Subscription({ group: this, listener });
-    (this.#members ??= new Set()).add(subscription);
+    this.members.add(subscription);
     this.#allQueued = false;
     return Object.freeze({ [disposeSymbol]: () => subscription.close() });
   }
@@ -53,8 +55,8 @@ class Subscribers {
   // Entries stay ordered by their first invalidation, including subscriptions added mid-batch.
   // Only joining or beginning delivery can leave a live member outside the queue.
   enqueue() {
-    if (this.#allQueued || !this.#members) return;
-    for (const subscription of this.#members) this.#queue.enqueue(subscription);
+    if (this.#allQueued) return;
+    for (const subscription of this.members) this.#queue.enqueue(subscription);
     this.#allQueued = true;
   }
 
@@ -64,13 +66,9 @@ class Subscribers {
   }
 
   remove(subscription: Subscription) {
-    const members = this.#members!;
-    members.delete(subscription);
+    this.members.delete(subscription);
     this.#queue.remove(subscription);
-    if (!members.size) {
-      this.#members = undefined;
-      this.#onEmpty?.();
-    }
+    if (!this.members.size) this.#onEmpty();
   }
 }
 
@@ -90,8 +88,8 @@ export class NotificationQueue {
     return this.#depth !== 0;
   }
 
-  subscribers(onEmpty?: () => void) {
-    return new Subscribers(this, onEmpty);
+  subscribers(onEmpty: () => void): Subscribers {
+    return new SubscriptionGroup(this, onEmpty);
   }
 
   // A subscription belongs to one queue. Its position also tells us whether it

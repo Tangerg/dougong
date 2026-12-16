@@ -2,7 +2,7 @@ import type { Outcome } from "./source-reader.js";
 import type { Readable } from "./readable.js";
 import { assertListener } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { NotificationQueue } from "./notification-queue.js";
+import { NotificationQueue, type Subscribers } from "./notification-queue.js";
 
 declare const dougongSignal: unique symbol;
 
@@ -19,9 +19,10 @@ export function signalView<T>(view: Omit<Signal<T>, typeof dougongSignal>): Sign
 }
 
 type Listener = () => void;
+type Dependents = Set<ComputedNode<unknown>>;
 type ReactiveNode = {
   readonly version: number;
-  readonly dependents: Set<ComputedNode<unknown>>;
+  dependents: Dependents | undefined;
 };
 
 interface Dependency {
@@ -74,8 +75,8 @@ export function computed<T>(calculate: () => SynchronousResult<T>): Signal<T> {
 const noWrite = Symbol();
 
 export class SignalNode<T> implements ReactiveNode {
-  readonly #subscribers = observers.subscribers();
-  readonly dependents = new Set<ComputedNode<unknown>>();
+  #subscribers: Subscribers | undefined;
+  dependents: Dependents | undefined;
   #value: T;
   #staged: T | typeof noWrite = noWrite;
   #version = 0;
@@ -88,7 +89,13 @@ export class SignalNode<T> implements ReactiveNode {
         activeCalculation?.track(this);
         return this.#value;
       },
-      subscribe: (listener: Listener) => this.#subscribers.subscribe(captureListener(listener)),
+      subscribe: (listener: Listener) => {
+        const notify = captureListener(listener);
+        this.#subscribers ??= observers.subscribers(() => {
+          this.#subscribers = undefined;
+        });
+        return this.#subscribers.subscribe(notify);
+      },
     });
   }
 
@@ -123,9 +130,9 @@ export class SignalNode<T> implements ReactiveNode {
     if (Object.is(this.#value, value)) return false;
     this.#value = value;
     this.#version = ++writeVersion;
-    if (!this.#subscribers.members && !this.dependents.size) return false;
-    this.#subscribers.enqueue();
-    if (this.dependents.size) ComputedNode.invalidateFrom(this);
+    if (!this.#subscribers && !this.dependents) return false;
+    this.#subscribers?.enqueue();
+    if (this.dependents) ComputedNode.invalidate(this.dependents);
     return true;
   }
 }
@@ -140,12 +147,13 @@ export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {
 // Unobserved computed nodes are attached to no source, so live sources cannot retain unused derived values.
 class ComputedNode<T> implements ReactiveNode {
   readonly #calculate: () => T;
-  readonly #subscribers = observers.subscribers(() => {
-    if (!this.dependents.size) this.#observeSources(false);
-  });
-  readonly dependents = new Set<ComputedNode<unknown>>();
+  #subscribers: Subscribers | undefined;
+  dependents: Dependents | undefined;
   #dependencies: Dependency[] = [];
   #hasComputedInput = false;
+  // The first changed input schedules the node. If all inputs published,
+  // every cached child has already settled, even in a dense graph.
+  #changedInputs = 0;
   #inputIndex = -1;
   #caller: ComputedNode<unknown> | undefined;
   // The prefix contains this calculation's reads. An index into the same
@@ -153,8 +161,6 @@ class ComputedNode<T> implements ReactiveNode {
   #collecting = -1;
   #positions: Map<ReactiveNode, number> | undefined;
   #result: Outcome<T> | undefined;
-  // Undefined means a changed input requires evaluation. An older stamp
-  // means we can validate the cached edges before running user code.
   #checkedAt: number | undefined;
   #version = 0;
 
@@ -173,7 +179,7 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   get #observed() {
-    return this.#subscribers.members !== undefined || this.dependents.size > 0;
+    return this.#subscribers !== undefined || this.dependents !== undefined;
   }
 
   get #current() {
@@ -189,7 +195,7 @@ class ComputedNode<T> implements ReactiveNode {
     }
     // A cached edge can disappear or reverse. Only a second entry into
     // an executing calculation constitutes a cycle.
-    if (this.#inputIndex >= 0 || (this.#checkedAt === undefined && !this.#hasComputedInput)) {
+    if (!this.#result || this.#inputIndex >= 0 || this.#readyToRun) {
       this.#recalculate();
       return;
     }
@@ -204,7 +210,7 @@ class ComputedNode<T> implements ReactiveNode {
             next.#beginRead();
             continue;
           }
-          if (node.#checkedAt === undefined) node.#recalculate();
+          if (node.#changedInputs) node.#recalculate();
           else node.#checkedAt = writeVersion;
         }
         node.#inputIndex = -1;
@@ -215,19 +221,28 @@ class ComputedNode<T> implements ReactiveNode {
     }
   }
 
+  get #readyToRun() {
+    return (
+      this.#changedInputs > 0 &&
+      (!this.#hasComputedInput ||
+        this.#changedInputs === this.#dependencies.length ||
+        activeCalculation !== undefined)
+    );
+  }
+
   #nextInput(): ComputedNode<unknown> | undefined {
     // At the root, visit cached children bottom-up even if an early input
     // changed. Inside user code, only follow the still-valid prefix: an
     // abandoned branch may now depend on the running caller.
     while (this.#inputIndex < this.#dependencies.length) {
-      if (this.#checkedAt === undefined && (activeCalculation || !this.#hasComputedInput)) break;
+      if (this.#readyToRun) break;
       const { source, version } = this.#dependencies[this.#inputIndex]!;
       if (source instanceof ComputedNode && !source.#current) {
         if (source.#inputIndex < 0 && source.#collecting < 0) return source;
-        this.#checkedAt = undefined;
+        this.#changedInputs = 1;
         break;
       }
-      if (source.version !== version) this.#checkedAt = undefined;
+      if (!this.#changedInputs && source.version !== version) this.#changedInputs = 1;
       this.#inputIndex++;
     }
     return undefined;
@@ -275,14 +290,17 @@ class ComputedNode<T> implements ReactiveNode {
     this.#refresh();
     this.#readResult();
     if (!this.#observed) this.#observeSources(true);
+    this.#subscribers ??= observers.subscribers(() => {
+      this.#subscribers = undefined;
+      if (!this.dependents) this.#observeSources(false);
+    });
     return this.#subscribers.subscribe(notify);
   }
 
-  static invalidateFrom(source: ReactiveNode) {
-    for (const node of source.dependents) {
-      if (node.#checkedAt === undefined || node.#checkedAt === writeVersion) continue;
-      node.#checkedAt = undefined;
-      (dirty ??= []).push(node);
+  static invalidate(dependents: Dependents) {
+    for (const node of dependents) {
+      if (node.#checkedAt === writeVersion) continue;
+      if (++node.#changedInputs === 1) (dirty ??= []).push(node);
     }
   }
 
@@ -290,7 +308,7 @@ class ComputedNode<T> implements ReactiveNode {
     for (const node of dirty!) {
       // A dependency actually changed. Earlier pulls may already have
       // refreshed this node, or removed its last observer.
-      if (node.#checkedAt === undefined && node.#observed) node.#refresh();
+      if (node.#changedInputs && node.#observed) node.#refresh();
     }
     dirty = undefined;
   }
@@ -302,13 +320,10 @@ class ComputedNode<T> implements ReactiveNode {
     const update = (consumer: ComputedNode<unknown>, source: ReactiveNode) => {
       if (observe) {
         if (source instanceof ComputedNode && !source.#observed) pending.push(source);
-        source.dependents.add(consumer);
-      } else if (
-        source.dependents.delete(consumer) &&
-        source instanceof ComputedNode &&
-        !source.#observed
-      ) {
-        pending.push(source);
+        (source.dependents ??= new Set()).add(consumer);
+      } else if (source.dependents?.delete(consumer) && !source.dependents.size) {
+        source.dependents = undefined;
+        if (source instanceof ComputedNode && !source.#observed) pending.push(source);
       }
     };
     if (source) update(this, source);
@@ -382,12 +397,13 @@ class ComputedNode<T> implements ReactiveNode {
       this.#caller = undefined;
     }
     this.#finishCollection(previousCount);
+    this.#changedInputs = 0;
     this.#checkedAt = writeVersion;
     if (!this.#result || !sameOutcome(this.#result, next)) {
       this.#version = writeVersion;
       this.#result = next;
-      this.#subscribers.enqueue();
-      if (this.dependents.size) ComputedNode.invalidateFrom(this);
+      this.#subscribers?.enqueue();
+      if (this.dependents) ComputedNode.invalidate(this.dependents);
     }
   }
 
@@ -402,7 +418,7 @@ class ComputedNode<T> implements ReactiveNode {
     }
     if (added && this.#observed) {
       for (const { source } of this.#dependencies) {
-        if (!source.dependents.has(this)) this.#observeSources(true, source);
+        if (!source.dependents?.has(this)) this.#observeSources(true, source);
       }
     }
     this.#collecting = -1;

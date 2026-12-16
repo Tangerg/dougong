@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectCollected } from "../../../shared/test-support/garbage";
 import { batch, computed, type Signal, signal } from "../src/index";
 
 describe("signal", () => {
@@ -294,6 +295,31 @@ describe("computed", () => {
     expect(calculate).toHaveBeenCalledTimes(1);
     expect(doubled.get()).toBe(4);
     expect(calculate).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the last observed branch and can attach it again after idle writes", async () => {
+    const [source, write] = signal(1);
+    const calculate = vi.fn<() => number>(() => source.get() * 2);
+    const shared = computed(calculate);
+    const visits: number[] = [];
+    function attach() {
+      const leaf = computed(() => shared.get() + 1);
+      const subscription = leaf.subscribe(() => visits.push(leaf.get()));
+      return { leaf: new WeakRef(leaf), subscription };
+    }
+    const direct = shared.subscribe(() => visits.push(shared.get()));
+    const { leaf, subscription } = attach();
+    direct[Symbol.dispose]();
+    write(2);
+    subscription[Symbol.dispose]();
+    write(3);
+    expect(calculate).toHaveBeenCalledTimes(2);
+    await expectCollected({ leaf });
+    using _again = shared.subscribe(() => visits.push(shared.get()));
+    expect(shared.get()).toBe(6);
+    write(4);
+    expect(visits).toEqual([5, 8]);
+    subscription[Symbol.dispose]();
   });
 
   it("does not retain a subscriber when initial evaluation fails", () => {

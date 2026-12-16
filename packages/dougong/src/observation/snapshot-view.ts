@@ -1,7 +1,7 @@
 import { reportUnhandledError } from "../primitives/unhandled-error.js";
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
-import { NotificationQueue } from "../primitives/notification-queue.js";
+import { NotificationQueue, type Subscribers } from "../primitives/notification-queue.js";
 import { SourceReader, type Outcome } from "../primitives/source-reader.js";
 import { RecordedFailure } from "../errors/recorded-failure.js";
 import type { Readable } from "../primitives/readable.js";
@@ -28,7 +28,7 @@ interface SnapshotBinding<T> {
 }
 
 export class SnapshotPublisher<T> implements Disposable {
-  readonly #subscriptions = snapshotNotifications.subscribers();
+  #subscriptions: Subscribers | undefined;
   #binding: SnapshotBinding<T> | undefined;
   readonly #reader = new SourceReader();
   #snapshot: Outcome<T>;
@@ -51,6 +51,7 @@ export class SnapshotPublisher<T> implements Disposable {
   invalidate() {
     this.#requireActive();
     this.#reader.invalidate();
+    if (!this.#subscriptions) return;
     this.#subscriptions.enqueue();
     snapshotNotifications.flush();
   }
@@ -66,7 +67,7 @@ export class SnapshotPublisher<T> implements Disposable {
       // Seal the final read before detaching so retained views cannot present stale data as success.
       this.#materialize(binding.read);
     } finally {
-      for (const subscription of this.#subscriptions.members ?? []) subscription.close();
+      for (const subscription of this.#subscriptions?.members ?? []) subscription.close();
     }
   }
 
@@ -82,6 +83,9 @@ export class SnapshotPublisher<T> implements Disposable {
     if (typeof listener !== "function") throw new TypeError("Subscriber must be a function");
     const { report } = this.#requireActive();
 
+    this.#subscriptions ??= snapshotNotifications.subscribers(() => {
+      this.#subscriptions = undefined;
+    });
     return this.#subscriptions.subscribe(() => notifySnapshotSubscriber(listener, report));
   }
 
