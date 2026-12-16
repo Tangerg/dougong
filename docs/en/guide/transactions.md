@@ -57,10 +57,16 @@ When cleanup or restoration fails and the Engine can no longer vouch for the who
 | `host.diagnostics.subscribe()` | Observes late progress and ends automatically after all obligations finish and the final notification is delivered |
 | `installation(id)`, `group(id)` | Read retained identities and origins; they confer no execution authority |
 | `change()`, `plan()`, `apply()`, `start()`, `stop()`, `[Symbol.asyncDispose]()` | Reject with [`HOST_QUARANTINED`](../reference/errors.md) |
-| `host.use()`, contribution borrows | Reject with `HOST_QUARANTINED` |
-| `host.contributions(point)` | A new call throws `HOST_QUARANTINED` synchronously; views obtained earlier keep publishing late progress and retain their final snapshot |
+| `host.use()` | Rejects with `HOST_QUARANTINED` |
+| `host.useSync()` | Throws `HOST_QUARANTINED` synchronously |
+| `host.contributions(point)` | New calls throw `HOST_QUARANTINED` synchronously, even for a point with an existing view |
+| `get()` on an existing Host view | Tracks withdrawals and keeps its final snapshot readable after sealing |
+| An existing Host view before sealing | `retain(entry)` returns `undefined`. `use(entry, callback)` rejects with `CONTRIBUTION_UNAVAILABLE`. New subscriptions can still observe late progress |
+| An existing Host view after sealing | `retain` and `subscribe` throw `LIFETIME_DISPOSED`. `use` rejects with the same code |
 
-Unplanned ChangeSets are revoked and their uncommitted Installations become `removed`. `snapshot.unresolved` lists the Instances still retained. Resources can all be released while the Host stays quarantined, so **an empty `unresolved` is not a health signal**; read `snapshot.status`.
+The Engine blocks new borrows on every generation before reporting quarantine. Existing borrowers must still return their leases. Host views seal once all outstanding obligations finish and the final notifications have been delivered. A plugin's own views close with their Lifetime.
+
+Unplanned ChangeSets are revoked and their uncommitted Installations become `removed`. `snapshot.unresolved` lists retained Instances. Check `host.status` or the diagnostic snapshot's `status` for availability. A failed borrow, an empty contribution list or an empty `unresolved` array alone cannot establish Host health.
 
 Handle it at the boundary that manages the Host:
 

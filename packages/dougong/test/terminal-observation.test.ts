@@ -1,11 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  createHost,
-  definePlugin,
-  extensionPoint,
-  type ContributionEntry,
-  type HostSnapshot,
-} from "../src";
+import { createHost, definePlugin, type ContributionEntry, type HostSnapshot } from "../src";
+import { extensionPoint } from "dougong/contracts";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
@@ -82,12 +77,14 @@ it("keeps stopped Host views active across restart", async () => {
   const diagnostics = host.diagnostics;
   const contributions = host.contributions(items);
   await host.start();
+  const first = contributions.get()[0]!;
   await host.stop();
   using _diagnosticSubscription = diagnostics.subscribe(() => {});
   using _contributionSubscription = contributions.subscribe(() => {});
   await host.start();
   expect(diagnostics.get().status).toBe("running");
   expect(contributions.get()).toEqual([{ installation: "owner", key: "item" }]);
+  expect(contributions.get()[0]).not.toBe(first);
   await expect(
     contributions.use({ installation: "owner", key: "item" }, (value) => value),
   ).resolves.toEqual(1);
@@ -96,26 +93,36 @@ it("keeps stopped Host views active across restart", async () => {
 it("delivers late shutdown progress before sealing observation without a new revision", async () => {
   vi.useFakeTimers();
   const shutdownTimeoutMilliseconds = 10;
+  const items = extensionPoint<number>("terminal-observation/during-release");
   const release = Promise.withResolvers<void>();
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   await installPlugin(host, {
     name: "owner",
-    setup({ lifetime }) {
+    setup({ lifetime, contributions }) {
+      contributions.add(items, "item", 1);
       lifetime.defer(() => release.promise);
     },
   });
   const diagnostics = host.diagnostics;
   await host.start();
+  const view = host.contributions(items);
+  const [entry] = view.get();
+  const invoke = vi.fn<(value: number) => void>();
   const stopping = host.stop().catch((error: unknown) => error);
   try {
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
     expect(await stopping).toMatchObject({ code: "HOST_QUARANTINED" });
     const revision = host.stateRevision;
     expect(diagnostics.get().unresolved).toHaveLength(1);
-    expect(() => host.contributions(extensionPoint("terminal-observation/during-release"))).toThrow(
+    expect(() => host.contributions(items)).toThrow(
       expect.objectContaining({ code: "HOST_QUARANTINED" }),
     );
+    expect(view.get()).toEqual([]);
+    expect(view.retain(entry!)).toBeUndefined();
+    await expect(view.use(entry!, invoke)).rejects.toMatchObject({
+      code: "CONTRIBUTION_UNAVAILABLE",
+    });
     const snapshots: HostSnapshot[] = [];
     using _subscription = diagnostics.subscribe(() => {
       snapshots.push(diagnostics.get());
@@ -129,6 +136,12 @@ it("delivers late shutdown progress before sealing observation without a new rev
       unresolved: [],
     });
     expect(() => diagnostics.subscribe(() => {})).toThrow("disposed");
+    expect(view.get()).toEqual([]);
+    expect(() => view.retain(entry!)).toThrow(
+      expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
+    );
+    await expect(view.use(entry!, invoke)).rejects.toMatchObject({ code: "LIFETIME_DISPOSED" });
+    expect(invoke).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
   } finally {
     release.resolve();

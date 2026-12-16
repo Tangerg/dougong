@@ -1,14 +1,8 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
-import {
-  createHost,
-  definePlugin,
-  extensionPoint,
-  optional,
-  type Plan,
-  service,
-} from "../src/index";
+import { createHost, definePlugin, type Plan } from "../src/index";
+import { extensionPoint, optional, service } from "dougong/contracts";
 
 const value = service<number>("plan/value");
 const providerContracts = {

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { stagePlugin } from "../../../shared/test-support/plugins";
-import { createHost, definePlugin, service } from "../src/index";
+import { createHost, definePlugin } from "../src/index";
+import { service } from "dougong/contracts";
 
 it("groups installation ownership without creating another capability namespace", async () => {
   const serviceA = service<number>("group/a"),

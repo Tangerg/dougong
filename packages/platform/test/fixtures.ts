@@ -1,4 +1,5 @@
-import { createHost, definePlugin, service, type AnyPlugin } from "dougong";
+import { createHost, definePlugin, type AnyPlugin } from "dougong";
+import { service } from "dougong/contracts";
 import {
   createPlatform,
   memoryLoader,

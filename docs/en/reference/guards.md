@@ -8,7 +8,7 @@ Run `pnpm check` before committing. It checks generated files, types, lint, form
 
 - No module cycle exists.
 - Packages and responsibility directories depend only in the directions declared in the [check script](https://github.com/Tangerg/dougong/blob/main/tooling/architecture/check-architecture.mjs), and production source does not depend on tests or tooling.
-- Cross-package imports go through the public entrypoints declared in each manifest, and those entrypoints contain only named re-exports. Reactive has no external dependencies.
+- Cross-package imports use public manifest entries, which contain only named re-exports. Only `dougong/contracts` may expose contract declarations. Reactive has no external dependencies.
 - Only execution and an existing Lifetime create Lifetime roots. Each fixed Contract ID has one defining location.
 
 Mechanical source rules live in the [oxlint configuration](https://github.com/Tangerg/dougong/blob/main/.oxlintrc.json): explicit `any`, `@ts-ignore` and `@ts-nocheck` are forbidden everywhere, and expected type errors appear only in public-api.types.ts; relative imports in runtime libraries and examples carry explicit extensions; runtime libraries cannot import Node built-ins, log to the console or read `Date.now`, `performance.now` or `Math.random`; and tests import `expectTypeOf` only in public-api.types.ts.
@@ -18,7 +18,7 @@ Mechanical source rules live in the [oxlint configuration](https://github.com/Ta
 - After changing `shared/runtime-primitives`, run `pnpm generate` to update the copies in both packages; `pnpm check:generated` verifies that they are current. When adding a public subpath, also register its source entrypoint in the `paths` of `tsconfig.base.json`.
 - Node requirements live in the `engines` field of each `package.json`. The browser baseline is the root `package.json` `browserslist`, from which the library build derives its compilation targets. When changing the supported range, also update the CI test matrix and the getting-started guide.
 - `pnpm check:architecture` checks the architecture rules above. [Engineering architecture diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- `pnpm check:docs` reads the source and confirms that the reference pages name every public export in both languages and that each error-code table lists exactly the codes the source throws. After a build, `pnpm check:consumer` installs the packed tarballs in an isolated application, compiles it with NodeNext and runs it in Node, once more with the native disposal symbols removed.
+- `pnpm check:docs` checks exports and error codes against both locales. After a build, `pnpm check:consumer` installs the packed tarballs in isolation. It compiles ES2022 contracts with NodeNext and Bundler and loads them in a process lacking execution primitives. It checks the full application with DOM, WebWorker and Node types, then runs cross-package and disposal checks in Node, including a process without native disposal symbols.
 - `pnpm docs:build` builds both locales, checks documentation links and confirms that the navigation in the VitePress configuration lists every page exactly once. Update both homepages and navigation when adding or removing pages. Keep the two most recent released versions in the upgrade guide. Older versions are available by Git tag. [Upgrade guide](../guide/upgrading.md)
 
 The test suite enforces these coverage floors per package. [Testing guidelines](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)

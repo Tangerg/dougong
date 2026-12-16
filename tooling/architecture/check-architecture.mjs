@@ -16,7 +16,7 @@ const moduleDependencies = {
   dougong: {
     primitives: [],
     errors: ["primitives"],
-    contracts: ["errors", "primitives"],
+    contracts: ["primitives"],
     observation: ["errors", "primitives"],
     lifetime: ["errors", "primitives", "observation"],
     events: ["contracts", "errors", "primitives", "lifetime"],
@@ -65,6 +65,7 @@ if (cycle)
 
 const publicEntries = workspaceSourceEntrypoints(process.cwd());
 const publicFiles = new Set(publicEntries.values());
+const contractsEntry = publicEntries.get("dougong/contracts");
 const checker = program.getTypeChecker();
 
 function exportedDeclarations(file, names) {
@@ -126,6 +127,11 @@ for (const [file, { source, imports, dependencies }] of modules) {
   for (const dependency of dependencies) {
     const target = location(dependency);
     if (!target) continue;
+    if (owner.package === "dougong" && owner.module === "public") {
+      const exposesContracts = target.module === "contracts" || dependency === contractsEntry;
+      if ((file === contractsEntry) !== exposesContracts)
+        report(`Contract declarations belong exclusively to dougong/contracts: ${dependency}`);
+    }
     if (owner.package !== target.package) {
       if (!packageDependencies[owner.package]?.has(target.package))
         report(`forbidden package direction ${owner.package} -> ${target.package}: ${dependency}`);

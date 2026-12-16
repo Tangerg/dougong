@@ -3,6 +3,9 @@
 `definePlugin` 接受 `name`、可选的 Standard Schema `configuration`、`requires`、`provides` 与 `setup(context, configuration)`。`setup` 的返回值必须与 `provides` 一一对应。
 
 ```ts
+import { definePlugin } from "dougong";
+import { event, extensionPoint } from "dougong/contracts";
+
 const COMMANDS = extensionPoint<{ title: string; run(): Promise<string> }>("editor/commands");
 const SAVED = event<{ file: string }>("editor/saved");
 

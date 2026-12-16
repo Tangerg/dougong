@@ -1,12 +1,5 @@
-import {
-  disposeSymbol,
-  createHost,
-  definePlugin,
-  extensionPoint,
-  service,
-  type LifetimeSnapshot,
-  type Task,
-} from "dougong";
+import { disposeSymbol, createHost, definePlugin, type LifetimeSnapshot, type Task } from "dougong";
+import { extensionPoint, service } from "dougong/contracts";
 import type { ExampleResult } from "./example.ts";
 
 interface Panel {

@@ -24,6 +24,7 @@ export function createHost(options: HostOptions = {}): Host {
     start: engine.start.bind(engine),
     stop: () => engine.stop(),
     use: engine.use.bind(engine),
+    useSync: engine.useSync.bind(engine),
     contributions: engine.contributions.bind(engine),
     installation: engine.installation.bind(engine),
     group: engine.group.bind(engine),

@@ -1,4 +1,5 @@
-import { createHost, definePlugin, optional, service, type Service } from "dougong";
+import { createHost, definePlugin } from "dougong";
+import { optional, service, type Service } from "dougong/contracts";
 import type { ExampleResult } from "./example.ts";
 
 interface WorkspaceStore {

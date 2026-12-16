@@ -1,12 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import {
-  ConfigurationValidationError,
-  createHost,
-  definePlugin,
-  describePlugin,
-  optional,
-  service,
-} from "dougong";
+import { ConfigurationValidationError, createHost, definePlugin, describePlugin } from "dougong";
+import { optional, service } from "dougong/contracts";
 import { expectFailure, type ExampleResult } from "./example.ts";
 
 interface Cache {

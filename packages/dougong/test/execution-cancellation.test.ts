@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import {
-  createHost,
-  definePlugin,
-  isCancellationReason,
-  isRestoredCancellation,
-  service,
-} from "../src";
+import { createHost, definePlugin, isCancellationReason, isRestoredCancellation } from "../src";
+import { service } from "dougong/contracts";
 import { onAbort } from "../src/advanced";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 

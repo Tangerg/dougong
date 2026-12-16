@@ -1,4 +1,5 @@
-import { type AnyPlugin, createHost, definePlugin, optional, service } from "dougong";
+import { type AnyPlugin, createHost, definePlugin } from "dougong";
+import { optional, service } from "dougong/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader, type Platform } from "../src/index";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";

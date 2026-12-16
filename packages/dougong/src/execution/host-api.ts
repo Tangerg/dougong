@@ -50,6 +50,13 @@ export interface Host {
       callback: (value: T | undefined) => Awaitable<Result>,
     ): Promise<Awaited<Result>>;
   };
+  readonly useSync: {
+    <T, Result>(service: Service<T>, callback: (value: T) => SynchronousResult<Result>): Result;
+    <T, Result>(
+      service: OptionalService<T>,
+      callback: (value: T | undefined) => SynchronousResult<Result>,
+    ): Result;
+  };
   readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
   readonly installation: (id: string) => Installation | undefined;
   readonly group: (id: string) => Group | undefined;

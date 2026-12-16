@@ -98,10 +98,10 @@ describe("structured work boundaries", () => {
     owner.defer(released);
     const pending = Promise.withResolvers<void>();
     const borrow = owner.borrow(() => pending.promise);
-    const first = owner.tryLease(1)!;
-    const last = owner.tryLease(2)!;
+    const first = owner.tryLease({ entry: "first", value: 1 })!;
+    const last = owner.tryLease({ entry: "last", value: 2 })!;
     const stopping = owner.stop();
-    expect(owner.tryLease(3)).toBeUndefined();
+    expect(owner.tryLease({ entry: "late", value: 3 })).toBeUndefined();
     expect(owner.snapshot().foreground).toBe(3);
     first[Symbol.dispose]();
     first[Symbol.dispose]();

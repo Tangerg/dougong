@@ -4,11 +4,9 @@ import {
   createHost,
   definePlugin,
   describePlugin,
-  extensionPoint,
-  optional,
-  service,
   ConfigurationValidationError,
 } from "../src/index.js";
+import { extensionPoint, optional, service } from "dougong/contracts";
 import { capturePluginDeclaration } from "../src/advanced.js";
 
 it("shares captured contracts between the plan, both installations and explicit descriptions", async () => {

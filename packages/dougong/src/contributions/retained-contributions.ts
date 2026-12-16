@@ -9,11 +9,7 @@ import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
 import { captureDataArray } from "../primitives/data-array.js";
 import { captureContributionEntry, type ContributionEntry } from "./contribution-entry.js";
-import type { ContributionView } from "./contribution-view.js";
-
-export interface RetainedContribution<T> extends ContributionEntry {
-  readonly value: T;
-}
+import type { ContributionView, RetainedContribution } from "./contribution-view.js";
 
 export interface RetainedContributions<T> extends Disposable {
   readonly get: () => ReadonlyArray<RetainedContribution<T>>;
@@ -35,12 +31,41 @@ function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
   };
 }
 
+// A reader may keep an old row. It can keep the identity, but must not keep the
+// payload or the disposer once this selection returns the lease.
+interface BorrowedValue<T> {
+  value?: T;
+}
+
+type SelectionLeases<T> = Map<() => void, BorrowedValue<T>>;
+
+function projectContribution<T>(
+  entry: ContributionEntry,
+  borrowed: BorrowedValue<T>,
+): RetainedContribution<T> {
+  return Object.freeze({
+    entry,
+    get value() {
+      if (!("value" in borrowed))
+        throw new DougongError(lifetimeDisposedCode, "Contribution lease has been released");
+      return borrowed.value;
+    },
+  });
+}
+
 interface RetainedSelection<T> {
   readonly values: ReadonlyArray<RetainedContribution<T>>;
-  readonly releases: ReadonlySet<() => void>;
+  readonly leases: SelectionLeases<T>;
 }
 
 type SelectionState<T> = RetainedSelection<T> | "selecting" | undefined;
+
+function supersededSelection() {
+  return new DougongError(
+    contributionUnavailableCode,
+    "Contribution source changed during selection",
+  );
+}
 
 interface SelectionBinding<T, Result> {
   readonly source: ReturnType<typeof captureSelectionSource<T>>;
@@ -50,8 +75,7 @@ interface SelectionBinding<T, Result> {
   selection: SelectionState<T>;
 }
 
-// select orders the contributions to expose. A rejected candidate need only be
-// borrowed during selection; retained ones live until the next publication or disposal.
+// The selector chooses both membership and order. Only selected leases survive selection.
 // onChange is the source's snapshot subscriber, so the source checks and reports its result.
 export function retainContributions<T, Result>(
   source: ContributionSelectionSource<T>,
@@ -100,9 +124,10 @@ export function retainContributions<T, Result>(
       if (current.selection) return current.selection.values;
       current.selection = "selecting";
 
-      const releases = new Set<() => void>();
+      const leases: SelectionLeases<T> = new Map();
       try {
-        const entries = captureDataArray(current.source.get(), "Contribution source entries");
+        const snapshot = current.source.get();
+        const entries = captureDataArray(snapshot, "Contribution source entries");
         const offered = new Map<RetainedContribution<T>, () => void>();
         for (const candidate of entries) {
           const entry = captureContributionEntry(candidate);
@@ -112,9 +137,12 @@ export function retainContributions<T, Result>(
             lease,
             "ContributionView.retain() must return a disposable lease",
           );
-          // The lease is ours before its value getter can run application code.
-          releases.add(release);
-          offered.set(Object.freeze({ ...entry, value: lease.value }), release);
+          // The lease is ours before either getter can run application code.
+          const borrowed: BorrowedValue<T> = Object.create(null);
+          leases.set(release, borrowed);
+          if (lease.entry !== candidate) throw supersededSelection();
+          borrowed.value = lease.value;
+          offered.set(projectContribution(candidate, borrowed), release);
         }
         const selected: RetainedContribution<T>[] = [];
         const { select } = current;
@@ -125,24 +153,19 @@ export function retainContributions<T, Result>(
             );
           selected.push(contribution);
         }
-        for (const release of offered.values()) {
-          releases.delete(release);
-          release();
-        }
+        releaseAll(revoke(leases, offered.values()));
+        // Delivery can be batched. A newer snapshot can already exist before our subscriber runs.
+        const latest = binding === current ? current.source.get() : undefined;
         if (!binding)
           throw new DougongError(lifetimeDisposedCode, "Retained contributions are closed");
-        if (binding !== current)
-          throw new DougongError(
-            contributionUnavailableCode,
-            "Contribution source changed during selection",
-          );
+        if (binding !== current || latest !== snapshot) throw supersededSelection();
 
-        current.selection = { values: Object.freeze(selected), releases };
+        current.selection = { values: Object.freeze(selected), leases };
         return current.selection.values;
       } catch (error) {
         current.selection = undefined;
         throw combineFailures(
-          [error, ...releaseFailures(releases)],
+          [error, ...releaseFailures(revoke(leases))],
           "Contribution selection and release failed",
         );
       }
@@ -157,12 +180,27 @@ export function retainContributions<T, Result>(
 }
 
 function releaseSelection<T>(selection: SelectionState<T>, unsubscribe?: () => void) {
-  const releases = selection && selection !== "selecting" ? selection.releases : [];
-  const errors = releaseFailures(unsubscribe ? [unsubscribe, ...releases] : releases);
+  const releases = selection && selection !== "selecting" ? revoke(selection.leases) : [];
+  if (unsubscribe) releases.unshift(unsubscribe);
+  releaseAll(releases);
+}
+
+function revoke<T>(leases: SelectionLeases<T>, releases: Iterable<() => void> = leases.keys()) {
+  // Every returning lease must be unreadable before any disposer can reenter.
+  const pending = [...releases];
+  for (const release of pending) {
+    delete leases.get(release)!.value;
+    leases.delete(release);
+  }
+  return pending;
+}
+
+function releaseAll(releases: ReadonlyArray<() => void>) {
+  const errors = releaseFailures(releases);
   if (errors.length) throw combineFailures(errors, "Contribution release failed");
 }
 
-function releaseFailures(releases: Iterable<() => void>): unknown[] {
+function releaseFailures(releases: ReadonlyArray<() => void>): unknown[] {
   const errors: unknown[] = [];
   for (const release of releases) {
     try {

@@ -9,6 +9,7 @@
 | 已提交的安装图、绑定、运行代次和修订 | Engine | 通过 `host.apply(plan)` 提交安装变更，通过 `host.diagnostics.get()` 读取快照 |
 | 某份 Plan 是否还能执行 | 发出它的 Host | 保留原 Plan 交给 `apply`。可序列化的 `plan.report` 用于预览 |
 | 某次运行的任务、租约、子树和释放义务 | Lifetime | 在插件上下文登记工作，在借用结束或所有者退出时释放 |
+| 单个扩展点内的发布顺序和每次发布的身份 | ContributionStore | `view.get()` 列出已发布条目，`lease.entry` 和 `row.entry` 指向实际借用的那一次发布 |
 | 可用的 Artifact 修订 | Catalog | 添加、查询或撤回指定修订 |
 | 选中的 Artifact 修订 | Registration | 用 `platform.select` 改选，通过 `selectedArtifact` 读取 |
 | 已实际安装的 Artifact 来源 | Engine 的安装提交 | 从 `registration.snapshot?.activeOrigin` 读取 |
@@ -17,7 +18,7 @@
 
 ## 插件如何获得能力
 
-Service 依赖写在 `requires` 中，setup 从 `context.dependencies` 得到该代次的提供者。替换提供者会重建受影响的消费者，使每个代次内部的引用保持稳定。应用通过 `host.use` 借用服务，回调返回的结果结算后归还。
+Service 依赖写在 `requires` 中，setup 从 `context.dependencies` 得到该代次的提供者。替换提供者会重建受影响的消费者，使每个代次内部的引用保持稳定。应用通过 `host.useSync` 借用至同步回调结束，或通过 `host.use` 借用至异步结果落定。两种调用共用 Engine 的准入判断与 Lifetime 的前台借用计数。
 
 ExtensionPoint 适合开放的贡献集合，选择与排序归读取方。Event 传递一次广播并等待参与的监听器完成。Group 表达安装归属和批量移除。权限由应用的准入策略决定。需要执行不受信任的代码时，应用须提供独立的执行边界。[核心概念](../guide/concepts.md) · [插件交付](../guide/platform.md)
 

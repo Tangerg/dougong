@@ -1,13 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import {
-  createHost,
-  definePlugin,
-  event,
-  extensionPoint,
-  service,
-  type PluginContext,
-} from "../src";
+import { createHost, definePlugin, type PluginContext } from "../src";
+import { event, extensionPoint, optional, service } from "dougong/contracts";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
 
@@ -131,6 +125,74 @@ it("keeps old Lifetime capabilities during rejected candidate validation", async
   expect(() => retainedContext.contributions.add(items, "late", "no")).toThrow("closed");
 });
 
+it("keeps sync reads on unaffected providers and identifies restored publications after cancellation", async () => {
+  const changing = service<number>("transition/changing");
+  const stable = service<number>("transition/stable");
+  const items = extensionPoint<string>("transition/items");
+  const entered = Promise.withResolvers<void>();
+  let generation = 0;
+  await using host = createHost();
+  const initial = host.change();
+  stagePlugin(initial, {
+    name: "changing",
+    provides: { changing },
+    setup({ contributions }) {
+      contributions.add(items, "command", "original");
+      return { changing: ++generation };
+    },
+  });
+  stagePlugin(initial, {
+    name: "stable",
+    provides: { stable },
+    setup({ contributions }) {
+      contributions.add(items, "command", "unaffected");
+      return { stable: 7 };
+    },
+  });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const view = host.contributions(items);
+  const before = view.get();
+  const original = before.find((entry) => entry.installation === "changing")!;
+  const unaffected = before.find((entry) => entry.installation === "stable")!;
+  const change = host.change();
+  change.replace(host.installation("changing")!, {
+    plugin: definePlugin({
+      name: "candidate",
+      provides: { changing },
+      async setup({ contributions, lifetime }) {
+        contributions.add(items, "command", "draft");
+        entered.resolve();
+        await new Promise<void>((resolve) =>
+          lifetime.signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+        return { changing: 99 };
+      },
+    }),
+  });
+  const controller = new AbortController();
+  const pending = host.apply(await host.plan(change), controller.signal);
+  await entered.promise;
+  try {
+    expect(view.get()).toBe(before);
+    expect(view.retain(original)).toBeUndefined();
+    expect(host.useSync(stable, (current) => current)).toBe(7);
+    expect(() => host.useSync(optional(changing), () => 0)).toThrow(
+      expect.objectContaining({ code: "SERVICE_UNAVAILABLE" }),
+    );
+  } finally {
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ details: { outcome: "restored" } });
+  }
+  expect(host.useSync(changing, (current) => current)).toBe(2);
+  expect(view.get()).toHaveLength(2);
+  expect(view.get()).toContain(unaffected);
+  using restored = view.retain(original)!;
+  expect(restored.entry).not.toBe(original);
+  expect(restored.entry).toEqual(original);
+  expect(restored.value).toBe("original");
+});
+
 it.each(["cleanup", "restore", "stop"] as const)(
   "quarantines the entire execution graph after %s cannot establish safe ownership",
   async (mode) => {
@@ -189,6 +251,9 @@ it.each(["cleanup", "restore", "stop"] as const)(
     await expect(host.use(value, (current) => current)).rejects.toMatchObject({
       code: "HOST_QUARANTINED",
     });
+    expect(() => host.useSync(optional(value), () => 0)).toThrow(
+      expect.objectContaining({ code: "HOST_QUARANTINED" }),
+    );
     failing = false;
     await expect(host.start()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
   },

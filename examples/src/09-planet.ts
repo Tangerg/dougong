@@ -2,13 +2,11 @@ import {
   asyncDisposeSymbol,
   createHost,
   definePlugin,
-  event,
-  extensionPoint,
   isCancellationReason,
-  service,
   type ChildLifetime,
   type ContributionEntry,
 } from "dougong";
+import { event, extensionPoint, service } from "dougong/contracts";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
 import type { ExampleResult } from "./example.ts";

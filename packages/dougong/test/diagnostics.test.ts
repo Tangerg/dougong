@@ -2,15 +2,8 @@ import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { SnapshotPublisher } from "../src/advanced";
-import {
-  createHost,
-  definePlugin,
-  event,
-  extensionPoint,
-  type HostSnapshot,
-  type LifetimeContext,
-  service,
-} from "../src/index";
+import { createHost, definePlugin, type HostSnapshot, type LifetimeContext } from "../src/index";
+import { event, extensionPoint, service } from "dougong/contracts";
 
 it("publishes one starting snapshot before an empty Host commits", async () => {
   await using host = createHost();

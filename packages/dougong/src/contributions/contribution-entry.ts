@@ -1,10 +1,10 @@
-// A contribution is identified by the Installation that added it and its key within that Installation.
+// The fields address a position. The frozen object issued by the store identifies one publication.
 export interface ContributionEntry {
   readonly installation: string;
   readonly key: string;
 }
 
-// Entries are data, so a copy or an entry from another realm names the same contribution.
+// Borrow by address even when the caller supplies a copy or a previous publication.
 export function captureContributionEntry(input: ContributionEntry): ContributionEntry {
   if (!input || typeof input !== "object")
     throw new TypeError("Contribution entry must be an object with installation and key");

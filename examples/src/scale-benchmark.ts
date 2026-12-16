@@ -1,14 +1,6 @@
 import assert from "node:assert/strict";
-import {
-  createHost,
-  definePlugin,
-  event,
-  extensionPoint,
-  service,
-  type AnyPlugin,
-  type Host,
-  type LifetimeContext,
-} from "dougong";
+import { createHost, definePlugin, type AnyPlugin, type Host, type LifetimeContext } from "dougong";
+import { event, extensionPoint, service } from "dougong/contracts";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
 import { computed, signal } from "@dougongjs/reactive";
 

@@ -1,12 +1,14 @@
 # Core API reference
 
-The main `dougong` package is the actual kernel. This page records its public protocols; the guides show how to use them, and [Architecture and design rationale](./architecture.md) explains the boundaries.
+Use `dougong/contracts` for contracts, `dougong` for plugin composition and execution, and `dougong/advanced` for adapter tools. See [Architecture and design rationale](./architecture.md).
 
 ## Public exports
 
+Import the contracts from the subpath indicated in the table. All other rows use `dougong`.
+
 | Responsibility | Exports |
 | --- | --- |
-| Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
+| `dougong/contracts` | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginContractDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
 | Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationDeclaration`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `InstallationImpact`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | Execution | `createHost`, `Host`, `HostOptions`, `HostLogRecord`, `ApplyResult`, `HostStatus`, `InstallationState` |
@@ -16,7 +18,9 @@ The main `dougong` package is the actual kernel. This page records its public pr
 
 ## Contracts
 
-A contract's identity is its token's `kind` and `id`, not the token object, so a token created in another realm or module copy can declare, provide and borrow the same contract. Services, Events and ExtensionPoints are separate namespaces and may share an `id`.
+Standalone declarations can import `dougong/contracts` in a plain ES2022 environment without initializing execution. See [runtime requirements](../guide/getting-started.md#runtime-requirements).
+
+Contract identity follows the token's `kind` and `id`. Tokens from other realms or module copies can declare, provide and borrow the same contract. Services, Events and ExtensionPoints have separate namespaces and may share an `id`.
 
 ## Plugin types
 
@@ -80,7 +84,9 @@ await host.stop();
 
 `installation(id)` and `group(id)` query committed declarations only. An Installation exposes read-only `id`, `groupId`, `status` and `origin`; a Group exposes `id` and `parentId`. An Installation's `status` and `origin` change only with `host.stateRevision` or `host.status`.
 
-`host.use(token, callback)` borrows the committed Service and returns `Promise<Awaited<Result>>`; an optional Service passes `undefined` when it has no provider. `host.contributions(point)` returns a contribution view. `apply`, `start` and `stop` resolve with an immutable `ApplyResult` (`stateRevision` and `affectedInstallations`) and reject on failure. The standard `[Symbol.asyncDispose]` calls `stop`.
+`host.use(token, callback)` borrows a committed Service and returns `Promise<Awaited<Result>>`. `host.useSync(token, callback)` returns a value or throws synchronously. Both pass `undefined` for an absent optional Service. A Promise or thenable returned from a `useSync` callback causes an immediate `TypeError`. A borrowed provider stays busy until that result settles. The Host reports a later rejection to its error handler.
+
+`host.contributions(point)` returns a contribution view. `apply`, `start` and `stop` resolve with an immutable `ApplyResult` (`stateRevision` and `affectedInstallations`) and reject on failure. The standard `[Symbol.asyncDispose]` calls `stop`.
 
 A Host is `stopped`, `starting`, `running`, `changing`, `stopping` or `quarantined`. `quarantined` is terminal; see [Application handling after quarantine](../guide/transactions.md#quarantine).
 
@@ -104,14 +110,18 @@ A Host is `stopped`, `starting`, `running`, `changing`, `stopping` or `quarantin
 
 `ContributionView<T>`:
 
-- `get()` returns a frozen array of `ContributionEntry` values in publication order, each naming the contributing `installation` and its `key`. Entries are data; a copy identifies the same contribution.
-- `use(entry, callback)` borrows the contribution's owner and returns `Promise<Awaited<Result>>`.
-- `retain(entry)` returns a frozen `ContributionLease` with `value` and `[Symbol.dispose]` for holding a value across synchronous renders, or `undefined` when the entry is unpublished, withdrawn or its provider is sealed. Like `use`, a lease keeps the owner busy, so a reader returns it once the entry leaves the snapshot. Reading `value` after release throws `LIFETIME_DISPOSED`.
+- `get()` returns a frozen array of `ContributionEntry` values in publication order, each naming the contributing `installation` and its `key`. The entry reference stays stable for one publication, including across updates to other entries. A published update, re-registration or rebuilt instance creates a new entry. Updating directly with an `Object.is`-equal value does nothing. A copy can address the current value but loses publication identity.
+- `use(entry, callback)` borrows the current published value until the callback result settles. It returns `Promise<Awaited<Result>>` and rejects with `CONTRIBUTION_UNAVAILABLE` when the contribution cannot be borrowed.
+- On an active view, `retain(entry)` synchronously returns a frozen `ContributionLease`, or `undefined` for an unpublished or withdrawn entry or a sealed provider. `lease.entry` identifies the publication actually borrowed. `lease.value` holds the value from that publication. Returning it with `[Symbol.dispose]()` makes subsequent `value` reads throw `LIFETIME_DISPOSED`.
 - `subscribe(listener)` follows the Host snapshot protocol.
 
-During a Host transition, an unaffected owner's contribution update is published with the next contribution snapshot; until then `use` and `retain` read the last published value.
+During a Host transition, an unaffected owner's update becomes visible with the next contribution snapshot. Until then `use` and `retain` read the previous published value. A standalone `Contribution.update` leaves `host.stateRevision` unchanged. See [quarantine and view sealing](../guide/transactions.md#quarantine) for the distinct errors at each stage.
 
-`retainContributions(view, select, onChange)` shares one set of leases among rendering readers. `select` receives a frozen array of `RetainedContribution` records (`installation`, `key`, `value`) and returns the records to keep in display order; `RetainedContributions.get()` returns them and keeps the same array until the source publishes. `onChange` runs synchronously after the previous leases are returned. Disposing the handle returns every lease; multiple release failures form an `AggregateError`. To switch sources, dispose the old handle first.
+`retainContributions(view, select, onChange)` lets readers share a set of leases. `select` receives a frozen array of `RetainedContribution` records (`entry`, `value`) and returns distinct offered records in the desired order. `RetainedContributions.get()` returns the same array until the next source notification.
+
+The source must return a stable snapshot from `get()` until it changes. Each lease must expose the exact entry object for the publication it borrowed. If a borrow picks up another publication or the snapshot changes during selection, the reader releases its leases and throws `CONTRIBUTION_UNAVAILABLE`, even when notification delivery is batched.
+
+Rejected rows expire after selection. A source notification or reader disposal revokes all previous rows before returning the first lease. The `entry`, including `entry.installation` and `entry.key`, remains readable. Reading `value` on an expired row throws `LIFETIME_DISPOSED`. Selection failure also returns all leases. Multiple release errors form an `AggregateError`. On a source notification, `onChange` runs synchronously after successful release. Dispose the old handle before switching sources.
 
 `ContributionOperations.add(point, key, value, lifetime?)` registers a contribution and `EventOperations.on(event, listener, lifetime?)` registers a listener. `emit` waits for every listener and aggregates their failures; see [Writing plugins](../guide/writing-plugins.md). `EventListener` and `EventArguments` describe listener signatures.
 
@@ -147,7 +157,7 @@ Plugins write through the four synchronous methods of `context.logger` (`Logger`
 | `isTrimmedText(value)` | A non-empty string without surrounding whitespace, the identity text rule shared by every layer |
 | `capturePluginDeclaration(input)` | Captures and validates an `AnyPlugin` from unknown input without running setup or schemas |
 | `onAbort(signal, callback)` | Calls back synchronously once with the original reason, immediately if already aborted; returns a detach function |
-| `freezeAbortReason(error?)` | Freezes a newly created abort reason and clears its stack; creates an `AbortError` when omitted |
+| `freezeAbortReason(error?)` | Freezes a new cancellation reason and clears its stack. With no argument, creates an `AbortError` typed as `Readonly<Error>`. An explicit `T extends Error` yields `Readonly<T>` |
 | `waitForResult(signal, start)` | Runs `start` with an independent operation signal; rejects with the parent's reason on abort while the operation keeps its cleanup |
 
 ## Declaration descriptions

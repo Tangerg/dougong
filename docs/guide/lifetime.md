@@ -36,7 +36,9 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 封闭与取消是两个阶段。Engine 先封闭受影响的代次，再按依赖顺序等待消费者退出，因此提供者可能已经 `sealed` 而信号尚未取消：此时新的 `acquire` 被拒绝，已登记的获取仍可交付资源，让消费者完成最后的 flush。
 
-前台借用（`host.use`、贡献 `use` 与租约）让所有者保持忙碌。影响它的 Host 变更以 `HOST_BUSY` 拒绝；显式释放子 Lifetime 会立即撤回它，并等待借用归还。
+前台借用（`host.use`、`host.useSync`、贡献 `use` 与租约）让所有者保持忙碌。影响它的 Host 变更以 `HOST_BUSY` 拒绝。显式关闭子 Lifetime 会先撤回贡献并发出取消信号，再等借用归还后清理资源。持有租约时如果等待同一子树关闭，双方可能互相等待。
+
+租约保留取得时的引用。贡献更新后，新借用可以读到新值，旧租约仍指向原值。闭包、可变对象和外部资源仍能变化。归还后，框架可以撤销句柄的读取权限，已经取出的 JavaScript 引用仍由应用负责停止使用。
 
 事件、贡献与日志方法由创建它们的 Lifetime 撤销，不计入快照的 `cleanups`。清理回调执行期间仍可写日志，关闭结束后调用保留的日志方法会抛出 `LIFETIME_DISPOSED`。
 
@@ -49,6 +51,8 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 `LifetimeSnapshot.unresolved` 按 `kind` 区分未完成义务：`cleanup`、`interrupt`、`publication` 带原登记的数值 `id`，`shutdown` 表示该 Lifetime 自身的退出等待超时。
 
 ## 取消原因 {#cancellation}
+
+外部操作已完成、等待它的代码尚未继续执行时，所属任务仍可能被取消。若结果只对活动任务有效，在最后一次 `await` 后、写入或发布前调用 `signal.throwIfAborted()`。`dougong/advanced` 的 `waitForResult` 可以提前结束等待。底层操作若可能迟到并产生资源，应用仍须负责回收。
 
 每次独立退出创建自己的取消原因，同一次树形取消向后代传播同一原因。操作应保存开始时得到的 signal 来判断自己是否被取消；`spawn` 和 `acquire` 已把它传给回调。成功退出后的 Lifetime 暴露一个已中止且脱离资源图的信号。
 

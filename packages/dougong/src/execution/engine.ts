@@ -19,6 +19,7 @@ import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { onAbort } from "../primitives/abort.js";
+import { observeCompletion } from "../primitives/async-result.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
@@ -182,6 +183,24 @@ export class Engine {
     requirement: Service<T> | OptionalService<T>,
     callback: (value: T | undefined) => Awaitable<Result>,
   ): Promise<Awaited<Result>> {
+    const provider = this.#service(requirement, callback);
+    if (!provider) return await callback(undefined);
+    return provider.instance.use<T, Result>(provider.id, callback);
+  }
+
+  useSync<T, Result>(
+    requirement: Service<T> | OptionalService<T>,
+    callback: (value: T | undefined) => Result,
+  ): Result {
+    const provider = this.#service(requirement, callback);
+    if (provider) return provider.instance.useSync<T, Result>(provider.id, callback);
+    const result = callback(undefined);
+    if (observeCompletion(result, () => {}, this.reportError))
+      throw new TypeError("Service callback must be synchronous");
+    return result;
+  }
+
+  #service<T>(requirement: Service<T> | OptionalService<T>, callback: unknown) {
     if (typeof callback !== "function") throw new TypeError("Service callback must be a function");
     const captured = captureRequirement(requirement);
     if (captured.kind === "extensionPoint") throw new TypeError("Expected a Service");
@@ -191,12 +210,12 @@ export class Engine {
       throw new DougongError(serviceUnavailableCode, "Host is not running");
     const provider = this.#state.graph.providers.get(token.id);
     if (!provider) {
-      if (captured.kind === "optional") return await callback(undefined);
+      if (captured.kind === "optional") return undefined;
       throw new DougongError(serviceUnavailableCode, "No provider for " + token.id);
     }
     if (this.#transition?.affected.has(provider))
       throw new DougongError(serviceUnavailableCode, "Service is changing: " + token.id);
-    return this.#state.instances.get(provider)!.use<T, Result>(token.id, callback);
+    return { instance: this.#state.instances.get(provider)!, id: token.id };
   }
 
   contributions<T>(point: ExtensionPoint<T>) {

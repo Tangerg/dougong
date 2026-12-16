@@ -4,6 +4,7 @@ import { ControlledReadable } from "../../../shared/test-support/controlled-read
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { Lifetime } from "../src/lifetime/lifetime";
+import { batchSnapshotNotifications } from "../src/advanced";
 import {
   type ChildLifetime,
   type Contribution,
@@ -11,14 +12,13 @@ import {
   type ContributionView,
   createHost,
   definePlugin,
-  event,
-  extensionPoint,
   type LifetimeContext,
   type PluginContext,
   retainContributions,
   type RetainedContribution,
   type RetainedContributions,
 } from "../src/index";
+import { event, extensionPoint } from "dougong/contracts";
 
 const lifetime = () => new Lifetime({ label: "test", report: () => undefined });
 
@@ -41,11 +41,12 @@ it.each(["publish", "close"] as const)(
       {
         get: () => source.get(),
         subscribe: (listener) => source.subscribe(listener),
-        retain: ({ key }) => ({
-          value: key,
+        retain: (offered) => ({
+          entry: source.get().find((published) => published.key === offered.key)!,
+          value: offered.key,
           [Symbol.dispose]() {
-            events.push("release " + key);
-            if (key !== "first") return;
+            events.push("release " + offered.key);
+            if (offered.key !== "first") return;
             if (action === "close") reader[Symbol.dispose]();
             else {
               source.value = [entry("latest")];
@@ -58,8 +59,8 @@ it.each(["publish", "close"] as const)(
       () => events.push("notify " + valuesOf(reader.get()).join(",")),
     );
     expect(reader.get()).toEqual([
-      { ...entry("first"), value: "first" },
-      { ...entry("second"), value: "second" },
+      { entry: entry("first"), value: "first" },
+      { entry: entry("second"), value: "second" },
     ]);
     source.value = [];
     source.notify();
@@ -80,6 +81,7 @@ it("returns a real lease even when the source fails while exposing its value", a
       retain(offered) {
         const lease = view.retain(offered)!;
         return {
+          entry: lease.entry,
           get value(): never {
             throw failure;
           },
@@ -110,11 +112,16 @@ it("retires a callback retained by a source that fails to supply a subscription"
 });
 
 it.each([false, true])("reports an asynchronous lease release when selected is %s", (selected) => {
+  const snapshot = [entry("item")];
   const retained = retainContributions(
     {
       ...createHost().contributions(labels),
-      get: () => [entry("item")],
-      retain: () => ({ value: { title: "Item" }, [Symbol.dispose]: () => Promise.resolve() }),
+      get: () => snapshot,
+      retain: () => ({
+        entry: snapshot[0]!,
+        value: { title: "Item" },
+        [Symbol.dispose]: () => Promise.resolve(),
+      }),
     },
     (values) => (selected ? values : []),
     () => undefined,
@@ -150,13 +157,18 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   );
   await host.start();
   const view = host.contributions(labels);
-  const lease = view.retain(view.get()[0]!)!;
+  const [title] = view.get();
+  using lease = view.retain(title!)!;
+  const signal = grandchild.signal;
   const snapshots: ContributionEntry[][] = [];
-  const observer = view.subscribe(() => {
+  using _observer = view.subscribe(() => {
     snapshots.push([...view.get()]);
   });
   const closing = child[Symbol.asyncDispose]();
   expect(snapshots).toEqual([[]]);
+  expect(signal.aborted).toBe(true);
+  expect(view.retain(title!)).toBeUndefined();
+  expect(lease.value.title).toBe("Ready");
   expect(child[Symbol.asyncDispose]()).toBe(closing);
   expect(() => grandchild.defer(() => undefined)).toThrow("closed");
   await Promise.resolve();
@@ -164,7 +176,6 @@ it("withdraws a child's subtree before waiting for its retained leases", async (
   lease[Symbol.dispose]();
   await closing;
   expect(released).toBe(true);
-  observer[Symbol.dispose]();
 });
 
 async function contributingHost(onAdopt?: (lifetime: LifetimeContext) => void) {
@@ -258,6 +269,83 @@ it("refuses to adopt a lease as a resource of any Lifetime", async () => {
   await host.stop();
 });
 
+it("identifies each published value across snapshots, leases and expired selections", async () => {
+  const point = extensionPoint<object>("identity/items");
+  const original = {};
+  let update!: (value: object) => void;
+  let replace!: () => void;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "producer",
+    setup({ contributions }) {
+      const first = contributions.add(point, "first", original);
+      contributions.add(point, "second", original);
+      update = first.update;
+      replace = () => {
+        first[Symbol.dispose]();
+        contributions.add(point, "first", original);
+      };
+    },
+  });
+  await host.start();
+  const revision = host.stateRevision;
+  const view = host.contributions(point);
+  using reader = retainContributions(
+    view,
+    (rows) => rows,
+    () => {},
+  );
+  const [first, second] = reader.get();
+  const snapshot = view.get();
+  expect(first!.entry).toBe(snapshot[0]);
+  expect(Object.isFrozen(first!.entry)).toBe(true);
+  update(original);
+  expect(view.get()).toBe(snapshot);
+  update({});
+  const [changed, unchanged] = reader.get();
+  expect(() => second!.value).toThrow(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+  expect(unchanged!.entry).toBe(second!.entry);
+  expect(changed!.entry).not.toBe(first!.entry);
+  expect(changed!.entry).toEqual(first!.entry);
+  using lease = view.retain(first!.entry)!;
+  expect(lease.entry).toBe(changed!.entry);
+  expect(lease.value).toBe(changed!.value);
+  update(original);
+  const restored = view.get()[0]!;
+  expect(restored).not.toBe(first!.entry);
+  replace();
+  expect(view.get()[0]).toBe(second!.entry);
+  const replacement = view.get()[1]!;
+  expect(replacement).toEqual(restored);
+  expect(replacement).not.toBe(restored);
+  expect(host.stateRevision).toBe(revision);
+});
+
+it("keeps the borrowed value paired with its own publication during a reentrant update", async () => {
+  let change!: Contribution<{ readonly title: string }>;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "producer",
+    setup({ contributions }) {
+      change = contributions.add(labels, "title", { title: "first" });
+    },
+  });
+  await host.start();
+  const view = host.contributions(labels);
+  const [before] = view.get();
+  using listener = host.diagnostics.subscribe(() => {
+    listener[Symbol.dispose]();
+    change.update({ title: "second" });
+  });
+  using first = view.retain(before!)!;
+  expect(first.entry).toBe(before);
+  expect(first.value.title).toBe("first");
+  using second = view.retain(first.entry)!;
+  expect(second.entry).not.toBe(first.entry);
+  expect(second.entry).toBe(view.get()[0]);
+  expect(second.value.title).toBe("second");
+});
+
 it("keeps only selected registration leases and refreshes the same entry after republishing", async () => {
   let replace!: () => void;
   const shared = { title: "same value" };
@@ -280,7 +368,7 @@ it("keeps only selected registration leases and refreshes the same entry after r
   await host.apply(await host.plan(initial));
   await host.start();
   const source = host.contributions(labels);
-  const retained = retainContributions(
+  using retained = retainContributions(
     source,
     (values) => values.slice(-1),
     () => {},
@@ -294,8 +382,84 @@ it("keeps only selected registration leases and refreshes the same entry after r
   expect(valuesOf(retained.get())).toEqual([shared]);
   replace();
   expect(valuesOf(retained.get())).toEqual([{ title: "replacement" }]);
-  expect(retained.get()).not.toBe(first);
-  retained[Symbol.dispose]();
+  expect(Object.is(retained.get(), first)).toBe(false);
+  expect(() => first[0]!.value).toThrow(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+});
+
+it("revokes a previous selection before a release can reenter a reader", async () => {
+  const actions = extensionPoint<() => string>("retention/actions");
+  let update!: () => void;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "producer",
+    setup({ contributions }) {
+      const first = contributions.add(actions, "first", () => "original");
+      contributions.add(actions, "second", () => "other");
+      update = () => first.update(() => "replacement");
+    },
+  });
+  await host.start();
+  const source = host.contributions(actions);
+  const [entry] = source.get();
+  using independent = source.retain(entry!)!;
+  using reader = retainContributions(
+    source,
+    (rows) => rows,
+    () => {},
+  );
+  const previous = reader.get();
+  const revision = host.stateRevision;
+  const original = new WeakRef(previous[0]!.value);
+  const observations: unknown[] = [];
+  {
+    using _subscription = host.diagnostics.subscribe(() => {
+      try {
+        observations.push(previous[1]!.value());
+      } catch (error) {
+        observations.push(error);
+      }
+    });
+    update();
+  }
+  const disposed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
+  expect(host.stateRevision).toBe(revision);
+  await expect(source.use(entry!, (run) => run())).resolves.toBe("replacement");
+  expect(observations.length).toBeGreaterThan(0);
+  for (const result of observations) expect(result).toEqual(disposed);
+  expect(previous[0]!.entry.key).toBe("first");
+  expect(() => previous[0]!.value).toThrow(disposed);
+  expect(independent.value()).toBe("original");
+  independent[Symbol.dispose]();
+  await expectCollected({ original });
+  const current = reader.get();
+  expect(current[0]!.value()).toBe("replacement");
+  reader[Symbol.dispose]();
+  expect(() => current[0]!.value).toThrow(disposed);
+});
+
+it("expires an unselected offer even while the selected value is undefined", async () => {
+  const items = extensionPoint<number | undefined>("retention/offers");
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "producer",
+    setup({ contributions }) {
+      contributions.add(items, "rejected", 1);
+      contributions.add(items, "selected", undefined);
+    },
+  });
+  await host.start();
+  let rejected!: RetainedContribution<number | undefined>;
+  using reader = retainContributions(
+    host.contributions(items),
+    (rows) => {
+      rejected = rows[0]!;
+      return rows.slice(1);
+    },
+    () => {},
+  );
+  const [current] = reader.get();
+  expect(() => rejected.value).toThrow(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+  expect(current!.value).toBeUndefined();
 });
 
 it("releases in-flight leases when a selector closes the retained view", async () => {
@@ -319,6 +483,48 @@ it("releases in-flight leases when a selector closes the retained view", async (
   await expect(host.stop()).resolves.toMatchObject({ affectedInstallations: ["producer"] });
   expect(error).toMatchObject({ code: "LIFETIME_DISPOSED" });
 });
+
+it.each(["borrow", "select"] as const)(
+  "rejects a selection superseded during %s before a batched notification is delivered",
+  async (phase) => {
+    let publish!: () => void;
+    await using host = createHost();
+    await installPlugin(host, {
+      name: "producer",
+      setup({ contributions }) {
+        const current = contributions.add(labels, "title", { title: "first" });
+        const next = { title: "second" };
+        publish = () => current.update(next);
+      },
+    });
+    await host.start();
+    const source = host.contributions(labels);
+    const seen: string[] = [];
+    using reader = retainContributions(
+      {
+        ...source,
+        retain(address) {
+          if (phase === "borrow") publish();
+          return source.retain(address);
+        },
+      },
+      (rows) => {
+        seen.push(rows[0]!.value.title);
+        if (phase === "select") publish();
+        return rows;
+      },
+      () => {},
+    );
+    batchSnapshotNotifications(() => {
+      expect(() => reader.get()).toThrow(
+        expect.objectContaining({ code: "CONTRIBUTION_UNAVAILABLE" }),
+      );
+      expect(host.diagnostics.get().installations[0]!.lifetime!.foreground).toBe(0);
+    });
+    expect(seen).toEqual(phase === "borrow" ? [] : ["first"]);
+    expect(reader.get()[0]!.value.title).toBe("second");
+  },
+);
 
 it("keeps a newer selection when publication reenters the reader", async () => {
   let publish!: () => void;
@@ -413,6 +619,7 @@ it.each(["dispose", "publish", "select"] as const)(
     const releaseError = new Error("first release failed");
     const primary = new Error(phase);
     const returned: string[] = [];
+    let offeredRows!: ReadonlyArray<RetainedContribution<{ readonly title: string }>>;
     const retained = retainContributions(
       {
         ...source,
@@ -429,6 +636,7 @@ it.each(["dispose", "publish", "select"] as const)(
           const lease = source.retain(offered);
           if (!lease) return undefined;
           return {
+            entry: lease.entry,
             value: lease.value,
             [Symbol.dispose]() {
               returned.push(offered.key);
@@ -439,6 +647,7 @@ it.each(["dispose", "publish", "select"] as const)(
         },
       },
       (values) => {
+        offeredRows = values;
         if (phase === "select") throw primary;
         return values;
       },
@@ -455,6 +664,8 @@ it.each(["dispose", "publish", "select"] as const)(
     }
     retained[Symbol.dispose]();
     expect(returned).toEqual(["first", "second"]);
+    for (const row of offeredRows)
+      expect(() => row.value).toThrow(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
     await host.stop();
     expect(reports).toEqual(phase === "publish" ? [releaseError] : []);
     const combined = expect.objectContaining({ errors: [primary, releaseError] });
@@ -505,8 +716,9 @@ it("reports a change callback that escapes the notification instead of dropping 
 it("releases the source subscription and application callbacks while the closed handle is retained", async () => {
   function close() {
     const listeners = new Set<() => void>();
+    const snapshot = Object.freeze([]);
     const source: ContributionView<number> = Object.freeze({
-      get: () => Object.freeze([]),
+      get: () => snapshot,
       subscribe(listener: () => void) {
         listeners.add(listener);
         listener();
@@ -737,6 +949,7 @@ it("publishes executable contribution values at the same boundary as their colle
   const existing = retainedContext.contributions.add(point, "existing", first);
   retainedContext.contributions.add(point, "stable", first);
   const retiring = retainedContext.contributions.add(point, "retiring", first);
+  const before = view.get();
   const updating = host.apply(await host.plan(change));
   await entered.promise;
   try {
@@ -746,6 +959,10 @@ it("publishes executable contribution values at the same boundary as their colle
     transient[Symbol.dispose]();
     retainedContext.contributions.add(point, "new", next);
     retainedContext.contributions.add(point, "retiring", next);
+    expect(view.get()).toBe(before);
+    using previous = view.retain(before[0]!)!;
+    expect(previous.entry).toBe(before[0]);
+    expect(previous.value).toBe(first);
     expect(view.get()).toEqual(
       ["existing", "stable", "retiring"].map((key) => entry(key, "owner")),
     );
@@ -762,6 +979,9 @@ it("publishes executable contribution values at the same boundary as their colle
       expect(view.get()).toEqual(
         ["existing", "stable", "new", "retiring"].map((key) => entry(key, "owner")),
       );
+      expect(view.get()[0]).not.toBe(before[0]);
+      expect(view.get()[1]).toBe(before[1]);
+      expect(view.get()[3]).not.toBe(before[2]);
       expect(await view.use(entry("existing", "owner"), (action) => action())).toBe(2);
       expect(await view.use(entry("new", "owner"), (action) => action())).toBe(2);
       expect(await view.use(entry("retiring", "owner"), (action) => action())).toBe(2);
@@ -786,8 +1006,14 @@ it("drops an updated value while its contribution and Host are still live", asyn
   });
   await host.start();
   const current = {};
+  const source = host.contributions(point);
+  const before = source.get()[0]!;
+  const lease = source.retain(before)!;
+  lease[Symbol.dispose]();
   handle.update(current);
   await expectCollected({ initial });
+  expect(lease.entry).toBe(before);
+  expect(lease.entry).not.toBe(source.get()[0]);
   expect(await host.contributions(point).use(entry("item", "owner"), (value) => value)).toBe(
     current,
   );

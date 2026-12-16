@@ -1,14 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
-import {
-  createHost,
-  definePlugin,
-  event,
-  extensionPoint,
-  optional,
-  type PluginContext,
-  service,
-} from "../src/index";
+import { createHost, definePlugin, type PluginContext } from "../src/index";
+import { event, extensionPoint, optional, service } from "dougong/contracts";
 
 it("rejects empty and padded contract identities at declaration", () => {
   expect(() => service(" ")).toThrow(TypeError);

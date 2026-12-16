@@ -1,7 +1,8 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import { createHost, service, type LifetimeContext } from "dougong";
+import { createHost, type LifetimeContext } from "dougong";
+import { service } from "dougong/contracts";
 import { acquireForLifetime } from "../src/retired-acquisition";
 import { installPlugin, stagePlugin } from "../../shared/test-support/plugins";
 

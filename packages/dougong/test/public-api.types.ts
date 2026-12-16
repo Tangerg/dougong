@@ -1,10 +1,12 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import { assertType, expectTypeOf } from "vitest";
 import * as core from "dougong";
+import * as contracts from "dougong/contracts";
 import {
   batchSnapshotNotifications,
   capturePluginDeclaration,
   capturePlainRecord,
+  freezeAbortReason,
   onAbort,
   recordFields,
   SerialQueue,
@@ -12,6 +14,9 @@ import {
   walkDependencies,
 } from "dougong/advanced";
 expectTypeOf(core.createHost()).toEqualTypeOf<core.Host>();
+expectTypeOf(freezeAbortReason()).toEqualTypeOf<Readonly<Error>>();
+const cancellation = Object.assign(new Error("cancelled"), { request: 42 });
+expectTypeOf(freezeAbortReason(cancellation)).toEqualTypeOf<Readonly<typeof cancellation>>();
 expectTypeOf<core.ConfigurationValidationError["code"]>().toEqualTypeOf<"CONFIGURATION_INVALID">();
 
 expectTypeOf<ConstructorParameters<typeof core.RecordedFailure>>().toEqualTypeOf<
@@ -80,15 +85,15 @@ void rejectUncertainFields;
 type PlainService = { readonly id: "plain"; readonly kind: "service" };
 type PlainOptional = {
   readonly kind: "optional";
-  readonly service: core.Service<unknown>;
+  readonly service: contracts.Service<unknown>;
 };
 
-expectTypeOf<PlainService>().not.toExtend<core.Service<unknown>>();
-expectTypeOf<PlainOptional>().not.toExtend<core.OptionalService<unknown>>();
-expectTypeOf<PlainService>().not.toExtend<core.Requirement>();
-expectTypeOf<PlainOptional>().not.toExtend<core.Requirement>();
+expectTypeOf<PlainService>().not.toExtend<contracts.Service<unknown>>();
+expectTypeOf<PlainOptional>().not.toExtend<contracts.OptionalService<unknown>>();
+expectTypeOf<PlainService>().not.toExtend<contracts.Requirement>();
+expectTypeOf<PlainOptional>().not.toExtend<contracts.Requirement>();
 // @ts-expect-error Requirement is an identity union, not a value-typed Contract.
-expectTypeOf<core.Requirement<string>>();
+expectTypeOf<contracts.Requirement<string>>();
 
 interface Entity {
   readonly id: string;
@@ -98,24 +103,24 @@ interface User extends Entity {
   readonly email: string;
 }
 
-expectTypeOf<core.Service<User>>().toExtend<core.Requirement>();
-expectTypeOf<core.OptionalService<User>>().toExtend<core.Requirement>();
+expectTypeOf<contracts.Service<User>>().toExtend<contracts.Requirement>();
+expectTypeOf<contracts.OptionalService<User>>().toExtend<contracts.Requirement>();
 expectTypeOf<core.Provisions>().toEqualTypeOf<
-  Readonly<Record<string, Extract<core.Requirement, { readonly kind: "service" }>>>
+  Readonly<Record<string, Extract<contracts.Requirement, { readonly kind: "service" }>>>
 >();
-expectTypeOf<core.ContractValue<core.Service<User>>>().toEqualTypeOf<User>();
-expectTypeOf<core.ResolvedRequirement<core.Service<User>>>().toEqualTypeOf<User>();
-expectTypeOf<core.ProvidedServices<{ readonly user: core.Service<User> }>>().toEqualTypeOf<{
+expectTypeOf<contracts.ContractValue<contracts.Service<User>>>().toEqualTypeOf<User>();
+expectTypeOf<core.ResolvedRequirement<contracts.Service<User>>>().toEqualTypeOf<User>();
+expectTypeOf<core.ProvidedServices<{ readonly user: contracts.Service<User> }>>().toEqualTypeOf<{
   readonly user: User;
 }>();
-expectTypeOf<core.Service<User>>().not.toExtend<core.Service<Entity>>();
-expectTypeOf<core.Service<Entity>>().not.toExtend<core.Service<User>>();
-expectTypeOf<core.ExtensionPoint<User>>().not.toExtend<core.ExtensionPoint<Entity>>();
-expectTypeOf<core.ExtensionPoint<Entity>>().not.toExtend<core.ExtensionPoint<User>>();
-expectTypeOf<core.Event<User>>().not.toExtend<core.Event<Entity>>();
-expectTypeOf<core.Event<Entity>>().not.toExtend<core.Event<User>>();
-expectTypeOf<core.OptionalService<User>>().not.toExtend<core.OptionalService<Entity>>();
-expectTypeOf<core.OptionalService<Entity>>().not.toExtend<core.OptionalService<User>>();
+expectTypeOf<contracts.Service<User>>().not.toExtend<contracts.Service<Entity>>();
+expectTypeOf<contracts.Service<Entity>>().not.toExtend<contracts.Service<User>>();
+expectTypeOf<contracts.ExtensionPoint<User>>().not.toExtend<contracts.ExtensionPoint<Entity>>();
+expectTypeOf<contracts.ExtensionPoint<Entity>>().not.toExtend<contracts.ExtensionPoint<User>>();
+expectTypeOf<contracts.Event<User>>().not.toExtend<contracts.Event<Entity>>();
+expectTypeOf<contracts.Event<Entity>>().not.toExtend<contracts.Event<User>>();
+expectTypeOf<contracts.OptionalService<User>>().not.toExtend<contracts.OptionalService<Entity>>();
+expectTypeOf<contracts.OptionalService<Entity>>().not.toExtend<contracts.OptionalService<User>>();
 expectTypeOf<core.Contribution<User>>().not.toExtend<core.Contribution<Entity>>();
 expectTypeOf<core.Contribution<Entity>>().toExtend<core.Contribution<User>>();
 expectTypeOf<ReturnType<core.ContributionView<User>["get"]>>().toEqualTypeOf<
@@ -126,7 +131,7 @@ expectTypeOf<core.ContributionView<Entity>>().not.toExtend<core.ContributionView
 expectTypeOf<SnapshotPublisher<User>>().toExtend<SnapshotPublisher<Entity>>();
 expectTypeOf<SnapshotPublisher<Entity>>().not.toExtend<SnapshotPublisher<User>>();
 
-const CONFIGURATION = core.service<string>("surface/configuration");
+const CONFIGURATION = contracts.service<string>("surface/configuration");
 const configured = core.definePlugin({
   name: "surface.configured",
   requires: { configuration: CONFIGURATION },
@@ -209,7 +214,17 @@ const verifyInstallationTypes = (
   change.replace(installation, { plugin: erased });
   change.remove(installation);
   expectTypeOf(host.use(CONFIGURATION, (value) => value.length)).toEqualTypeOf<Promise<number>>();
-  expectTypeOf(host.use(core.optional(CONFIGURATION), (value) => value?.length)).toEqualTypeOf<
+  expectTypeOf(host.useSync(CONFIGURATION, (value) => value.length)).toEqualTypeOf<number>();
+  expectTypeOf(
+    host.useSync(contracts.optional(CONFIGURATION), (value) => value?.length),
+  ).toEqualTypeOf<number | undefined>();
+  // @ts-expect-error An asynchronous service operation must be joined by use().
+  host.useSync(CONFIGURATION, async (value) => value.length);
+  // @ts-expect-error A union with a thenable can escape a synchronous scope.
+  host.useSync(contracts.optional(CONFIGURATION), (value) => value ?? Promise.resolve("missing"));
+  // @ts-expect-error Explicit void cannot disguise a promise.
+  host.useSync<string, void>(CONFIGURATION, async () => {});
+  expectTypeOf(host.use(contracts.optional(CONFIGURATION), (value) => value?.length)).toEqualTypeOf<
     Promise<number | undefined>
   >();
   expectTypeOf(
@@ -1208,8 +1223,8 @@ function verifyInstallationSnapshot(snapshot: core.InstallationSnapshot) {
 void verifyInstallationSnapshot;
 
 function verifyPluginAuthoring() {
-  const text = core.service<string>("authoring/text");
-  const count = core.service<number>("authoring/count");
+  const text = contracts.service<string>("authoring/text");
+  const count = contracts.service<number>("authoring/count");
 
   function defineLabeledPlugin<
     Requires extends core.Requirements = {},
@@ -1419,7 +1434,7 @@ function verifyPluginAuthoring() {
 
   const dependent = core.definePlugin({
     name: "valid.dependencies",
-    requires: { text, count: core.optional(count) },
+    requires: { text, count: contracts.optional(count) },
     setup({ dependencies }) {
       expectTypeOf(dependencies.text).toEqualTypeOf<string>();
       expectTypeOf(dependencies.count).toEqualTypeOf<number | undefined>();
@@ -1438,8 +1453,8 @@ function verifyPluginAuthoring() {
 void verifyPluginAuthoring;
 
 function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
-  const count = core.service<number>("ingress/count");
-  const text = core.service<string>("ingress/text");
+  const count = contracts.service<number>("ingress/count");
+  const text = contracts.service<string>("ingress/text");
   const host = core.createHost();
   const change = host.change();
   const raw = {
@@ -1564,12 +1579,22 @@ function verifyFrozenOutputMembers(
 ) {
   // @ts-expect-error Host operations belong to a frozen facade.
   host.use = replacement;
+  // @ts-expect-error All service borrows belong to the frozen Host.
+  host.useSync = replacement;
   // @ts-expect-error ChangeSet operations belong to a frozen draft handle.
   change.install = replacement;
   // @ts-expect-error Snapshot reads belong to a frozen view.
   host.diagnostics.get = replacement;
   // @ts-expect-error Contribution borrows belong to a frozen view.
   contributions.retain = replacement;
+  const row = retained.get()[0]!;
+  expectTypeOf(row.entry).toEqualTypeOf<core.ContributionEntry>();
+  // @ts-expect-error A retained row exposes the publication as a single immutable entry.
+  row.entry = replacement;
+  // @ts-expect-error A selection row cannot double as a contribution address.
+  contributions.retain(row);
+  // @ts-expect-error The consumer must choose the publication's entry to read its key.
+  void row.key;
   // @ts-expect-error Retained readers are frozen handles.
   retained.get = replacement;
   // @ts-expect-error Plugin event operations are a frozen scope.

@@ -4,13 +4,14 @@
 
 A TypeScript plugin composition kernel with immutable plans, atomic publication, owned resource lifetimes and structured inspection.
 
-Install Dougong from npm and run your first plugin with the [getting started guide](./docs/en/guide/getting-started.md). For an existing application, choose your version in the [upgrade guide](./docs/en/guide/upgrading.md).
+Run your first plugin with the [getting started guide](./docs/en/guide/getting-started.md). For an existing application, see the [upgrade guide](./docs/en/guide/upgrading.md).
 
 ## Packages
 
 | Package | Responsibility |
 | --- | --- |
-| `dougong` | Contracts, Plugin, Plan, Host and Lifetime |
+| `dougong/contracts` | Standalone ES2022 contract declarations |
+| `dougong` | Plugin declarations, plans, Host and Lifetime |
 | `dougong/advanced` | Public composition primitives for downstream adapters |
 | `@dougongjs/platform` | Artifact catalog, selection, admission and activation |
 | `@dougongjs/reactive` | Independent signals, Readable bridge and owned observation |

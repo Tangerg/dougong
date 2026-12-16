@@ -1,4 +1,5 @@
-import { createHost, definePlugin, extensionPoint, type ContributionView } from "dougong";
+import { createHost, definePlugin, type ContributionView } from "dougong";
+import { extensionPoint } from "dougong/contracts";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
 import type { ExampleResult } from "./example.ts";

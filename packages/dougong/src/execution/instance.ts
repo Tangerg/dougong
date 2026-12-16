@@ -157,4 +157,8 @@ export class Instance {
   use<T, Result>(serviceId: string, callback: (value: T) => Awaitable<Result>) {
     return this.lifetime.borrow(() => callback(this.#services.get(serviceId) as T));
   }
+
+  useSync<T, Result>(serviceId: string, callback: (value: T) => Result) {
+    return this.lifetime.borrowSync(() => callback(this.#services.get(serviceId) as T));
+  }
 }

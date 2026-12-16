@@ -1,4 +1,5 @@
-import { createHost, definePlugin, service } from "dougong";
+import { createHost, definePlugin } from "dougong";
+import { service } from "dougong/contracts";
 import { memoryLoader } from "@dougongjs/platform";
 import { DeploymentController } from "./deployment-controller.ts";
 import { expectFailure, type ExampleResult } from "./example.ts";

@@ -8,7 +8,7 @@
 
 - 没有模块循环。
 - 包和职责目录只沿[检查脚本](https://github.com/Tangerg/dougong/blob/main/tooling/architecture/check-architecture.mjs)中声明的方向依赖，生产源码不依赖测试或工具。
-- 跨包导入只经过包清单声明的公开入口，公开入口只包含具名再导出。reactive 没有外部依赖。
+- 跨包导入只经过包清单中的公开入口，入口只包含具名再导出。契约声明只能由 `dougong/contracts` 公开。Reactive 没有外部依赖。
 - 只有执行层和既有 Lifetime 创建 Lifetime 根。固定 Contract ID 只有一个定义位置。
 
 机械性的源码规则由 [oxlint 配置](https://github.com/Tangerg/dougong/blob/main/.oxlintrc.json)执行：全库禁止显式 `any` 和 `@ts-ignore`、`@ts-nocheck`，预期类型错误只写在 public-api.types.ts；运行库与示例的相对导入带显式扩展名；运行库不得导入 Node 内建模块、不得输出到 console，也不得读取 `Date.now`、`performance.now` 或 `Math.random`；测试只在 public-api.types.ts 中导入 `expectTypeOf`。
@@ -18,7 +18,7 @@
 - 修改 `shared/runtime-primitives` 后运行 `pnpm generate` 更新两个包内的副本，`pnpm check:generated` 检查副本是否最新。新增公开子入口时，同时在 `tsconfig.base.json` 的 `paths` 中登记它的源码入口。
 - Node 版本要求写在各 `package.json` 的 `engines` 中。浏览器基线是根 `package.json` 的 `browserslist`，库构建据此确定编译目标。调整支持范围时，一并更新 CI 测试矩阵和快速开始中的说明。
 - `pnpm check:architecture` 检查上述架构规则。[工程架构图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
-- `pnpm check:docs` 从源码核对：参考页的中英文版本都写到了每个公开导出，错误码表恰好列出源码抛出的错误码。构建后，`pnpm check:consumer` 把打包后的 tarball 安装到隔离应用，用 NodeNext 编译并在 Node 中运行，再在去掉原生释放符号的环境中运行一次。
+- `pnpm check:docs` 核对中英文参考页与公开导出、错误码。构建后，`pnpm check:consumer` 将 tarball 安装到隔离应用。纯 ES2022 契约分别按 NodeNext 与 Bundler 编译，再在缺少执行环境能力的进程中加载。完整应用分别用 DOM、WebWorker 和 Node 类型检查，并在 Node 中验证跨包协作及缺少原生释放符号时的行为。
 - `pnpm docs:build` 构建双语站点，检查文档链接，并确认 VitePress 配置中的导航恰好列出每一页一次。新增或删除页面时，一起更新两种语言的首页和导航。升级指南保留最近两个已发布版本的说明，历史版本通过 Git 标签查阅。[升级指南](../guide/upgrading.md)
 
 测试按包执行以下覆盖率下限。[测试准则](https://github.com/Tangerg/dougong/blob/main/engineering/testing.md)

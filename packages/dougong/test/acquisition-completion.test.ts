@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { createHost, definePlugin, optional, service } from "../src/index";
+import { createHost, definePlugin } from "../src/index";
+import { optional, service } from "dougong/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
 import { stagePlugin } from "../../../shared/test-support/plugins";
 

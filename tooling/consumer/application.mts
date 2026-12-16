@@ -2,11 +2,11 @@ import {
   createHost,
   DougongError,
   definePlugin,
-  extensionPoint,
-  service,
+  retainContributions,
   type ChildLifetime,
   type LifetimeContext,
 } from "dougong";
+import { ACTIONS, GREETING, OPTIONAL_REMOTE, REMOTE } from "./contracts.mjs";
 import { onAbort } from "dougong/advanced";
 import { bridge, computed, signal } from "@dougongjs/reactive";
 import { createPlatform, memoryLoader } from "@dougongjs/platform";
@@ -17,11 +17,9 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-const GREETING = service<{ greet(name: string): string }>("consumer/greeting");
-const ACTIONS = extensionPoint<() => string>("consumer/actions");
-const REMOTE = service<{ value: string }>("consumer/remote");
 let owner!: LifetimeContext;
 let child!: ChildLifetime;
+let update!: (run: () => string) => void;
 let released = 0;
 const greeting = definePlugin({
   name: "consumer.greeting",
@@ -29,7 +27,7 @@ const greeting = definePlugin({
   setup({ lifetime, contributions }) {
     owner = lifetime;
     child = lifetime.child("consumer-work");
-    contributions.add(ACTIONS, "hello", () => "hello", child);
+    update = contributions.add(ACTIONS, "hello", () => "hello", child).update;
     lifetime.use({
       [Symbol.dispose]() {
         released++;
@@ -43,10 +41,31 @@ const initial = host.change();
 initial.install("greeting", { plugin: greeting });
 await host.apply(await host.plan(initial));
 await host.start();
+const greetingText: string = host.useSync(GREETING, (service) => service.greet("reader"));
+assert(greetingText === "Hello, reader", "Cannot read a synchronous service");
+assert(host.useSync(OPTIONAL_REMOTE, (remote) => remote?.value) === undefined, "Unexpected remote");
+await host.use(OPTIONAL_REMOTE, (value) => assert(value === undefined, "Unexpected provider"));
 
 const actions = host.contributions(ACTIONS);
+{
+  using pinned = actions.retain(actions.get()[0])!;
+  using selection = retainContributions(
+    actions,
+    (rows) => rows,
+    () => {},
+  );
+  const [previous] = selection.get();
+  update(() => "updated");
+  const [current] = selection.get();
+  assert(
+    previous.entry === pinned.entry && pinned.value() === "hello",
+    "Lost a pinned publication",
+  );
+  assert(current.entry !== previous.entry && current.entry === actions.get()[0], "Lost an update");
+  assert(current.entry.key === "hello" && current.value() === "updated", "Wrong selection");
+}
 assert(
-  (await actions.use(actions.get()[0], (run) => run())) === "hello",
+  (await actions.use(actions.get()[0], (run) => run())) === "updated",
   "Cannot borrow a listed contribution",
 );
 let childReleases = 0;

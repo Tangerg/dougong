@@ -64,7 +64,7 @@ export interface Task<T = void> extends AsyncDisposable {
 export type CleanupKind = Extract<ObligationKind, "cleanup" | "interrupt">;
 export type CleanupProtocol = "synchronous" | "asynchronous";
 
-export function createDisposalReason() {
+export function createDisposalReason(): Readonly<Error> {
   return freezeAbortReason(new DOMException("Resource disposed", "AbortError"));
 }
 

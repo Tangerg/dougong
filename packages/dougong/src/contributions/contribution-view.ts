@@ -12,10 +12,15 @@ import {
   type ContributionEntry,
 } from "./contribution-entry.js";
 
-// A synchronous borrow for readers that hold a value across renders instead of inside a callback.
-export interface ContributionLease<T> extends Disposable {
+export interface RetainedContribution<T> {
+  /** The exact publication borrowed. It remains comparable after release. */
+  readonly entry: ContributionEntry;
+  /** Readable only until release. */
   readonly value: T;
 }
+
+// A lease keeps its owner busy until disposal. Cancellation can still reach the owner.
+export interface ContributionLease<T> extends RetainedContribution<T>, Disposable {}
 
 export interface ContributionView<T> extends SnapshotView<ReadonlyArray<ContributionEntry>> {
   readonly use: <Result>(

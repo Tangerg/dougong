@@ -9,6 +9,7 @@ import { publishedDirectories, workspaceSourceEntrypoints } from "./packages.mjs
 
 const referencePages = {
   dougong: ["reference/core-api.md", "reference/errors.md"],
+  "dougong/contracts": ["reference/core-api.md"],
   "dougong/advanced": ["reference/core-api.md"],
   "@dougongjs/platform": ["reference/platform.md", "reference/errors.md"],
   "@dougongjs/reactive": ["guide/reactive.md"],

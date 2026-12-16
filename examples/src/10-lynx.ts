@@ -1,11 +1,5 @@
-import {
-  asyncDisposeSymbol,
-  createHost,
-  definePlugin,
-  extensionPoint,
-  service,
-  type ContributionView,
-} from "dougong";
+import { asyncDisposeSymbol, createHost, definePlugin, type ContributionView } from "dougong";
+import { extensionPoint, service } from "dougong/contracts";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
 import { expectFailure, type ExampleResult } from "./example.ts";

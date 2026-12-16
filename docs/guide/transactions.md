@@ -57,10 +57,16 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 | `host.diagnostics.subscribe()` | 观察迟到进度；全部义务结束、最终通知交付后自动结束 |
 | `installation(id)`、`group(id)` | 读取保留的身份与来源，不代表可执行权限 |
 | `change()`、`plan()`、`apply()`、`start()`、`stop()`、`[Symbol.asyncDispose]()` | 以 [`HOST_QUARANTINED`](../reference/errors.md) 拒绝 |
-| `host.use()`、贡献借用 | 以 `HOST_QUARANTINED` 拒绝 |
-| `host.contributions(point)` | 新调用同步抛出 `HOST_QUARANTINED`；隔离前取得的视图继续发布迟到进度并保留最终快照 |
+| `host.use()` | 返回以 `HOST_QUARANTINED` 拒绝的 Promise |
+| `host.useSync()` | 同步抛出 `HOST_QUARANTINED` |
+| `host.contributions(point)` | 新调用同步抛出 `HOST_QUARANTINED`，即使先前已取得同一扩展点的视图 |
+| 原有 Host 视图的 `get()` | 继续观察撤回进度，封闭后仍能读取最终快照 |
+| 原有 Host 视图尚未封闭 | `retain(entry)` 返回 `undefined`，`use(entry, callback)` 以 `CONTRIBUTION_UNAVAILABLE` 拒绝。新订阅仍可观察迟到进度 |
+| 原有 Host 视图已封闭 | `retain` 和 `subscribe` 抛出 `LIFETIME_DISPOSED`，`use` 以该错误码拒绝 |
 
-尚未规划的 ChangeSet 被撤销，其中未提交的 Installation 变为 `removed`。`snapshot.unresolved` 列出仍被保留的 Instance。资源可能已经全部释放而 Host 仍被隔离，因此**空的 `unresolved` 不代表健康**，应读取 `snapshot.status`。
+Engine 在发布隔离状态前封闭所有代次的新借用。已有借用仍须归还。所有待处理义务结束且最终通知送达后，Host 才封闭观察视图。插件自己的视图随其所属 Lifetime 退出。
+
+尚未规划的 ChangeSet 被撤销，其中未提交的 Installation 变为 `removed`。`snapshot.unresolved` 列出仍被保留的 Instance。判断可用性要读 `host.status` 或诊断快照的 `status`。贡献列表为空、某个借用失败或 `unresolved` 清空都无法单独说明 Host 是否健康。
 
 应用在管理该 Host 的边界处理：
 

@@ -1,4 +1,5 @@
-import { createHost, definePlugin, service, type Service } from "dougong";
+import { createHost, definePlugin } from "dougong";
+import { service, type Service } from "dougong/contracts";
 
 const plugins = 20;
 const delayMilliseconds = 20;

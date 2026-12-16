@@ -1,4 +1,4 @@
-export function freezeAbortReason(): DOMException;
+export function freezeAbortReason(): Readonly<Error>;
 export function freezeAbortReason<T extends Error>(reason: T): Readonly<T>;
 export function freezeAbortReason(
   reason: Error = new DOMException("This operation was aborted", "AbortError"),

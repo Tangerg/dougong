@@ -1,4 +1,5 @@
-import { createHost, definePlugin, service } from "dougong";
+import { createHost, definePlugin } from "dougong";
+import { service } from "dougong/contracts";
 import type { ExampleResult } from "./example.ts";
 
 interface Clock {
@@ -31,14 +32,14 @@ export async function serviceBasics(): Promise<ExampleResult> {
   await host.apply(await host.plan(initial));
   await host.start();
 
-  trace.push(`host:${await host.use(CLOCK, (clock) => clock.now())}`);
+  trace.push(`host:${host.useSync(CLOCK, (clock) => clock.now())}`);
 
   return {
     title: "A stable Service and the declaration that reaches it",
     facts: [
       "The provider started before its consumer even though it was installed second.",
       `Observed ${trace.join(" → ")}.`,
-      "Plugins read declared aliases; host.use() borrows one running generation.",
+      "Plugins read declared aliases. Application code borrows the clock synchronously with host.useSync().",
     ],
   };
 }

@@ -8,8 +8,8 @@ import {
   type HostOptions,
   type HostSnapshot,
   type LifetimeContext,
-  service,
 } from "../src/index";
+import { service } from "dougong/contracts";
 
 afterEach(() => vi.useRealTimers());
 

@@ -4,13 +4,14 @@
 
 TypeScript 插件装配内核：不可变计划、原子发布、结构化资源生命周期和可解释诊断。
 
-从 npm 安装并运行第一个插件，见[快速开始](./docs/guide/getting-started.md)。已有应用可按版本查阅[升级指南](./docs/guide/upgrading.md)。
+从[快速开始](./docs/guide/getting-started.md)运行第一个插件。已有应用可查阅[升级指南](./docs/guide/upgrading.md)。
 
 ## 包
 
 | Package | Responsibility |
 | --- | --- |
-| `dougong` | Contracts, Plugin, Plan, Host and Lifetime |
+| `dougong/contracts` | 只声明契约，支持纯 ES2022 环境 |
+| `dougong` | 插件声明、执行计划、Host 与资源生命周期 |
 | `dougong/advanced` | Public composition primitives for downstream adapters |
 | `@dougongjs/platform` | Artifact catalog, selection, admission and activation |
 | `@dougongjs/reactive` | Independent signals, Readable bridge and owned observation |

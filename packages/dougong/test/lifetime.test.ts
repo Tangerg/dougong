@@ -4,14 +4,8 @@ import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { isCancellationReason } from "../src/errors/dougong-error";
 import { EventHub } from "../src/events/event-hub";
-import {
-  type ChildLifetime,
-  createHost,
-  event,
-  extensionPoint,
-  service,
-  type Task,
-} from "../src/index";
+import { type ChildLifetime, createHost, type Task } from "../src/index";
+import { event, extensionPoint, service } from "dougong/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
 
 const lifetime = (report: (error: unknown) => void = () => undefined) =>

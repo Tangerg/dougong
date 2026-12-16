@@ -25,7 +25,7 @@ Failures reported while a Host is quarantined are appended to `host.diagnostics.
 | `CHANGE_CONSUMED` | The ChangeSet has already been planned; stage another ChangeSet. |
 | `CHANGE_FOREIGN` | The ChangeSet belongs to another Host. |
 | `CONFIGURATION_INVALID` | Standard Schema validation failed; inspect issues and correct the input. |
-| `CONTRIBUTION_UNAVAILABLE` | The requested contribution is unpublished, withdrawn or closed to borrows, or its source published again during selection. Reread the view after publication. |
+| `CONTRIBUTION_UNAVAILABLE` | The requested contribution is unpublished, withdrawn or closed to borrows, or the source published again during selection. Check Host health before rereading after publication. |
 | `EVENT_BEFORE_COMMIT` | Candidate setup cannot emit externally before commit. |
 | `GROUP_CONFLICT` | Group identity or declarations conflict. |
 | `GROUP_FOREIGN` | The Group handle belongs to another Host. |
@@ -35,7 +35,7 @@ Failures reported while a Host is quarantined are appended to `host.diagnostics.
 | `INSTALLATION_CONFLICT` | Installation identity or declarations conflict. |
 | `INSTALLATION_FOREIGN` | The Installation handle belongs to another Host. |
 | `INSTALLATION_UNCOMMITTED` | A change updates or removes an Installation handle that is not committed, whether it was removed or is still pending in another change. |
-| `LIFETIME_DISPOSED` | The owner is closed to new resources or work, or the reader accessed a released contribution lease. |
+| `LIFETIME_DISPOSED` | The owner or view has closed, or a reader accessed `value` on a released lease or expired selection row. See [views after quarantine](../guide/transactions.md#quarantine). |
 | `MANIFEST_INVALID` | Validation errors identify the invalid fields. If reading the declaration throws, `cause` contains the original thrown value. |
 | `MODULE_INVALID` | The module does not expose a valid Plugin declaration. |
 | `MODULE_LOAD_FAILED` | Loader failed; inspect cause and the input Reference. |

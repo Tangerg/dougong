@@ -52,9 +52,33 @@ try {
       if (readFileSync(join(workspace, file), "utf8").includes(root))
         throw new Error(`${file} contains the workspace path ${root}`);
 
-  for (const fixture of ["application.mts", "fallback-disposal.mjs", "tsconfig.json"])
+  for (const fixture of [
+    "application.mts",
+    "contracts.mts",
+    "isolated-contracts.mjs",
+    "fallback-disposal.mjs",
+    "tsconfig.json",
+    "tsconfig.contracts.json",
+  ])
     cpSync(new URL(fixture, import.meta.url), join(workspace, fixture));
-  run(process.execPath, join(root, "node_modules/typescript/bin/tsc"), "-p", workspace);
+  const compile = (project, ...options) =>
+    run(process.execPath, join(root, "node_modules/typescript/bin/tsc"), "-p", project, ...options);
+  const bundler = ["--module", "ESNext", "--moduleResolution", "Bundler"];
+  compile("tsconfig.contracts.json");
+  compile("tsconfig.contracts.json", ...bundler);
+  compile("tsconfig.json", "--noEmit", ...bundler, "--lib", "ES2024,ESNext.Disposable,WebWorker");
+  compile(
+    "tsconfig.json",
+    "--noEmit",
+    "--lib",
+    "ES2024,ESNext.Disposable",
+    "--typeRoots",
+    join(root, "node_modules/@types"),
+    "--types",
+    "node",
+  );
+  compile("tsconfig.json");
+  run(process.execPath, "isolated-contracts.mjs");
   run(process.execPath, "output/application.mjs");
   run(process.execPath, "fallback-disposal.mjs");
 } finally {

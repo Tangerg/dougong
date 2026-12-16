@@ -2,7 +2,8 @@ import { capturePluginDeclaration } from "../src/advanced";
 import { runInNewContext } from "node:vm";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { expect, it, vi } from "vitest";
-import { createHost, definePlugin, optional, service } from "../src/index";
+import { createHost, definePlugin } from "../src/index";
+import { optional, service } from "dougong/contracts";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("captures plugin declarations and configuration before external mutation", async () => {

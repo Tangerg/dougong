@@ -36,7 +36,9 @@ Shutdown seals ingress, withdraws publications, propagates cancellation, runs ev
 
 Sealing and cancellation are separate stages. The Engine seals the affected generations first and then waits for consumers in dependency order, so a provider can be `sealed` before its signal aborts: new `acquire` calls are refused, while acquisitions already registered can still deliver resources so consumers can finish a final flush.
 
-Foreground borrows (`host.use`, contribution `use` and leases) keep their owner busy. A Host change that affects it rejects with `HOST_BUSY`; explicitly disposing a child Lifetime withdraws it immediately and waits for the borrows to return.
+Foreground borrows (`host.use`, `host.useSync`, contribution `use` and leases) keep the owner busy. A Host change affecting it rejects with `HOST_BUSY`. Explicit child disposal withdraws contributions and signals cancellation, then waits for borrowers before cleanup. Waiting for that same subtree to close while holding a lease can deadlock.
+
+A lease keeps the original reference across updates. New borrows can see a replacement while the old lease still points to its original value. Closures, mutable objects and external resources can change. The framework revokes reads through its handles on release. Application code must stop using any raw JavaScript references it already extracted.
 
 Event, contribution and logging methods are revoked by the Lifetime that created them and are not counted in a snapshot's `cleanups`. Logging still works while cleanup callbacks run; after shutdown finishes, a retained logging method throws `LIFETIME_DISPOSED`.
 
@@ -49,6 +51,8 @@ A failed cleanup is never reported as a clean exit. A failed subtree cannot rele
 `LifetimeSnapshot.unresolved` distinguishes outstanding obligations by `kind`: `cleanup`, `interrupt` and `publication` carry the numeric `id` of the original registration, while `shutdown` means the Lifetime's own shutdown wait timed out.
 
 ## Cancellation reasons {#cancellation}
+
+Cancellation can arrive between settlement and the continuation of an `await`. When only an active task may publish a result, call `signal.throwIfAborted()` after the last `await` and before writing or publishing. `waitForResult` from `dougong/advanced` can end the wait early. The application still owns reclamation of any resource that arrives late.
 
 Each independent shutdown creates its own cancellation reason, and one tree-wide cancellation passes the same reason to descendants. An operation should keep the signal it received at the start to decide whether it was cancelled; `spawn` and `acquire` pass that signal to their callbacks. A Lifetime that exited successfully exposes an aborted signal detached from the resource graph.
 

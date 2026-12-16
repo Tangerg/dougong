@@ -9,6 +9,7 @@ import {
   type ContributionSource,
   type ContributionView,
   type ContributionViewState,
+  type RetainedContribution,
 } from "./contribution-view.js";
 
 export interface Contribution<T> extends Disposable {
@@ -30,13 +31,14 @@ interface Claim<T> {
   readonly owner: Lifetime;
   value: T;
   // A live claim can change before its next publication. Borrowers use the committed value.
-  published?: { readonly value: T };
+  published?: RetainedContribution<T>;
 }
 
 export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatchMember {
   readonly #callbacks: StoreCallbacks;
   readonly #claims = new Map<string, Map<string, Claim<T>>>();
-  readonly #published = new Set<ContributionEntry>();
+  // The slot keeps its order through updates. Only the published entry escapes the store.
+  readonly #published = new Map<ContributionEntry, ContributionEntry>();
   readonly #pending = new Map<ContributionEntry, Claim<T> | undefined>();
   readonly #publisher: SnapshotPublisher<ReadonlyArray<ContributionEntry>>;
   #views = 0;
@@ -46,21 +48,24 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
 
   constructor(callbacks: StoreCallbacks, report: (error: unknown) => void) {
     this.#callbacks = callbacks;
-    this.#publisher = new SnapshotPublisher(() => Object.freeze([...this.#published]), report);
+    this.#publisher = new SnapshotPublisher(
+      () => Object.freeze([...this.#published.values()]),
+      report,
+    );
   }
 
   stage(installation: string, key: string, value: T, owner: Lifetime): Contribution<T> {
     // A failed claim can create a zero-reference store without a cleanup to release it.
     try {
-      const entry = Object.freeze({ installation, key });
+      const slot = Object.freeze({ installation, key });
       const claims = this.#claims.get(installation) ?? new Map<string, Claim<T>>();
       if (claims.has(key))
-        throw new TypeError(`Duplicate contribution ${describeContribution(entry)}`);
+        throw new TypeError(`Duplicate contribution ${describeContribution(slot)}`);
       return owner.stage((withdraw) => {
         const claim: Claim<T> = { store: this, owner, value };
         claims.set(key, claim);
         this.#claims.set(installation, claims);
-        return ContributionStore.#publication(entry, withdraw, claim);
+        return ContributionStore.#publication(slot, withdraw, claim);
       });
     } catch (error) {
       this.#releaseIfUnused();
@@ -68,38 +73,38 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     }
   }
 
-  // A withdrawn handle may outlive the store. Keep only the entry once the claim is revoked.
-  static #publication<T>(entry: ContributionEntry, withdraw: () => void, claim: Claim<T>) {
+  // A withdrawn handle may outlive the store. Keep only the slot once the claim is revoked.
+  static #publication<T>(slot: ContributionEntry, withdraw: () => void, claim: Claim<T>) {
     let active: Claim<T> | undefined = claim;
     return {
       handle: Object.freeze({
         update(value: T) {
           if (!active)
-            throw new TypeError(`Contribution ${describeContribution(entry)} has been disposed`);
+            throw new TypeError(`Contribution ${describeContribution(slot)} has been disposed`);
           if (!active.owner.acceptsWork)
             throw new DougongError(lifetimeDisposedCode, "Contribution owner is closed");
           if (Object.is(active.value, value)) return;
           active.value = value;
-          if (active.published) active.store.#invalidate(entry, active);
+          if (active.published) active.store.#invalidate(slot, active);
         },
         [disposeSymbol]: withdraw,
       }) satisfies Contribution<T>,
-      publish: () => active!.store.#invalidate(entry, active),
+      publish: () => active!.store.#invalidate(slot, active),
       [disposeSymbol]() {
         const current = active!;
         active = undefined;
-        current.store.#remove(entry, current);
+        current.store.#remove(slot, current);
       },
     };
   }
 
-  #remove(entry: ContributionEntry, claim: Claim<T>) {
-    const claims = this.#claims.get(entry.installation)!;
-    claims.delete(entry.key);
-    if (!claims.size) this.#claims.delete(entry.installation);
+  #remove(slot: ContributionEntry, claim: Claim<T>) {
+    const claims = this.#claims.get(slot.installation)!;
+    claims.delete(slot.key);
+    if (!claims.size) this.#claims.delete(slot.installation);
     try {
-      if (claim.published) this.#invalidate(entry, undefined);
-      else this.#pending.delete(entry);
+      if (claim.published) this.#invalidate(slot, undefined);
+      else this.#pending.delete(slot);
     } finally {
       this.#releaseIfUnused();
     }
@@ -139,27 +144,26 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
 
   retain({ installation, key }: ContributionEntry): ContributionLease<T> | undefined {
     const claim = this.#claims.get(installation)?.get(key);
-    return claim?.published ? claim.owner.tryLease(claim.published.value) : undefined;
+    return claim?.published ? claim.owner.tryLease(claim.published) : undefined;
   }
 
   get snapshot() {
     return this.#publisher.view;
   }
 
-  // Each claim owns a distinct entry. Withdrawing and replacing the same key in one batch
-  // leaves the replacement in its own publication position without keeping the old value alive.
-  #invalidate(entry: ContributionEntry, claim: Claim<T> | undefined) {
-    this.#pending.set(entry, claim);
+  #invalidate(slot: ContributionEntry, claim: Claim<T> | undefined) {
+    this.#pending.set(slot, claim);
     this.#callbacks.invalidate(this);
   }
 
   publishSnapshot() {
     if (!this.#pending.size) return;
-    for (const [entry, claim] of this.#pending) {
+    for (const [slot, claim] of this.#pending) {
       if (claim) {
-        this.#published.add(entry);
-        claim.published = { value: claim.value };
-      } else this.#published.delete(entry);
+        const entry = Object.freeze({ ...slot });
+        claim.published = { entry, value: claim.value };
+        this.#published.set(slot, entry);
+      } else this.#published.delete(slot);
     }
     this.#pending.clear();
     this.#publisher.invalidate();

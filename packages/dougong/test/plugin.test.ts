@@ -1,15 +1,8 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { describe, expect, it, vi } from "vitest";
 import { capturePluginDeclaration } from "../src/advanced";
-import {
-  createHost,
-  definePlugin,
-  describePlugin,
-  event,
-  extensionPoint,
-  optional,
-  service,
-} from "../src/index";
+import { createHost, definePlugin, describePlugin } from "../src/index";
+import { event, extensionPoint, optional, service } from "dougong/contracts";
 
 const value = service<number>("plugin/value");
 const items = extensionPoint<number>("plugin/items");

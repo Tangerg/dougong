@@ -2,11 +2,10 @@ import {
   disposeSymbol,
   createHost,
   definePlugin,
-  event,
-  extensionPoint,
   type Contribution,
   type ContributionView,
 } from "dougong";
+import { event, extensionPoint } from "dougong/contracts";
 import type { ExampleResult } from "./example.ts";
 
 interface Command {

@@ -2,12 +2,15 @@
 
 ## 包依赖
 
-箭头从调用方指向它导入的包。`dougong/advanced` 是 Core 的公开子入口。Core 和 Reactive 各自发行，两者共用的协议由同一份源码生成到包内。[共享原语](../shared/runtime-primitives)
+箭头指向依赖。`dougong/contracts` 单独公开契约，`dougong/advanced` 公开组合工具。两个入口都属于 Core。Core 和 Reactive 各自发行，两者共用的协议由同一份源码生成到包内。[共享原语](../shared/runtime-primitives)
 
 ```mermaid
 flowchart LR
     App["examples / 应用"] --> Platform["@dougongjs/platform"]
     App --> Core["dougong · dougong/advanced"]
+    App --> Contracts["dougong/contracts"]
+    Contracts --> Tokens["契约实现"]
+    Core --> Tokens
     App --> Reactive["@dougongjs/reactive"]
     Platform --> Core
 ```

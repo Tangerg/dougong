@@ -25,7 +25,7 @@ Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().er
 | `CHANGE_CONSUMED` | ChangeSet 已经规划过；请暂存新的 ChangeSet。 |
 | `CHANGE_FOREIGN` | ChangeSet 不属于该 Host。 |
 | `CONFIGURATION_INVALID` | Standard Schema 验证失败，读取 issues 修正输入。 |
-| `CONTRIBUTION_UNAVAILABLE` | 借用的贡献尚未发布、已撤回或提供方已封闭，或选择期间来源再次发布。收到发布通知后重新读取。 |
+| `CONTRIBUTION_UNAVAILABLE` | 贡献未发布、已撤回、提供方已封闭，或选择期间来源再次发布。先检查 Host 状态，健康时可在收到发布通知后重新读取。 |
 | `EVENT_BEFORE_COMMIT` | 候选 setup 尚未提交，不能向外广播事件。 |
 | `GROUP_CONFLICT` | 分组 ID 或声明重复冲突。 |
 | `GROUP_FOREIGN` | Group 句柄不属于该 Host。 |
@@ -35,7 +35,7 @@ Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().er
 | `INSTALLATION_CONFLICT` | 安装 ID 或声明重复冲突。 |
 | `INSTALLATION_FOREIGN` | Installation 句柄不属于该 Host。 |
 | `INSTALLATION_UNCOMMITTED` | 变更要更新或移除的 Installation 句柄未提交：它可能已被移除，也可能仍待定于另一个变更中。 |
-| `LIFETIME_DISPOSED` | 资源所有者已封闭，或读取方正在使用已归还的贡献租约。 |
+| `LIFETIME_DISPOSED` | 所有者或视图已封闭，或读取了已归还的租约或已失效的共享条目的 `value`。参阅[隔离后的视图](../guide/transactions.md#quarantine)。 |
 | `MANIFEST_INVALID` | 校验错误指出不符合协议的字段。读取发行声明时抛出的原始值保存在 `cause` 中。 |
 | `MODULE_INVALID` | 模块没有提供有效的 Plugin 声明。 |
 | `MODULE_LOAD_FAILED` | Loader 失败；检查 cause 和输入 Reference。 |

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin, service, type ChildLifetime, type HostSnapshot } from "../src";
+import { createHost, definePlugin, type ChildLifetime, type HostSnapshot } from "../src";
+import { service } from "dougong/contracts";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());

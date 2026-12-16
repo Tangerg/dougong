@@ -1,12 +1,12 @@
 # Getting started
 
-Install Dougong 0.20.0 in your application.
+Install Dougong in your application.
 
 ```sh
-npm install dougong@0.20.0
+npm install dougong
 ```
 
-This code installs and starts a plugin that provides a greeting Service, borrows the Service to get `Hello, Dougong`, and then disposes the Host. [Example source](https://github.com/Tangerg/dougong/blob/v0.20.0/packages/dougong/README.md)
+This example starts a plugin, borrows its greeting Service synchronously to get `Hello, Dougong`, then stops the Host. [Example source](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
 
 <!--@include: ../../../packages/dougong/README.md#quickstart-->
 
@@ -14,14 +14,17 @@ Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive`
 
 ## Runtime requirements
 
-Supported: Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4. The packages are ESM. TypeScript needs the `ES2024`, `DOM` and `ESNext.Disposable` lib definitions, and the types support both Bundler and NodeNext module resolution.
+A module that only declares contracts can import `dougong/contracts` with `lib: ["ES2022"]` and `types: []`. This entry loads no execution runtime.
+
+Plugin execution requires `Promise.withResolvers`, native abort signals and `DOMException`. Supported runtimes include Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124 and Safari ≥ 17.4. The distribution uses ESM and supports Bundler and NodeNext module resolution.
+
+For the execution API, use `ES2024`, `ESNext.Disposable` and your runtime's `AbortSignal` types. Add `DOM` for browsers, `WebWorker` for workers or a matching `@types/node` for Node.js.
 
 Disposal uses the standard `Symbol.dispose` and `Symbol.asyncDispose`. When the runtime lacks built-in disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong` as keys, for example `await host[asyncDisposeSymbol]()`; the global Symbol is never modified.
 
-To run the repository examples, check out `v0.20.0` and run at the repository root:
+Run the examples from the repository root.
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm examples
 ```
 
@@ -34,6 +37,7 @@ Bundlers such as Vite resolve each package's `exports` directly. When you host n
 {
   "imports": {
     "dougong": "/vendor/dougong/dist/index.js",
+    "dougong/contracts": "/vendor/dougong/dist/contracts.js",
     "dougong/advanced": "/vendor/dougong/dist/advanced.js"
   }
 }

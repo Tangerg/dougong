@@ -9,6 +9,7 @@ Applications declare, plan and commit plugin changes through a Host. Platform co
 | Committed installations, bindings, running generations and state revision | Engine | Apply an installation change with `host.apply(plan)` and read it through `host.diagnostics.get()` |
 | Authority to execute a Plan | The issuing Host | Keep the original Plan for `apply`. Serialize `plan.report` for inspection |
 | Tasks, leases, children and release obligations for one execution | Lifetime | Register work through the plugin context. Return a borrow when finished or release owned resources on shutdown |
+| Publication order and identity within one extension point | ContributionStore | `view.get()` lists the publications. `lease.entry` and `row.entry` identify the one actually borrowed |
 | Available Artifact revisions | Catalog | Add, look up or withdraw a particular revision |
 | Selected Artifact revision | Registration | Change it through `platform.select` and read `selectedArtifact` |
 | Origin of the installed Artifact | Engine's installation commit | Read `registration.snapshot?.activeOrigin` |
@@ -17,7 +18,7 @@ When activation of a newly selected revision fails, the Registration can point t
 
 ## How plugins obtain capabilities
 
-Declare Service dependencies in `requires`. During setup, `context.dependencies` contains the provider for that generation. Replacing a provider rebuilds affected consumers, keeping each generation's references stable. Application code borrows a Service with `host.use` until the callback's result settles.
+Declare Service dependencies in `requires`. During setup, `context.dependencies` contains the provider for that generation. Replacing a provider rebuilds affected consumers, keeping each generation's references stable. Application code borrows a Service with `host.useSync` for a synchronous callback or `host.use` until the result settles. Both share the Engine's admission checks and the Lifetime's foreground holds.
 
 An ExtensionPoint exposes an open collection of contributions. Its reader decides what to select and in what order. An Event broadcasts once and waits for participating listeners. A Group owns installations for placement and removal. The application sets admission policy and supplies an isolated execution boundary for untrusted code. [Core concepts](../guide/concepts.md) · [Plugin delivery](../guide/platform.md)
 

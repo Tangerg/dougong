@@ -36,12 +36,16 @@ function mayHaveThen(value: object) {
   }
 }
 
-export function observeCompletion(value: unknown, settled: () => void): boolean {
+export function observeCompletion(
+  value: unknown,
+  fulfilled: () => void,
+  rejected: (reason: unknown) => void = fulfilled,
+): boolean {
   if (value === null || (typeof value !== "object" && typeof value !== "function")) return false;
   // Native settlement also works for foreign Promises and bypasses SDK decorations.
   if (mayHaveThen(value)) {
     try {
-      onPromiseSettlement(value as Promise<unknown>, settled, settled);
+      onPromiseSettlement(value as Promise<unknown>, fulfilled, rejected);
       return true;
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
@@ -57,7 +61,7 @@ export function observeCompletion(value: unknown, settled: () => void): boolean 
           Reflect.apply(then, value, [resolve, reject]);
         }),
     )
-    .then(settled, settled);
+    .then(fulfilled, rejected);
   return true;
 }
 

@@ -1,12 +1,14 @@
 # Core API 参考
 
-主包 `dougong` 是实际内核。本页记录公开协议；用法见各篇指南，设计理由见[架构与设计理由](./architecture.md)。
+`dougong/contracts` 公开契约，`dougong` 公开插件装配与执行协议，`dougong/advanced` 公开适配器工具。设计理由见[架构](./architecture.md)。
 
 ## 公开导出
 
+契约从表中标注的子入口导入，其余各行从 `dougong` 导入。
+
 | 责任 | 导出 |
 | --- | --- |
-| 契约 / Contracts | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
+| `dougong/contracts` | `service`, `extensionPoint`, `event`, `optional`, `ContractKind`, `ContractValue`, `Service`, `ExtensionPoint`, `Event`, `OptionalService`, `Requirement` |
 | 插件 / Plugins | `definePlugin`, `describePlugin`, `PluginDescriptor`, `PluginConfigurationDescriptor`, `PluginContractDescriptor`, `PluginDescriptionOptions`, `Plugin`, `PluginAuthoring`, `AnyPlugin`, `PluginContext`, `Requirements`, `Provisions`, `ResolvedRequirement`, `ResolvedRequirements`, `ProvidedServices`, `InstanceMetadata` |
 | 安装与计划 / Installation and planning | `ChangeSet`, `Group`, `Installation`, `InstallationDeclaration`, `InstallationOrigin`, `Plan`, `PlanReport`, `BindingReport`, `InstallationImpact`, `PlanOperation`, `DeclarationSnapshot`, `captureConfiguration`, `ConfigurationValue`, `ReadonlyConfiguration` |
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `HostLogRecord`, `ApplyResult`, `HostStatus`, `InstallationState` |
@@ -16,7 +18,9 @@
 
 ## 契约
 
-契约身份由令牌的 `kind` 与 `id` 决定，不依赖令牌对象，因此另一个 Realm 或模块副本创建的令牌同样可以声明、提供和借用。Service、Event、ExtensionPoint 各自构成命名空间，可以使用相同的 `id`。
+独立定义契约时只需从 `dougong/contracts` 导入。入口支持纯 ES2022，不初始化执行系统。[运行环境](../guide/getting-started.md#运行环境)
+
+契约身份由令牌的 `kind` 与 `id` 决定。另一个 Realm 或模块副本创建的令牌同样可以声明、提供和借用。Service、Event、ExtensionPoint 各自构成命名空间，可以使用相同的 `id`。
 
 ## Plugin 类型
 
@@ -80,7 +84,9 @@ await host.stop();
 
 `installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status`、`origin`；Group 公开 `id` 与 `parentId`。Installation 的 `status` 与 `origin` 只随 `host.stateRevision` 或 `host.status` 变化。
 
-`host.use(token, callback)` 借用当前已提交的 Service，返回 `Promise<Awaited<Result>>`；可选 Service 在没有提供者时传入 `undefined`。`host.contributions(point)` 返回贡献视图。`apply`、`start`、`stop` 成功时返回不可变的 `ApplyResult`（`stateRevision` 与 `affectedInstallations`），失败时拒绝。标准 `[Symbol.asyncDispose]` 调用 `stop`。
+`host.use(token, callback)` 借用当前已提交的 Service，返回 `Promise<Awaited<Result>>`。`host.useSync(token, callback)` 同步返回结果或抛出异常。两者在可选 Service 缺少提供者时都传入 `undefined`。`useSync` 回调若返回 Promise 或 thenable，会同步抛出 `TypeError`。已借用的提供者保持忙碌直到该结果落定。若结果最终被拒绝，Host 会将失败原因交给错误报告端口。
+
+`host.contributions(point)` 返回贡献视图。`apply`、`start`、`stop` 成功时返回不可变的 `ApplyResult`（`stateRevision` 与 `affectedInstallations`），失败时拒绝。标准 `[Symbol.asyncDispose]` 调用 `stop`。
 
 Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`quarantined`。`quarantined` 是终态，见[隔离后的应用处理](../guide/transactions.md#quarantine)。
 
@@ -104,14 +110,18 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 `ContributionView<T>`：
 
-- `get()` 返回按发布顺序排列的冻结 `ContributionEntry` 数组，每项是贡献方 `installation` 与 `key`。条目是数据，副本指向同一贡献。
-- `use(entry, callback)` 借用贡献所有者，返回 `Promise<Awaited<Result>>`。
-- `retain(entry)` 返回带 `value` 与 `[Symbol.dispose]` 的冻结 `ContributionLease`，供跨同步渲染持有值；条目未发布、已撤回或提供方已封闭时返回 `undefined`。租约和 `use` 一样让所有者保持忙碌，读者看到条目退出快照时应归还它。归还后读取 `value` 抛出 `LIFETIME_DISPOSED`。
+- `get()` 返回按发布顺序排列的冻结 `ContributionEntry` 数组，每项是贡献方 `installation` 与 `key`。同一次发布保持条目引用稳定。更新发布、撤回后重新加入或重建实例都会生成新条目，邻项变化不影响该引用。直接用 `Object.is` 相等的值更新不会触发发布。条目的副本仍能按位置借用当前值，复制会丢失发布身份。
+- `use(entry, callback)` 借用当前发布值直到回调结果落定，返回 `Promise<Awaited<Result>>`。贡献不可借用时以 `CONTRIBUTION_UNAVAILABLE` 拒绝。
+- `retain(entry)` 在活动视图上同步取得冻结的 `ContributionLease`。条目未发布、已撤回或提供方已封闭时返回 `undefined`。`lease.entry` 指向借用时的发布条目，`lease.value` 保留同次发布的值引用。调用 `[Symbol.dispose]()` 归还后，读取 `value` 抛出 `LIFETIME_DISPOSED`。
 - `subscribe(listener)` 与 Host 快照同一协议。
 
-Host 转换期间，未受影响的所有者更新贡献时，新值随下一次贡献快照发布；此前 `use` 与 `retain` 读取上次发布的值。
+Host 变更期间，未受影响的所有者更新贡献时，新值随下一次贡献快照发布。此前 `use` 和 `retain` 读取上次发布的值。单独的 `Contribution.update` 不推进 `host.stateRevision`。Host 隔离和视图封闭有不同的错误语义，见[隔离处置](../guide/transactions.md#quarantine)。
 
-`retainContributions(view, select, onChange)` 为多个渲染读者共享一组租约。`select` 接收冻结的 `RetainedContribution` 数组（`installation`、`key`、`value`），按展示顺序返回要保留的项，`RetainedContributions.get()` 返回这些项，源更新前返回同一数组。`onChange` 在旧租约归还后同步运行。关闭句柄归还全部租约；多个归还失败合并为 `AggregateError`。要切换来源，先关闭旧句柄。
+`retainContributions(view, select, onChange)` 为多个读者共享一组租约。`select` 接收冻结的 `RetainedContribution` 数组（`entry`、`value`），按所需顺序返回其中互不重复的项。`RetainedContributions.get()` 在下一次来源通知前返回同一数组。
+
+来源的 `get()` 必须在无变更时返回同一快照，租约的 `entry` 必须与实际借用的发布条目是同一对象。构建选择期间若借到另一版条目或来源快照被替换，读者归还租约并抛出 `CONTRIBUTION_UNAVAILABLE`。批量推迟通知时也会核对快照。
+
+未选项在选择结束时失效。来源通知或关闭句柄时，整组旧条目在归还第一份租约前失效。失效后仍可读 `entry`、`entry.installation` 和 `entry.key`，读取 `value` 会抛出 `LIFETIME_DISPOSED`。发生选择错误时也会归还所有借用。多个释放错误合并为 `AggregateError`。来源通知的 `onChange` 在旧租约成功归还后同步运行。更换来源前先关闭原句柄。
 
 `ContributionOperations.add(point, key, value, lifetime?)` 登记贡献，`EventOperations.on(event, listener, lifetime?)` 登记监听，`emit` 等待所有监听结束并汇总失败，见[编写插件](../guide/writing-plugins.md)。`EventListener` 与 `EventArguments` 描述监听签名。
 
@@ -147,7 +157,7 @@ Host 转换期间，未受影响的所有者更新贡献时，新值随下一次
 | `isTrimmedText(value)` | 非空且首尾无空白的字符串，是各层共用的身份文本规则 |
 | `capturePluginDeclaration(input)` | 从未知输入捕获并验证 `AnyPlugin`，不执行 setup 或 schema |
 | `onAbort(signal, callback)` | 以原始原因同步回调一次，已取消时立即调用；返回解除函数 |
-| `freezeAbortReason(error?)` | 冻结新建的取消原因并清除调用栈；省略参数时新建 `AbortError` |
+| `freezeAbortReason(error?)` | 冻结新建的取消原因并清除调用栈。无参数时创建 `AbortError`，类型为 `Readonly<Error>`。显式传入 `T extends Error` 时返回 `Readonly<T>` |
 | `waitForResult(signal, start)` | 以独立的操作信号运行 `start`；父信号取消时以其原因拒绝，原操作继续负责清理 |
 
 ## 声明描述

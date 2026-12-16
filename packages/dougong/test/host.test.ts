@@ -4,15 +4,11 @@ import {
   type AnyPlugin,
   createHost,
   definePlugin,
-  event,
-  extensionPoint,
   type Host,
   type HostLogRecord,
-  optional,
   type PluginContext,
-  service,
-  type Service,
 } from "../src/index";
+import { event, extensionPoint, optional, service, type Service } from "dougong/contracts";
 
 const value = service<number>("host/value");
 const output = service<number>("host/output");
@@ -35,6 +31,86 @@ async function read<T>(host: Host, token: Service<T>) {
 }
 
 describe("Host execution", () => {
+  it("borrows synchronously through nested calls and returns every hold before returning or throwing", async () => {
+    await using host = createHost();
+    const change = host.change();
+    change.install("source", { plugin: provider(4) });
+    await host.apply(await host.plan(change));
+    const unavailable = expect.objectContaining({ code: "SERVICE_UNAVAILABLE" });
+    expect(() => host.useSync(optional(value), () => 1)).toThrow(unavailable);
+    await host.start();
+    const foreground = () => host.diagnostics.get().installations[0]!.lifetime!.foreground;
+    const { useSync } = host;
+    expect(
+      useSync(value, (first) => {
+        expect(foreground()).toBe(1);
+        const second = useSync(optional(value), (current) => {
+          expect(foreground()).toBe(2);
+          return current!;
+        });
+        expect(foreground()).toBe(1);
+        return first + second;
+      }),
+    ).toBe(8);
+    expect(foreground()).toBe(0);
+    const failure = new Error("read failed");
+    expect(() =>
+      useSync(value, () => {
+        throw failure;
+      }),
+    ).toThrow(failure);
+    expect(foreground()).toBe(0);
+    expect(() => useSync(output, () => 1)).toThrow(unavailable);
+    expect(useSync(optional(output), (missing) => missing)).toBeUndefined();
+    expect(() => useSync(optional(output), (() => Promise.resolve()) as never)).toThrow(TypeError);
+    expect(() => useSync(value, null as never)).toThrow("callback");
+  });
+
+  it("reports late rejection after a synchronous borrow has already thrown", async () => {
+    const errors: unknown[] = [];
+    await using host = createHost({
+      onError: (error) => {
+        errors.push(error);
+      },
+    });
+    const initial = host.change();
+    initial.install("source", { plugin: provider(1) });
+    await host.apply(await host.plan(initial));
+    await host.start();
+    const failure = new Error("operation failed");
+    const missing = new Error("optional operation failed");
+    const completion = Promise.withResolvers<never>();
+    expect(() => host.useSync(value, (() => completion.promise) as never)).toThrow(TypeError);
+    expect(() => host.useSync(optional(output), (() => Promise.reject(missing)) as never)).toThrow(
+      TypeError,
+    );
+    completion.reject(failure);
+    await expect(completion.promise).rejects.toBe(failure);
+    expect(errors).toEqual([missing, failure]);
+    expect(host.diagnostics.get().installations[0]!.lifetime!.foreground).toBe(0);
+  });
+
+  it("rejects an asynchronous sync callback immediately but protects its provider until settlement", async () => {
+    await using host = createHost();
+    const initial = host.change();
+    initial.install("source", { plugin: provider(1) });
+    await host.apply(await host.plan(initial));
+    await host.start();
+    const change = host.change();
+    change.replace(host.installation("source")!, { plugin: provider(2) });
+    const plan = await host.plan(change);
+    const completion = Promise.withResolvers<void>();
+    try {
+      expect(() => host.useSync(value, (() => completion.promise) as never)).toThrow(TypeError);
+      await expect(host.apply(plan)).rejects.toMatchObject({ code: "HOST_BUSY" });
+    } finally {
+      completion.resolve();
+      await completion.promise;
+    }
+    await host.apply(plan);
+    expect(host.useSync(value, (current) => current)).toBe(2);
+  });
+
   it("constructs inert declarations, starts in dependency order and stops in reverse", async () => {
     const steps: string[] = [];
     const valueProvider = definePlugin({

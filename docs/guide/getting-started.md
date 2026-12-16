@@ -1,12 +1,12 @@
 # 快速开始
 
-在应用中安装 Dougong 0.20.0。
+在应用目录安装 Dougong。
 
 ```sh
-npm install dougong@0.20.0
+npm install dougong
 ```
 
-这段代码安装并启动一个提供问候服务的插件，借用服务得到 `Hello, Dougong`，然后释放 Host。[示例源码](https://github.com/Tangerg/dougong/blob/v0.20.0/packages/dougong/README.md)
+下面的示例启动提供问候服务的插件，同步借用服务得到 `Hello, Dougong`，然后停止 Host。[示例源码](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
 
 <!--@include: ../../packages/dougong/README.md#quickstart-->
 
@@ -14,14 +14,17 @@ npm install dougong@0.20.0
 
 ## 运行环境
 
-支持 Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4。发行物是 ESM，TypeScript 需要 `ES2024`、`DOM` 与 `ESNext.Disposable` 的 lib 定义，类型同时支持 Bundler 与 NodeNext 模块解析。
+只声明契约的模块从 `dougong/contracts` 导入，TypeScript 使用 `lib: ["ES2022"]`、`types: []` 即可。该入口不初始化执行系统。
+
+运行插件需要支持 `Promise.withResolvers`、原生取消信号和 `DOMException` 的环境。支持 Node.js `^24.22.0 || >=26.10.0`、Chrome ≥ 119、Edge ≥ 119、Firefox ≥ 124、Safari ≥ 17.4。发行物使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。
+
+执行入口的类型检查使用 `ES2024`、`ESNext.Disposable` 以及运行环境提供的 `AbortSignal` 类型。浏览器项目加 `DOM`，Worker 项目加 `WebWorker`，Node.js 项目使用对应的 `@types/node`。
 
 释放协议使用标准 `Symbol.dispose` 与 `Symbol.asyncDispose`。运行时没有内建释放符号时，从 `dougong` 导入 `disposeSymbol` 或 `asyncDisposeSymbol` 作为键，例如 `await host[asyncDisposeSymbol]()`；不会修改全局 Symbol。
 
-要运行仓库中的示例，检出 `v0.20.0` 后在根目录执行：
+在仓库根目录运行示例。
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm examples
 ```
 
@@ -34,6 +37,7 @@ Vite 等打包工具直接按各包的 `exports` 解析。自行托管原生模�
 {
   "imports": {
     "dougong": "/vendor/dougong/dist/index.js",
+    "dougong/contracts": "/vendor/dougong/dist/contracts.js",
     "dougong/advanced": "/vendor/dougong/dist/advanced.js"
   }
 }

@@ -2,7 +2,12 @@ import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import { onAbort } from "../primitives/abort.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { assertSynchronous, onPromiseSettlement, runDeferred } from "../primitives/async-result.js";
+import {
+  assertSynchronous,
+  observeCompletion,
+  onPromiseSettlement,
+  runDeferred,
+} from "../primitives/async-result.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type {
   LifetimePhase,
@@ -408,15 +413,35 @@ export class Lifetime {
     }
   }
 
+  borrowSync<T>(callback: () => T): T {
+    const { report } = this.#requireActive();
+    const release = this.#hold();
+    let pending = false;
+    try {
+      this.#changed();
+      const result = callback();
+      // A contract error cannot stop work that already has access to the provider.
+      pending = observeCompletion(result, release, (error) => {
+        release();
+        report(error);
+      });
+      if (pending) throw new TypeError("Borrow callback must be synchronous");
+      return result;
+    } finally {
+      if (!pending) release();
+    }
+  }
+
   // A lease is the foreground obligation of a borrow whose holder, not a callback, decides its end.
-  // Shutdown joins it, so its holder must release it when the leased publication is withdrawn.
-  tryLease<T>(value: T) {
+  // Shutdown can withdraw and cancel first. Cleanup joins the borrow until the holder releases it.
+  tryLease<Entry, T>({ entry, value }: { readonly entry: Entry; readonly value: T }) {
     if (!this.acceptsWork) return undefined;
     let binding: { readonly value: T; readonly release: () => void } | undefined = {
       value,
       release: this.#hold(),
     };
     const handle = Object.freeze({
+      entry,
       get value() {
         if (!binding) throw new DougongError(lifetimeDisposedCode, "Lease has been released");
         return binding.value;

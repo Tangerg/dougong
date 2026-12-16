@@ -1,14 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import {
-  type ChangeSet,
-  createHost,
-  definePlugin,
-  optional,
-  service,
-  type ChildLifetime,
-  type Service,
-} from "../src/index";
+import { type ChangeSet, createHost, definePlugin, type ChildLifetime } from "../src/index";
+import { optional, service, type Service } from "dougong/contracts";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
 

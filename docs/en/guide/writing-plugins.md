@@ -3,6 +3,9 @@
 `definePlugin` accepts `name`, an optional Standard Schema `configuration`, `requires`, `provides` and `setup(context, configuration)`. The value returned by `setup` must match `provides` exactly.
 
 ```ts
+import { definePlugin } from "dougong";
+import { event, extensionPoint } from "dougong/contracts";
+
 const COMMANDS = extensionPoint<{ title: string; run(): Promise<string> }>("editor/commands");
 const SAVED = event<{ file: string }>("editor/saved");
 
