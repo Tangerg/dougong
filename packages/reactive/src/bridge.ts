@@ -8,10 +8,9 @@ import {
   sameOutcome,
   assertEffectAllowed,
   SignalNode,
-  type Outcome,
   type Signal,
 } from "./signals.js";
-import { SourceReader } from "./source-reader.js";
+import { SourceReader, type Outcome } from "./source-reader.js";
 import { combineFailures } from "./failures.js";
 
 export interface BridgeOwner {

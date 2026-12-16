@@ -2,6 +2,7 @@ import { reportUnhandledError } from "../primitives/unhandled-error.js";
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { NotificationQueue } from "../primitives/notification-queue.js";
+import { SourceReader, type Outcome } from "../primitives/source-reader.js";
 import { RecordedFailure } from "../errors/recorded-failure.js";
 import type { Readable } from "../primitives/readable.js";
 
@@ -26,16 +27,11 @@ interface SnapshotBinding<T> {
   readonly report: SnapshotErrorReporter;
 }
 
-type SnapshotResult<T> =
-  | { readonly version: number; readonly value: T }
-  | { readonly version: undefined; readonly error: RecordedFailure };
-
 export class SnapshotPublisher<T> implements Disposable {
   readonly #subscriptions = snapshotNotifications.subscribers();
   #binding: SnapshotBinding<T> | undefined;
-  #snapshot: SnapshotResult<T>;
-  #version = 0;
-  #reading = false;
+  readonly #reader = new SourceReader();
+  #snapshot: Outcome<T>;
 
   constructor(read: (previous: T | undefined) => T, report: SnapshotErrorReporter) {
     if (typeof read !== "function") throw new TypeError("Snapshot reader must be a function");
@@ -43,7 +39,7 @@ export class SnapshotPublisher<T> implements Disposable {
       throw new TypeError("Snapshot error reporter must be a function");
     }
     this.#binding = { read, report };
-    this.#snapshot = { version: 0, value: read(undefined) };
+    this.#snapshot = { outcome: "value", value: read(undefined) };
     Object.freeze(this);
   }
 
@@ -54,7 +50,7 @@ export class SnapshotPublisher<T> implements Disposable {
 
   invalidate() {
     this.#requireActive();
-    this.#version++;
+    this.#reader.invalidate();
     this.#subscriptions.enqueue();
     snapshotNotifications.flush();
   }
@@ -62,7 +58,7 @@ export class SnapshotPublisher<T> implements Disposable {
   [disposeSymbol]() {
     const binding = this.#binding;
     if (!binding) return;
-    if (this.#reading) {
+    if (this.#reader.reading) {
       throw new TypeError("Cannot dispose a snapshot publisher while its reader is running");
     }
     this.#binding = undefined;
@@ -75,10 +71,10 @@ export class SnapshotPublisher<T> implements Disposable {
   }
 
   #get() {
-    if (this.#reading) throw new TypeError("Circular snapshot read");
+    if (this.#reader.reading) throw new TypeError("Circular snapshot read");
     if (this.#binding) this.#materialize(this.#binding.read);
     const snapshot = this.#snapshot;
-    if (snapshot.version === undefined) throw snapshot.error;
+    if (snapshot.outcome === "error") throw snapshot.error;
     return snapshot.value;
   }
 
@@ -91,22 +87,16 @@ export class SnapshotPublisher<T> implements Disposable {
 
   #materialize(read: SnapshotBinding<T>["read"]) {
     const previous = this.#snapshot;
-    const version = this.#version;
-    if (previous.version === undefined || previous.version === version) return;
+    if (!this.#reader.dirty || previous.outcome === "error") return;
     batchSnapshotNotifications(() => {
-      // A read can invalidate its own publisher. Its result belongs to the version it started with.
-      this.#reading = true;
-      try {
-        this.#snapshot = { version, value: read(previous.value) };
-      } catch (error) {
-        if (!this.#binding) {
-          // A terminal read cannot retain an obsolete successful value after its final read failed.
-          this.#snapshot = { version: undefined, error: new RecordedFailure(error) };
-        }
-        throw error;
-      } finally {
-        this.#reading = false;
+      const next = this.#reader.read(() => read(previous.value));
+      if (next.outcome === "error") {
+        // Live views can try again. A sealed view must retain the terminal failure.
+        if (this.#binding) this.#reader.invalidate();
+        else this.#snapshot = { outcome: "error", error: new RecordedFailure(next.error) };
+        throw next.error;
       }
+      this.#snapshot = next;
     });
   }
 

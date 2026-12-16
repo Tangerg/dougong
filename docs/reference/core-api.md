@@ -155,7 +155,7 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 | 原语 | 职责 |
 | --- | --- |
-| `SnapshotPublisher` | 惰性快照发布者。读取函数接收上次成功的快照，失效后下一次 `get()` 只读取一次 |
+| `SnapshotPublisher` | 失效后按需读取。若读取时再次失效，会丢弃过期值或异常，仍以上次成功发布的快照为输入，直到一次读取期间没有再失效 |
 | `batchSnapshotNotifications` | 在一个同步回调中合并发布，回调结束后统一投递 |
 | `SerialQueue` | 顺序执行操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，信号可撤回仍在排队的操作；`settled()` 等待此前提交的操作 |
 | `capturePlainRecord` | 捕获普通记录的自有数据字段 |

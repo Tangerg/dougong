@@ -1,3 +1,4 @@
+import type { Outcome } from "./source-reader.js";
 import type { Readable } from "./readable.js";
 import { assertListener } from "./protocol.js";
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
@@ -119,10 +120,6 @@ export class SignalNode<T> implements ReactiveNode {
     if (this.dependents.size) ComputedNode.invalidateFrom(this);
   }
 }
-
-export type Outcome<T> =
-  | { readonly outcome: "value"; readonly value: T }
-  | { readonly outcome: "error"; readonly error: unknown };
 
 // Two reads agree when they produced the identical value or threw the identical error.
 export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {

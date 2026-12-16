@@ -155,7 +155,7 @@ Composition accepts signals issued by the same Core. Every linked signal receive
 
 | Primitive | Responsibility |
 | --- | --- |
-| `SnapshotPublisher` | A lazy snapshot publisher. The reader receives the last successful snapshot; after invalidation the next `get()` reads once |
+| `SnapshotPublisher` | Reads on demand after invalidation. If invalidated during a read, it discards the obsolete value or error and reads again with the last published snapshot until the reader settles |
 | `batchSnapshotNotifications` | Merges publications in one synchronous callback and delivers them when it returns |
 | `SerialQueue` | Runs operations in order. `run(operation, signal)` returns `Promise<Awaited<T>>` and the signal withdraws a still-queued operation; `settled()` waits for earlier operations |
 | `capturePlainRecord` | Captures a plain record's own data fields |

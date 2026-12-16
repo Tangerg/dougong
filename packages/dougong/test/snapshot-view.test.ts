@@ -48,6 +48,34 @@ describe("SnapshotPublisher", () => {
     expect(publisher.view.get()).toBe(2);
   });
 
+  it.each(["value", "error"])(
+    "discards a superseded %s without relying on another subscriber to read",
+    (outcome) => {
+      let value = 0;
+      const inputs: Array<number | undefined> = [];
+      using publisher = new SnapshotPublisher<number>(
+        (previous) => {
+          inputs.push(previous);
+          const current = value;
+          if (current === 1) {
+            value++;
+            publisher.invalidate();
+            if (outcome === "error") throw new Error("obsolete");
+          }
+          return current;
+        },
+        () => undefined,
+      );
+      value = 1;
+      batchSnapshotNotifications(() => {
+        publisher.invalidate();
+        expect(publisher.view.get()).toBe(2);
+      });
+      expect(publisher.view.get()).toBe(2);
+      expect(inputs).toEqual([undefined, 0, 0]);
+    },
+  );
+
   it("finishes materialization before delivering invalidations raised by its reader", () => {
     let value = 0;
     const publisher = new SnapshotPublisher(
