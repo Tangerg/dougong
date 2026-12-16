@@ -2,6 +2,10 @@
 
 Upgrade the Dougong packages your application uses together, then run your application's type checks and integration tests.
 
+## Unreleased
+
+`computed.subscribe` now checks the derived result at delivery. To track input changes that produce the same result, subscribe to the input. See [Signals](./reactive.md#signals).
+
 ## Released versions
 
 | Released version | Upgrading from the preceding release |

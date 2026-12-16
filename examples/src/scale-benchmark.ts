@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHost, definePlugin, type AnyPlugin, type Host, type LifetimeContext } from "dougong";
 import { event, extensionPoint, service } from "dougong/contracts";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
-import { computed, signal } from "@dougongjs/reactive";
+import { batch, computed, signal } from "@dougongjs/reactive";
 
 // Large enough that per-item work which grows with the item count dominates the result.
 const count = 2000;
@@ -209,6 +209,31 @@ export function benchmarkObservedReads(inputCount: number, readCount: number) {
   assert.ok(first);
   first.set(2);
   assert.equal(observed, inputCount + 1);
+  return elapsed;
+}
+
+export function benchmarkBatchedWrites(width: number, batches: number, writes: number) {
+  const input = signal(0);
+  const shared = computed(() => input.get() * 2);
+  let notifications = 0;
+  let checksum = 0;
+  const subscriptions = Array.from({ length: width }, (_, index) => {
+    const output = computed(() => shared.get() + index);
+    return output.subscribe(() => {
+      notifications++;
+      checksum += output.get();
+    });
+  });
+  const started = performance.now();
+  for (let step = 0; step < batches; step++) {
+    batch(() => {
+      for (let offset = 1; offset <= writes; offset++) input.set(step * writes + offset);
+    });
+  }
+  const elapsed = performance.now() - started;
+  for (const subscription of subscriptions) subscription[Symbol.dispose]();
+  assert.equal(notifications, width * batches);
+  assert.equal(checksum, width * batches * (writes * (batches + 1) + (width - 1) / 2));
   return elapsed;
 }
 

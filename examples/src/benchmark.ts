@@ -1,4 +1,5 @@
 import {
+  benchmarkBatchedWrites,
   benchmarkContributionUpdates,
   benchmarkLifetimeDiagnostics,
   benchmarkObservedReads,
@@ -47,6 +48,14 @@ const reads = 20000;
 const cachedReads = benchmarkObservedReads(inputs, reads);
 console.log(
   `${reads} cached reads of ${inputs} inputs after unrelated writes: ${cachedReads.toFixed(2)} ms`,
+);
+
+const width = 500;
+const batches = 40;
+const writes = 500;
+const propagation = benchmarkBatchedWrites(width, batches, writes);
+console.log(
+  `${batches} batches of ${writes} writes to ${width} computed subscribers: ${propagation.toFixed(2)} ms`,
 );
 
 const entries = 6000;

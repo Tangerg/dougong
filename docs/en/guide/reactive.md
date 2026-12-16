@@ -18,7 +18,9 @@ Callbacks passed to `batch`, `computed`, `subscribe` and `observe` must complete
 
 ## Signals
 
-A `Signal` notifies only when its value changes. A write immediately invalidates dependent computeds without computing them; a computed notifies on invalidation, when its value may not have changed, so subscribers read and compare when they need to. Which subscriptions are notified is decided at write time and `batch` only defers delivery, so a computed subscribed after a write does not receive that write's notification. A diamond dependency is validated once between writes. A computation cycle throws on read and recovers once its inputs break the cycle.
+A write is visible immediately, including inside `batch`. A writable signal invalidates subscribers on a change. An unobserved `computed` stays lazy. A subscribed one checks its result before delivery and notifies only when its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle.
+
+Each subscription starts from the result at the time it joins. If a batch changes a computed value from 0 to 1 and back to 0, existing subscribers see no change. A subscriber that joined at 1 receives the final 0. Subscribe to the input directly if its changes matter even when the derived result stays equal.
 
 ## Bridges
 

@@ -470,7 +470,7 @@ it("preserves a caught failure as a stable value through an observed computed ch
   value.set(-1);
   value.set(-2);
   value.set(2);
-  expect(seen).toEqual(["unavailable", "unavailable", 2]);
+  expect(seen).toEqual(["unavailable", 2]);
 });
 
 it("runs computed calculations as standalone callbacks without exposing their mutable node", () => {
@@ -632,7 +632,7 @@ it("drops inputs from the branch that preceded a cached cycle", () => {
   expect(seen).toEqual([3]);
 });
 
-it("delivers each publication to computed subscribers even when they defer reading", () => {
+it("checks a subscribed diamond once per delivery even when listeners defer reading", () => {
   const input = signal(0);
   const left = computed(() => input.get());
   const right = computed(() => input.get() * 2);
@@ -652,8 +652,43 @@ it("delivers each publication to computed subscribers even when they defer readi
     input.set(4);
   });
   expect(changes).toBe(3);
-  expect(evaluations).toBe(1);
+  expect(evaluations).toBe(4);
   expect(total.get()).toBe(12);
+  expect(evaluations).toBe(4);
+});
+
+it("compares each subscription with the result it joined or last received", () => {
+  const input = signal(0);
+  const parity = computed(() => input.get() % 2);
+  const first: number[] = [];
+  const second: number[] = [];
+  using _first = parity.subscribe(() => first.push(parity.get()));
+  let late!: Disposable;
+  batch(() => {
+    input.set(1);
+    expect(parity.get()).toBe(1);
+    late = parity.subscribe(() => second.push(parity.get()));
+    input.set(2);
+  });
+  expect(first).toEqual([]);
+  expect(second).toEqual([0]);
+  input.set(3);
+  expect(first).toEqual([1]);
+  expect(second).toEqual([0, 1]);
+  late[Symbol.dispose]();
+});
+
+it("tracks a new branch even if switching to it preserves the result", () => {
+  const useRight = signal(false);
+  const left = signal(1);
+  const right = signal(1);
+  const selected = computed(() => (useRight.get() ? right : left).get());
+  const seen: number[] = [];
+  using _subscription = selected.subscribe(() => seen.push(selected.get()));
+  useRight.set(true);
+  left.set(2);
+  right.set(3);
+  expect(seen).toEqual([3]);
 });
 
 const synchronousContracts = {
