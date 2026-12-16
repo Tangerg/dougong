@@ -1,4 +1,4 @@
-import { type AnyPlugin, createHost, definePlugin } from "dougong";
+import { createHost, definePlugin, type AnyPlugin, type CancellationSignal } from "dougong";
 import { optional, service } from "dougong/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader, type Platform } from "../src/index";
@@ -692,12 +692,12 @@ describe("activation compilation", () => {
 
   it("loads an activation's Artifacts together and stops waiting for them after a failure", async () => {
     const failure = new Error("dependency unavailable");
-    let rootSignal: AbortSignal | undefined;
+    let rootSignal: CancellationSignal | undefined;
     await using platform = createPlatform({
       id: "concurrent-load",
       host: createHost(),
       apiVersion: "1.0.0",
-      async load(reference: string, signal: AbortSignal) {
+      async load(reference: string, signal: CancellationSignal) {
         if (reference === "root") {
           rootSignal = signal;
           return new Promise<never>(() => {});

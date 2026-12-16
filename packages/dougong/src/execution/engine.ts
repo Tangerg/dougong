@@ -1,3 +1,5 @@
+import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import {
   DougongError,
   isCancellationReason,
@@ -17,7 +19,6 @@ import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
-import { onAbort } from "../primitives/abort.js";
 import { observeCompletion } from "../primitives/async-result.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { waitForResult } from "../primitives/wait-for-result.js";
@@ -141,16 +142,17 @@ export class Engine {
     return this.#drafts.create();
   }
 
-  async plan(change: ChangeSet, signal?: AbortSignal): Promise<Plan> {
+  async plan(change: ChangeSet, signal?: CancellationSignal): Promise<Plan> {
     const current = this.#requireHealthy();
     const operations = this.#drafts.take(change);
     const newInstallations = operations.flatMap((operation) =>
       operation.kind === "install" ? [operation.installation] : [],
     );
+    let linked: CancellationSource | undefined;
     try {
       const revision = this.#plans.begin(newInstallations);
-      const validity =
-        signal === undefined ? revision.signal : AbortSignal.any([revision.signal, signal]);
+      if (signal !== undefined) linked = createCancellation(revision.signal, signal);
+      const validity = linked?.signal ?? revision.signal;
       validity.throwIfAborted();
       const compiled = await compileChange({ current, operations, validity });
       validity.throwIfAborted();
@@ -158,10 +160,12 @@ export class Engine {
     } catch (error) {
       this.#detachUncommitted(newInstallations);
       throw error;
+    } finally {
+      linked?.[disposeSymbol]();
     }
   }
 
-  apply(plan: Plan, signal?: AbortSignal): Promise<ApplyResult> {
+  apply(plan: Plan, signal?: CancellationSignal): Promise<ApplyResult> {
     return this.#enqueue(async () => {
       const previous = this.#requireHealthy();
       const prepared = this.#plans.read(plan, previous.revision);
@@ -171,7 +175,7 @@ export class Engine {
     }, signal);
   }
 
-  start(signal?: AbortSignal): Promise<ApplyResult> {
+  start(signal?: CancellationSignal): Promise<ApplyResult> {
     return this.#lifecycle("start", signal);
   }
   stop(): Promise<ApplyResult> {
@@ -223,13 +227,13 @@ export class Engine {
   }
 
   // A callback inside a transition cannot await a command queued behind that transition.
-  #enqueue(command: () => Promise<ApplyResult>, signal?: AbortSignal): Promise<ApplyResult> {
+  #enqueue(command: () => Promise<ApplyResult>, signal?: CancellationSignal): Promise<ApplyResult> {
     if (this.#isQuarantined()) return Promise.reject(quarantinedHost(this.#state.revision));
     if (this.#transition) return Promise.reject(this.#busyTransition());
     return this.#commands.run(command, signal);
   }
 
-  #lifecycle(intent: "start" | "stop", signal?: AbortSignal) {
+  #lifecycle(intent: "start" | "stop", signal?: CancellationSignal) {
     return this.#enqueue(async () => {
       const current = this.#requireHealthy();
       const running = current.phase === "running";
@@ -251,7 +255,7 @@ export class Engine {
   async #execute(
     previous: HealthyState,
     prepared: PreparedTransition,
-    signal?: AbortSignal,
+    signal?: CancellationSignal,
     plan?: Plan,
   ): Promise<ApplyResult> {
     const affectedInstances = this.#idleAffectedInstances(previous, prepared.previousLayers);
@@ -431,7 +435,7 @@ export class Engine {
         const cancellation = reason === undefined ? freezeAbortReason() : reason;
         for (const instance of instances) instance.lifetime.cancel(cancellation);
       };
-      const detachCancellation = onAbort(transition.signal, cancelLayer);
+      const subscription = transition.signal.onAbort(cancelLayer);
       try {
         const prepare = async (instance: Instance) => {
           const signal = instance.lifetime.signal;
@@ -451,7 +455,7 @@ export class Engine {
         cancelLayer(error);
         throw error;
       } finally {
-        detachCancellation();
+        subscription[disposeSymbol]();
       }
     }
   }

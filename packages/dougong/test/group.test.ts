@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { stagePlugin } from "../../../shared/test-support/plugins";
-import { createHost, definePlugin } from "../src/index";
+import { createCancellation, createHost, definePlugin } from "../src/index";
 import { service } from "dougong/contracts";
 
 it("groups installation ownership without creating another capability namespace", async () => {
@@ -195,7 +195,7 @@ it("preserves other Plans when a Group-only change is cancelled before commit", 
   const cancelled = host.change();
   cancelled.group("cancelled");
   const cancelledPlan = await host.plan(cancelled);
-  const controller = new AbortController();
+  const controller = createCancellation();
   const reason = new Error("Group change withdrawn");
   {
     using _subscription = host.diagnostics.subscribe(() => {

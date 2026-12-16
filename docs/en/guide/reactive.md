@@ -47,7 +47,7 @@ A bridge subscribes before reading its initial value. Updates follow local signa
 
 ## Observation
 
-`observe(owner, source, observer)` creates one child owner per source value: it releases the previous subtree completely before creating the next, and multiple changes during a switch merge into the latest value. An `ObservationOwner` only provides `defer`, `child` and `spawn`, and its children implement standard asynchronous disposal. `ObservationTask` describes completion only; its `result` is a `PromiseLike<unknown>`.
+`observe(owner, source, observer)` creates one child owner per source value: it releases the previous subtree completely before creating the next, and multiple changes during a switch merge into the latest value. An `ObservationOwner` only provides `defer`, `child` and `spawn`, and its children implement standard asynchronous disposal. `ObservationTask` describes completion only; its `result` is a `PromiseLike<unknown>`. The task receives a structural `CancellationSignal`. A custom owner can implement the protocol without a DOM or a Core dependency.
 
 An `Observer` registers resources synchronously and hands asynchronous work to `generation.spawn`. Failures it throws are reported by the observation task's owner, and a failed release of the previous generation does not start a new one. An explicitly written `Observer<T, Child>` defaults to a `void` result; give a third type argument for another synchronous result.
 

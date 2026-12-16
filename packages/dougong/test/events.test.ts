@@ -30,14 +30,10 @@ it("closes all descendant event entrances before cancellation and while tasks se
         context.events.on(ping, heard, child);
         context.contributions.add(items, "item", 1, child);
         parent.spawn((signal) => {
-          signal.addEventListener(
-            "abort",
-            () => {
-              void emit();
-              aborted.resolve();
-            },
-            { once: true },
-          );
+          signal.onAbort(() => {
+            void emit();
+            aborted.resolve();
+          });
           return blocked.promise;
         });
       },

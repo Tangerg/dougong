@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "dougong";
 import { walkDependencies } from "dougong/advanced";
 import { satisfies } from "semver";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
@@ -43,7 +44,7 @@ export interface ActivationPreviewOptions<Reference> {
 }
 
 export interface ActivationOptions<Reference> extends ActivationPreviewOptions<Reference> {
-  readonly signal?: AbortSignal;
+  readonly signal?: CancellationSignal;
 }
 
 export class ActivationPlan<Reference> {

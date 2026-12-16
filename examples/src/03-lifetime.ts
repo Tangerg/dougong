@@ -49,7 +49,7 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
       `Disposing the child released only its own subtree: ${afterSession.join(" → ")}.`,
       `Stopping released the rest in reverse: ${afterStop.join(" → ")}.`,
       "The window was opened after the index and closed before it — teardown mirrors construction.",
-      "No task polled a flag: spawn() hands it an AbortSignal that the owning Lifetime aborts.",
+      "No task polled a flag: spawn() hands it a CancellationSignal that the owning Lifetime aborts.",
     ],
   };
 }

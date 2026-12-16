@@ -16,9 +16,9 @@ npm install dougong
 
 只声明契约的模块从 `dougong/contracts` 导入，TypeScript 使用 `lib: ["ES2022"]`、`types: []` 即可。该入口不初始化执行系统。
 
-运行插件需要支持 `Promise.withResolvers`、原生取消信号和 `DOMException` 的环境。支持 Node.js `^24.22.0 || >=26.10.0`、Chrome ≥ 119、Edge ≥ 119、Firefox ≥ 124、Safari ≥ 17.4。发行物使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。
+运行插件需要支持 `Promise.withResolvers` 的环境。支持 Node.js `^24.22.0 || >=26.10.0`、Chrome ≥ 119、Edge ≥ 119、Firefox ≥ 124、Safari ≥ 17.4。发行物使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。
 
-执行入口的类型检查使用 `ES2024`、`ESNext.Disposable` 以及运行环境提供的 `AbortSignal` 类型。浏览器项目加 `DOM`，Worker 项目加 `WebWorker`，Node.js 项目使用对应的 `@types/node`。
+执行入口使用 `ES2024` 和 `ESNext.Disposable`。Dougong 提供取消信号，应用负责[接入原生 I/O](./lifetime.md#native-io)。
 
 释放协议使用标准 `Symbol.dispose` 与 `Symbol.asyncDispose`。运行时没有内建释放符号时，从 `dougong` 导入 `disposeSymbol` 或 `asyncDisposeSymbol` 作为键，例如 `await host[asyncDisposeSymbol]()`；不会修改全局 Symbol。
 

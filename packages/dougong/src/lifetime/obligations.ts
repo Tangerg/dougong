@@ -1,3 +1,5 @@
+import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { isCancellationReason } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
@@ -54,7 +56,7 @@ function captureDisposer(resource: Resource): () => Awaitable<void> {
 }
 
 export type Cleanup = () => Awaitable<unknown>;
-export type BackgroundTask<T> = (signal: AbortSignal) => Awaitable<T>;
+export type BackgroundTask<T> = (signal: CancellationSignal) => Awaitable<T>;
 
 export interface Task<T = void> extends AsyncDisposable {
   readonly result: Promise<T>;
@@ -65,7 +67,7 @@ export type CleanupKind = Extract<ObligationKind, "cleanup" | "interrupt">;
 export type CleanupProtocol = "synchronous" | "asynchronous";
 
 export function createDisposalReason(): Readonly<Error> {
-  return freezeAbortReason(new DOMException("Resource disposed", "AbortError"));
+  return freezeAbortReason(Object.assign(new Error("Resource disposed"), { name: "AbortError" }));
 }
 
 interface ReleaseObserver {
@@ -241,16 +243,20 @@ export class PublicationRecord<Handle extends object = object> {
 export class TaskRecord<T> {
   readonly handle: Task<Awaited<T>>;
   readonly settled: Promise<void>;
-  #controller: AbortController | undefined = new AbortController();
+  #controller: CancellationSource | undefined;
   #detach: (() => void) | undefined;
 
   // The task starts in a later microtask, after its owner has registered this record.
   constructor(
     task: BackgroundTask<T>,
+    owner: CancellationSignal,
+    caller: CancellationSignal | undefined,
     report: ((error: unknown) => void) | undefined,
     detach: () => void,
   ) {
-    const { signal } = this.#controller!;
+    this.#controller =
+      caller === undefined ? createCancellation(owner) : createCancellation(owner, caller);
+    const { signal } = this.#controller;
     this.#detach = detach;
     const result = runDeferred(() => task(signal));
     this.settled = Object.freeze(
@@ -270,13 +276,8 @@ export class TaskRecord<T> {
     });
   }
 
-  cancel(reason: unknown) {
-    const controller = this.#controller;
-    this.#controller = undefined;
-    controller?.abort(reason);
-  }
-
   #settle() {
+    this.#controller?.[disposeSymbol]();
     this.#controller = undefined;
     const detach = this.#detach;
     this.#detach = undefined;
@@ -284,7 +285,7 @@ export class TaskRecord<T> {
   }
 
   #dispose() {
-    this.cancel(createDisposalReason());
+    this.#controller?.abort(createDisposalReason());
     return this.settled;
   }
 }

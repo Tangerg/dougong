@@ -1,4 +1,5 @@
-import { onAbort } from "./abort.js";
+import { disposeSymbol } from "./disposal-runtime.js";
+import type { CancellationSignal } from "./cancellation-signal.js";
 import { onPromiseSettlement } from "./async-result.js";
 
 export class SerialQueue {
@@ -10,7 +11,7 @@ export class SerialQueue {
     return this.run(() => undefined).then(() => undefined);
   }
 
-  run<T>(operation: () => T | PromiseLike<T>, signal?: AbortSignal): Promise<Awaited<T>> {
+  run<T>(operation: () => T | PromiseLike<T>, signal?: CancellationSignal): Promise<Awaited<T>> {
     if (typeof operation !== "function") {
       throw new TypeError("SerialQueue operation must be a function");
     }
@@ -20,7 +21,7 @@ export class SerialQueue {
       () => undefined,
     );
     const start = () => {
-      detach?.();
+      subscription?.[disposeSymbol]();
       try {
         onPromiseSettlement(Promise.resolve(operation()), result.resolve, result.reject);
       } catch (error) {
@@ -28,10 +29,10 @@ export class SerialQueue {
       }
       return settled;
     };
-    const detach =
+    const subscription =
       signal === undefined
         ? undefined
-        : onAbort(signal, (reason) => {
+        : signal.onAbort((reason) => {
             this.#pending.delete(start);
             result.reject(reason);
           });

@@ -1,10 +1,17 @@
-import type { AnyPlugin } from "dougong";
+import type { AnyPlugin, CancellationSignal } from "dougong";
 
 /** Returns a Plugin declaration, synchronously or asynchronously. Platform validates the result. */
-export type Loader<Reference> = (this: void, reference: Reference, signal: AbortSignal) => unknown;
+export type Loader<Reference> = (
+  this: void,
+  reference: Reference,
+  signal: CancellationSignal,
+) => unknown;
 
 // Same-realm imports provide no isolation; authorization cannot constrain admitted code.
-export async function importPlugin(reference: string, signal: AbortSignal): Promise<unknown> {
+export async function importPlugin(
+  reference: string,
+  signal: CancellationSignal,
+): Promise<unknown> {
   signal.throwIfAborted();
   if (typeof reference !== "string") throw new TypeError("importPlugin reference must be a string");
   const module = await import(/* @vite-ignore */ reference);

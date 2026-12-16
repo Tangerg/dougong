@@ -1,5 +1,5 @@
 import { setImmediate } from "node:timers/promises";
-import { createHost, type HostOptions } from "dougong";
+import { createHost, type CancellationSignal, type HostOptions } from "dougong";
 import { SnapshotPublisher } from "dougong/advanced";
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
@@ -252,8 +252,8 @@ it("keeps notifications queued by cancelled loader callbacks from rejecting the 
     id: "cancel-notifications",
     host: createHost({ onError: report }),
     apiVersion: "1.0.0",
-    load(_reference: string, signal: AbortSignal) {
-      signal.addEventListener("abort", () => publisher.invalidate(), { once: true });
+    load(_reference: string, signal: CancellationSignal) {
+      signal.onAbort(() => publisher.invalidate());
       entered.resolve();
       return resume.promise;
     },

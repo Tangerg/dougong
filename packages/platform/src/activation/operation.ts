@@ -1,3 +1,9 @@
+import {
+  createCancellation,
+  disposeSymbol,
+  type CancellationSignal,
+  type CancellationSource,
+} from "dougong";
 import { freezeAbortReason } from "dougong/advanced";
 import type { Selection } from "./registration.js";
 import type { ActivationPlan } from "./plan.js";
@@ -6,25 +12,28 @@ import { selectionSupersededCode } from "../errors/error-codes.js";
 
 export type { ActivationOperation };
 
-// Supersession cancels through the operation's own controller. Composing one signal per Selection
-// would make every cancellation check cost O(selections) in the runtime's AbortSignal.any.
 class ActivationOperation<Reference> {
-  readonly signal: AbortSignal;
-  readonly #superseded = new AbortController();
-  readonly #caller: AbortSignal | undefined;
+  readonly #cancellation: CancellationSource;
+  readonly #caller: CancellationSignal | undefined;
   #handedOff = false;
   readonly plan: ActivationPlan<Reference>;
 
   constructor(
     plan: ActivationPlan<Reference>,
-    session: AbortSignal,
-    caller: AbortSignal | undefined,
+    session: CancellationSignal,
+    caller: CancellationSignal | undefined,
   ) {
-    const signals = [this.#superseded.signal, session];
-    if (caller) signals.push(caller);
-    this.signal = AbortSignal.any(signals);
+    this.#cancellation = caller ? createCancellation(session, caller) : createCancellation(session);
     this.#caller = caller;
     this.plan = plan;
+  }
+
+  get signal() {
+    return this.#cancellation.signal;
+  }
+
+  [disposeSymbol]() {
+    this.#cancellation[disposeSymbol]();
   }
 
   get handedOff() {
@@ -45,8 +54,8 @@ class ActivationOperation<Reference> {
   }
 
   supersede(selection: Selection<Reference>) {
-    if (this.#superseded.signal.aborted) return;
-    this.#superseded.abort(
+    if (this.#cancellation.signal.aborted) return;
+    this.#cancellation.abort(
       freezeAbortReason(
         new PlatformError(
           selectionSupersededCode,
@@ -68,7 +77,11 @@ export class PendingActivations<Reference> {
   readonly #completions = new Map<ActivationOperation<Reference>, PromiseWithResolvers<void>>();
   readonly #bySelection = new Map<Selection<Reference>, Set<ActivationOperation<Reference>>>();
 
-  start(plan: ActivationPlan<Reference>, session: AbortSignal, caller: AbortSignal | undefined) {
+  start(
+    plan: ActivationPlan<Reference>,
+    session: CancellationSignal,
+    caller: CancellationSignal | undefined,
+  ) {
     const operation = new ActivationOperation(plan, session, caller);
     this.#completions.set(operation, Promise.withResolvers<void>());
     for (const selection of operation.affected()) {
@@ -87,6 +100,7 @@ export class PendingActivations<Reference> {
     }
     const completion = this.#completions.get(operation)!;
     this.#completions.delete(operation);
+    operation[disposeSymbol]();
     completion.resolve();
   }
 

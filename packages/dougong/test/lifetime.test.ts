@@ -4,7 +4,13 @@ import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { isCancellationReason } from "../src/errors/dougong-error";
 import { EventHub } from "../src/events/event-hub";
-import { type ChildLifetime, createHost, type Task } from "../src/index";
+import {
+  createCancellation,
+  createHost,
+  type CancellationSignal,
+  type ChildLifetime,
+  type Task,
+} from "../src/index";
 import { event, extensionPoint, service } from "dougong/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
 
@@ -13,7 +19,7 @@ const lifetime = (report: (error: unknown) => void = () => undefined) =>
 
 describe("structured lifetime", () => {
   it("classifies only canonical cancellation reasons after the signal aborts", () => {
-    const controller = new AbortController();
+    const controller = createCancellation();
     const reason = new Error("cancelled");
     expect(isCancellationReason(controller.signal, reason)).toBe(false);
     controller.abort(reason);
@@ -25,9 +31,11 @@ describe("structured lifetime", () => {
   });
 
   it("recognizes an SDK AbortError only when its own cause identifies this cancellation", async () => {
-    const controller = new AbortController();
+    const controller = createCancellation();
     const reason = new Error("cancelled timer");
-    const pending = setImmediate(undefined, { signal: controller.signal });
+    const native = new AbortController();
+    using _subscription = controller.signal.onAbort((reason) => native.abort(reason));
+    const pending = setImmediate(undefined, { signal: native.signal });
     controller.abort(reason);
     const failure: unknown = await pending.catch((error: unknown) => error);
     expect(failure).toMatchObject({ name: "AbortError", cause: reason });
@@ -74,14 +82,10 @@ describe("structured lifetime", () => {
         task = lifetime.spawn(
           (signal) =>
             new Promise<never>((_, reject) => {
-              signal.addEventListener(
-                "abort",
-                () => {
-                  Object.defineProperty(failure, "cause", { value: signal.reason });
-                  reject(failure);
-                },
-                { once: true },
-              );
+              signal.onAbort(() => {
+                Object.defineProperty(failure, "cause", { value: signal.reason });
+                reject(failure);
+              });
             }),
         );
       },
@@ -127,8 +131,8 @@ describe("structured lifetime", () => {
 
   it("detaches settled tasks while aborting and awaiting live tasks", async () => {
     const owner = lifetime();
-    let completedSignal!: AbortSignal;
-    let liveSignal!: AbortSignal;
+    let completedSignal!: CancellationSignal;
+    let liveSignal!: CancellationSignal;
     let settled = false;
     const started = Promise.withResolvers<void>();
     const completed = owner.spawn((signal) => {
@@ -138,14 +142,10 @@ describe("structured lifetime", () => {
       liveSignal = signal;
       started.resolve();
       return new Promise<void>((resolve) =>
-        signal.addEventListener(
-          "abort",
-          () => {
-            settled = true;
-            resolve();
-          },
-          { once: true },
-        ),
+        signal.onAbort(() => {
+          settled = true;
+          resolve();
+        }),
       );
     });
     await Promise.all([completed.result, started.promise]);
@@ -186,14 +186,10 @@ describe("structured lifetime", () => {
     task = owner.spawn(
       (signal) =>
         new Promise<void>((resolve) => {
-          signal.addEventListener(
-            "abort",
-            () => {
-              reentrant = task[Symbol.asyncDispose]();
-              resolve();
-            },
-            { once: true },
-          );
+          signal.onAbort(() => {
+            reentrant = task[Symbol.asyncDispose]();
+            resolve();
+          });
           started.resolve();
         }),
     );
@@ -210,11 +206,11 @@ describe("structured lifetime", () => {
     const owner = lifetime(report);
     const started = Promise.withResolvers<void>();
     let count = 0;
-    const run = (reason: (signal: AbortSignal) => unknown) =>
+    const run = (reason: (signal: CancellationSignal) => unknown) =>
       owner.spawn(
         (signal) =>
           new Promise<never>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(reason(signal)), { once: true });
+            signal.onAbort(() => reject(reason(signal)));
             if (++count === 2) started.resolve();
           }),
       );
@@ -431,9 +427,7 @@ it("allows a cancelling parent task to await its child's disposal", async () => 
     childReleased = true;
   });
   parent.spawn(async (signal) => {
-    const aborted = new Promise<void>((resolve) =>
-      signal.addEventListener("abort", () => resolve(), { once: true }),
-    );
+    const aborted = new Promise<void>((resolve) => signal.onAbort(() => resolve()));
     entered.resolve();
     await aborted;
     await child[Symbol.asyncDispose]();
@@ -459,7 +453,7 @@ it.each([false, true])(
       {
         name: "owned.task",
         setup(context) {
-          const fail = (signal: AbortSignal): never => {
+          const fail = (signal: CancellationSignal): never => {
             expect(signal.aborted).toBe(false);
             entered.resolve();
             throw failure;
@@ -492,7 +486,7 @@ it("keeps independently disposed Tasks from sharing cancellation provenance", as
       first = lifetime.spawn(
         (signal) =>
           new Promise<void>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+            signal.onAbort(() => reject(signal.reason));
           }),
       );
       second = lifetime.spawn(async (signal) => {
@@ -526,16 +520,14 @@ it("isolates listener ownership across retired Lifetime signals", async () => {
   await lifetime.stop();
   const listener = vi.fn<() => void>();
   const retired = firstChild.signal;
-  retired.addEventListener("abort", listener);
-  try {
-    expect(retired.aborted).toBe(true);
-    expect(firstChild.signal).toBe(retired);
-    expect(secondChild.signal).not.toBe(retired);
-    secondChild.signal.dispatchEvent(new Event("abort"));
-    expect(listener).not.toHaveBeenCalled();
-  } finally {
-    retired.removeEventListener("abort", listener);
-  }
+  using _subscription = retired.onAbort(listener);
+  expect(retired.aborted).toBe(true);
+  expect(firstChild.signal).toBe(retired);
+  expect(secondChild.signal).not.toBe(retired);
+  expect(secondChild.signal.reason).not.toBe(retired.reason);
+  expect(listener).toHaveBeenCalledExactlyOnceWith(retired.reason);
+  expect(Object.isFrozen(retired)).toBe(true);
+  expect(retired).not.toHaveProperty("dispatchEvent");
 });
 
 it.each(["task", "acquisition"] as const)(

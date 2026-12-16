@@ -1,29 +1,30 @@
-import { onAbort } from "./abort.js";
-import { freezeAbortReason } from "./abort-reason.js";
+import { disposeSymbol } from "./disposal-runtime.js";
+import { type CancellationSource, createCancellation } from "./cancellation.js";
+import type { CancellationSignal } from "./cancellation-signal.js";
 import { onPromiseSettlement } from "./async-result.js";
 
 // The caller owns the reason. External work receives only its own cancellation signal.
 export function waitForResult<T>(
-  signal: AbortSignal,
-  start: (signal: AbortSignal) => T,
+  signal: CancellationSignal,
+  start: (signal: CancellationSignal) => T,
 ): Promise<Awaited<T>> {
   if (signal.aborted) return Promise.reject(signal.reason);
   const completion = Promise.withResolvers<Awaited<T>>();
-  const controller = new AbortController();
+  const controller = createCancellation();
   let waiting:
-    | { completion: typeof completion; controller: AbortController; detach?: () => void }
+    | { completion: typeof completion; controller: CancellationSource; subscription?: Disposable }
     | undefined = { completion, controller };
   const finish = () => {
     const current = waiting;
     waiting = undefined;
-    current?.detach?.();
+    current?.subscription?.[disposeSymbol]();
     return current;
   };
-  waiting.detach = onAbort(signal, (reason) => {
+  waiting.subscription = signal.onAbort((reason) => {
     const current = finish();
     if (!current) return;
     current.completion.reject(reason);
-    current.controller.abort(freezeAbortReason());
+    current.controller.abort();
   });
   const reject = (error: unknown) => finish()?.completion.reject(error);
   try {

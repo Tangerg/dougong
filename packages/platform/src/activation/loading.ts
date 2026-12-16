@@ -1,10 +1,11 @@
-import type { AnyPlugin } from "dougong";
 import {
-  capturePluginDeclaration,
-  freezeAbortReason,
-  onAbort,
-  waitForResult,
-} from "dougong/advanced";
+  createCancellation,
+  disposeSymbol,
+  type AnyPlugin,
+  type CancellationSignal,
+  type CancellationSource,
+} from "dougong";
+import { capturePluginDeclaration, waitForResult } from "dougong/advanced";
 import type { Authorizer } from "../admission/permissions.js";
 import type { Artifact } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
@@ -17,7 +18,7 @@ import type { Loader } from "../loaders/loader.js";
 import { authorizeArtifact } from "./authorization.js";
 
 interface PendingLoad {
-  readonly controller: AbortController;
+  readonly controller: CancellationSource;
   readonly waiters: Set<PromiseWithResolvers<AnyPlugin>>;
 }
 
@@ -26,22 +27,22 @@ interface PendingLoad {
 export function createModuleLoader<Reference>(artifact: Artifact<Reference>) {
   let current: PendingLoad | { readonly plugin: AnyPlugin } | undefined;
 
-  return (load: Loader<Reference>, authorize: Authorizer, signal: AbortSignal) => {
+  return (load: Loader<Reference>, authorize: Authorizer, signal: CancellationSignal) => {
     signal.throwIfAborted();
     if (current && "plugin" in current) return Promise.resolve(current.plugin);
 
     const pending: PendingLoad = current ?? {
-      controller: new AbortController(),
+      controller: createCancellation(),
       waiters: new Set(),
     };
     const waiter = Promise.withResolvers<AnyPlugin>();
     pending.waiters.add(waiter);
-    const detach = onAbort(signal, (reason) => {
+    const subscription = signal.onAbort((reason) => {
       if (current !== pending) return;
       pending.waiters.delete(waiter);
       if (!pending.waiters.size) {
         current = undefined;
-        pending.controller.abort(freezeAbortReason());
+        pending.controller.abort();
       }
       waiter.reject(reason);
     });
@@ -62,7 +63,7 @@ export function createModuleLoader<Reference>(artifact: Artifact<Reference>) {
         },
       );
     }
-    return waiter.promise.finally(detach);
+    return waiter.promise.finally(() => subscription[disposeSymbol]());
   };
 }
 
@@ -70,7 +71,7 @@ async function loadPlugin<Reference>(
   load: Loader<Reference>,
   authorize: Authorizer,
   artifact: Artifact<Reference>,
-  signal: AbortSignal,
+  signal: CancellationSignal,
 ): Promise<AnyPlugin> {
   await authorizeArtifact(authorize, artifact.origin, "load", signal);
   signal.throwIfAborted();

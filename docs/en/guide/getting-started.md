@@ -16,9 +16,9 @@ Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive`
 
 A module that only declares contracts can import `dougong/contracts` with `lib: ["ES2022"]` and `types: []`. This entry loads no execution runtime.
 
-Plugin execution requires `Promise.withResolvers`, native abort signals and `DOMException`. Supported runtimes include Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124 and Safari ≥ 17.4. The distribution uses ESM and supports Bundler and NodeNext module resolution.
+Plugin execution requires `Promise.withResolvers`. Supported runtimes include Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124 and Safari ≥ 17.4. The distribution uses ESM and supports Bundler and NodeNext module resolution.
 
-For the execution API, use `ES2024`, `ESNext.Disposable` and your runtime's `AbortSignal` types. Add `DOM` for browsers, `WebWorker` for workers or a matching `@types/node` for Node.js.
+Use `ES2024` and `ESNext.Disposable` for execution. Dougong provides cancellation. [Connect native I/O](./lifetime.md#native-io) in application code.
 
 Disposal uses the standard `Symbol.dispose` and `Symbol.asyncDispose`. When the runtime lacks built-in disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong` as keys, for example `await host[asyncDisposeSymbol]()`; the global Symbol is never modified.
 

@@ -95,4 +95,4 @@ Manifest `dependencies` 描述发行依赖，Plugin `requires` 描述能力绑�
 
 Platform 捕获加载结果并核对插件名与已准入的 Manifest。其他 `Loader<Reference>` 可以定义自己的不透明引用（包括对象身份），Platform 不克隆也不解释它。
 
-`Authorizer` 接收 `AdmissionRequest`（Artifact 的 `origin` 与 `operation`：`load` 或 `activate`）和 AbortSignal。返回或兑现 `undefined` 表示批准，抛错或拒绝表示拒绝，其他返回值以 TypeError 拒绝。权限拒绝报告为 `PermissionDeniedError`。
+`Authorizer` 接收 `AdmissionRequest`（Artifact 的 `origin` 与 `operation`：`load` 或 `activate`）和 `CancellationSignal`。返回或兑现 `undefined` 表示批准，抛错或拒绝表示拒绝，其他返回值以 TypeError 拒绝。权限拒绝报告为 `PermissionDeniedError`。

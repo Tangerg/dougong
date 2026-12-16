@@ -1,4 +1,4 @@
-import { createHost, disposeSymbol } from "dougong";
+import { createHost, disposeSymbol, type CancellationSignal } from "dougong";
 import { assert, expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
 import { createPlatform } from "../src/index";
@@ -12,8 +12,8 @@ it("accepts a whole selection before notifying observers or cancelling supersede
     id: "selection",
     host: createHost(),
     apiVersion: "1.0.0",
-    async load(name: string, signal: AbortSignal) {
-      signal.addEventListener("abort", () => {
+    async load(name: string, signal: CancellationSignal) {
+      signal.onAbort(() => {
         cancelled.push(
           Object.values(platform.diagnostics.get().registrations).map((registration) => {
             assert.isDefined(registration);

@@ -1,6 +1,13 @@
+import { cancelledSignal } from "../../../shared/test-support/cancellation";
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { createHost, type Host, type LifetimeContext } from "../src/index";
+import {
+  createCancellation,
+  createHost,
+  type CancellationSignal,
+  type Host,
+  type LifetimeContext,
+} from "../src/index";
 import { installPlugin } from "../../../shared/test-support/plugins";
 
 it("publishes setup and finishes shutdown only after the underlying SDK work settles", async () => {
@@ -44,11 +51,11 @@ async function startedLifetime(report: (error: unknown) => void = () => undefine
   return { host, lifetime };
 }
 
-function untilAborted(observe: (signal: AbortSignal) => void) {
-  return (signal: AbortSignal) =>
+function untilAborted(observe: (signal: CancellationSignal) => void) {
+  return (signal: CancellationSignal) =>
     new Promise<void>((_, reject) => {
       observe(signal);
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      signal.onAbort(() => reject(signal.reason));
     });
 }
 
@@ -59,7 +66,7 @@ it("runs owned work whose failure belongs to the caller, not the Host reporter",
   await expect(lifetime.run(() => Promise.reject(failure))).rejects.toBe(failure);
   await expect(lifetime.run(() => 42)).resolves.toEqual(42);
 
-  let observed: AbortSignal | undefined;
+  let observed: CancellationSignal | undefined;
   const pending = lifetime.run(untilAborted((signal) => (observed = signal)));
   void pending.catch(() => undefined);
   await vi.waitFor(() => expect(observed).toBeDefined());
@@ -71,9 +78,9 @@ it("runs owned work whose failure belongs to the caller, not the Host reporter",
 
 it("cancels only the work whose caller signal aborts", async () => {
   const { host, lifetime } = await startedLifetime();
-  const caller = new AbortController();
-  caller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-  let observed: AbortSignal | undefined;
+  const caller = createCancellation();
+  caller.signal.onAbort(() => false);
+  let observed: CancellationSignal | undefined;
   const pending = lifetime.run(
     untilAborted((signal) => (observed = signal)),
     caller.signal,
@@ -91,7 +98,10 @@ it("rejects instead of starting work for an aborted caller or a closed owner", a
   const { host, lifetime } = await startedLifetime();
   const task = vi.fn<() => void>();
   const reason = new Error("already cancelled");
-  await expect(lifetime.run(task, AbortSignal.abort(reason))).rejects.toBe(reason);
+  await expect(lifetime.run(task, cancelledSignal(reason))).rejects.toBe(reason);
+  await expect(lifetime.run(task, new AbortController().signal as never)).rejects.toThrow(
+    TypeError,
+  );
   await host.stop();
   await expect(lifetime.run(task)).rejects.toMatchObject({ code: "LIFETIME_DISPOSED" });
   expect(task).not.toHaveBeenCalled();

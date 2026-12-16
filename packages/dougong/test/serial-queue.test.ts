@@ -1,3 +1,4 @@
+import { createCancellation } from "../src/index";
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
@@ -91,7 +92,7 @@ describe("SerialQueue", () => {
 
 it("cancels only queued work and retains the position of later commands", async () => {
   const queue = new SerialQueue();
-  const controller = new AbortController();
+  const controller = createCancellation();
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<number>();
   const first = queue.run(() => {
@@ -131,7 +132,7 @@ it("drops a withdrawn command and its rejection reason while the queue is stalle
   async function withdraw() {
     const payload = {};
     const reason = {};
-    const controller = new AbortController();
+    const controller = createCancellation();
     const result = queue.run(() => payload, controller.signal);
     controller.abort(reason);
     expect(await result.catch((error: unknown) => error)).toBe(reason);
@@ -145,10 +146,10 @@ it("drops a withdrawn command and its rejection reason while the queue is stalle
   }
 });
 
-it("withdraws a queued command even if an earlier listener stops abort event propagation", async () => {
+it("withdraws a queued command even if an earlier listener returns false", async () => {
   const queue = new SerialQueue();
-  const controller = new AbortController();
-  controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+  const controller = createCancellation();
+  controller.signal.onAbort(() => false);
   const calls: string[] = [];
   const result = queue.run(() => calls.push("cancelled"), controller.signal);
   controller.abort("withdrawn");

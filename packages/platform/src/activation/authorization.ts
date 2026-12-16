@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "dougong";
 import { waitForResult } from "dougong/advanced";
 import type { AdmissionRequest, Authorizer } from "../admission/permissions.js";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
@@ -6,7 +7,7 @@ export function authorizeArtifact(
   authorize: Authorizer,
   origin: ArtifactOrigin,
   operation: AdmissionRequest["operation"],
-  signal: AbortSignal,
+  signal: CancellationSignal,
 ) {
   return waitForResult(signal, (admissionSignal) =>
     requireApproval(authorize(Object.freeze({ origin, operation }), admissionSignal)),

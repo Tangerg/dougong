@@ -1,9 +1,12 @@
 import {
   asyncDisposeSymbol,
+  createCancellation,
   disposeSymbol,
   isCancellationReason,
   type AnyPlugin,
   type ApplyResult,
+  type CancellationSignal,
+  type CancellationSource,
   type ChangeSet,
   type Group,
   type Host,
@@ -16,7 +19,6 @@ import {
   capturePlainRecord,
   freezeAbortReason,
   isTrimmedText,
-  onAbort,
   recordFields,
   SerialQueue,
   SnapshotPublisher,
@@ -97,7 +99,7 @@ type PlatformState<Reference> =
   | {
       readonly phase: "active";
       readonly ports: PlatformPorts<Reference>;
-      readonly cancellation: AbortController;
+      readonly cancellation: CancellationSource;
     }
   | {
       readonly phase: "disposing";
@@ -107,7 +109,7 @@ type PlatformState<Reference> =
   | { readonly phase: "disposed"; readonly completion: Promise<void> };
 
 function activeSession<Reference>(ports: PlatformPorts<Reference>) {
-  return { phase: "active" as const, ports, cancellation: new AbortController() };
+  return { phase: "active" as const, ports, cancellation: createCancellation() };
 }
 
 // Catalog commands share the admission state without retaining the Platform and its observers.
@@ -163,7 +165,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     },
   };
   readonly #hostObservation: HostObservation;
-  readonly #placement = new AbortController();
+  readonly #placement = createCancellation();
   #executing: CoreCommand<Reference> | undefined;
   readonly #session: PlatformSession<Reference>;
 
@@ -264,7 +266,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const loaded = new Map(
         await waitForAll(
           operation.plan.pendingSelections(),
-          AbortSignal.any([operation.signal, this.#placement.signal]),
+          [operation.signal, this.#placement.signal],
           async (selection, signal) =>
             [selection, await selection.load(load, authorize, signal)] as const,
         ),
@@ -293,14 +295,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       .join()
       .then(() => this.#execute(disposalCommand, () => this.#release(completion)));
     this.#session.state = { phase: "disposing", ports: state.ports, completion };
-    this.#publishBeforeCancellation(() => state.cancellation.abort(freezeAbortReason()));
+    this.#publishBeforeCancellation(() => state.cancellation.abort());
     return completion;
   };
 
   #beginActivation(
     roots: ReadonlyArray<RegistrationRecord<Reference>>,
     removing: ReadonlyArray<RegistrationRecord<Reference>>,
-    signal: AbortSignal | undefined,
+    signal: CancellationSignal | undefined,
   ) {
     const session = this.#session.requireActive();
     for (const root of [...roots, ...removing]) this.#assertRegistration(root);
@@ -348,15 +350,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const change = removal ?? host.change();
     this.#stageSelections(change, pending, loaded, group);
     const corePlan = await host.plan(change, operation.signal);
-    const signal = AbortSignal.any([operation.signal, corePlan.revisionSignal]);
-    signal.throwIfAborted();
     await waitForAll(
       this.#admission(pending, corePlan.report.candidates),
-      signal,
+      [operation.signal, corePlan.revisionSignal],
       (origin, admissionSignal) =>
         authorizeArtifact(authorize, origin, "activate", admissionSignal),
     );
-    signal.throwIfAborted();
     const result = await host.apply(corePlan, operation.handoff());
     this.#commitSelections(activation);
     return result;
@@ -521,7 +520,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       );
   }
 
-  #placementSignal(): AbortSignal {
+  #placementSignal(): CancellationSignal {
     const { signal } = this.#placement;
     if (signal.aborted) return signal;
     const { host, group } = this.#session.ports;
@@ -540,7 +539,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   // A callback inside planning, admission, setup or cleanup cannot await a command queued behind itself.
-  #admit<T>(command: () => T, signal?: AbortSignal) {
+  #admit<T>(command: () => T, signal?: CancellationSignal) {
     return this.#executing
       ? Promise.reject<Awaited<T>>(this.#busy())
       : this.#queue.run(command, signal);
@@ -586,37 +585,30 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 }
 
-// The waits of one activation are independent, so it takes as long as the slowest rather than their
-// sum. The first failure ends the other waits and becomes the result; a load another activation
-// shares keeps running for it. Each wait observes its own signal, because the runtime's EventTarget
-// makes every listener registered on one shared signal cost O(listeners).
+// Only this activation's waits share cancellation. Other waiters can still own the same load.
 async function waitForAll<Item, Result>(
   items: ReadonlyArray<Item>,
-  signal: AbortSignal,
-  wait: (item: Item, signal: AbortSignal) => Promise<Result>,
+  parents: readonly CancellationSignal[],
+  wait: (item: Item, signal: CancellationSignal) => Promise<Result>,
 ): Promise<Result[]> {
-  const controllers = items.map(() => new AbortController());
-  let cancelled = false;
-  const cancel = (reason: unknown) => {
-    if (cancelled) return;
-    cancelled = true;
-    const cancellation = reason === undefined ? freezeAbortReason() : reason;
-    for (const controller of controllers) controller.abort(cancellation);
-  };
-  const detach = onAbort(signal, cancel);
+  if (items.length === 0) return [];
+  const cancellation = createCancellation(...parents);
   try {
-    return await Promise.all(
-      items.map(async (item, index) => {
+    cancellation.signal.throwIfAborted();
+    const results = await Promise.all(
+      items.map(async (item) => {
         try {
-          return await wait(item, controllers[index]!.signal);
+          return await wait(item, cancellation.signal);
         } catch (error) {
-          cancel(error);
+          cancellation.abort(error);
           throw error;
         }
       }),
     );
+    cancellation.signal.throwIfAborted();
+    return results;
   } finally {
-    detach();
+    cancellation[disposeSymbol]();
   }
 }
 

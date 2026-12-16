@@ -46,7 +46,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 清理失败不会被当作干净退出。失败的子树不能释放父资源，未退出消费者的提供者也被保留；独立分支继续清理。任何释放失败，包括通过 child 或 defer 句柄提前释放的失败，都会使整个 Host 进入[隔离](./transactions.md#quarantine)：直接调用者收到原失败，Host 错误报告端口收到隔离结果。失败的清理不会重试。
 
-`shutdownTimeoutMilliseconds` 只结束等待，不证明工作已经停止；AbortSignal 不能强制终止 JavaScript，硬终止需要 Worker 或进程隔离。超时后 Engine 继续推进同一次退出：借用排空或消费者真正退出后，仍会执行此前暂缓的释放。迟到的完成或失败更新诊断并上报，但不恢复可用性，也不推进 `stateRevision`。子 Lifetime 的截止时间独立生效，到期即隔离 Host。
+`shutdownTimeoutMilliseconds` 只结束等待，不证明工作已经停止；`CancellationSignal` 不能强制终止 JavaScript，硬终止需要 Worker 或进程隔离。超时后 Engine 继续推进同一次退出：借用排空或消费者真正退出后，仍会执行此前暂缓的释放。迟到的完成或失败更新诊断并上报，但不恢复可用性，也不推进 `stateRevision`。子 Lifetime 的截止时间独立生效，到期即隔离 Host。
 
 `LifetimeSnapshot.unresolved` 按 `kind` 区分未完成义务：`cleanup`、`interrupt`、`publication` 带原登记的数值 `id`，`shutdown` 表示该 Lifetime 自身的退出等待超时。
 
@@ -64,4 +64,25 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 ## 不可取消的外部操作
 
-示例的 [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) 用 `spawn`、`defer` 和 AbortSignal 组合出等待与回收分离的策略：长寿命的操作所有者在启动前登记回收义务；代次接受资源后由代次释放，代次提前退出时由操作所有者回收迟到的资源。回收失败是未完成的清理义务，Host 不能报告已正常停止。
+示例的 [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) 用 `spawn`、`defer` 和 `CancellationSignal` 组合出等待与回收分离的策略：长寿命的操作所有者在启动前登记回收义务；代次接受资源后由代次释放，代次提前退出时由操作所有者回收迟到的资源。回收失败是未完成的清理义务，Host 不能报告已正常停止。
+
+## 原生 I/O {#native-io}
+
+在应用边界创建原生控制器，传递同一取消原因。读取响应体期间保留订阅，成功、失败或取消都在 `finally` 中解除订阅。
+
+```ts
+import { disposeSymbol, type CancellationSignal } from "dougong";
+
+async function readText(url: string, signal: CancellationSignal) {
+  signal.throwIfAborted();
+  const request = new AbortController();
+  const link = signal.onAbort((reason) => request.abort(reason));
+  try {
+    const response = await fetch(url, { signal: request.signal });
+    if (!response.ok) throw new Error(response.statusText);
+    return await response.text();
+  } finally {
+    link[disposeSymbol]();
+  }
+}
+```

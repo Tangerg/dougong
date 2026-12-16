@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHost, definePlugin, RecordedFailure } from "dougong";
+import { createCancellation, createHost, definePlugin, RecordedFailure } from "dougong";
 import {
   createPlatform,
   defineManifest,
@@ -180,7 +180,7 @@ describe("loaders and permission policy", () => {
     const declarations = new Map([["one", first]]);
     const load = memoryLoader(declarations);
     declarations.set("one", definePlugin({ name: "other", setup() {} }));
-    const signal = new AbortController().signal;
+    const signal = createCancellation().signal;
     expect(load("one", signal)).toBe(first);
     expect(() => load("missing", signal)).toThrow("Unknown Plugin");
     expect(() => memoryLoader({} as never)).toThrow(TypeError);
@@ -189,8 +189,8 @@ describe("loaders and permission policy", () => {
   it("imports trusted ESM and honors cancellation before evaluating", async () => {
     const load = importPlugin;
     const source = "data:text/javascript,export default 42";
-    expect(await load(source, new AbortController().signal)).toBe(42);
-    const controller = new AbortController();
+    expect(await load(source, createCancellation().signal)).toBe(42);
+    const controller = createCancellation();
     controller.abort();
     await expect(load(source, controller.signal)).rejects.toBe(controller.signal.reason);
   });
@@ -221,7 +221,7 @@ describe("loaders and permission policy", () => {
           origin: { kind: "artifact", platformId: "policy", revision: "r1", manifest },
           operation: "load",
         },
-        new AbortController().signal,
+        createCancellation().signal,
       ),
     ).toThrow(
       expect.objectContaining({
@@ -248,7 +248,7 @@ describe("loaders and permission policy", () => {
     expect(() => new PermissionDeniedError("", [])).toThrow(TypeError);
     expect(() => new PermissionDeniedError("valid", null as never)).toThrow(TypeError);
     expect(() => new PermissionDeniedError("valid", [" bad"])).toThrow(TypeError);
-    const controller = new AbortController();
+    const controller = createCancellation();
     controller.abort();
     expect(() =>
       allowPermissions()(

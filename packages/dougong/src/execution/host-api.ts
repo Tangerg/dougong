@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Logger } from "../observation/logger.js";
@@ -36,9 +37,9 @@ export interface Host {
   readonly diagnostics: SnapshotView<HostSnapshot>;
   readonly reportError: (error: unknown) => void;
   readonly change: () => ChangeSet;
-  readonly plan: (change: ChangeSet, signal?: AbortSignal) => Promise<Plan>;
-  readonly apply: (plan: Plan, signal?: AbortSignal) => Promise<ApplyResult>;
-  readonly start: (signal?: AbortSignal) => Promise<ApplyResult>;
+  readonly plan: (change: ChangeSet, signal?: CancellationSignal) => Promise<Plan>;
+  readonly apply: (plan: Plan, signal?: CancellationSignal) => Promise<ApplyResult>;
+  readonly start: (signal?: CancellationSignal) => Promise<ApplyResult>;
   readonly stop: () => Promise<ApplyResult>;
   readonly use: {
     <T, Result>(

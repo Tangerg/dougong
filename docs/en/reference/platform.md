@@ -95,4 +95,4 @@ Manifest `dependencies` describe delivery dependencies; Plugin `requires` descri
 
 Platform captures the loaded declaration and checks its plugin name against the admitted Manifest. Other `Loader<Reference>` implementations may define their own opaque references, including object identity; Platform neither clones nor interprets them.
 
-An `Authorizer` receives an `AdmissionRequest` (the Artifact's `origin` and the `operation`, `load` or `activate`) and an AbortSignal. Returning or fulfilling with `undefined` approves; throwing or rejecting denies; any other return value is rejected with a TypeError. Permission denials are reported as `PermissionDeniedError`.
+An `Authorizer` receives an `AdmissionRequest` (the Artifact's `origin` and the `operation`, `load` or `activate`) and a `CancellationSignal`. Returning or fulfilling with `undefined` approves; throwing or rejecting denies; any other return value is rejected with a TypeError. Permission denials are reported as `PermissionDeniedError`.

@@ -1,6 +1,12 @@
 import { setImmediate } from "node:timers/promises";
 import { assert, describe, expect, it, vi } from "vitest";
-import { createHost, definePlugin, type AnyPlugin } from "dougong";
+import {
+  createCancellation,
+  createHost,
+  definePlugin,
+  type AnyPlugin,
+  type CancellationSignal,
+} from "dougong";
 import { createPlatform } from "../src";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
@@ -47,7 +53,7 @@ describe("selection and activation races", () => {
       id: "sharing",
       host,
       apiVersion: "1.0.0",
-      async load(reference: string, signal: AbortSignal) {
+      async load(reference: string, signal: CancellationSignal) {
         loaded.push(reference);
         if (reference === "dependency") {
           entered.resolve();
@@ -62,7 +68,7 @@ describe("selection and activation races", () => {
     const second = await select(platform, "second", "second", {
       dependencies: { dependency: "*" },
     });
-    const controller = new AbortController();
+    const controller = createCancellation();
     const firstRun = platform.activate([first], { signal: controller.signal });
     const firstResult = firstRun.catch((error: unknown) => error);
     await entered.promise;
@@ -124,7 +130,7 @@ describe("selection and activation races", () => {
       },
     });
     const registration = await select(platform, "sample", "one");
-    const controller = new AbortController();
+    const controller = createCancellation();
     const first = platform
       .activate([registration], { signal: controller.signal })
       .catch((error: unknown) => error);
@@ -197,7 +203,7 @@ describe("selection and activation races", () => {
       },
     });
     const registration = await select(platform, "sample", "one");
-    const controller = new AbortController();
+    const controller = createCancellation();
     await host.start();
     const activation = platform.activate([registration], { signal: controller.signal });
     const outcome = activation.catch((error: unknown) => error);
@@ -256,7 +262,7 @@ describe("selection and activation races", () => {
     });
     const first = await select(platform, "first", "first");
     const second = await select(platform, "second", "second");
-    const controller = new AbortController();
+    const controller = createCancellation();
     const activate = platform
       .activate([first], { signal: controller.signal })
       .catch((error: unknown) => error);
@@ -446,7 +452,7 @@ it("withdraws a loaded activation while another activation owns the Core handoff
   });
   const queued = await select(platform, "queued", "queued");
   const first = await select(platform, "first", "first");
-  const controller = new AbortController();
+  const controller = createCancellation();
   const attempt = platform
     .activate([queued], { signal: controller.signal })
     .catch((reason: unknown) => reason);
@@ -478,8 +484,8 @@ it.each(["select", "remove", "dispose"] as const)(
       id: "projection",
       host: createHost(),
       apiVersion: "1.0.0",
-      load(_reference: string, signal: AbortSignal) {
-        signal.addEventListener("abort", () => {
+      load(_reference: string, signal: CancellationSignal) {
+        signal.onAbort(() => {
           const snapshot = platform.diagnostics.get();
           observed.push({
             status: snapshot.status,
@@ -524,7 +530,7 @@ it.each(["select", "remove", "dispose"] as const)(
 it.each(["revision", "group", "quarantine"] as const)(
   "releases obsolete final admission on Host %s",
   async (change) => {
-    const entered = Promise.withResolvers<AbortSignal>();
+    const entered = Promise.withResolvers<CancellationSignal>();
     const release = Promise.withResolvers<void>();
     const native = definePlugin({
       name: "native",

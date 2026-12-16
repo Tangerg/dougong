@@ -1,5 +1,5 @@
 import { setImmediate } from "node:timers/promises";
-import { createHost, definePlugin } from "dougong";
+import { createCancellation, createHost, definePlugin } from "dougong";
 import { describe, expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader, type Platform, type Registration } from "../src/index";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
@@ -297,7 +297,7 @@ describe("Platform lifecycle", () => {
     await expect(one.activate(null as never)).rejects.toThrow("array");
     expect(() => one.preview(null as never)).toThrow("array");
     expect(() => one.preview([registration], { remove: {} } as never)).toThrow("array");
-    const controller = new AbortController();
+    const controller = createCancellation();
     controller.abort();
     await expect(one.activate([registration], { signal: controller.signal })).rejects.toBe(
       controller.signal.reason,

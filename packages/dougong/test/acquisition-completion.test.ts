@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { createHost, definePlugin } from "../src/index";
+import { createHost, definePlugin, type CancellationSignal } from "../src/index";
 import { optional, service } from "dougong/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
 import { stagePlugin } from "../../../shared/test-support/plugins";
@@ -16,7 +16,7 @@ it.each(["stop", "update", "remove"] as const)(
     const opening = Promise.withResolvers<StorageResource>();
     const consumerEntered = Promise.withResolvers<void>();
     const trace: string[] = [];
-    const signals: AbortSignal[] = [];
+    const signals: CancellationSignal[] = [];
     const report = vi.fn<(error: unknown) => void>();
     const provider = definePlugin({
       name: "provider",
@@ -158,7 +158,7 @@ it("preserves a factory's independent AbortError instead of treating its name as
 it("reclaims a genuinely cancelled acquisition once with its original cancellation reason", async () => {
   const report = vi.fn<(error: unknown) => void>();
   const owner = new Lifetime({ label: "owner", report });
-  const entered = Promise.withResolvers<AbortSignal>();
+  const entered = Promise.withResolvers<CancellationSignal>();
   const opening = Promise.withResolvers<Disposable>();
   const release = vi.fn<() => void>();
   const resource = { [Symbol.dispose]: release };

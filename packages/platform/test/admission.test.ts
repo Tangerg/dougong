@@ -1,5 +1,5 @@
 import { setImmediate } from "node:timers/promises";
-import { createHost, definePlugin } from "dougong";
+import { createHost, definePlugin, type CancellationSignal } from "dougong";
 import { expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
 import { type Authorizer, createPlatform, type Loader } from "../src/index";
@@ -154,9 +154,9 @@ it.each([
     await host.apply(await host.plan(initial));
     await host.start();
     const group = host.group("delivery")!;
-    const entered = Promise.withResolvers<AbortSignal>();
+    const entered = Promise.withResolvers<CancellationSignal>();
     const resume = Promise.withResolvers<void>();
-    const wait = (signal: AbortSignal) => {
+    const wait = (signal: CancellationSignal) => {
       entered.resolve(signal);
       return resume.promise;
     };

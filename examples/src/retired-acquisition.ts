@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol, type LifetimeContext } from "dougong";
+import { asyncDisposeSymbol, type CancellationSignal, type LifetimeContext } from "dougong";
 import { waitForResult } from "dougong/advanced";
 
 export type AcquisitionResult<T> =
@@ -9,7 +9,7 @@ export type AcquisitionResult<T> =
 async function handoff<T>(
   generation: LifetimeContext,
   operations: LifetimeContext,
-  signal: AbortSignal,
+  signal: CancellationSignal,
   start: () => PromiseLike<T>,
   dispose: (value: Awaited<T>) => unknown,
 ): Promise<AcquisitionResult<Awaited<T>>> {

@@ -5,6 +5,7 @@ import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins
 import {
   createHost,
   definePlugin,
+  type CancellationSignal,
   type HostOptions,
   type HostSnapshot,
   type LifetimeContext,
@@ -175,7 +176,7 @@ it("reports quarantine before a foreground borrow drains and then releases its i
   const releaseBorrowed = vi.fn<() => void>();
   const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
   let early!: AsyncDisposable;
-  let borrowedSignal!: AbortSignal;
+  let borrowedSignal!: CancellationSignal;
   const host = createHost({ onError: report });
   const initial = host.change();
   stagePlugin(initial, {
@@ -238,7 +239,8 @@ it("cancels cooperative foreground work and joins its cancellation before destro
   const cancelled = Promise.withResolvers<void>();
   const report = vi.fn<(error: unknown) => void>((error) => reported.resolve(error));
   let early!: AsyncDisposable;
-  let signal!: AbortSignal;
+  let signal!: CancellationSignal;
+  let subscription: Disposable | undefined;
   let exited = false;
   const release = vi.fn<() => void>(() => {
     expect(exited).toBe(true);
@@ -262,7 +264,7 @@ it("cancels cooperative foreground work and joins its cancellation before destro
       lifetime.defer(release);
       return {
         async operation() {
-          signal.addEventListener("abort", cancel, { once: true });
+          subscription = signal.onAbort(cancel);
           try {
             await cancelled.promise;
           } finally {
@@ -288,7 +290,7 @@ it("cancels cooperative foreground work and joins its cancellation before destro
       "failed",
     ]);
   } finally {
-    signal.removeEventListener("abort", cancel);
+    subscription?.[Symbol.dispose]();
     cancelled.resolve();
     await borrowing;
   }
@@ -302,8 +304,8 @@ it("releases independent work at the deadline and keeps transitive providers unt
   const released: string[] = [];
   const report = vi.fn<(error: unknown) => void>();
   const releaseConsumer = vi.fn<() => Promise<void>>();
-  let rootSignal!: AbortSignal;
-  let providerSignal!: AbortSignal;
+  let rootSignal!: CancellationSignal;
+  let providerSignal!: CancellationSignal;
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   const initial = host.change();
   stagePlugin(initial, {

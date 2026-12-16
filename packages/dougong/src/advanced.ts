@@ -3,7 +3,6 @@ export { SerialQueue } from "./primitives/serial-queue.js";
 export { capturePlainRecord, recordFields } from "./primitives/record.js";
 export { captureDataArray } from "./primitives/data-array.js";
 export { isTrimmedText } from "./primitives/text.js";
-export { onAbort } from "./primitives/abort.js";
 export { freezeAbortReason } from "./primitives/abort-reason.js";
 export { waitForResult } from "./primitives/wait-for-result.js";
 export { captureSynchronousDisposer } from "./primitives/disposal-runtime.js";

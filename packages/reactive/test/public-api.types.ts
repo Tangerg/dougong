@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../src/index";
 import { assertType, expectTypeOf } from "vitest";
 import type * as reactive from "@dougongjs/reactive";
 import { batch, computed, observe, signal } from "@dougongjs/reactive";
@@ -32,13 +33,13 @@ expectTypeOf<
 
 expectTypeOf<reactive.ObservationTask["result"]>().toEqualTypeOf<PromiseLike<unknown>>();
 expectTypeOf<Parameters<reactive.ObservationOwner["spawn"]>[0]>().toEqualTypeOf<
-  (signal: AbortSignal) => void | PromiseLike<void>
+  (signal: CancellationSignal) => void | PromiseLike<void>
 >();
 
 interface ResultOwner {
   readonly defer: reactive.ObservationOwner["defer"];
   readonly child: reactive.ObservationOwner["child"];
-  readonly spawn: <T>(task: (signal: AbortSignal) => T | PromiseLike<T>) => {
+  readonly spawn: <T>(task: (signal: CancellationSignal) => T | PromiseLike<T>) => {
     readonly result: Promise<{ readonly value: T }>;
     [Symbol.asyncDispose](): Promise<void>;
   };

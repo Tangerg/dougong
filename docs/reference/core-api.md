@@ -137,6 +137,10 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 ## 错误与取消 {#errors}
 
+`createCancellation(...parents)` 创建冻结的 `CancellationSource`。所有者保留 `abort(reason?)`，只向操作传递只读的 `signal`（`CancellationSignal`）。首次取消生效，创建时已经取消的父信号也参与这一规则。省略原因或传入 `undefined` 时，库创建名为 `AbortError` 的冻结 `Error`。取消会解除全部父订阅。工作正常完成时释放取消源即可断开父订阅，操作本身不会因此取消。
+
+`signal.aborted` 和 `signal.reason` 来自同一次取消。`signal.throwIfAborted()` 抛出原始原因。`signal.onAbort(listener)` 返回 `Disposable`，同步传递一次原因。已取消时注册会立即调用，异常直接传给注册方。分发期间，单个监听器抛错不会阻断其他监听器或清理流程，异常由独立的拒绝态 Promise 报告。监听器必须同步完成。参见[原生 I/O](../guide/lifetime.md#native-io)。
+
 `DougongError` 与错误码见[错误码](./errors.md)。`ErrorDetails` 给出 outcome、phase、stateRevision，以及可选的安装、契约、依赖路径和影响范围。`isError(value)` 识别包括其他 Realm 在内的原生 Error。
 
 `isCancellationReason(signal, error)` 判断错误是否由该信号取消，规则见[取消原因](../guide/lifetime.md#cancellation)。`isRestoredCancellation(signal, error)` 判断该信号取消的事务是否已恢复旧状态，见[执行和结果](../guide/transactions.md#execution)。
@@ -158,7 +162,6 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 | `captureDataArray(input, label)` | 冻结稠密数组的浅拷贝，空位抛出带下标的 TypeError |
 | `isTrimmedText(value)` | 非空且首尾无空白的字符串，是各层共用的身份文本规则 |
 | `capturePluginDeclaration(input)` | 从未知输入捕获并验证 `AnyPlugin`，不执行 setup 或 schema |
-| `onAbort(signal, callback)` | 以原始原因同步回调一次，已取消时立即调用；返回解除函数 |
 | `freezeAbortReason(error?)` | 冻结新建的取消原因并清除调用栈。无参数时创建 `AbortError`，类型为 `Readonly<Error>`。显式传入 `T extends Error` 时返回 `Readonly<T>` |
 | `waitForResult(signal, start)` | 以独立的操作信号运行 `start`；父信号取消时以其原因拒绝，原操作继续负责清理 |
 

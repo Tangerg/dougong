@@ -193,9 +193,7 @@ describe("Host execution", () => {
       name: "waiter",
       async setup({ lifetime }) {
         entered.resolve();
-        await new Promise<void>((resolve) =>
-          lifetime.signal.addEventListener("abort", () => resolve(), { once: true }),
-        );
+        await new Promise<void>((resolve) => lifetime.signal.onAbort(() => resolve()));
         completed(lifetime.signal.reason);
       },
     });

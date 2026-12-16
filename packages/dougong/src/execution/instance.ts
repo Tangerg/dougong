@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { HostLogRecord } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
@@ -116,7 +117,11 @@ export class Instance {
   }
 
   // Setup output is plugin data: capture the declared aliases once, then publish them together.
-  #provide(output: unknown, signal: AbortSignal, provides: PluginContractDescriptor["provides"]) {
+  #provide(
+    output: unknown,
+    signal: CancellationSignal,
+    provides: PluginContractDescriptor["provides"],
+  ) {
     const invalidOutput = (message: string, options?: ErrorOptions) =>
       new DougongError("PROVIDES_INVALID", message, {
         ...options,

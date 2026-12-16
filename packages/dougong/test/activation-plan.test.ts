@@ -368,15 +368,11 @@ it("publishes the new revision and retires pending handles before notifying Plan
   });
   const observed: string[] = [];
   const replanned = Promise.withResolvers<Plan>();
-  abandoned.revisionSignal.addEventListener(
-    "abort",
-    () => {
-      observed.push(pending.status);
-      revisions.push(host.diagnostics.get().stateRevision);
-      replanned.resolve(host.plan(host.change()));
-    },
-    { once: true },
-  );
+  abandoned.revisionSignal.onAbort(() => {
+    observed.push(pending.status);
+    revisions.push(host.diagnostics.get().stateRevision);
+    replanned.resolve(host.plan(host.change()));
+  });
   await host.start();
   expect(observed).toEqual(["removed"]);
   expect(revisions).toEqual([host.stateRevision]);

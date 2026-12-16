@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "../src";
@@ -14,7 +15,7 @@ it.each([
   async (reason, expectedCancellation) => {
     await using host = createHost();
     const failure = Promise.withResolvers<void>();
-    const signals: AbortSignal[] = [];
+    const signals: CancellationSignal[] = [];
     const change = host.change();
     stagePlugin(change, {
       name: "failing",
@@ -30,9 +31,7 @@ it.each([
         signals.push(lifetime.signal, child.signal);
         await child.spawn(async (signal) => {
           signals.push(signal);
-          const aborted = new Promise<void>((resolve) =>
-            signal.addEventListener("abort", () => resolve(), { once: true }),
-          );
+          const aborted = new Promise<void>((resolve) => signal.onAbort(() => resolve()));
           failure.reject(reason);
           await aborted;
           signal.throwIfAborted();
@@ -222,7 +221,7 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
   const peerCancelled = Promise.withResolvers<void>();
   const finishPeer = Promise.withResolvers<void>();
   const released: string[] = [];
-  let providerSignal!: AbortSignal;
+  let providerSignal!: CancellationSignal;
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
   const initial = host.change();
@@ -253,9 +252,7 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
         dependencies.flush();
         released.push("waiting");
       });
-      lifetime.signal.addEventListener("abort", () => peerCancelled.resolve(), {
-        once: true,
-      });
+      lifetime.signal.onAbort(() => peerCancelled.resolve());
       peerEntered.resolve();
       await finishPeer.promise;
     },
@@ -322,7 +319,7 @@ it.each([false, true])(
         const signal = lifetime.signal;
         firstEntered.resolve();
         return new Promise<void>((_resolve, reject) => {
-          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          signal.onAbort(() => reject(signal.reason));
         });
       },
     });
@@ -332,7 +329,7 @@ it.each([false, true])(
         const signal = lifetime.signal;
         laterEntered.resolve();
         const reason = await new Promise<unknown>((resolve) => {
-          signal.addEventListener("abort", () => resolve(signal.reason), { once: true });
+          signal.onAbort(() => resolve(signal.reason));
         });
         laterCancelled.resolve();
         await finishLater.promise;

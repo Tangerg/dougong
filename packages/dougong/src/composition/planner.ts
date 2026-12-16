@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DougongError } from "../errors/dougong-error.js";
 import { InstallationGraph, type InstallationSet } from "./installation-graph.js";
 import { resolvePluginConfiguration } from "./configuration.js";
@@ -30,7 +31,7 @@ export interface CompositionState extends InstallationSet {
 interface ChangeRequest {
   readonly current: CompositionState & { readonly phase: "running" | "stopped" };
   readonly operations: ReadonlyArray<ChangeOperation>;
-  readonly validity: AbortSignal;
+  readonly validity: CancellationSignal;
 }
 
 export async function compileChange(request: ChangeRequest): Promise<CompiledChange> {
@@ -97,7 +98,7 @@ class CompositionDraft {
     return sources ? new InstallationGraph(sources) : graph;
   }
 
-  async resolve(validity: AbortSignal) {
+  async resolve(validity: CancellationSignal) {
     const declarations = new Map(this.#committed.declarations);
     for (const [record, edit] of this.edits) {
       if (!edit) {

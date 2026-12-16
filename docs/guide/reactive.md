@@ -47,7 +47,7 @@ console.log(count.get()); // 2
 
 ## 观察
 
-`observe(owner, source, observer)` 为每个源值创建一个子所有者：先完整释放旧子树，再创建新子树；切换期间的多次变化合并为最新值。`ObservationOwner` 只需提供 `defer`、`child` 与 `spawn`，子所有者实现标准异步释放。`ObservationTask` 只描述完成，其 `result` 为 `PromiseLike<unknown>`。
+`observe(owner, source, observer)` 为每个源值创建一个子所有者：先完整释放旧子树，再创建新子树；切换期间的多次变化合并为最新值。`ObservationOwner` 只需提供 `defer`、`child` 与 `spawn`，子所有者实现标准异步释放。`ObservationTask` 只描述完成，其 `result` 为 `PromiseLike<unknown>`。任务收到结构化的 `CancellationSignal`，自定义所有者可以独立实现这个协议，无需 DOM 或 Core 依赖。
 
 `Observer` 同步登记资源，异步工作交给 `generation.spawn`。回调抛出的失败由观察任务的所有者报告，旧代次释放失败时不会启动新代次。显式写出 `Observer<T, Child>` 时结果默认为 `void`，需要其他同步返回类型时给出第三个类型参数。
 

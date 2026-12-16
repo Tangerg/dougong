@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../src/index";
 import { expect, it, vi } from "vitest";
 import type { Resource } from "../src/lifetime/resource";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
@@ -22,7 +23,7 @@ it.each(adoptionMethods)(
   async (method) => {
     const owner = new Lifetime({ label: "owner", report() {} });
     const other = new Lifetime({ label: "other", report() {} });
-    const entered = Promise.withResolvers<AbortSignal>();
+    const entered = Promise.withResolvers<CancellationSignal>();
     const finish = Promise.withResolvers<void>();
     const cleanup = vi.fn<() => void>();
     const interrupt = vi.fn<() => void>();

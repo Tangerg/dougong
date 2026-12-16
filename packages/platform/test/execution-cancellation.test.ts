@@ -1,6 +1,6 @@
-import { getEventListeners } from "node:events";
+import { trackSubscriptions } from "../../../shared/test-support/cancellation";
 import { setImmediate } from "node:timers/promises";
-import { createHost, definePlugin } from "dougong";
+import { createCancellation, createHost, definePlugin } from "dougong";
 import { expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader } from "../src/index";
 import { emptyPlugin, select } from "./fixtures";
@@ -34,7 +34,7 @@ it("preserves Core quarantine when cancelled setup does not cooperate", async ()
     }),
   ]);
   await host.start();
-  const controller = new AbortController();
+  const controller = createCancellation();
   const activation = platform.activate([registration!], { signal: controller.signal });
   const outcome = activation.catch((error: unknown) => error);
   await entered.promise;
@@ -72,7 +72,7 @@ it("keeps the committed activation when its caller cancels during commit notific
   ]);
   await host.start();
   const revision = host.stateRevision;
-  const controller = new AbortController();
+  const controller = createCancellation();
   const subscription = host.diagnostics.subscribe(() => {
     if (host.stateRevision > revision) controller.abort();
   });
@@ -112,7 +112,7 @@ it("does not publish caller cancellation as a selected artifact failure or erase
     code: "MODULE_LOAD_FAILED",
   });
   const original = registration.snapshot?.error;
-  const controller = new AbortController();
+  const controller = createCancellation();
   const attempt = platform
     .activate([registration], { signal: controller.signal })
     .catch((error: unknown) => error);
@@ -162,7 +162,7 @@ it.each(["validation", "admission"] as const)(
       },
     });
     const pending = await select(platform, "pending", "pending");
-    const controller = new AbortController();
+    const controller = createCancellation();
     const attempt = platform
       .activate([pending], { signal: controller.signal })
       .catch((error: unknown) => error);
@@ -204,7 +204,7 @@ it("allows another activation while retired admission is still pending", async (
     },
   });
   const registration = await select(platform, "sample", "sample");
-  const controller = new AbortController();
+  const controller = createCancellation();
   const attempt = platform
     .activate([registration], { signal: controller.signal })
     .catch((error: unknown) => error);
@@ -239,8 +239,9 @@ it.each([
       load,
     });
     const registration = await select(platform, "sample", "one");
-    const caller = new AbortController();
-    const signal = AbortSignal.any([caller.signal, AbortSignal.timeout(60_000)]);
+    const caller = createCancellation();
+    using linked = createCancellation(caller.signal, createCancellation().signal);
+    const { signal, listeners } = trackSubscriptions(linked.signal);
     let disposing: Promise<void> | undefined;
     const disposingStatuses: Array<string | undefined> = [];
     using _subscription = platform.diagnostics.subscribe(() => {
@@ -272,7 +273,7 @@ it.each([
       ).toBe("settled");
       expect(platform.status).toBe("disposed");
       expect(platform.registrations()).toEqual([]);
-      expect(getEventListeners(signal, "abort")).toEqual([]);
+      expect([...listeners]).toEqual([]);
     } finally {
       await outcome;
       await platform[Symbol.asyncDispose]();

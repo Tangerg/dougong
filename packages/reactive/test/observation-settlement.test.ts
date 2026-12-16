@@ -1,3 +1,4 @@
+import { type CancellationSignal, createCancellation } from "dougong";
 import { expect, it, vi } from "vitest";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { observe, signal, type ObservationOwner, type ObservationTask } from "../src";
@@ -15,7 +16,7 @@ function ownerWithChildren(child: () => AsyncDisposable): ObservationOwner {
     },
     child,
     spawn(task) {
-      const controller = new AbortController();
+      const controller = createCancellation();
       const result = Promise.resolve().then(() => task(controller.signal));
       return {
         result,
@@ -36,7 +37,7 @@ it.each([undefined, new Error("child release failed")])(
       if (failure) throw failure;
     });
     const base = ownerWithChildren(() => ({ [Symbol.asyncDispose]: released }));
-    const controller = new AbortController();
+    const controller = createCancellation();
     const owner: ObservationOwner = {
       ...base,
       spawn(task) {
@@ -70,7 +71,7 @@ it.each([undefined, new Error("child release failed")])(
 );
 
 it.each([false, true])(
-  "releases its subscription and child when another listener stops abort delivery (before start: %s)",
+  "releases its subscription and child when an earlier listener returns false (before start: %s)",
   async (beforeStart) => {
     const releaseChild = vi.fn<() => void>();
     const unsubscribe = vi.fn<() => void>();
@@ -84,9 +85,7 @@ it.each([false, true])(
       ...base,
       spawn(task) {
         runner = base.spawn((signal) => {
-          signal.addEventListener("abort", (event) => event.stopImmediatePropagation(), {
-            once: true,
-          });
+          signal.onAbort(() => false);
           return task(signal);
         });
         return runner;
@@ -164,7 +163,7 @@ it("releases observation resources when its task owner supplies an invalid signa
   const owner: ObservationOwner = {
     ...base,
     spawn(task) {
-      const result = Promise.resolve().then(() => task({} as AbortSignal));
+      const result = Promise.resolve().then(() => task({} as CancellationSignal));
       completion = result;
       return {
         result,

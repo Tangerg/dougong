@@ -1,19 +1,25 @@
-import { getEventListeners } from "node:events";
+import { cancelledSignal, trackSubscriptions } from "../../../shared/test-support/cancellation";
+import { type CancellationSignal, createCancellation } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { waitForResult } from "../src/advanced";
 
+function trackedCancellation() {
+  const { signal, abort } = createCancellation();
+  return { ...trackSubscriptions(signal), abort };
+}
+
 describe("waiting for an external result", () => {
   it.each(["fulfilled", "rejected", "thrown"] as const)(
     "returns a %s outcome unchanged and removes only its own listener",
     async (outcome) => {
-      const controller = new AbortController();
-      const unrelated = vi.fn<(event: Event) => void>();
-      controller.signal.addEventListener("abort", unrelated, { once: true });
+      const controller = trackedCancellation();
+      const unrelated = vi.fn<(reason: unknown) => void>();
+      controller.signal.onAbort(unrelated);
       const failure = new Error("operation failed");
-      let child!: AbortSignal;
+      let child!: CancellationSignal;
       const result = waitForResult(controller.signal, (signal) => {
         child = signal;
         if (outcome === "thrown") throw failure;
@@ -28,7 +34,7 @@ describe("waiting for an external result", () => {
         );
 
       expect(await settle()).toEqual(expected);
-      expect(getEventListeners(controller.signal, "abort")).toEqual([unrelated]);
+      expect([...controller.listeners]).toEqual([unrelated]);
       controller.abort();
       expect(unrelated).toHaveBeenCalledOnce();
       expect(child.aborted).toBe(false);
@@ -37,20 +43,18 @@ describe("waiting for an external result", () => {
   );
 
   it("does not start work or register a listener when the caller has already cancelled", async () => {
-    const signal = AbortSignal.abort();
+    const { signal, listeners } = trackSubscriptions(cancelledSignal());
     const start = vi.fn<() => Promise<string>>(() => Promise.resolve("unused"));
     await expect(waitForResult(signal, start)).rejects.toBe(signal.reason);
-    expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    expect([...listeners]).toHaveLength(0);
     expect(start).not.toHaveBeenCalled();
   });
 
-  it("rejects with the caller's reason even if another listener suppresses the abort event", async () => {
-    const controller = new AbortController();
-    controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation(), {
-      once: true,
-    });
+  it("rejects with the caller's reason even if an earlier listener returns false", async () => {
+    const controller = createCancellation();
+    controller.signal.onAbort(() => false);
     const operation = Promise.withResolvers<number>();
-    const start = vi.fn<(child: AbortSignal) => Promise<number>>(() => operation.promise);
+    const start = vi.fn<(child: CancellationSignal) => Promise<number>>(() => operation.promise);
     const result = waitForResult(controller.signal, start);
     expect(start).toHaveBeenCalledOnce();
     const child = start.mock.calls[0]![0];
@@ -65,7 +69,7 @@ describe("waiting for an external result", () => {
   it.each(["throws", "returns"] as const)(
     "keeps cancellation when start aborts the caller and then %s",
     async (completion) => {
-      const controller = new AbortController();
+      const controller = trackedCancellation();
       const reason = new Error("retired inside start");
       const result = waitForResult(controller.signal, () => {
         controller.abort(reason);
@@ -73,12 +77,12 @@ describe("waiting for an external result", () => {
         return Promise.resolve("late success");
       });
       await expect(result).rejects.toBe(reason);
-      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      expect([...controller.listeners]).toHaveLength(0);
     },
   );
 
   it("settles cancellation once when the operation fulfills in the next microtask", async () => {
-    const controller = new AbortController();
+    const controller = createCancellation();
     const reason = new Error("retired before completion");
     const started = Promise.withResolvers<void>();
     const operation = Promise.withResolvers<string>();
@@ -101,7 +105,7 @@ describe("waiting for an external result", () => {
   });
 
   it("observes a late rejection after the caller has stopped waiting", async () => {
-    const controller = new AbortController();
+    const controller = trackedCancellation();
     const reason = new Error("retired");
     const operation = Promise.withResolvers<never>();
     const unhandled = vi.fn<(reason: unknown, promise: Promise<unknown>) => void>();
@@ -111,7 +115,7 @@ describe("waiting for an external result", () => {
       const result = waitForResult(controller.signal, () => operation.promise);
       controller.abort(reason);
       await expect(result).rejects.toBe(reason);
-      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      expect([...controller.listeners]).toHaveLength(0);
 
       operation.reject(new Error("late operation failure"));
       await setImmediate();
@@ -136,10 +140,10 @@ it("detaches a cancelled waiter while its external operation remains pending", a
 });
 
 async function abandonPendingWait(operation: Promise<never>) {
-  const controller = new AbortController();
+  const controller = createCancellation();
   const reason = { request: "retired" };
-  let child!: WeakRef<AbortSignal>;
-  const start = (signal: AbortSignal) => {
+  let child!: WeakRef<CancellationSignal>;
+  const start = (signal: CancellationSignal) => {
     child = new WeakRef(signal);
     return operation;
   };

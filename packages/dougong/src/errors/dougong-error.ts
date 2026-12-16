@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DiagnosticData } from "./diagnostic-data.js";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
@@ -132,7 +133,7 @@ function ownCause(error: Error): unknown {
   return Object.getOwnPropertyDescriptor(error, "cause")?.value;
 }
 
-export function isCancellationReason(signal: AbortSignal, error: unknown) {
+export function isCancellationReason(signal: CancellationSignal, error: unknown) {
   if (!signal.aborted) return false;
   const reason: unknown = signal.reason;
   if (Object.is(error, reason)) return true;
@@ -146,7 +147,7 @@ export function isCancellationReason(signal: AbortSignal, error: unknown) {
 
 // Restoration belongs to the original Host transaction, not an arbitrary cause chain.
 // This classifies its receipt; it does not retire the Host or its external resources.
-export function isRestoredCancellation(signal: AbortSignal, error: unknown): boolean {
+export function isRestoredCancellation(signal: CancellationSignal, error: unknown): boolean {
   if (!signal.aborted) return false;
   try {
     return (

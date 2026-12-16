@@ -86,7 +86,11 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/reactive: {}
+  packages/reactive:
+    devDependencies:
+      dougong:
+        specifier: workspace:*
+        version: link:../dougong
 
 packages:
 

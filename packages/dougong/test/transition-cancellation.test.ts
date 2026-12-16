@@ -1,6 +1,8 @@
+import { cancelledSignal } from "../../../shared/test-support/cancellation";
 import { expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
 import {
+  createCancellation,
   createHost,
   definePlugin,
   DougongError,
@@ -10,17 +12,15 @@ import {
 
 it("classifies only a restored transition caused by this caller's cancellation", () => {
   const reason = new Error("caller cancelled");
-  const signal = AbortSignal.abort(reason);
+  const signal = cancelledSignal(reason);
   const restored = new DougongError("TRANSITION_FAILED", "startup cancelled", {
     cause: reason,
     details: { outcome: "restored" },
   });
   expect(isRestoredCancellation(signal, restored)).toBe(true);
   expect(isCancellationReason(signal, restored)).toBe(false);
-  expect(isRestoredCancellation(new AbortController().signal, restored)).toBe(false);
-  expect(isRestoredCancellation(AbortSignal.abort(new Error("other caller")), restored)).toBe(
-    false,
-  );
+  expect(isRestoredCancellation(createCancellation().signal, restored)).toBe(false);
+  expect(isRestoredCancellation(cancelledSignal(new Error("other caller")), restored)).toBe(false);
   const wrapped = new Error("SDK cancelled", { cause: reason });
   wrapped.name = "AbortError";
   expect(
@@ -87,7 +87,7 @@ it.each([false, true])(
         await setup.promise;
       },
     });
-    const controller = new AbortController();
+    const controller = createCancellation();
     const reason = new Error("caller cancelled");
     const settled = vi.fn<() => void>();
     const outcome = host.start(controller.signal).catch((error: unknown) => {
@@ -129,7 +129,7 @@ it("preserves an independent setup rejection when cancellation overtakes it", as
       throw independent;
     },
   });
-  const controller = new AbortController();
+  const controller = createCancellation();
   const outcome = host.start(controller.signal).catch((error: unknown) => error);
   try {
     await entered.promise;

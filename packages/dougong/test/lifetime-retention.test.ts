@@ -300,7 +300,7 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
       );
       const childPayload = payload("child payload");
       const child = context.lifetime.child("child");
-      child.signal.addEventListener("abort", () => {
+      child.signal.onAbort(() => {
         void childPayload;
       });
       child.defer(() => {
@@ -327,7 +327,7 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
       );
       const taskPayload = payload("task payload");
       const task = context.lifetime.spawn((signal) => {
-        signal.addEventListener("abort", () => {
+        signal.onAbort(() => {
           void taskPayload;
         });
       });

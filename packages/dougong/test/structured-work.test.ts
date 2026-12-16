@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../src/index";
 import { describe, expect, it, vi } from "vitest";
 import { event, extensionPoint } from "../src/contracts/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
@@ -73,7 +74,7 @@ describe("structured work boundaries", () => {
     const release = vi.fn<() => void>();
     const abort = vi.fn<() => void>();
     child.defer(release);
-    child.signal.addEventListener("abort", abort);
+    child.signal.onAbort(abort);
     const foreground = child.borrow(() => pending.promise);
     changed.mockClear();
     owner.block();
@@ -246,13 +247,9 @@ describe("structured work boundaries", () => {
     const blockedOperation = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
     const trace: string[] = [];
-    owner.signal.addEventListener(
-      "abort",
-      () => {
-        trace.push("abort");
-      },
-      { once: true },
-    );
+    owner.signal.onAbort(() => {
+      trace.push("abort");
+    });
     owner.interrupt(() => {
       trace.push("interrupt");
       blockedOperation.resolve();
@@ -314,12 +311,12 @@ describe("structured work boundaries", () => {
     });
   });
 
-  it("cancels owned tasks and children even when a plugin consumes the public abort event", async () => {
+  it("cancels owned tasks and children even when plugin listeners return false", async () => {
     const owner = lifetime();
-    owner.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+    owner.signal.onAbort(() => false);
     const child = owner.child("operation");
-    child.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-    const entered = Promise.withResolvers<AbortSignal>();
+    child.signal.onAbort(() => false);
+    const entered = Promise.withResolvers<CancellationSignal>();
     const gate = Promise.withResolvers<void>();
     const task = child.spawn((signal) => {
       entered.resolve(signal);

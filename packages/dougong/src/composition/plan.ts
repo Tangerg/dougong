@@ -1,3 +1,5 @@
+import { createCancellation } from "../primitives/cancellation.js";
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DougongError } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import type { BindingReport, InstallationSet, InstallationLayers } from "./installation-graph.js";
@@ -62,7 +64,7 @@ export interface PlanReport {
 export declare abstract class Plan {
   protected readonly planIdentity: void;
   readonly report: PlanReport;
-  readonly revisionSignal: AbortSignal;
+  readonly revisionSignal: CancellationSignal;
 }
 export interface PreparedTransition extends InstallationSet {
   readonly intent: "change" | "start" | "stop";
@@ -85,7 +87,7 @@ export function stalePlan(expectedRevision: number, stateRevision: number) {
 
 class PlanRevision {
   readonly pending = new PendingInstallations();
-  readonly #controller = new AbortController();
+  readonly #controller = createCancellation();
   #entries: WeakMap<Plan, PreparedTransition | null> | DougongError = new WeakMap();
 
   get signal() {
@@ -120,7 +122,7 @@ export class PlanAuthority {
     const prepared = revision.prepared;
     const plan = Object.freeze({
       report,
-      revisionSignal: AbortSignal.any([revision.signal]),
+      revisionSignal: revision.signal,
     } satisfies Readonly<Plan>) as Plan;
     this.#issued.set(plan, "issued");
     prepared.set(plan, transition);

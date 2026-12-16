@@ -1,3 +1,5 @@
+export type { CancellationSignal } from "./primitives/cancellation-signal.js";
+export { createCancellation, type CancellationSource } from "./primitives/cancellation.js";
 export { createHost } from "./execution/host.js";
 export type { Host, HostOptions, HostLogRecord, ApplyResult } from "./execution/host-api.js";
 export type {

@@ -3,6 +3,7 @@ import {
   createHost,
   definePlugin,
   isCancellationReason,
+  type CancellationSignal,
   type ChildLifetime,
   type ContributionEntry,
 } from "dougong";
@@ -18,13 +19,13 @@ interface Track {
 }
 
 interface AudioOutput {
-  play(uri: string, signal: AbortSignal): Promise<void>;
+  play(uri: string, signal: CancellationSignal): Promise<void>;
 }
 
 interface MediaSource {
   readonly id: string;
   score(query: string): number;
-  resolve(query: string, signal: AbortSignal): Promise<string>;
+  resolve(query: string, signal: CancellationSignal): Promise<string>;
 }
 
 interface Player {
@@ -50,7 +51,7 @@ export async function planetScenario(): Promise<ExampleResult> {
     provides: { audio: AUDIO_OUTPUT },
     setup: () => ({
       audio: {
-        async play(uri: string, signal: AbortSignal) {
+        async play(uri: string, signal: CancellationSignal) {
           signal.throwIfAborted();
           audioUris.push(uri);
           if (uri.endsWith("/superseded")) {
@@ -84,7 +85,7 @@ export async function planetScenario(): Promise<ExampleResult> {
       const [current, setCurrent] = signal<Track | undefined>(undefined);
       let playback: ChildLifetime | undefined;
 
-      async function playTrack(query: string, signal: AbortSignal) {
+      async function playTrack(query: string, signal: CancellationSignal) {
         signal.throwIfAborted();
         let selected: { entry: ContributionEntry; score: number } | undefined;
         for (const entry of context.dependencies.sources.get()) {

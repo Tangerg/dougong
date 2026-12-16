@@ -1,3 +1,4 @@
+import { createCancellation } from "../src/index";
 import { expect, it, vi } from "vitest";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { createHost, definePlugin, type PluginContext } from "../src";
@@ -163,14 +164,12 @@ it("keeps sync reads on unaffected providers and identifies restored publication
       async setup({ contributions, lifetime }) {
         contributions.add(items, "command", "draft");
         entered.resolve();
-        await new Promise<void>((resolve) =>
-          lifetime.signal.addEventListener("abort", () => resolve(), { once: true }),
-        );
+        await new Promise<void>((resolve) => lifetime.signal.onAbort(() => resolve()));
         return { changing: 99 };
       },
     }),
   });
-  const controller = new AbortController();
+  const controller = createCancellation();
   const pending = host.apply(await host.plan(change), controller.signal);
   await entered.promise;
   try {
@@ -526,13 +525,9 @@ it.each([false, true])(
     });
     const observer = await host.plan(host.change());
     let statuses: string[] | undefined;
-    observer.revisionSignal.addEventListener(
-      "abort",
-      () => {
-        statuses = [candidate.status, unpublished.status];
-      },
-      { once: true },
-    );
+    observer.revisionSignal.onAbort(() => {
+      statuses = [candidate.status, unpublished.status];
+    });
     const planning = host.plan(change);
     await validating.promise;
     await host.stop().catch((error: unknown) => {
@@ -591,7 +586,7 @@ it.each([false, true])(
       });
     }
     const reason = vi.fn<(error: unknown) => void>();
-    const caller = new AbortController();
+    const caller = createCancellation();
     const done = host.plan(change, caller.signal).then(() => {
       throw new Error("Obsolete plan issued");
     }, reason);
@@ -621,7 +616,7 @@ it.each([false, true])(
       return blocked.promise;
     });
     const host = createHost();
-    const controller = new AbortController();
+    const controller = createCancellation();
     const change = host.change();
     const pending = change.install("blocked", {
       plugin: definePlugin({
@@ -656,7 +651,7 @@ it.each([false, true])(
 );
 
 it("ends caller cancellation authority when the Host issues its Plan", async () => {
-  const controller = new AbortController();
+  const controller = createCancellation();
   const host = createHost();
   const change = host.change();
   const pending = change.install("issued", {

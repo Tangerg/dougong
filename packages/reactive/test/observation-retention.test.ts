@@ -1,3 +1,4 @@
+import { createCancellation } from "dougong";
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
@@ -103,7 +104,7 @@ it.each(releaseOutcomes)("detaches the closed observation after %s", async (outc
         return child;
       },
       spawn(task) {
-        const controller = new AbortController();
+        const controller = createCancellation();
         const result = Promise.resolve().then(() => task(controller.signal));
         return {
           result,

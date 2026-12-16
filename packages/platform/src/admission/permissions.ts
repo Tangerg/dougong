@@ -1,4 +1,4 @@
-import { RecordedFailure, type Awaitable } from "dougong";
+import { RecordedFailure, type Awaitable, type CancellationSignal } from "dougong";
 import { captureDataArray, isTrimmedText } from "dougong/advanced";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import { PlatformError, admissionPhase } from "../errors/platform-error.js";
@@ -13,7 +13,7 @@ export interface AdmissionRequest {
 export type Authorizer = (
   this: void,
   request: AdmissionRequest,
-  signal: AbortSignal,
+  signal: CancellationSignal,
 ) => Awaitable<void>;
 
 export class PermissionDeniedError extends PlatformError<typeof permissionDeniedCode> {

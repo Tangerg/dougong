@@ -33,7 +33,7 @@ Use `host.change()`, `host.plan(change)` and `host.apply(plan)` for changes. Use
 
 Read and observe execution through `host.diagnostics.get()` and `host.diagnostics.subscribe()`. Successful transitions resolve with the state revision and affected installations; failures reject. Cleanup failure retains dependent resources while releasing independently safe branches. It quarantines the whole Host permanently: creating a replacement does not dispose old resources. Follow the [quarantine procedure](https://tangerg.github.io/dougong/en/guide/transactions#quarantine) before takeover.
 
-Import `service`, `optional`, `extensionPoint`, `event` and their contract types from `dougong/contracts`. A module that declares only contracts can use TypeScript with `lib: ["ES2022"]` and `types: []`. The execution API uses native `AbortSignal` and the standard disposal protocols. See [runtime requirements](https://tangerg.github.io/dougong/en/guide/getting-started#runtime-requirements).
+Import `service`, `optional`, `extensionPoint`, `event` and their contract types from `dougong/contracts`. A module that declares only contracts can use TypeScript with `lib: ["ES2022"]` and `types: []`. The execution API uses Dougong’s `CancellationSignal` and standard disposal protocols. Connect native I/O in application code. See [runtime requirements](https://tangerg.github.io/dougong/en/guide/getting-started#runtime-requirements).
 
 `dougong/advanced` exports snapshot publishing, serial queues and record normalization for adapters. Optional delivery and reactivity live in `@dougongjs/platform` and `@dougongjs/reactive`.
 

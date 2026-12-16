@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";
@@ -83,7 +84,7 @@ export async function resolvePluginConfiguration(
   schema: StandardSchemaV1.Props<unknown, unknown> | undefined,
   input: ConfigurationValue | undefined,
   installationId: string,
-  validity: AbortSignal,
+  validity: CancellationSignal,
 ): Promise<ConfigurationValue | undefined> {
   validity.throwIfAborted();
   if (!schema) return input;

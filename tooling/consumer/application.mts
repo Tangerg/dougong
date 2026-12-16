@@ -1,13 +1,14 @@
 import {
+  createCancellation,
   createHost,
-  DougongError,
   definePlugin,
+  DougongError,
   retainContributions,
   type ChildLifetime,
   type LifetimeContext,
 } from "dougong";
 import { ACTIONS, GREETING, OPTIONAL_REMOTE, REMOTE } from "./contracts.mjs";
-import { onAbort } from "dougong/advanced";
+import { waitForResult } from "dougong/advanced";
 import { bridge, computed, signal } from "@dougongjs/reactive";
 import { createPlatform, memoryLoader } from "@dougongjs/platform";
 
@@ -90,11 +91,16 @@ const local = bridge(owner, source);
 const doubled = computed(() => local.get() * 2);
 setSource(3);
 assert(doubled.get() === 6, "Packed reactive cannot bridge a signal into a Lifetime");
-const controller = new AbortController();
+const controller = createCancellation();
 let aborted = 0;
-onAbort(controller.signal, () => aborted++);
+controller.signal.onAbort(() => aborted++);
 controller.abort();
-assert(aborted === 1, "Packed advanced entry cannot observe cancellation");
+assert(aborted === 1, "Packed Core cannot observe cancellation");
+assert(
+  (await waitForResult(controller.signal, () => 1).catch((error: unknown) => error)) ===
+    controller.signal.reason,
+  "Packed advanced entry lost cancellation",
+);
 
 const remote = definePlugin({
   name: "consumer.remote",

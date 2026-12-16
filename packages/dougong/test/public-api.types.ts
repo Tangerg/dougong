@@ -1,3 +1,4 @@
+import type { CancellationSignal } from "../src/index";
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import { assertType, expectTypeOf } from "vitest";
 import * as core from "dougong";
@@ -7,7 +8,6 @@ import {
   capturePluginDeclaration,
   capturePlainRecord,
   freezeAbortReason,
-  onAbort,
   recordFields,
   SerialQueue,
   SnapshotPublisher,
@@ -1008,31 +1008,31 @@ function verifySnapshotThenableCallbacks(
 void verifySnapshotThenableCallbacks;
 
 function verifySynchronousAbortCallbacks(
-  signal: AbortSignal,
+  signal: CancellationSignal,
   synchronous: () => void,
   pending: PromiseLike<void>,
   completing: { readonly then: (fulfill: (value: number) => void) => void },
   uncertain: boolean,
 ) {
-  onAbort(signal, (reason) => {
+  signal.onAbort((reason) => {
     expectTypeOf(reason).toEqualTypeOf<unknown>();
   });
-  onAbort(signal, synchronous);
-  onAbort<void>(signal, synchronous);
-  onAbort(signal, () => 1);
-  onAbort(signal, () => (uncertain ? 1 : "cancelled"));
-  onAbort(signal, () => ({ pending }));
+  signal.onAbort(synchronous);
+  signal.onAbort<void>(synchronous);
+  signal.onAbort(() => 1);
+  signal.onAbort(() => (uncertain ? 1 : "cancelled"));
+  signal.onAbort(() => ({ pending }));
 
   // @ts-expect-error Cancellation observation cannot own an asynchronous callback continuation.
-  onAbort(signal, async () => undefined);
+  signal.onAbort(async () => undefined);
   // @ts-expect-error Explicit void cannot discard a visible Promise result.
-  onAbort<void>(signal, async () => undefined);
+  signal.onAbort<void>(async () => undefined);
   // @ts-expect-error A PromiseLike callback has the same asynchronous ownership requirement.
-  onAbort(signal, () => pending);
+  signal.onAbort(() => pending);
   // @ts-expect-error Runtime thenables need no PromiseLike chained return to start asynchronous work.
-  onAbort(signal, () => completing);
+  signal.onAbort(() => completing);
   // @ts-expect-error Every callback branch must finish before cancellation notification returns.
-  onAbort(signal, () => (uncertain ? undefined : pending));
+  signal.onAbort(() => (uncertain ? undefined : pending));
 }
 void verifySynchronousAbortCallbacks;
 

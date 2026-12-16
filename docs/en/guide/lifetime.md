@@ -46,7 +46,7 @@ Event, contribution and logging methods are revoked by the Lifetime that created
 
 A failed cleanup is never reported as a clean exit. A failed subtree cannot release its parent's resources, and providers of consumers that have not exited stay retained; independent branches keep cleaning up. Any release failure, including one from releasing a child or defer handle early, puts the whole Host into [quarantine](./transactions.md#quarantine): the direct caller receives the original failure and the Host error reporter receives the quarantine result. Failed cleanups are never retried.
 
-`shutdownTimeoutMilliseconds` only ends a wait; it does not prove the work stopped. An AbortSignal cannot terminate JavaScript, so hard termination needs Worker or process isolation. After a deadline the Engine keeps advancing the same shutdown: once borrows drain or consumers actually exit, it still performs the releases it had postponed. Late completions or failures update diagnostics and are reported, but they never restore availability or advance `stateRevision`. A child Lifetime's deadline applies independently and quarantines the Host when it expires.
+`shutdownTimeoutMilliseconds` only ends a wait; it does not prove the work stopped. A `CancellationSignal` cannot terminate JavaScript, so hard termination needs Worker or process isolation. After a deadline the Engine keeps advancing the same shutdown: once borrows drain or consumers actually exit, it still performs the releases it had postponed. Late completions or failures update diagnostics and are reported, but they never restore availability or advance `stateRevision`. A child Lifetime's deadline applies independently and quarantines the Host when it expires.
 
 `LifetimeSnapshot.unresolved` distinguishes outstanding obligations by `kind`: `cleanup`, `interrupt` and `publication` carry the numeric `id` of the original registration, while `shutdown` means the Lifetime's own shutdown wait timed out.
 
@@ -64,4 +64,25 @@ Each independent shutdown creates its own cancellation reason, and one tree-wide
 
 ## Uncancellable external operations
 
-The example's [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) composes `spawn`, `defer` and AbortSignal to separate waiting from reclamation: a longer-lived operation owner registers reclamation before starting; once a generation accepts the resource the generation releases it, and if the generation exits first the operation owner reclaims the late resource. A failed reclamation is an outstanding cleanup obligation, so the Host cannot report a normal stop.
+The example's [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) composes `spawn`, `defer` and `CancellationSignal` to separate waiting from reclamation: a longer-lived operation owner registers reclamation before starting; once a generation accepts the resource the generation releases it, and if the generation exits first the operation owner reclaims the late resource. A failed reclamation is an outstanding cleanup obligation, so the Host cannot report a normal stop.
+
+## Native I/O {#native-io}
+
+Keep the native controller at the application boundary. Forward the same reason and keep the subscription until the body finishes reading. A `finally` block releases the link on success, failure or cancellation.
+
+```ts
+import { disposeSymbol, type CancellationSignal } from "dougong";
+
+async function readText(url: string, signal: CancellationSignal) {
+  signal.throwIfAborted();
+  const request = new AbortController();
+  const link = signal.onAbort((reason) => request.abort(reason));
+  try {
+    const response = await fetch(url, { signal: request.signal });
+    if (!response.ok) throw new Error(response.statusText);
+    return await response.text();
+  } finally {
+    link[disposeSymbol]();
+  }
+}
+```

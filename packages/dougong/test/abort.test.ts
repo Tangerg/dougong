@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { trackSubscriptions } from "../../../shared/test-support/cancellation";
+import { type CancellationSignal, createCancellation } from "../src/index";
 import { collectGarbage, expectCollected } from "../../../shared/test-support/garbage";
-import { onAbort } from "../src/advanced";
 
 it("rejects asynchronous abort callbacks on both entry paths without losing their rejections", () => {
   const fixture = fileURLToPath(new URL("./fixtures/abort-callbacks.mjs", import.meta.url));
@@ -27,30 +28,14 @@ it("rejects asynchronous abort callbacks on both entry paths without losing thei
 const SOURCE_KINDS = ["controller", "composite"] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
-function captureDependents<T>(register: () => T) {
-  const nativeAny = AbortSignal.any;
-  const dependents: WeakRef<AbortSignal>[] = [];
-  // Spy call histories would themselves retain the source under inspection.
-  AbortSignal.any = (signals) => {
-    const dependent = nativeAny.call(AbortSignal, signals);
-    dependents.push(new WeakRef(dependent));
-    return dependent;
-  };
-  try {
-    return { value: register(), dependents };
-  } finally {
-    AbortSignal.any = nativeAny;
-  }
-}
-
-function subscription(source: AbortSignal) {
+function subscription(source: CancellationSignal) {
   const payload = { calls: 0 };
   const reasons: unknown[] = [];
   const callback = (reason: unknown) => {
     payload.calls++;
     reasons.push(reason);
   };
-  const { value: unsubscribe, dependents } = captureDependents(() => onAbort(source, callback));
+  const unsubscribe = source.onAbort(callback);
   return {
     unsubscribe,
     reasons,
@@ -58,14 +43,14 @@ function subscription(source: AbortSignal) {
       source: new WeakRef(source),
       callback: new WeakRef(callback),
       payload: new WeakRef(payload),
-      dependents,
     },
   };
 }
 
 function controllerSubscription(kind: SourceKind) {
-  const controller = new AbortController();
-  const source = kind === "composite" ? AbortSignal.any([controller.signal]) : controller.signal;
+  const controller = createCancellation();
+  const source =
+    kind === "composite" ? createCancellation(controller.signal).signal : controller.signal;
   return { controller, ...subscription(source) };
 }
 
@@ -78,7 +63,7 @@ function retainedUnsubscribe(kind: SourceKind) {
   return { unsubscribe, references, reasons };
 }
 
-function activeSubscription(source: AbortSignal) {
+function activeSubscription(source: CancellationSignal) {
   const { references, reasons } = subscription(source);
   return { references, reasons };
 }
@@ -90,21 +75,15 @@ function expectObservationReleased(
   return expectCollected({
     callback: references.callback,
     payload: references.payload,
-    ...Object.fromEntries(
-      references.dependents.map((dependent, index) => [`dependent ${index}`, dependent]),
-    ),
     ...Object.fromEntries(others),
   });
 }
 
 describe("abort observation retention", () => {
-  it.each(SOURCE_KINDS)(
-    "collects abandoned %s observations and their native dependents",
-    async (kind) => {
-      const references = abandonedSubscription(kind);
-      await expectObservationReleased(references, ["source", references.source]);
-    },
-  );
+  it.each(SOURCE_KINDS)("collects abandoned %s observations and their sources", async (kind) => {
+    const references = abandonedSubscription(kind);
+    await expectObservationReleased(references, ["source", references.source]);
+  });
 
   it.each(SOURCE_KINDS)(
     "retains a %s observation only until its retained handle detaches",
@@ -114,10 +93,10 @@ describe("abort observation retention", () => {
       expect(fixture.references.source.deref() !== undefined).toBe(true);
       expect(fixture.references.callback.deref() !== undefined).toBe(true);
       expect(fixture.references.payload.deref()?.calls).toBe(0);
-      fixture.unsubscribe();
-      fixture.unsubscribe();
+      fixture.unsubscribe[Symbol.dispose]();
+      fixture.unsubscribe[Symbol.dispose]();
       await expectObservationReleased(fixture.references, ["source", fixture.references.source]);
-      expect(typeof fixture.unsubscribe).toBe("function");
+      expect(typeof fixture.unsubscribe[Symbol.dispose]).toBe("function");
       expect(fixture.reasons).toEqual([]);
     },
   );
@@ -127,7 +106,7 @@ describe("abort observation retention", () => {
     async (kind) => {
       const { controller, ...removed } = controllerSubscription(kind);
       const active = activeSubscription(removed.references.source.deref()!);
-      removed.unsubscribe();
+      removed.unsubscribe[Symbol.dispose]();
       await expectObservationReleased(removed.references);
       expect(active.references.payload.deref()?.calls).toBe(0);
       const reason = { requested: true };
@@ -138,4 +117,54 @@ describe("abort observation retention", () => {
       await expectObservationReleased(active.references);
     },
   );
+});
+
+it("publishes one immutable cancellation before delivering reentrant observations", () => {
+  const { signal, abort } = createCancellation();
+  expect(signal.aborted).toBe(false);
+  expect(signal.reason).toBeUndefined();
+  expect(signal).not.toHaveProperty("abort");
+  expect(Object.isFrozen(signal)).toBe(true);
+  expect(() => signal.onAbort(null as never)).toThrow(TypeError);
+  signal.throwIfAborted();
+  const reasons: unknown[] = [];
+  const first = new Error("first");
+  signal.onAbort((reason) => {
+    reasons.push(reason);
+    abort(new Error("later"));
+    signal.onAbort((received) => reasons.push(received));
+    removed[Symbol.dispose]();
+  });
+  const removed = signal.onAbort(() => reasons.push("removed"));
+  signal.onAbort((reason) => reasons.push(reason));
+  abort(first);
+  expect(reasons).toEqual([first, first, first]);
+  expect(signal.reason).toBe(first);
+  expect(signal.aborted).toBe(true);
+  expect(() => signal.throwIfAborted()).toThrow(first);
+});
+
+it("disconnects every parent on completion, cancellation and failed registration", () => {
+  const parent = createCancellation();
+  const { signal, listeners } = trackSubscriptions(parent.signal);
+  const completed = createCancellation(signal);
+  expect(listeners.size).toBe(1);
+  completed[Symbol.dispose]();
+  completed[Symbol.dispose]();
+  expect(listeners.size).toBe(0);
+  expect(() => createCancellation(signal, null as never)).toThrow(TypeError);
+  expect(listeners.size).toBe(0);
+  const other = createCancellation();
+  const linked = createCancellation(signal, other.signal);
+  other.abort(null);
+  expect(linked.signal.aborted).toBe(true);
+  expect(linked.signal.reason).toBeNull();
+  expect(listeners.size).toBe(0);
+  parent.abort();
+  expect(completed.signal.aborted).toBe(false);
+  expect(linked.signal.reason).toBeNull();
+  expect(parent.signal.reason).toMatchObject({ name: "AbortError", stack: undefined });
+  expect(Object.isFrozen(parent.signal.reason)).toBe(true);
+  using early = createCancellation(other.signal, parent.signal);
+  expect(early.signal.reason).toBeNull();
 });

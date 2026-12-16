@@ -1,4 +1,5 @@
-import { onAbort } from "./abort.js";
+import { disposeSymbol } from "./disposal-runtime.js";
+import type { CancellationSignal } from "./cancellation-signal.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { SourceReader } from "./source-reader.js";
 import { assertEffectAllowed } from "./signals.js";
@@ -20,7 +21,9 @@ export interface ObservationTask extends AsyncDisposable {
 export interface ObservationOwner<Child extends AsyncDisposable = AsyncDisposable> {
   readonly defer: (dispose: () => unknown) => AsyncDisposable;
   readonly child: (label: string) => Child;
-  readonly spawn: (task: (signal: AbortSignal) => void | PromiseLike<void>) => ObservationTask;
+  readonly spawn: (
+    task: (signal: CancellationSignal) => void | PromiseLike<void>,
+  ) => ObservationTask;
 }
 
 export type Observer<T, Child extends AsyncDisposable, Result = void> = (
@@ -155,11 +158,11 @@ class Observation<T, Child extends AsyncDisposable> {
     if (this.#binding && this.#reader.invalidate()) this.#wakeDrain?.();
   }
 
-  async #drain(signal: AbortSignal) {
+  async #drain(signal: CancellationSignal) {
     const errors: unknown[] = [];
-    let detach: (() => void) | undefined;
+    let subscription: Disposable | undefined;
     try {
-      detach = onAbort(signal, () => this.#wakeDrain?.());
+      subscription = signal.onAbort(() => this.#wakeDrain?.());
       while (this.#binding && !signal.aborted) {
         if (this.#reader.dirty) {
           await this.#replaceCurrent(signal);
@@ -173,7 +176,7 @@ class Observation<T, Child extends AsyncDisposable> {
     } catch (error) {
       errors.push(error);
     } finally {
-      detach?.();
+      subscription?.[disposeSymbol]();
     }
     if (this.#binding) {
       try {
@@ -185,13 +188,13 @@ class Observation<T, Child extends AsyncDisposable> {
     if (errors.length) throw combineFailures(errors, "Observation drain and cleanup failed");
   }
 
-  #read(get: () => T, signal?: AbortSignal) {
+  #read(get: () => T, signal?: CancellationSignal) {
     const result = this.#reader.read(get, () => !!this.#binding && !signal?.aborted);
     if (result?.outcome === "error") throw result.error;
     return result;
   }
 
-  async #replaceCurrent(signal: AbortSignal) {
+  async #replaceCurrent(signal: CancellationSignal) {
     const binding = this.#binding;
     if (!binding || signal.aborted) return;
     const beforeCleanup = this.#read(binding.read, signal);
@@ -212,7 +215,7 @@ class Observation<T, Child extends AsyncDisposable> {
     this.#createCurrent(signal);
   }
 
-  #createCurrent(signal?: AbortSignal) {
+  #createCurrent(signal?: CancellationSignal) {
     const { createChild, read, observer } = this.#requireBinding();
     const child = createChild();
     const generation: ObservationGeneration<T> = {

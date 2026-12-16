@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { assertType, expectTypeOf } from "vitest";
 import {
+  createCancellation,
   createHost,
   definePlugin,
+  type ErrorSnapshot,
   type InstallationDeclaration,
   type InstallationSnapshot,
-  type ErrorSnapshot,
 } from "dougong";
 import {
   createPlatform,
@@ -118,9 +119,9 @@ function verifyRegistrationIdentity(registration: Registration<string>) {
 void verifyRegistrationIdentity;
 
 const importReference = new URL("data:text/javascript,export default 42");
-importPlugin(importReference.href, new AbortController().signal);
+importPlugin(importReference.href, createCancellation().signal);
 // @ts-expect-error Import references must capture their string value before deferred loading.
-importPlugin(importReference, new AbortController().signal);
+importPlugin(importReference, createCancellation().signal);
 const importPlatform = createPlatform({
   id: "import-types",
   host: createHost(),
@@ -174,7 +175,7 @@ async function usePlatform() {
     }),
   ]);
   owned.preview([selected], { remove: [] });
-  await owned.activate([selected], { signal: new AbortController().signal, remove: [] });
+  await owned.activate([selected], { signal: createCancellation().signal, remove: [] });
   // @ts-expect-error Removal is an activation option, not a second command.
   void owned.remove;
 }

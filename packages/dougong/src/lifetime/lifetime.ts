@@ -1,6 +1,7 @@
+import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
+import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
-import { onAbort } from "../primitives/abort.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import {
   assertSynchronous,
@@ -39,15 +40,15 @@ import {
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
 
 export interface LifetimeContext {
-  readonly signal: AbortSignal;
+  readonly signal: CancellationSignal;
   readonly use: <T extends Resource>(resource: T) => T;
   readonly defer: (cleanup: Cleanup) => AsyncDisposable;
   readonly child: (label: string) => ChildLifetime;
   readonly spawn: <T>(task: BackgroundTask<T>) => Task<Awaited<T>>;
-  readonly track: <P extends Promise<unknown>>(start: (signal: AbortSignal) => P) => P;
-  readonly run: <T>(task: BackgroundTask<T>, signal?: AbortSignal) => Promise<Awaited<T>>;
+  readonly track: <P extends Promise<unknown>>(start: (signal: CancellationSignal) => P) => P;
+  readonly run: <T>(task: BackgroundTask<T>, signal?: CancellationSignal) => Promise<Awaited<T>>;
   readonly acquire: <T>(
-    factory: (signal: AbortSignal) => AcquisitionResult<T>,
+    factory: (signal: CancellationSignal) => AcquisitionResult<T>,
   ) => Promise<Awaited<T>>;
   readonly interrupt: (callback: Cleanup) => Disposable;
 }
@@ -72,7 +73,7 @@ export interface ReleaseFailure {
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
-  readonly controller: AbortController;
+  readonly controller: CancellationSource;
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
@@ -85,7 +86,7 @@ const empty = Object.freeze([]);
 export class Lifetime {
   static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
   readonly #label: string;
-  #retiredSignal: AbortSignal | undefined;
+  #retiredSignal: CancellationSignal | undefined;
   #published = false;
   #cachedSnapshot: LifetimeSnapshot | undefined;
   #childSnapshots: LifetimeSnapshot["children"] | undefined = empty;
@@ -94,7 +95,7 @@ export class Lifetime {
   readonly #cleanups = new Set<CleanupRecord>();
   readonly #interrupts = new Set<CleanupRecord>();
   readonly #publications = new Set<PublicationRecord>();
-  readonly #tasks = new Set<{ readonly settled: Promise<void>; cancel?(reason: unknown): void }>();
+  readonly #tasks = new Set<Promise<void>>();
   readonly #acquisitions = new Set<Promise<void>>();
   #foreground = 0;
   #drained: (() => void) | undefined;
@@ -111,7 +112,7 @@ export class Lifetime {
     assertTrimmedText(options.label, "Lifetime label");
     this.#label = options.label;
     this.#binding = {
-      controller: new AbortController(),
+      controller: createCancellation(),
       root: parent ? parent.#root : this,
       parent,
       report: options.report,
@@ -143,9 +144,11 @@ export class Lifetime {
       defer: (cleanup: Cleanup) => this.defer(cleanup),
       child: (label: string) => this.child(label),
       spawn: <T>(task: BackgroundTask<T>) => this.spawn(task),
-      track: <P extends Promise<unknown>>(start: (signal: AbortSignal) => P) => this.track(start),
-      run: <T>(task: BackgroundTask<T>, signal?: AbortSignal) => this.run(task, signal),
-      acquire: <T>(factory: (signal: AbortSignal) => AcquisitionResult<T>) => this.acquire(factory),
+      track: <P extends Promise<unknown>>(start: (signal: CancellationSignal) => P) =>
+        this.track(start),
+      run: <T>(task: BackgroundTask<T>, signal?: CancellationSignal) => this.run(task, signal),
+      acquire: <T>(factory: (signal: CancellationSignal) => AcquisitionResult<T>) =>
+        this.acquire(factory),
       interrupt: (callback: Cleanup) => this.interrupt(callback),
     });
     Lifetime.#contexts.set(handle, this);
@@ -190,11 +193,13 @@ export class Lifetime {
   }
 
   get signal() {
-    // A retained handle must not pin the original signal's listeners or share a terminal EventTarget.
-    return (
-      this.#binding?.controller.signal ??
-      (this.#retiredSignal ??= AbortSignal.abort(createDisposalReason()))
-    );
+    if (this.#binding) return this.#binding.controller.signal;
+    if (!this.#retiredSignal) {
+      const retired = createCancellation();
+      retired.abort(createDisposalReason());
+      this.#retiredSignal = retired.signal;
+    }
+    return this.#retiredSignal;
   }
   get phase() {
     return this.#phase;
@@ -310,13 +315,12 @@ export class Lifetime {
   }
 
   // The caller owns the operation's receipt. Shutdown owns only its settlement.
-  track<P extends Promise<unknown>>(start: (signal: AbortSignal) => P): P {
+  track<P extends Promise<unknown>>(start: (signal: CancellationSignal) => P): P {
     this.#requireActive();
     const completion = Promise.withResolvers<void>();
-    const task = { settled: completion.promise };
-    this.#tasks.add(task);
+    this.#tasks.add(completion.promise);
     const settle = () => {
-      this.#tasks.delete(task);
+      this.#tasks.delete(completion.promise);
       completion.resolve();
       this.#changed();
     };
@@ -333,33 +337,33 @@ export class Lifetime {
 
   // The caller receives the failure, so it is not also sent to the error reporter. Its signal
   // cancels only this work; shutdown still cancels and joins it.
-  run<T>(task: BackgroundTask<T>, signal?: AbortSignal): Promise<Awaited<T>> {
+  run<T>(task: BackgroundTask<T>, signal?: CancellationSignal): Promise<Awaited<T>> {
     try {
-      signal?.throwIfAborted();
-      const record = this.#startTask(task);
-      const detach =
-        signal === undefined ? undefined : onAbort(signal, (reason) => record.cancel(reason));
-      if (detach) void record.settled.then(detach);
-      return record.handle.result;
+      if (signal !== undefined) signal.throwIfAborted();
+      return this.#startTask(task, undefined, signal).handle.result;
     } catch (error) {
       return Promise.reject(error);
     }
   }
 
-  #startTask<T>(task: BackgroundTask<T>, report?: (error: unknown) => void): TaskRecord<T> {
+  #startTask<T>(
+    task: BackgroundTask<T>,
+    report: ((error: unknown) => void) | undefined,
+    caller?: CancellationSignal,
+  ): TaskRecord<T> {
     this.#requireActive();
     if (typeof task !== "function") throw new TypeError("Task must be a function");
-    const record: TaskRecord<T> = new TaskRecord(task, report, () => {
-      this.#tasks.delete(record);
+    const record: TaskRecord<T> = new TaskRecord(task, this.signal, caller, report, () => {
+      this.#tasks.delete(record.settled);
       this.#changed();
     });
-    this.#tasks.add(record);
+    this.#tasks.add(record.settled);
     markControlHandle(record.handle);
     this.#changed();
     return record;
   }
 
-  acquire<T>(factory: (signal: AbortSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
+  acquire<T>(factory: (signal: CancellationSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
     this.#requireActive();
     if (typeof factory !== "function") throw new TypeError("Acquisition must be a function");
     const completion = runDeferred<T>(() => factory(this.signal)).then(
@@ -482,13 +486,7 @@ export class Lifetime {
   // a failed or cancelled layer together, then stops them; published work ends only through stop().
   cancel(reason: unknown) {
     this.block();
-    for (const scope of this.#tree()) scope.#abort(reason);
-  }
-
-  #abort(reason: unknown) {
-    // A listener on the public signal may stop DOM event propagation.
-    this.#binding?.controller.abort(reason);
-    for (const task of this.#tasks) task.cancel?.(reason);
+    for (const scope of this.#tree()) scope.#binding?.controller.abort(reason);
   }
 
   publish() {
@@ -520,7 +518,7 @@ export class Lifetime {
     }
     const reason = createDisposalReason();
     batchSnapshotNotifications(() => {
-      for (const scope of entering) scope.#abort(reason);
+      for (const scope of entering) scope.#binding?.controller.abort(reason);
     });
     return this.#completion!;
   }
@@ -579,7 +577,7 @@ export class Lifetime {
         if (result.status === "rejected") errors.push(result.reason);
       }
     }
-    if (this.#tasks.size) await Promise.all(Array.from(this.#tasks, (task) => task.settled));
+    if (this.#tasks.size) await Promise.all(this.#tasks);
     if (this.#acquisitions.size) await Promise.allSettled(this.#acquisitions);
     // Ingress is sealed. Only this shutdown can wait, and only the final release can wake it.
     if (this.#foreground)

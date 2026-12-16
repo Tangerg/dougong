@@ -1,5 +1,11 @@
 import { setImmediate } from "node:timers/promises";
-import { type AnyPlugin, createHost, definePlugin } from "dougong";
+import {
+  createCancellation,
+  createHost,
+  definePlugin,
+  type AnyPlugin,
+  type CancellationSignal,
+} from "dougong";
 import { expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { createPlatform } from "../src/index";
@@ -60,8 +66,8 @@ async function abandonPreparation(
   };
   const logger = () => {};
   const host = createHost({ log: logger });
-  const load = (_reference: object, signal: AbortSignal) => {
-    signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+  const load = (_reference: object, signal: CancellationSignal) => {
+    signal.onAbort(() => false);
     if (phase === "module") return stall();
     return definePlugin({
       name: "example",
@@ -82,7 +88,7 @@ async function abandonPreparation(
     host,
     load,
     authorize({ operation }, signal) {
-      signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+      signal.onAbort(() => false);
       return phase === operation ? stall() : undefined;
     },
   });
@@ -122,11 +128,11 @@ it.each(["reselection", "disposal"] as const)(
   "retained delivery signals and receipts release their owners after %s",
   async (mode) => {
     async function cancel() {
-      const entered = Promise.withResolvers<AbortSignal>();
+      const entered = Promise.withResolvers<CancellationSignal>();
       const finish = Promise.withResolvers<AnyPlugin>();
       const host = createHost();
       const reference = { revision: 1 };
-      const load = (_reference: typeof reference, signal: AbortSignal) => {
+      const load = (_reference: typeof reference, signal: CancellationSignal) => {
         entered.resolve(signal);
         return finish.promise;
       };
@@ -278,7 +284,7 @@ it("detaches an aborted caller while a different caller still waits on a shared 
   const pending = platform.activate([registration]);
   await entered.promise;
   async function cancelled() {
-    const controller = new AbortController();
+    const controller = createCancellation();
     const reason = { request: "aborted" };
     const attempt = platform
       .activate([registration], { signal: controller.signal })

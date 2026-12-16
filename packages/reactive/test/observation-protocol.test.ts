@@ -1,3 +1,4 @@
+import { createCancellation } from "dougong";
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
@@ -26,7 +27,7 @@ function manualOwner(child: AsyncDisposable): ObservationOwner {
     },
     child: () => child,
     spawn: (task) => {
-      const controller = new AbortController();
+      const controller = createCancellation();
       const result = Promise.resolve().then(() => task(controller.signal));
       const dispose = () => {
         controller.abort();
@@ -312,7 +313,7 @@ it("coalesces invalidations behind one live replacement task", async () => {
     },
     spawn(task) {
       spawnCount++;
-      const controller = new AbortController();
+      const controller = createCancellation();
       const result = Promise.resolve().then(() => task(controller.signal));
       const dispose = () => {
         controller.abort();
@@ -510,7 +511,7 @@ it("runs an observer without handing its caller the internal mutation binding", 
 it.each(["child", "read"] as const)(
   "does not invoke a replacement observer after its %s supplier cancels the task",
   async (boundary) => {
-    const controller = new AbortController();
+    const controller = createCancellation();
     const [input, setInput] = signal(0);
     const seen: number[] = [];
     let released = 0;

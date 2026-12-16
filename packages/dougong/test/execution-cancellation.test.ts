@@ -1,11 +1,12 @@
+import { cancelledSignal } from "../../../shared/test-support/cancellation";
+import { type CancellationSignal, createCancellation } from "../src/index";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createHost, definePlugin, isCancellationReason, isRestoredCancellation } from "../src";
 import { service } from "dougong/contracts";
-import { onAbort } from "../src/advanced";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
-function untilCancelled(signal: AbortSignal) {
-  return new Promise<void>((resolve) => onAbort(signal, () => resolve()));
+function untilCancelled(signal: CancellationSignal) {
+  return new Promise<void>((resolve) => signal.onAbort(() => resolve()));
 }
 
 describe("execution cancellation", () => {
@@ -23,7 +24,7 @@ describe("execution cancellation", () => {
     });
     await host.apply(await host.plan(initial));
     const reason = new Error("cancelled before startup");
-    const signal = AbortSignal.abort(reason);
+    const signal = cancelledSignal(reason);
     const failure = await host.start(signal).catch((error: unknown) => error);
     expect(failure).toBe(reason);
     expect(isCancellationReason(signal, failure)).toBe(true);
@@ -39,7 +40,7 @@ describe("execution cancellation", () => {
     const change = host.change();
     stagePlugin(change, { name: "sample", setup() {} });
     const plan = await host.plan(change);
-    const controller = new AbortController();
+    const controller = createCancellation();
     const applying = host.apply(plan, controller.signal);
     controller.abort();
     await expect(applying).rejects.toBe(controller.signal.reason);
@@ -70,7 +71,7 @@ describe("execution cancellation", () => {
         setup,
       }),
     });
-    const controller = new AbortController();
+    const controller = createCancellation();
     const planning = host.plan(initial, controller.signal);
     const reason = new Error("cancel initial validation");
     const outcome = planning.catch((error: unknown) => error);
@@ -102,7 +103,7 @@ describe("execution cancellation", () => {
         await untilCancelled(lifetime.signal);
       },
     });
-    const controller = new AbortController();
+    const controller = createCancellation();
     const starting = host.start(controller.signal);
     const outcome = starting.catch((error: unknown) => error);
     void starting.then(
@@ -168,7 +169,7 @@ describe("execution cancellation", () => {
     const revision = host.stateRevision;
     const change = host.change();
     change.replace(host.installation("sample")!, { plugin: replacement });
-    const controller = new AbortController();
+    const controller = createCancellation();
     const plan = await host.plan(change);
     const applying = host.apply(plan, controller.signal);
     const outcome = applying.catch((error: unknown) => error);
@@ -219,7 +220,7 @@ describe("execution cancellation", () => {
       },
     });
     await host.apply(await host.plan(initial));
-    const controller = new AbortController();
+    const controller = createCancellation();
     const outcome = host.start(controller.signal).catch((error: unknown) => error);
     await entered.promise;
     controller.abort();
@@ -246,7 +247,7 @@ describe("execution cancellation", () => {
         await release.promise;
       },
     });
-    const controller = new AbortController();
+    const controller = createCancellation();
     const outcome = host.start(controller.signal).catch((error: unknown) => error);
     await entered.promise;
     controller.abort();
@@ -272,7 +273,7 @@ describe("execution cancellation", () => {
   });
 
   it("keeps a committed outcome when a publication observer cancels the caller", async () => {
-    const controller = new AbortController();
+    const controller = createCancellation();
     await using host = createHost();
     await installPlugin(host, { name: "sample", setup() {} });
     const subscription = host.diagnostics.subscribe(() => {
@@ -300,7 +301,7 @@ describe("execution restoration deadlines", () => {
 
   async function cancelReplacement() {
     const candidateEntered = Promise.withResolvers<void>();
-    const restorationEntered = Promise.withResolvers<AbortSignal>();
+    const restorationEntered = Promise.withResolvers<CancellationSignal>();
     const releaseRestoration = Promise.withResolvers<void>();
     const restorationCleaned = Promise.withResolvers<void>();
     const cleanup = vi.fn<() => void>(() => restorationCleaned.resolve());
@@ -326,7 +327,7 @@ describe("execution restoration deadlines", () => {
     const initial = host.change();
     initial.install("sample", { plugin: original });
     await host.apply(await host.plan(initial));
-    const controller = new AbortController();
+    const controller = createCancellation();
     let outcome: Promise<unknown> | undefined;
     onTestFinished(async () => {
       controller.abort();
@@ -395,7 +396,7 @@ describe("execution restoration deadlines", () => {
     } = await cancelReplacement();
     await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds);
     expect(restorationSignal.aborted).toBe(true);
-    expect(restorationSignal.reason).toBeInstanceOf(DOMException);
+    expect(restorationSignal.reason).toBeInstanceOf(Error);
     expect(restorationSignal.reason).toMatchObject({ name: "TimeoutError" });
     expect(cleanup).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
@@ -420,7 +421,7 @@ describe("execution restoration deadlines", () => {
   });
 
   it("does not apply the restoration budget to ordinary startup", async () => {
-    const entered = Promise.withResolvers<AbortSignal>();
+    const entered = Promise.withResolvers<CancellationSignal>();
     const release = Promise.withResolvers<void>();
     const host = createHost({ restorationTimeoutMilliseconds });
     await installPlugin(host, {

@@ -1,14 +1,13 @@
-import { DougongError } from "dougong";
-import { onAbort } from "dougong/advanced";
+import { DougongError, type CancellationSignal } from "dougong";
 
 export interface ExampleResult {
   readonly title: string;
   readonly facts: ReadonlyArray<string>;
 }
 
-export function whenAborted(signal: AbortSignal) {
+export function whenAborted(signal: CancellationSignal) {
   return new Promise<void>((resolve) => {
-    onAbort(signal, () => resolve());
+    signal.onAbort(() => resolve());
   });
 }
 
