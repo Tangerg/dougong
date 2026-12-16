@@ -17,5 +17,5 @@ Dougong 用 TypeScript 声明插件依赖，让 Host 按依赖顺序启动插件
 ## 升级
 
 - [升级指南](./guide/upgrading.md)
+- [0.23.0 发布说明与迁移](./reference/release-0.23.0.md)
 - [0.22.0 发布说明与迁移](./reference/release-0.22.0.md)
-- [0.21.0 发布说明与迁移](./reference/release-0.21.0.md)
