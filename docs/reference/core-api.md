@@ -22,6 +22,8 @@
 
 契约身份由令牌的 `kind` 与 `id` 决定。另一个 Realm 或模块副本创建的令牌同样可以声明、提供和借用。Service、Event、ExtensionPoint 各自构成命名空间，可以使用相同的 `id`。
 
+`optional(service)` 返回冻结的依赖声明，包含 `kind: "optional"` 和原 Service 的 `id`。它仍在 Service 命名空间中查找提供者，只在消费端允许缺省。
+
 ## Plugin 类型
 
 `definePlugin` 返回 `Plugin<Configuration, Requires, Provides, ConfigurationInput>`，编写规则见[编写插件](../guide/writing-plugins.md)。

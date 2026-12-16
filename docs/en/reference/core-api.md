@@ -22,6 +22,8 @@ Standalone declarations can import `dougong/contracts` in a plain ES2022 environ
 
 Contract identity follows the token's `kind` and `id`. Tokens from other realms or module copies can declare, provide and borrow the same contract. Services, Events and ExtensionPoints have separate namespaces and may share an `id`.
 
+`optional(service)` returns a frozen requirement with `kind: "optional"` and the Service’s `id`. It resolves in the same Service namespace. Only the requirement allows a missing provider.
+
 ## Plugin types
 
 `definePlugin` returns `Plugin<Configuration, Requires, Provides, ConfigurationInput>`. [Writing plugins](../guide/writing-plugins.md) covers the authoring rules.

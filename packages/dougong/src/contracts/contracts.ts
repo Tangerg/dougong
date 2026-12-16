@@ -2,7 +2,6 @@ import { assertTrimmedText, isTrimmedText } from "../primitives/text.js";
 
 declare const contractBrand: unique symbol;
 declare const contractValueSlot: unique symbol;
-declare const optionalBrand: unique symbol;
 
 // Both variance positions prevent a token for a narrower value from satisfying a wider Contract.
 interface ContractValueSlot<T> {
@@ -18,49 +17,30 @@ const contractKinds = {
 
 export type ContractKind = keyof typeof contractKinds;
 
-export interface ContractIdentity {
-  readonly id: string;
-  readonly kind: ContractKind;
-}
+type TokenKind = ContractKind | "optional";
 
-// The nominal marker prevents structural literals from bypassing token construction.
-interface ContractBrand {
-  readonly [contractBrand]: true;
-}
-
-interface Contract<T, Kind extends ContractKind> extends ContractIdentity, ContractBrand {
+export interface TokenAddress<Kind extends TokenKind> {
   readonly kind: Kind;
+  readonly id: string;
+}
+
+interface Identity<Kind extends TokenKind> extends TokenAddress<Kind> {
+  readonly [contractBrand]: Kind;
+}
+
+interface Token<T, Kind extends TokenKind> extends Identity<Kind> {
   readonly [contractValueSlot]: ContractValueSlot<T>;
 }
 
-export interface ServiceIdentity extends ContractIdentity, ContractBrand {
-  readonly kind: "service";
-}
+export interface Service<T> extends Token<T, "service"> {}
+export interface OptionalService<T> extends Token<T, "optional"> {}
+export interface ExtensionPoint<T> extends Token<T, "extensionPoint"> {}
+export interface Event<T> extends Token<T, "event"> {}
 
-export interface ExtensionPointIdentity extends ContractIdentity, ContractBrand {
-  readonly kind: "extensionPoint";
-}
-
-export interface Service<T> extends Contract<T, "service"> {}
-export interface ExtensionPoint<T> extends Contract<T, "extensionPoint"> {}
-export interface Event<T> extends Contract<T, "event"> {}
-
-// A wrapper prevents a caller from weakening a shared Service token by mutation.
-interface OptionalServiceIdentity {
-  readonly [optionalBrand]: true;
-  readonly kind: "optional";
-  readonly service: ServiceIdentity;
-}
-
-export interface OptionalService<T> extends OptionalServiceIdentity {
-  readonly service: Service<T>;
-  readonly [contractValueSlot]: ContractValueSlot<T>;
-}
-
-// Events cannot form dependency edges because they have no persistent presence to order.
-export type Requirement = ServiceIdentity | ExtensionPointIdentity | OptionalServiceIdentity;
-
-export type ContractValue<T> = T extends Contract<infer Value, ContractKind> ? Value : never;
+// Optionality belongs to a requirement. It never creates a separate provider namespace.
+export type ServiceIdentity = Identity<"service">;
+export type Requirement = ServiceIdentity | Identity<"optional"> | Identity<"extensionPoint">;
+export type ContractValue<T> = T extends Token<infer Value, ContractKind> ? Value : never;
 
 export function contractKindName(kind: ContractKind): string {
   return contractKinds[kind].name;
@@ -71,106 +51,48 @@ function expectedContract(kind: ContractKind) {
   return `Expected ${article} ${name}`;
 }
 
-export function requiredContract(
-  requirement: Requirement,
-): ServiceIdentity | ExtensionPointIdentity {
-  return requirement.kind === "optional" ? requirement.service : requirement;
-}
-
-// Factories check every ordinary field and assert only the phantom markers.
-type ContractFields<Token> = Omit<
-  Token,
-  typeof contractBrand | typeof contractValueSlot | typeof optionalBrand
->;
-
-// Capture copies only the validated identity; its phantom markers keep the token's value type.
-type CapturedContract<Token extends ContractIdentity> = Pick<
-  Token,
-  Extract<keyof Token, keyof Contract<unknown, ContractKind>>
->;
-
-type CapturedIdentity<Kind extends ContractKind> = ContractIdentity &
-  ContractBrand & { readonly kind: Kind };
-
-function contract<T, Kind extends ContractKind>(kind: Kind, id: string): Contract<T, Kind> {
+function token<T, Kind extends TokenKind>(kind: Kind, id: string): Token<T, Kind> {
   assertTrimmedText(id, "Contract id");
-  return Object.freeze({ id, kind } satisfies ContractFields<Contract<T, Kind>>) as Contract<
-    T,
-    Kind
-  >;
-}
-
-interface ContractInput {
-  readonly kind?: unknown;
-  readonly id?: unknown;
-  readonly service?: unknown;
-}
-
-function captureIdentity<Kind extends ContractKind>(
-  id: unknown,
-  kind: Kind,
-  message?: string,
-): CapturedIdentity<Kind> {
-  if (!isTrimmedText(id)) throw new TypeError(message ?? expectedContract(kind));
-  return Object.freeze({ id, kind } satisfies ContractFields<
-    CapturedIdentity<Kind>
-  >) as CapturedIdentity<Kind>;
-}
-
-export function captureContract<Token extends ContractIdentity>(
-  value: Token,
-  expected: Token["kind"],
-  message?: string,
-): CapturedContract<Token>;
-export function captureContract<Kind extends ContractKind>(
-  value: unknown,
-  expected: Kind,
-  message?: string,
-): CapturedIdentity<Kind>;
-export function captureContract(
-  value: unknown,
-  expected: ContractKind,
-  message?: string,
-): ContractIdentity {
-  const input = value as ContractInput | null;
-  if (!input || typeof input !== "object" || input.kind !== expected)
-    throw new TypeError(message ?? expectedContract(expected));
-  return captureIdentity(input.id, expected, message);
+  return Object.freeze({ kind, id } satisfies TokenAddress<Kind>) as Token<T, Kind>;
 }
 
 export function service<T>(id: string): Service<T> {
-  return contract<T, "service">("service", id);
+  return token("service", id);
 }
 
 export function event<T>(id: string): Event<T> {
-  return contract<T, "event">("event", id);
+  return token("event", id);
 }
 
 export function extensionPoint<T>(id: string): ExtensionPoint<T> {
-  return contract<T, "extensionPoint">("extensionPoint", id);
+  return token("extensionPoint", id);
 }
 
-export function optional<T>(token: Service<T>): OptionalService<T> {
+export function optional<T>(service: Service<T>): OptionalService<T> {
   return Object.freeze({
     kind: "optional",
-    service: captureContract(token, "service", "optional() expects a Service"),
-  } satisfies ContractFields<OptionalService<T>>) as OptionalService<T>;
+    id: contractId(service, "service", "optional() expects a Service"),
+  } satisfies TokenAddress<"optional">) as OptionalService<T>;
 }
 
-export function captureRequirement(
+// Read foreign tokens once. Only a declaration that retains the address needs a frozen copy.
+export function contractId(value: unknown, expected: ContractKind, message?: string): string {
+  const input = value as Partial<TokenAddress<ContractKind>> | null;
+  const id = input && typeof input === "object" && input.kind === expected ? input.id : undefined;
+  if (!isTrimmedText(id)) throw new TypeError(message ?? expectedContract(expected));
+  return id;
+}
+
+export function readRequirement(
   value: unknown,
   message = "Expected a Service or ExtensionPoint",
-  optionalMessage = expectedContract("service"),
-): Requirement {
+): TokenAddress<Requirement["kind"]> {
   if (!value || typeof value !== "object") throw new TypeError(message);
-  const input = value as ContractInput;
+  const input = value as Partial<TokenAddress<TokenKind>>;
   const kind = input.kind;
-  if (kind === "optional") {
-    return Object.freeze({
-      kind,
-      service: captureContract(input.service, "service", optionalMessage),
-    } satisfies ContractFields<OptionalServiceIdentity>) as OptionalServiceIdentity;
-  }
-  if (kind !== "service" && kind !== "extensionPoint") throw new TypeError(message);
-  return captureIdentity(input.id, kind, message);
+  if (kind !== "service" && kind !== "optional" && kind !== "extensionPoint")
+    throw new TypeError(message);
+  const id = input.id;
+  if (!isTrimmedText(id)) throw new TypeError(message);
+  return { kind, id };
 }

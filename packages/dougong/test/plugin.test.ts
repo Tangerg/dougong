@@ -32,9 +32,6 @@ describe("Plugin declaration contracts", () => {
     { name: "alias", setup, requires: { " padded ": value } },
     { name: "alias", setup, provides: { "": value } },
     { name: "alias", setup, provides: { " padded ": value } },
-    // Deliberately invalid authoring input must reject the Promise-protocol alias.
-    // oxlint-disable-next-line unicorn/no-thenable
-    { name: "then", setup, provides: { then: value } },
     { name: "contract", setup, requires: { value: null } },
     { name: "event", setup, requires: { notice: event<void>("plugin/notice") } },
     { name: "extension", setup, provides: { items } },
@@ -165,7 +162,7 @@ it("requires capture of a copied declaration at every consumer", () => {
 
 it("rejects the Promise protocol output alias at declaration time", () => {
   expect(() =>
-    definePlugin({
+    capturePluginDeclaration({
       name: "boundary.then",
       // oxlint-disable-next-line unicorn/no-thenable -- regression input for the declaration boundary
       provides: { then: service<() => void>("app.then") },

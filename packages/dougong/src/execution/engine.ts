@@ -7,9 +7,8 @@ import {
 } from "../errors/dougong-error.js";
 import { FailureGroup, RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import {
-  captureContract,
-  captureRequirement,
-  requiredContract,
+  contractId,
+  readRequirement,
   type ExtensionPoint,
   type OptionalService,
   type Service,
@@ -202,26 +201,25 @@ export class Engine {
 
   #service<T>(requirement: Service<T> | OptionalService<T>, callback: unknown) {
     if (typeof callback !== "function") throw new TypeError("Service callback must be a function");
-    const captured = captureRequirement(requirement);
-    if (captured.kind === "extensionPoint") throw new TypeError("Expected a Service");
-    const token = requiredContract(captured);
+    const { kind, id } = readRequirement(requirement);
+    if (kind === "extensionPoint") throw new TypeError("Expected a Service");
     this.#requireHealthy();
     if (this.#state.phase !== "running")
       throw new DougongError(serviceUnavailableCode, "Host is not running");
-    const provider = this.#state.graph.providers.get(token.id);
+    const provider = this.#state.graph.providers.get(id);
     if (!provider) {
-      if (captured.kind === "optional") return undefined;
-      throw new DougongError(serviceUnavailableCode, "No provider for " + token.id);
+      if (kind === "optional") return undefined;
+      throw new DougongError(serviceUnavailableCode, "No provider for " + id);
     }
     if (this.#transition?.affected.has(provider))
-      throw new DougongError(serviceUnavailableCode, "Service is changing: " + token.id);
-    return { instance: this.#state.instances.get(provider)!, id: token.id };
+      throw new DougongError(serviceUnavailableCode, "Service is changing: " + id);
+    return { instance: this.#state.instances.get(provider)!, id };
   }
 
   contributions<T>(point: ExtensionPoint<T>) {
-    const token = captureContract(point, "extensionPoint");
+    const id = contractId(point, "extensionPoint");
     this.#requireHealthy();
-    return this.#contributions.store<T>(token.id).hostView();
+    return this.#contributions.store<T>(id).hostView();
   }
 
   // A callback inside a transition cannot await a command queued behind that transition.
@@ -708,7 +706,8 @@ export class Engine {
     if (state.phase === "quarantined") this.#notify();
     else if (state.phase === "running" && state.instances.get(instance.installation) === instance) {
       this.#changedInstallations?.add(instance.installation);
-      this.#notify();
+      // Task and borrow activity cannot retire Plans or close Host observation.
+      this.#publisher.invalidate();
     }
   }
 

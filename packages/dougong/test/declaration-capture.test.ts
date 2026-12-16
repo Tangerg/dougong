@@ -186,8 +186,10 @@ it("captures optional token identity only once during use", async () => {
   await using host = createHost();
   await installPlugin(host, { name: "a", provides: { token }, setup: () => ({ token: 7 }) });
   await host.start();
-  const wrapper = optional(token);
-  expect(await host.use(wrapper, (value) => value)).toBe(7);
+  const readId = vi.fn<() => string>(() => token.id);
+  const requirement = Object.defineProperty({ ...optional(token) }, "id", { get: readId });
+  expect(await host.use(requirement, (value) => value)).toBe(7);
+  expect(readId).toHaveBeenCalledOnce();
 });
 
 it("preserves Standard Schema options and method identity through capture", () => {

@@ -4,6 +4,8 @@
 
 ## 尚未发布
 
+插件和契约包需要一起重新构建。可选依赖的标识从 `requirement.service.id` 改为 `requirement.id`。声明时仍用 `optional(TOKEN)`。
+
 `computed.subscribe` 现在会在投递时核对派生结果。若需要跟踪结果相同时的输入变化，请改为订阅输入。详见[信号](./reactive.md#信号)。
 
 ## 已发布版本

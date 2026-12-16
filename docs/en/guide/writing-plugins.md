@@ -26,7 +26,7 @@ const editor = definePlugin({
 
 ## Declarations
 
-`requires` and `provides` are the only source of dependencies and provisions; setup's parameter annotations and return value cannot add undeclared contracts. Aliases must be definite string keys. Write an optional Service as `requires: { cache: optional(CACHE) }`; when nothing provides it, `context.dependencies.cache` is `undefined`.
+`requires` and `provides` are the only source of dependencies and provisions; setup's parameter annotations and return value cannot add undeclared contracts. Aliases must be definite string keys. The Promise protocol reserves `then`, so it cannot be a `provides` alias. Write an optional Service as `requires: { cache: optional(CACHE) }`; when nothing provides it, `context.dependencies.cache` is `undefined`.
 
 Pass the value returned by `definePlugin` to `change.install` or `change.replace`. Spreading an object loses the captured declaration's identity, so rename with `definePlugin({ ...plugin, name: "renamed" })`. To choose an implementation dynamically, define complete Plugins and choose between them; do not combine separately chosen `provides` and `setup` values.
 

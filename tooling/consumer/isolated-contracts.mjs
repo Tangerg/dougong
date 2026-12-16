@@ -10,5 +10,5 @@ const { GREETING, ACTIONS, CHANGED, OPTIONAL_REMOTE, REMOTE } = await import("./
 assert.equal(GREETING.kind, "service");
 assert.equal(ACTIONS.kind, "extensionPoint");
 assert.equal(CHANGED.kind, "event");
-assert.deepEqual(OPTIONAL_REMOTE.service, REMOTE);
+assert.deepEqual(OPTIONAL_REMOTE, { kind: "optional", id: REMOTE.id });
 console.log("Packed consumer OK: standalone ES2022 contracts");

@@ -26,7 +26,7 @@ const editor = definePlugin({
 
 ## 声明
 
-`requires` 与 `provides` 是依赖和提供项的唯一来源，setup 的参数注解和返回值不能补出未声明的契约。别名必须是确定的字符串键；可选 Service 写成 `requires: { cache: optional(CACHE) }`，未绑定时 `context.dependencies.cache` 为 `undefined`。
+`requires` 与 `provides` 是依赖和提供项的唯一来源，setup 的参数注解和返回值不能补出未声明的契约。别名必须是确定的字符串键。Promise 协议保留了 `then`，不能把它用作 `provides` 的别名。可选 Service 写成 `requires: { cache: optional(CACHE) }`，未绑定时 `context.dependencies.cache` 为 `undefined`。
 
 把 `definePlugin` 的返回值交给 `change.install` 或 `change.replace`。展开对象会失去已捕获声明的身份，改名时写 `definePlugin({ ...plugin, name: "renamed" })`。需要在多个实现之间动态选择时，先定义完整的 Plugin，再在 Plugin 之间选择，不要把分别选择的 `provides` 与 `setup` 拼在一起。
 

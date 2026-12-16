@@ -13,7 +13,7 @@ it("keeps the shared service identity when a consumer makes its requirement opti
   const requirement = optional(token);
 
   expect(Reflect.set(token, "id", "app/other")).toBe(false);
-  expect(requirement.service).toEqual(token);
+  expect(requirement).toEqual({ kind: "optional", id: token.id });
   expect(token.kind).toBe("service");
   expect(() => optional(event("app/changed") as never)).toThrow(TypeError);
 });
@@ -35,7 +35,7 @@ it("owns frozen Contract identities after normalizing structural declarations", 
   const mutable = { id: "boundary.value", kind: "service" as const };
   const optionalToken = {
     kind: "optional" as const,
-    service: { id: "boundary.optional", kind: "service" as const },
+    id: "boundary.optional",
   };
   const provider = definePlugin({
     name: "boundary.provider",
@@ -54,7 +54,7 @@ it("owns frozen Contract identities after normalizing structural declarations", 
     },
   });
   mutable.id = "mutated";
-  optionalToken.service.id = "also-mutated";
+  optionalToken.id = "also-mutated";
   await using host = createHost();
   const initial = host.change();
   initial.install("provider", { plugin: provider });
@@ -63,8 +63,8 @@ it("owns frozen Contract identities after normalizing structural declarations", 
   await host.start();
   expect(await host.use(service<number>("boundary.value"), (value) => value)).toBe(7);
   expect(received).toEqual([7, undefined]);
-  expect(consumer.requires?.maybe.service.id).toBe("boundary.optional");
-  expect(Object.isFrozen(consumer.requires?.maybe.service)).toBe(true);
+  expect(consumer.requires?.maybe.id).toBe("boundary.optional");
+  expect(Object.isFrozen(consumer.requires?.maybe)).toBe(true);
   expect(Object.isFrozen(mutable)).toBe(false);
 });
 

@@ -1,10 +1,10 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import {
   contractKindName,
-  captureContract,
-  captureRequirement,
-  requiredContract,
-  type ContractIdentity,
+  contractId,
+  readRequirement,
+  type TokenAddress,
+  type ContractKind,
   type ExtensionPoint,
   type OptionalService,
   type Requirement,
@@ -100,8 +100,12 @@ type ContractFields<Name extends string, Declaration> =
             : never
           : never;
 
+const reservedProvisionAlias = "then";
+
 type ProvisionValues<Declaration extends Provisions> = true extends {
-  [Key in keyof Declaration]-?: IsUnion<Declaration[Key]>;
+  [Key in keyof Declaration]-?: Key extends typeof reservedProvisionAlias
+    ? true
+    : IsUnion<Declaration[Key]>;
 }[keyof Declaration]
   ? never
   : unknown;
@@ -313,23 +317,18 @@ class PluginContracts {
     const requires: Record<string, Requirement> = Object.create(null);
     for (const [alias, value] of Object.entries(declarations)) {
       assertTrimmedText(alias, "Plugin requirement alias");
-      const requirement = captureRequirement(
+      const requirement = readRequirement(
         value,
         `Plugin requirement '${alias}' must be a Service or ExtensionPoint`,
-        `Optional requirement '${alias}' must wrap a Service`,
       );
-      const token = requiredContract(requirement);
-      this.#remember("requirement", alias, token);
-      this.requirements.push(
-        Object.freeze({
-          alias,
-          id: token.id,
-          ...(token.kind === "extensionPoint"
-            ? { kind: token.kind, optional: false as const }
-            : { kind: token.kind, optional: requirement.kind === "optional" }),
-        }),
-      );
-      requires[alias] = requirement;
+      const { id, kind } = requirement;
+      const descriptor =
+        kind === "extensionPoint"
+          ? ({ alias, id, kind, optional: false } as const)
+          : ({ alias, id, kind: "service", optional: kind === "optional" } as const);
+      this.#remember("requirement", alias, descriptor);
+      this.requirements.push(Object.freeze(descriptor));
+      requires[alias] = Object.freeze(requirement) as Requirement;
     }
     return Object.freeze(requires);
   }
@@ -338,14 +337,15 @@ class PluginContracts {
     const provides: Record<string, Provisions[string]> = Object.create(null);
     for (const [alias, value] of Object.entries(declarations)) {
       assertTrimmedText(alias, "Plugin provision alias");
-      if (alias === "then") {
-        throw new TypeError("Plugin provision alias 'then' conflicts with the Promise protocol");
+      if (alias === reservedProvisionAlias) {
+        throw new TypeError(
+          `Plugin provision alias '${alias}' conflicts with the Promise protocol`,
+        );
       }
-      const provision = captureContract(
-        value,
-        "service",
-        `Plugin provision '${alias}' must be a Service`,
-      );
+      const provision = Object.freeze({
+        kind: "service",
+        id: contractId(value, "service", `Plugin provision '${alias}' must be a Service`),
+      } satisfies TokenAddress<"service">) as ServiceIdentity;
       this.#remember("provision", alias, provision);
       this.provisions.push(Object.freeze({ alias, id: provision.id }));
       provides[alias] = provision;
@@ -353,7 +353,11 @@ class PluginContracts {
     return Object.freeze(provides);
   }
 
-  #remember(role: PluginContractDeclaration["role"], alias: string, contract: ContractIdentity) {
+  #remember(
+    role: PluginContractDeclaration["role"],
+    alias: string,
+    contract: TokenAddress<ContractKind>,
+  ) {
     const key = `${contract.kind} ${contract.id}`;
     const previous = this.#declarations.get(key);
     if (!previous) {

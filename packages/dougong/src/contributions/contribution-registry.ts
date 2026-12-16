@@ -1,4 +1,4 @@
-import { captureContract, type ExtensionPoint } from "../contracts/contracts.js";
+import { contractId, type ExtensionPoint } from "../contracts/contracts.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import {
@@ -50,7 +50,7 @@ export class ContributionRegistry {
     const binding = owner.bind({ owner, registry: this, installationId });
     return Object.freeze<ContributionOperations>({
       add<T>(token: ExtensionPoint<T>, key: string, value: T, lifetime?: LifetimeContext) {
-        const { id } = captureContract(token, "extensionPoint");
+        const id = contractId(token, "extensionPoint");
         assertTrimmedText(key, "Contribution key");
         const scope = binding();
         const target = scope.owner.resolveOwner(lifetime);

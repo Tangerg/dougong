@@ -1,4 +1,4 @@
-import { captureContract, type Event } from "../contracts/contracts.js";
+import { contractId, type Event } from "../contracts/contracts.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Publication } from "../lifetime/resource.js";
@@ -68,12 +68,12 @@ export class EventHub {
       on(token, listener, lifetime) {
         if (typeof listener !== "function")
           throw new TypeError("Event listener must be a function");
-        const { id } = captureContract(token, "event");
+        const id = contractId(token, "event");
         const scope = binding();
         return scope.hub.stage(id, listener, scope.owner.resolveOwner(lifetime));
       },
       async emit(token, ...payload) {
-        const { id } = captureContract(token, "event");
+        const id = contractId(token, "event");
         const scope = binding();
         if (!scope.owner.resolveOwner().published) {
           throw new DougongError(

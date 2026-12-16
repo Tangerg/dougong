@@ -85,7 +85,7 @@ void rejectUncertainFields;
 type PlainService = { readonly id: "plain"; readonly kind: "service" };
 type PlainOptional = {
   readonly kind: "optional";
-  readonly service: contracts.Service<unknown>;
+  readonly id: string;
 };
 
 expectTypeOf<PlainService>().not.toExtend<contracts.Service<unknown>>();
@@ -132,6 +132,8 @@ expectTypeOf<SnapshotPublisher<User>>().toExtend<SnapshotPublisher<Entity>>();
 expectTypeOf<SnapshotPublisher<Entity>>().not.toExtend<SnapshotPublisher<User>>();
 
 const CONFIGURATION = contracts.service<string>("surface/configuration");
+expectTypeOf<core.PluginAuthoring<void, {}, { then: typeof CONFIGURATION }>>().toBeNever();
+
 const configured = core.definePlugin({
   name: "surface.configured",
   requires: { configuration: CONFIGURATION },
