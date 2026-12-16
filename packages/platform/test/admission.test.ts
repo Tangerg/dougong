@@ -130,6 +130,52 @@ it("keeps the captured callbacks for loading and final authorization", async () 
   expect(registration.installation).toBeUndefined();
 });
 
+it("exposes the committed Group removal to an interrupted loader", async () => {
+  await using host = createHost();
+  const initial = host.change();
+  const group = initial.group("delivery");
+  await host.apply(await host.plan(initial));
+  await host.start();
+
+  const entered = Promise.withResolvers<CancellationSignal>();
+  const resume = Promise.withResolvers<void>();
+  await using platform = createPlatform({
+    id: "placement",
+    host,
+    group,
+    apiVersion: "1.0.0",
+    async load(name: string, signal) {
+      if (name === "pending") {
+        entered.resolve(signal);
+        await resume.promise;
+      }
+      return emptyPlugin(name);
+    },
+  });
+  const live = await select(platform, "live", "live");
+  await platform.activate([live]);
+  const pending = await select(platform, "pending", "pending");
+  const attempt = platform.activate([pending]).catch((error: unknown) => error);
+  const signal = await entered.promise;
+  // An active view materializes the intermediate Host transition before commit.
+  using _subscription = platform.diagnostics.subscribe(() => {});
+  const snapshots: (typeof live.snapshot)[] = [];
+  using _abort = signal.onAbort(() => {
+    snapshots.push(live.snapshot, platform.diagnostics.get().registrations.live);
+  });
+  try {
+    const removal = host.change();
+    removal.removeGroup(group);
+    await host.apply(await host.plan(removal));
+    expect(await attempt).toMatchObject({ code: "PLATFORM_UNAVAILABLE" });
+    expect(snapshots[0]?.status).toBe("selected");
+    expect(snapshots[1]).toBe(snapshots[0]);
+  } finally {
+    resume.resolve();
+    await attempt;
+  }
+});
+
 it.each([
   { stage: "load admission", destination: "group" },
   { stage: "loader", destination: "group" },

@@ -188,8 +188,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     );
     this.#hostObservation = new HostObservation(host, () => {
       if (this.#session.state.phase === "disposed") return;
-      this.#placementSignal();
-      this.#publish();
+      this.#publishBeforeCancellation(() => this.#placementSignal());
     });
     this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
     Object.freeze(this);

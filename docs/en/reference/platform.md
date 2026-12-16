@@ -56,7 +56,7 @@ Admission order: on a running Host, preparation order, including this Platform's
 
 During Core planning, final admission, apply or disposal, new selection and activation commands reject with [`PLATFORM_BUSY`](errors.md); after a Plan is handed to Core, disposing the Platform also rejects with `PLATFORM_BUSY` so callbacks cannot wait on themselves. A queued activation can be withdrawn through `signal`.
 
-Final admission follows the Core Plan's `revisionSignal`: a concurrent commit interrupts the authorization wait with `PLAN_STALE`, and quarantine with `HOST_QUARANTINED`. During loading and load authorization, deleting the target Group or quarantining the Host ends the wait immediately with [`PLATFORM_UNAVAILABLE`](errors.md); unrelated Host commits do not affect loading. After handing off to `host.apply(plan, signal)`, Platform returns Core's actual result and never replaces a restoration failure or quarantine with the abort reason.
+Final admission follows the Core Plan's `revisionSignal`: a concurrent commit interrupts the authorization wait with `PLAN_STALE`, and quarantine with `HOST_QUARANTINED`. During loading and load authorization, deleting the target Group or quarantining the Host ends the wait immediately with [`PLATFORM_UNAVAILABLE`](errors.md); unrelated Host commits do not affect loading. Cancellation callbacks can read `platform.diagnostics.get()` immediately. Its Registrations already reflect the Host commit that triggered cancellation. After handing off to `host.apply(plan, signal)`, Platform returns Core's actual result and never replaces a restoration failure or quarantine with the abort reason.
 
 Registrations affected by one failed activation share one error snapshot detached from runtime resources.
 

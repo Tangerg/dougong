@@ -56,7 +56,7 @@ Artifact 的配置是安装或更新该修订时的输入，不是持续覆盖 C
 
 Core 规划、最终准入、apply 或释放期间，新的选择与激活以 [`PLATFORM_BUSY`](errors.md) 拒绝；Plan 交给 Core 之后，释放 Platform 同样以 `PLATFORM_BUSY` 拒绝，避免回调等待自己。排队中的激活可以通过 `signal` 撤回。
 
-最终准入跟随 Core Plan 的 `revisionSignal`：并发提交以 `PLAN_STALE` 中断授权等待，Host 隔离以 `HOST_QUARANTINED` 中断。加载与加载授权阶段在目标 Group 被删除或 Host 隔离时立即以 [`PLATFORM_UNAVAILABLE`](errors.md) 结束，无关的 Host 提交不影响加载。交给 `host.apply(plan, signal)` 后，Platform 返回 Core 的真实结果，不用取消原因覆盖恢复失败或隔离。
+最终准入跟随 Core Plan 的 `revisionSignal`：并发提交以 `PLAN_STALE` 中断授权等待，Host 隔离以 `HOST_QUARANTINED` 中断。加载与加载授权阶段在目标 Group 被删除或 Host 隔离时立即以 [`PLATFORM_UNAVAILABLE`](errors.md) 结束，无关的 Host 提交不影响加载。取消回调可以立即读取 `platform.diagnostics.get()`，其中的 Registration 已反映触发取消的 Host 提交。交给 `host.apply(plan, signal)` 后，Platform 返回 Core 的真实结果，不用取消原因覆盖恢复失败或隔离。
 
 同一次激活失败影响的 Registration 共享一份脱离运行资源的错误快照。
 
