@@ -33,15 +33,23 @@ interface Dependency {
 // All writes land before any derived value is evaluated. A changed result
 // schedules only its direct consumers, never the entire reachable graph.
 let writeVersion = 0;
-let staged: SignalNode<unknown>[] | undefined;
-let dirty: ComputedNode<unknown>[] | undefined;
-const observers = new NotificationQueue("Reactive", () => {
-  if (staged) {
-    for (const source of staged) source.commitStaged();
-    staged = undefined;
+const observers = new NotificationQueue<Updates>("Reactive");
+
+class Updates {
+  staged: SignalNode<unknown>[] | undefined;
+  dirty: ComputedNode<unknown>[] | undefined;
+
+  commit() {
+    if (this.staged) {
+      for (const source of this.staged) source.commitStaged();
+    }
+    if (this.dirty) ComputedNode.settle(this.dirty);
   }
-  if (dirty) ComputedNode.settle();
-});
+}
+
+function pendingUpdates() {
+  return (observers.pending ??= new Updates());
+}
 
 let activeCalculation: ComputedNode<unknown> | undefined;
 const readPath: ComputedNode<unknown>[] = [];
@@ -106,7 +114,7 @@ export class SignalNode<T> implements ReactiveNode {
   set(value: T) {
     assertEffectAllowed("write signals");
     if (observers.batching) {
-      if (this.#staged === noWrite) (staged ??= []).push(this);
+      if (this.#staged === noWrite) (pendingUpdates().staged ??= []).push(this);
       this.#staged = value;
       return;
     }
@@ -184,7 +192,7 @@ class ComputedNode<T> implements ReactiveNode {
 
   get #current() {
     // Outside propagation every observed branch has already settled.
-    return this.#checkedAt === writeVersion || (!dirty && this.#observed);
+    return this.#checkedAt === writeVersion || (!observers.pending?.dirty && this.#observed);
   }
 
   #refresh() {
@@ -300,17 +308,16 @@ class ComputedNode<T> implements ReactiveNode {
   static invalidate(dependents: Dependents) {
     for (const node of dependents) {
       if (node.#checkedAt === writeVersion) continue;
-      if (++node.#changedInputs === 1) (dirty ??= []).push(node);
+      if (++node.#changedInputs === 1) (pendingUpdates().dirty ??= []).push(node);
     }
   }
 
-  static settle() {
-    for (const node of dirty!) {
+  static settle(dirty: ComputedNode<unknown>[]) {
+    for (const node of dirty) {
       // A dependency actually changed. Earlier pulls may already have
       // refreshed this node, or removed its last observer.
       if (node.#changedInputs && node.#observed) node.#refresh();
     }
-    dirty = undefined;
   }
 
   // The current read established the source graph. Only a first or last observer changes

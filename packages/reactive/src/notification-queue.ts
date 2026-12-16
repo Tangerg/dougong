@@ -73,15 +73,18 @@ class SubscriptionGroup implements Subscribers {
   }
 }
 
-export class NotificationQueue {
+interface Commit {
+  commit(): void;
+}
+
+export class NotificationQueue<Pending extends Commit = Commit> {
+  pending: Pending | undefined;
   #first: Subscription | undefined;
   #last: Subscription | undefined;
   readonly #label: string;
-  readonly #commit: (() => void) | undefined;
   #depth = 0;
 
-  constructor(label: string, commit?: () => void) {
-    this.#commit = commit;
+  constructor(label: string) {
     this.#label = label;
   }
 
@@ -119,21 +122,23 @@ export class NotificationQueue {
     this.#depth++;
     let errors: unknown[] | undefined;
     try {
-      // A calculation inside commit can itself enter a batch. Keep the
-      // boundary closed until every snapshot for this round is ready.
-      this.#commit?.();
-      // A commit can enqueue another round. Finish the current snapshot first,
-      // even if one of its subscribers failed.
-      while (this.#first) {
-        const subscription = this.#first;
-        this.remove(subscription);
-        try {
-          subscription.notify();
-        } catch (error) {
-          (errors ??= []).push(error);
+      do {
+        // Keep the boundary closed if a calculation itself enters a batch.
+        if (this.pending) {
+          this.pending.commit();
+          this.pending = undefined;
         }
-        if (!this.#first) this.#commit?.();
-      }
+        // Finish this snapshot before committing writes made by its listeners.
+        while (this.#first) {
+          const subscription = this.#first;
+          this.remove(subscription);
+          try {
+            subscription.notify();
+          } catch (error) {
+            (errors ??= []).push(error);
+          }
+        }
+      } while (this.pending);
     } finally {
       this.#depth--;
     }
