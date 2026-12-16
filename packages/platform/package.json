@@ -21,7 +21,6 @@
     "build": "vite build"
   },
   "dependencies": {
-    "zod": "^4.6.7",
     "semver": "^7.8.5",
     "dougong": "workspace:*"
   },
@@ -49,6 +48,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@types/semver": "^7.7.1"
+    "@types/semver": "^7.7.1",
+    "zod": "^4.6.7"
   }
 }

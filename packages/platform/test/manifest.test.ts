@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHost, definePlugin, RecordedFailure } from "dougong";
-import { z } from "zod";
 import {
   createPlatform,
   defineManifest,
@@ -152,22 +151,26 @@ describe("manifest declarations", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("preserves one materialized validator error as the cause of ordinary rejection", () => {
-    const previous = { ...z.config() };
-    const customError = vi.fn<() => string>(() => "manifest name must be a string");
-    try {
-      z.config({ customError });
-      expect(() => defineManifest({ name: 42, version: "1.0.0" } as never)).toThrow(
-        expect.objectContaining({
-          code: "MANIFEST_INVALID",
-          cause: expect.any(z.ZodError),
-          message: expect.stringContaining("manifest name must be a string"),
-        }),
-      );
-      expect(customError).toHaveBeenCalledTimes(1);
-    } finally {
-      z.config({ customError: undefined, ...previous });
-    }
+  it("validates the captured name once and reports a field-specific TypeError", () => {
+    const get = vi.fn<() => number>(() => 42);
+    const invalid = Object.defineProperty({ version: "1.0.0" }, "name", { enumerable: true, get });
+    expect(() => defineManifest(invalid as never)).toThrow(
+      expect.objectContaining({
+        code: "MANIFEST_INVALID",
+        cause: expect.any(TypeError),
+        message: expect.stringContaining("Manifest name"),
+      }),
+    );
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it.each(["permissions", "activation"])("identifies the invalid %s element", (field) => {
+    expect(() => defineManifest(declared({ [field]: ["a", " b"] }))).toThrow(
+      expect.objectContaining({
+        code: "MANIFEST_INVALID",
+        message: expect.stringContaining(`${field}[1]`),
+      }),
+    );
   });
 });
 

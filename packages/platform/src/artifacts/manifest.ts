@@ -1,7 +1,11 @@
 import { valid, validRange } from "semver";
-import { z } from "zod";
-import { captureConfiguration, type ReadonlyConfiguration } from "dougong";
-import { captureDataArray, capturePlainRecord, isTrimmedText } from "dougong/advanced";
+import { captureConfiguration } from "dougong";
+import {
+  captureDataArray,
+  capturePlainRecord,
+  isTrimmedText,
+  recordFields,
+} from "dougong/advanced";
 import { PlatformError } from "../errors/platform-error.js";
 import { manifestInvalidCode } from "../errors/error-codes.js";
 
@@ -12,61 +16,80 @@ export function isRegistrationIdPart(value: unknown): value is string {
 
 export const startupActivationEvent = "startup";
 
-const identifier = z
-  .string()
-  .refine(isTrimmedText, { error: "must be a non-empty string without surrounding whitespace" });
+export type ManifestInput = {
+  readonly name: string;
+  readonly version: string;
+  readonly apiVersion?: string;
+  readonly activation?: readonly string[];
+  readonly permissions?: readonly string[];
+  readonly dependencies?: Readonly<Record<string, string>>;
+};
 
-const registrationName = z
-  .string()
-  .refine(isRegistrationIdPart, { error: "must be a non-empty trimmed Unicode identifier" });
+export type Manifest = Required<ManifestInput>;
 
-const versionRange = identifier.refine((range) => validRange(range) !== null, {
-  error: "must be a valid semantic version range",
-});
+const manifestFields = recordFields<ManifestInput>()(
+  "name",
+  "version",
+  "apiVersion",
+  "activation",
+  "permissions",
+  "dependencies",
+);
 
-const uniqueIdentifiers = z.array(identifier).superRefine((values, context) => {
-  const seen = new Set<string>();
-  for (const [index, value] of values.entries()) {
-    if (seen.has(value)) {
-      context.addIssue({
-        code: "custom",
-        path: [index],
-        message: `duplicate identifier '${value}'`,
-      });
-      return;
-    }
-    seen.add(value);
+function readDeclaration(input: unknown) {
+  try {
+    const {
+      name,
+      version,
+      apiVersion = "*",
+      activation = [startupActivationEvent],
+      permissions = [],
+      dependencies = {},
+    } = capturePlainRecord(input, "Manifest declaration", { fields: manifestFields });
+    return {
+      name,
+      version,
+      apiVersion,
+      activation: captureDataArray(activation, "Manifest activation"),
+      permissions: captureDataArray(permissions, "Manifest permissions"),
+      dependencies: capturePlainRecord(dependencies, "Manifest dependencies"),
+    };
+  } catch (cause) {
+    throw new PlatformError(manifestInvalidCode, "Could not read Manifest declaration", { cause });
   }
-});
-
-function manifestIdentifiers(label: string) {
-  return z.preprocess(
-    (values: readonly string[]) => captureDataArray(values, label),
-    uniqueIdentifiers,
-  );
 }
 
-// A Map validates arbitrary Registration names without stripping Object prototype keys.
-const dependencyRanges = z
-  .preprocess(
-    (dependencies: Readonly<Record<string, string>>) =>
-      new Map(Object.entries(capturePlainRecord(dependencies, "Manifest dependencies"))),
-    z.map(registrationName, versionRange),
-  )
-  .transform((dependencies) => Object.fromEntries(dependencies));
+function invalid(message: string): never {
+  throw new PlatformError(manifestInvalidCode, message, { cause: new TypeError(message) });
+}
 
-// Manifest policy must run before import so denied code cannot execute during admission.
-const manifestSchema = z.strictObject({
-  name: registrationName,
-  version: identifier.refine(isConcreteVersion, { error: "must be a valid semantic version" }),
-  apiVersion: versionRange.default("*"),
-  activation: manifestIdentifiers("Manifest activation").default([startupActivationEvent]),
-  permissions: manifestIdentifiers("Manifest permissions").default([]),
-  dependencies: dependencyRanges.default({}),
-});
+function checkIdentifiers(
+  values: readonly unknown[],
+  field: string,
+): asserts values is readonly string[] {
+  const seen = new Set<string>();
+  for (const [index, value] of values.entries()) {
+    if (!isTrimmedText(value))
+      invalid(`Manifest ${field}[${index}] must be a non-empty trimmed string`);
+    if (seen.has(value)) invalid(`Manifest ${field}[${index}] duplicates '${value}'`);
+    seen.add(value);
+  }
+}
 
-export type Manifest = ReadonlyConfiguration<z.output<typeof manifestSchema>>;
-export type ManifestInput = ReadonlyConfiguration<z.input<typeof manifestSchema>>;
+function checkRange(value: unknown, field: string): asserts value is string {
+  if (!isTrimmedText(value) || validRange(value) === null)
+    invalid(`Manifest ${field} must be a valid semantic version range`);
+}
+
+function checkDependencies(
+  values: Readonly<Record<string, unknown>>,
+): asserts values is Readonly<Record<string, string>> {
+  for (const [name, range] of Object.entries(values)) {
+    if (!isRegistrationIdPart(name))
+      invalid("Manifest dependency must have a trimmed Unicode name");
+    checkRange(range, `dependencies[${JSON.stringify(name)}]`);
+  }
+}
 
 // Only validated Core data enters this table. Its comparison key is needed for imported origins.
 const capturedManifests = new WeakMap<object, { key?: string }>();
@@ -104,17 +127,23 @@ export function defineManifest(input: ManifestInput): Manifest {
 export function captureManifest(input: unknown): Manifest {
   if (input !== null && typeof input === "object" && capturedManifests.has(input))
     return input as Manifest;
-  let parsed: ReturnType<typeof manifestSchema.safeParse>;
-  try {
-    parsed = manifestSchema.safeParse(capturePlainRecord(input, "Manifest declaration"));
-  } catch (cause) {
-    throw new PlatformError(manifestInvalidCode, "Could not read Manifest declaration", { cause });
-  }
-  if (!parsed.success)
-    throw new PlatformError(manifestInvalidCode, z.prettifyError(parsed.error), {
-      cause: parsed.error,
-    });
-  const captured = captureConfiguration(parsed.data) as Manifest;
+  const { name, version, apiVersion, activation, permissions, dependencies } =
+    readDeclaration(input);
+  if (!isRegistrationIdPart(name))
+    invalid("Manifest name must be a non-empty trimmed Unicode string");
+  if (!isConcreteVersion(version)) invalid("Manifest version must be a valid semantic version");
+  checkRange(apiVersion, "apiVersion");
+  checkIdentifiers(activation, "activation");
+  checkIdentifiers(permissions, "permissions");
+  checkDependencies(dependencies);
+  const captured = captureConfiguration({
+    name,
+    version,
+    apiVersion,
+    activation,
+    permissions,
+    dependencies,
+  } satisfies Manifest) as Manifest;
   capturedManifests.set(captured, {});
   return captured;
 }

@@ -81,7 +81,7 @@ Snapshots are materialized when read or observed, keep the same object while unc
 
 ## Manifest
 
-One schema validates Manifests and defines the `ManifestInput` and `Manifest` types; `defineManifest` accepts a read-only declaration. A validated Manifest is shared by the Catalog, the committed Installation origin and the Registration. Failures while reading, validating or formatting are reported as [`MANIFEST_INVALID`](errors.md) with the original value in `cause`. Names must be well-formed Unicode.
+`ManifestInput` describes a read-only declaration. `Manifest` makes the defaulted fields required. `defineManifest` reads each field once and validates names, versions, permissions, activation events and dependencies before import. The Catalog, committed Installation origin and Registration share the validated Manifest. Failed reads and validation report [`MANIFEST_INVALID`](errors.md). Read failures preserve the original cause. Field validation identifies the field and supplies a `TypeError` cause. Names must be well-formed Unicode.
 
 Manifest `dependencies` describe delivery dependencies; Plugin `requires` describes capability bindings. A bundler's dynamic import graph belongs to a hot module replacement adapter and cannot be inferred from either; example 12 submits a bundler's affected set as one activation.
 

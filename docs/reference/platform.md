@@ -81,7 +81,7 @@ Registration 状态为 `selected`、`activating`、`removing`、`installed`、`f
 
 ## Manifest
 
-同一 schema 校验 Manifest 并定义 `ManifestInput` 与 `Manifest` 类型；`defineManifest` 接受只读声明。校验通过的 Manifest 由 Catalog、已提交的 Installation origin 与 Registration 共用。读取、校验或格式化失败统一报告 [`MANIFEST_INVALID`](errors.md)，原始值保留在 `cause`。名称须为良构 Unicode。
+`ManifestInput` 定义只读声明，`Manifest` 将带默认值的字段也设为必填。`defineManifest` 只读取一次各字段，在导入前校验名称、版本、权限、激活事件和依赖。校验通过的 Manifest 由 Catalog、已提交的 Installation origin 与 Registration 共用。读取或校验失败报告 [`MANIFEST_INVALID`](errors.md)。读取异常保存在 `cause` 中，字段校验失败会给出字段位置和 `TypeError` 原因。名称须为良构 Unicode。
 
 Manifest `dependencies` 描述发行依赖，Plugin `requires` 描述能力绑定。打包器的动态导入图属于模块热替换适配器，不能从这两个图推断，示例 12 展示了如何把 bundler 的影响集合提交为一次激活。
 
