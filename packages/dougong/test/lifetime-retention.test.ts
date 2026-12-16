@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { event, extensionPoint, service } from "../src/contracts/contracts";
@@ -495,7 +496,7 @@ async function completedLateRetirement() {
   const finished = Promise.withResolvers<void>();
   let owner!: LifetimeContext;
   let provided!: WeakRef<object>;
-  const host = createHost({ shutdownTimeoutMilliseconds: 1, onError: reporter });
+  const host = createHost({ shutdownDeadline: afterMilliseconds(1), onError: reporter });
   const initial = host.change();
   stagePlugin(initial, {
     name: "provider",

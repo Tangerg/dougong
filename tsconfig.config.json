@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    "lib": ["ES2024", "ESNext.Disposable", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
+    "skipLibCheck": true,
     "allowJs": true,
     "resolveJsonModule": true,
     "noEmit": true

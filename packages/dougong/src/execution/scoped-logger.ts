@@ -1,11 +1,10 @@
-import type { HostLogRecord } from "./host-api.js";
+import type { HostOptions } from "./host-api.js";
 import type { Logger } from "../observation/logger.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import { assertSynchronous } from "../primitives/async-result.js";
 
 export function createScopedLogger(
-  log: (record: HostLogRecord) => unknown,
+  log: HostOptions["log"],
   metadata: InstanceMetadata,
   owner: Lifetime,
 ): Logger {
@@ -14,10 +13,7 @@ export function createScopedLogger(
     (level: keyof Logger): Logger[typeof level] =>
     (message, ...details) => {
       const { log: write, metadata: instance } = binding();
-      assertSynchronous(
-        write({ level, message, instance, details }),
-        "Logger methods must be synchronous",
-      );
+      write?.({ level, message, instance, details });
     };
   return Object.freeze({
     debug: method("debug"),

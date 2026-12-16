@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { createCancellation } from "../src/index";
 import { expect, it, vi } from "vitest";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
@@ -400,7 +401,7 @@ it("reports late setup failure and refreshes unresolved ownership after the dead
   const resume = Promise.withResolvers<void>();
   const finished = Promise.withResolvers<void>();
   const report = vi.fn<(error: unknown) => void>();
-  const host = createHost({ shutdownTimeoutMilliseconds: 5, onError: report });
+  const host = createHost({ shutdownDeadline: afterMilliseconds(5), onError: report });
   const initial = host.change();
   stagePlugin(
     initial,

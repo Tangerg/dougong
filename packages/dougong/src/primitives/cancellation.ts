@@ -1,3 +1,4 @@
+import { reportUnhandledError } from "./unhandled-error.js";
 import { freezeAbortReason } from "./abort-reason.js";
 import { assertSynchronous } from "./async-result.js";
 import type { CancellationSignal } from "./cancellation-signal.js";
@@ -94,7 +95,7 @@ class Cancellation {
         subscription.deliver(reason);
       } catch (error) {
         // Listener failures must surface independently without interrupting teardown.
-        void Promise.reject(error);
+        reportUnhandledError(error);
       }
     }
   };

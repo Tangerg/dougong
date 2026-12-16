@@ -1,6 +1,6 @@
 import { captureConfiguration, type ConfigurationValue } from "dougong";
 import { capturePlainRecord, isTrimmedText, recordFields } from "dougong/advanced";
-import { satisfies } from "semver";
+import satisfies from "semver/functions/satisfies.js";
 import { PlatformError } from "../errors/platform-error.js";
 import { apiIncompatibleCode, manifestInvalidCode } from "../errors/error-codes.js";
 import { captureManifest, sameManifest, type Manifest, type ManifestInput } from "./manifest.js";

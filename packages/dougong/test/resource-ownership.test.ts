@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { expect, it, vi } from "vitest";
 import { createHost, type LifetimeContext, type Resource } from "../src";
 import { Lifetime } from "../src/lifetime/lifetime";
@@ -114,7 +115,7 @@ it("keeps a timed out resource claimed until its actual cleanup settles", async 
   const first = new Lifetime({
     label: "timed-out",
     report: () => undefined,
-    shutdownTimeoutMilliseconds: 10,
+    shutdownDeadline: afterMilliseconds(10),
   });
   const second = lifetime();
   const pending = Promise.withResolvers<void>();

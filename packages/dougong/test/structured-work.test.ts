@@ -1,4 +1,5 @@
-import type { CancellationSignal } from "../src/index";
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import type { CancellationSignal, ScheduleDeadline } from "../src/index";
 import { describe, expect, it, vi } from "vitest";
 import { event, extensionPoint } from "../src/contracts/contracts";
 import { Lifetime } from "../src/lifetime/lifetime";
@@ -6,14 +7,12 @@ import { EventHub } from "../src/events/event-hub";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 
 function lifetime(
-  options: { shutdownTimeoutMilliseconds?: number; report?: (error: unknown) => void } = {},
+  options: { shutdownDeadline?: ScheduleDeadline; report?: (error: unknown) => void } = {},
 ) {
   return new Lifetime({
     label: "test",
     report: options.report ?? (() => undefined),
-    ...(options.shutdownTimeoutMilliseconds === undefined
-      ? {}
-      : { shutdownTimeoutMilliseconds: options.shutdownTimeoutMilliseconds }),
+    shutdownDeadline: options.shutdownDeadline,
   });
 }
 
@@ -391,7 +390,7 @@ describe("structured work boundaries", () => {
   });
 
   it("keeps parent resources until a timed out child actually finishes", async () => {
-    const owner = lifetime({ shutdownTimeoutMilliseconds: 10 });
+    const owner = lifetime({ shutdownDeadline: afterMilliseconds(10) });
     const child = owner.child("pending-child");
     const pending = Promise.withResolvers<void>();
     let released = false;
@@ -431,7 +430,7 @@ describe("structured work boundaries", () => {
   });
 
   it("quarantines a timed out shutdown while retaining pending work", async () => {
-    const owner = lifetime({ shutdownTimeoutMilliseconds: 10 });
+    const owner = lifetime({ shutdownDeadline: afterMilliseconds(10) });
     const pending = Promise.withResolvers<void>();
     const task = owner.spawn(() => pending.promise);
     const stopping = owner.stop();

@@ -1,3 +1,4 @@
+import { captureUnhandledErrors } from "../../../shared/test-support/unhandled-errors";
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { batchSnapshotNotifications, SnapshotPublisher } from "../src/advanced";
@@ -235,8 +236,8 @@ describe("SnapshotPublisher", () => {
     await expect(rejected).rejects.toBe(failure);
   });
 
-  it("finishes notification and surfaces a failing error reporter as uncaught", () => {
-    const uncaught = captureUncaught();
+  it("finishes notification and surfaces a failing error reporter as an independent failure", () => {
+    using unhandled = captureUnhandledErrors();
     const subscriberFailure = new Error("subscriber failed");
     const reporterFailure = new Error("reporter failed");
     const publisher = new SnapshotPublisher(
@@ -253,14 +254,14 @@ describe("SnapshotPublisher", () => {
 
     publisher.invalidate();
 
-    expect(uncaught.errors()).toEqual([
+    expect(unhandled.mock.calls.map(([error]) => error)).toEqual([
       new AggregateError([subscriberFailure, reporterFailure], "Snapshot error reporting failed"),
     ]);
     expect(succeeding).toHaveBeenCalledOnce();
   });
 
   it("rejects asynchronous error reporters without leaking their rejection", async () => {
-    const uncaught = captureUncaught();
+    using unhandled = captureUnhandledErrors();
     const subscriberFailure = new Error("subscriber failed");
     const reporterFailure = new Error("asynchronous reporter failed");
     const rejected = Promise.reject(reporterFailure);
@@ -271,7 +272,7 @@ describe("SnapshotPublisher", () => {
 
     publisher.invalidate();
 
-    expect(uncaught.errors()).toEqual([
+    expect(unhandled.mock.calls.map(([error]) => error)).toEqual([
       new AggregateError(
         [subscriberFailure, new TypeError("Snapshot error reporters must be synchronous")],
         "Snapshot error reporting failed",
@@ -432,27 +433,6 @@ it("rejects an asynchronous notification batch without losing its rejection", ()
     }) as never),
   ).toThrow("batches must be synchronous");
 });
-
-// A failing reporter surfaces through queueMicrotask; collect those failures instead of crashing the run.
-function captureUncaught() {
-  const callbacks: Array<() => void> = [];
-  const spy = vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
-    callbacks.push(callback);
-  });
-  return {
-    errors() {
-      spy.mockRestore();
-      return callbacks.map((callback) => {
-        try {
-          callback();
-        } catch (error) {
-          return error;
-        }
-        return undefined;
-      });
-    },
-  };
-}
 
 it("reads lazily once per batch and passes the last successful snapshot to the reader", () => {
   const reads: Array<number | undefined> = [];

@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import type { CancellationSignal } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
@@ -223,7 +224,10 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
   const released: string[] = [];
   let providerSignal!: CancellationSignal;
   const report = vi.fn<(error: unknown) => void>();
-  const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+  const host = createHost({
+    shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
+    onError: report,
+  });
   const initial = host.change();
   stagePlugin(initial, {
     name: "provider",

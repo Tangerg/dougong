@@ -40,7 +40,7 @@ export class SerialQueue {
     this.#pending.add(start);
     if (!this.#draining) {
       this.#draining = true;
-      queueMicrotask(() => void this.#drain());
+      void Promise.resolve().then(() => this.#drain());
     }
     return result.promise;
   }

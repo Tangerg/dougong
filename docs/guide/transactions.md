@@ -38,14 +38,34 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 
 启动或变更尚未结算时，`stop()` 与 `host[Symbol.asyncDispose]()` 以 `HOST_BUSY` 拒绝，以免 setup 或清理回调等待自己。应用应取消自己持有的执行请求，再等待其结果。
 
-两种等待预算都可省略，表示没有期限；设置时须为不超过 `2 ** 31 - 1` 的正有限毫秒数。它们不互相回退，也不限制正常启动：
+两个选项都接受 `ScheduleDeadline`。每次调度都启动一个独立的计时任务并同步返回 `Disposable`。期限到达时调用 `expire`，对应阶段结束时库释放计时任务。省略选项表示没有期限。正常启动不受这两个选项限制。
 
 | Host 选项 | 约束 |
 | --- | --- |
-| `shutdownTimeoutMilliseconds` | 每个 Lifetime 的退出等待，不是整个 Host 的总时限 |
-| `restorationTimeoutMilliseconds` | 失败后重建旧声明的整个准备阶段 |
+| `shutdownDeadline` | 每个 Lifetime 的退出等待，不是整个 Host 的总时限 |
+| `restorationDeadline` | 失败后重建旧声明的整个准备阶段 |
 
 期限到达只结束等待，真实义务仍被保留，Host 进入隔离。要让不合作的恢复 setup 最终产生失败回执，需要同时设置两个预算。
+
+应用可以使用原生定时器或自己的调度器。使用原生定时器时，应用应先按运行时的限制校验延迟。
+
+```ts
+import { createHost, disposeSymbol, type ScheduleDeadline } from "dougong";
+
+function afterMilliseconds(delay: number): ScheduleDeadline {
+  if (!Number.isFinite(delay) || delay <= 0 || delay > 2 ** 31 - 1)
+    throw new RangeError("Invalid timer delay");
+  return (expire) => {
+    const timer = setTimeout(expire, delay);
+    return { [disposeSymbol]: () => clearTimeout(timer) };
+  };
+}
+
+const host = createHost({
+  shutdownDeadline: afterMilliseconds(5000),
+  restorationDeadline: afterMilliseconds(10000),
+});
+```
 
 ## 隔离后的应用处理 {#quarantine}
 

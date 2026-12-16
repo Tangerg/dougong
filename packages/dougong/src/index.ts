@@ -1,3 +1,4 @@
+export type { ScheduleDeadline } from "./primitives/deadline.js";
 export type { CancellationSignal } from "./primitives/cancellation-signal.js";
 export { createCancellation, type CancellationSource } from "./primitives/cancellation.js";
 export { createHost } from "./execution/host.js";

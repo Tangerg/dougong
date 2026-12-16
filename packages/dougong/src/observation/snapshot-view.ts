@@ -1,3 +1,4 @@
+import { reportUnhandledError } from "../primitives/unhandled-error.js";
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { NotificationQueue } from "../primitives/notification-queue.js";
@@ -128,9 +129,7 @@ function notifySnapshotSubscriber(listener: () => void, report: SnapshotErrorRep
         [subscriberError, reporterError],
         "Snapshot error reporting failed",
       );
-      queueMicrotask(() => {
-        throw failure;
-      });
+      reportUnhandledError(failure);
     }
   }
 }

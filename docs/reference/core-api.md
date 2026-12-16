@@ -42,7 +42,7 @@
 | `name` | 非空且首尾无空白的 Host 名称 |
 | `log(record)` | 接收 `HostLogRecord`：级别、消息、业务参数，插件日志另带 `instance` |
 | `onError(error)` | 接收异步错误报告；它失败时，原错误与报告失败一起交给 `log` |
-| `shutdownTimeoutMilliseconds`、`restorationTimeoutMilliseconds` | 等待预算，见[执行和结果](../guide/transactions.md#execution) |
+| `shutdownDeadline`、`restorationDeadline` | 两个独立的 `ScheduleDeadline` 回调，见[执行和结果](../guide/transactions.md#execution) |
 
 `host.reportError` 是可以直接传递的错误报告函数。Host、ChangeSet 与插件上下文的操作都是独立函数，可以解构或单独传递。
 
@@ -131,11 +131,13 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 `host.diagnostics` 是 `SnapshotView<HostSnapshot>`：`get()` 读取稳定快照，`subscribe()` 接收无载荷、不重放的失效通知，返回标准 Disposable。未变化的部分保持对象身份。`HostSnapshot` 除状态与修订外含 `installations`（`InstallationSnapshot`）、`groups`（`GroupSnapshot`）、`bindings`、`unresolved` 与 `error`。Lifetime 以 `LifetimeSnapshot` 普通数据呈现。
 
-订阅回调必须同步完成：公开类型拒绝返回 Promise 或 thenable 的回调，运行时也会检查。订阅者失败交给发布者的错误报告函数；报告函数也失败时，两项错误合并为 `AggregateError`，在独立微任务中作为未捕获错误报告，不影响已确定的业务结果。
+订阅回调必须同步完成：公开类型拒绝返回 Promise 或 thenable 的回调，运行时也会检查。订阅者失败交给发布者的错误报告函数；报告函数也失败时，两项错误合并为 `AggregateError`，通过独立的拒绝态 Promise 报告，不影响已确定的业务结果。
 
 插件通过 `context.logger` 的四个同步方法（`Logger`）写日志，Host 把它们投递给 `HostOptions.log`。
 
 ## 错误与取消 {#errors}
+
+提供同步 `log` 回调后，插件日志才有输出。使用 `onError` 或 `log` 接收后台错误。没有配置接收方或报告过程最终失败时，运行时会收到独立的未处理 Promise 拒绝。根据运行时策略，这可能导致进程退出。
 
 `createCancellation(...parents)` 创建冻结的 `CancellationSource`。所有者保留 `abort(reason?)`，只向操作传递只读的 `signal`（`CancellationSignal`）。首次取消生效，创建时已经取消的父信号也参与这一规则。省略原因或传入 `undefined` 时，库创建名为 `AbortError` 的冻结 `Error`。取消会解除全部父订阅。工作正常完成时释放取消源即可断开父订阅，操作本身不会因此取消。
 

@@ -18,7 +18,7 @@ npm install dougong
 
 运行插件需要支持 `Promise.withResolvers` 的环境。支持 Node.js `^24.22.0 || >=26.10.0`、Chrome ≥ 119、Edge ≥ 119、Firefox ≥ 124、Safari ≥ 17.4。发行物使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。
 
-执行入口使用 `ES2024` 和 `ESNext.Disposable`。Dougong 提供取消信号，应用负责[接入原生 I/O](./lifetime.md#native-io)。
+五个入口都支持 `lib: ["ES2024", "ESNext.Disposable"]`、`types: []`、`skipLibCheck: false`，执行时无需 DOM 或 Node 全局对象。Dougong 提供取消信号，应用按需接入[原生 I/O](./lifetime.md#native-io)、[期限调度](./transactions.md#execution)和[日志](../reference/core-api.md#errors)。
 
 释放协议使用标准 `Symbol.dispose` 与 `Symbol.asyncDispose`。运行时没有内建释放符号时，从 `dougong` 导入 `disposeSymbol` 或 `asyncDisposeSymbol` 作为键，例如 `await host[asyncDisposeSymbol]()`；不会修改全局 Symbol。
 
@@ -38,7 +38,9 @@ Vite 等打包工具直接按各包的 `exports` 解析。自行托管原生模�
   "imports": {
     "dougong": "/vendor/dougong/dist/index.js",
     "dougong/contracts": "/vendor/dougong/dist/contracts.js",
-    "dougong/advanced": "/vendor/dougong/dist/advanced.js"
+    "dougong/advanced": "/vendor/dougong/dist/advanced.js",
+    "@dougongjs/reactive": "/vendor/reactive/dist/index.js",
+    "@dougongjs/platform": "/vendor/platform/dist/index.js"
   }
 }
 </script>

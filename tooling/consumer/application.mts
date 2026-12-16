@@ -3,13 +3,14 @@ import {
   createHost,
   definePlugin,
   DougongError,
+  RecordedFailure,
   retainContributions,
   type ChildLifetime,
   type LifetimeContext,
 } from "dougong";
 import { ACTIONS, GREETING, OPTIONAL_REMOTE, REMOTE } from "./contracts.mjs";
 import { waitForResult } from "dougong/advanced";
-import { bridge, computed, signal } from "@dougongjs/reactive";
+import { bridge, computed, observe, signal } from "@dougongjs/reactive";
 import { createPlatform, memoryLoader } from "@dougongjs/platform";
 
 // Packing can break entry points and the single Core module that every package shares.
@@ -25,7 +26,8 @@ let released = 0;
 const greeting = definePlugin({
   name: "consumer.greeting",
   provides: { greeting: GREETING },
-  setup({ lifetime, contributions }) {
+  setup({ lifetime, contributions, logger }) {
+    logger.info("installing greeting");
     owner = lifetime;
     child = lifetime.child("consumer-work");
     update = contributions.add(ACTIONS, "hello", () => "hello", child).update;
@@ -91,6 +93,12 @@ const local = bridge(owner, source);
 const doubled = computed(() => local.get() * 2);
 setSource(3);
 assert(doubled.get() === 6, "Packed reactive cannot bridge a signal into a Lifetime");
+const seen = Promise.withResolvers<number>();
+observe(owner, source, (value) => {
+  if (value !== 3) seen.resolve(value);
+});
+setSource(4);
+assert((await seen.promise) === 4, "Observation failed to switch owners");
 const controller = createCancellation();
 let aborted = 0;
 controller.signal.onAbort(() => aborted++);
@@ -141,4 +149,26 @@ assert(
 await platform[Symbol.asyncDispose]();
 await host[Symbol.asyncDispose]();
 assert(released === 1, "Packed resource protocol failed to release exactly once");
-console.log("Packed consumer OK: ESM entry points, declarations, resources and Platform");
+assert(owner.signal.aborted, "The retired Lifetime lost its cancellation signal");
+const diagnostic = RecordedFailure.capture(new Error("diagnostic"));
+assert(diagnostic.message === "diagnostic", "Diagnostic capture lost the error message");
+
+let expire!: () => void;
+let disarmed = 0;
+const scheduled = createHost({
+  shutdownDeadline(callback) {
+    expire = callback;
+    return {
+      [Symbol.dispose]() {
+        disarmed++;
+      },
+    };
+  },
+});
+const changes = scheduled.change();
+changes.install("scheduled", { plugin: definePlugin({ name: "scheduled", setup() {} }) });
+await scheduled.apply(await scheduled.plan(changes));
+await scheduled.start();
+await scheduled.stop();
+expire();
+assert(disarmed === 1 && scheduled.status === "stopped", "A retired deadline affected the Host");

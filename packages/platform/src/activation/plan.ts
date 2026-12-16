@@ -1,6 +1,6 @@
 import type { CancellationSignal } from "dougong";
 import { walkDependencies } from "dougong/advanced";
-import { satisfies } from "semver";
+import satisfies from "semver/functions/satisfies.js";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import type { Registration, RegistrationRecord, Selection } from "./registration.js";
 import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";

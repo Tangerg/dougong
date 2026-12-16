@@ -24,7 +24,9 @@ export class DiagnosticData {
     this.#characters -= length;
     if (length < value.length) this.truncated = true;
     // A substring supplied by the caller or cut here can pin its entire backing string in V8.
-    return structuredClone(value.slice(0, length));
+    // Joining two non-empty spans gives V8 a bounded copy without splitting surrogate pairs into an array.
+    if (length < 2) return value.slice(0, length);
+    return [value[0], value.slice(1, length)].join("");
   }
 
   *items<T>(values: ReadonlyArray<T>): Iterable<T> {

@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { errorTree } from "../../../shared/test-support/error-tree";
@@ -21,7 +22,7 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
   const cleanup = vi.fn<() => Promise<void>>(() => release.promise);
   const value = service<number>("terminal/value");
   const setup = vi.fn<() => void>();
-  const host = createHost({ shutdownTimeoutMilliseconds: 10 });
+  const host = createHost({ shutdownDeadline: afterMilliseconds(10) });
   await installPlugin(host, {
     name: "owner",
     provides: { value },
@@ -306,7 +307,10 @@ it("releases independent work at the deadline and keeps transitive providers unt
   const releaseConsumer = vi.fn<() => Promise<void>>();
   let rootSignal!: CancellationSignal;
   let providerSignal!: CancellationSignal;
-  const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+  const host = createHost({
+    shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
+    onError: report,
+  });
   const initial = host.change();
   stagePlugin(initial, {
     name: "root",
@@ -413,7 +417,10 @@ it.each(["consumer", "provider"] as const)(
       if (failing === "consumer") throw failure;
     });
     const report = vi.fn<(error: unknown) => void>();
-    const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+    const host = createHost({
+      shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
+      onError: report,
+    });
     const initial = host.change();
     stagePlugin(initial, {
       name: "root",
@@ -556,7 +563,7 @@ it("preserves a deferred branch's failure when the first quarantine report is st
   }
 });
 
-function quarantineFixture(options: Pick<HostOptions, "shutdownTimeoutMilliseconds"> = {}) {
+function quarantineFixture(options: Pick<HostOptions, "shutdownDeadline"> = {}) {
   const reported = Promise.withResolvers<unknown>();
   const report = vi.fn<(error: unknown) => void>(reported.resolve);
   const releaseFailure = new Error("Independent resource release failed");
@@ -711,7 +718,7 @@ it.each(["pending", "completed"] as const)(
 
     const previousSetup = vi.fn<() => void>();
     const { host, initial, report, reported, releaseFailure, releaseEarly, releaseFailed } =
-      quarantineFixture({ shutdownTimeoutMilliseconds });
+      quarantineFixture({ shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds) });
     stagePlugin(initial, { name: "changing", setup: previousSetup });
     await host.apply(await host.plan(initial));
     await host.start();

@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { cancelledSignal } from "../../../shared/test-support/cancellation";
 import { type CancellationSignal, createCancellation } from "../src/index";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -238,7 +239,7 @@ describe("execution cancellation", () => {
     const cleanup = vi.fn<() => void>(() => {
       cleaned.resolve();
     });
-    const host = createHost({ shutdownTimeoutMilliseconds: 1, onError() {} });
+    const host = createHost({ shutdownDeadline: afterMilliseconds(1), onError() {} });
     await installPlugin(host, {
       name: "sample",
       async setup({ lifetime }) {
@@ -320,8 +321,8 @@ describe("execution restoration deadlines", () => {
       },
     });
     const host = createHost({
-      restorationTimeoutMilliseconds,
-      shutdownTimeoutMilliseconds,
+      restorationDeadline: afterMilliseconds(restorationTimeoutMilliseconds),
+      shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
       onError() {},
     });
     const initial = host.change();
@@ -423,7 +424,9 @@ describe("execution restoration deadlines", () => {
   it("does not apply the restoration budget to ordinary startup", async () => {
     const entered = Promise.withResolvers<CancellationSignal>();
     const release = Promise.withResolvers<void>();
-    const host = createHost({ restorationTimeoutMilliseconds });
+    const host = createHost({
+      restorationDeadline: afterMilliseconds(restorationTimeoutMilliseconds),
+    });
     await installPlugin(host, {
       name: "sample",
       async setup({ lifetime }) {

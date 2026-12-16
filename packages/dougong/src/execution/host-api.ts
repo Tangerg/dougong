@@ -1,3 +1,4 @@
+import type { ScheduleDeadline } from "../primitives/deadline.js";
 import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
@@ -21,8 +22,8 @@ export interface HostOptions {
   readonly name?: string;
   readonly log?: (record: HostLogRecord) => SynchronousResult<void>;
   readonly onError?: (error: unknown) => Awaitable<void>;
-  readonly shutdownTimeoutMilliseconds?: number;
-  readonly restorationTimeoutMilliseconds?: number;
+  readonly shutdownDeadline?: ScheduleDeadline;
+  readonly restorationDeadline?: ScheduleDeadline;
 }
 
 export interface ApplyResult {

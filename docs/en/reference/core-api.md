@@ -42,7 +42,7 @@ Contract identity follows the token's `kind` and `id`. Tokens from other realms 
 | `name` | A non-empty Host name without surrounding whitespace |
 | `log(record)` | Receives a `HostLogRecord`: level, message and business arguments, plus `instance` for plugin logs |
 | `onError(error)` | Receives asynchronous error reports; if it fails, `log` receives the original error and the reporting failure together |
-| `shutdownTimeoutMilliseconds`, `restorationTimeoutMilliseconds` | Waiting budgets; see [Execution and results](../guide/transactions.md#execution) |
+| `shutdownDeadline`, `restorationDeadline` | Independent `ScheduleDeadline` callbacks. See [Execution and results](../guide/transactions.md#execution) |
 
 `host.reportError` is an error reporter that can be passed directly. Operations on a Host, a ChangeSet and the plugin context are standalone functions that may be destructured or passed separately.
 
@@ -131,11 +131,13 @@ Rejected rows expire after selection. A source notification or reader disposal r
 
 `host.diagnostics` is a `SnapshotView<HostSnapshot>`: `get()` reads a stable snapshot and `subscribe()` receives payload-free invalidations without replay, returning a standard Disposable. Unchanged parts keep their object identity. Besides status and revision, a `HostSnapshot` contains `installations` (`InstallationSnapshot`), `groups` (`GroupSnapshot`), `bindings`, `unresolved` and `error`. Lifetimes appear as plain `LifetimeSnapshot` data.
 
-Subscription callbacks must complete synchronously; public types reject callbacks that return a Promise or thenable, and the runtime checks the same rule. Subscriber failures go to the publisher's error reporter. If the reporter also fails, both errors form an `AggregateError` reported as uncaught in a separate microtask, leaving any settled business result untouched.
+Subscription callbacks must complete synchronously; public types reject callbacks that return a Promise or thenable, and the runtime checks the same rule. Subscriber failures go to the publisher's error reporter. If the reporter also fails, both errors form an `AggregateError` reported through a separate rejected Promise, leaving any settled business result untouched.
 
 Plugins write through the four synchronous methods of `context.logger` (`Logger`); the Host delivers them to `HostOptions.log`.
 
 ## Errors and cancellation {#errors}
+
+Plugin logs have no output unless you supply a synchronous `log`. Route background failures to `onError` or `log`. If neither is configured or both reporting paths fail, the runtime receives a separate unhandled Promise rejection. Depending on runtime policy this may terminate the process.
 
 `createCancellation(...parents)` returns a frozen `CancellationSource`. Keep `abort(reason?)` with the owner and pass its read-only `signal` (`CancellationSignal`) to the operation. The first request wins, including a parent already cancelled at creation. An omitted or undefined reason creates a frozen `Error` named `AbortError`. Cancellation detaches all parents. Dispose the source to end propagation on normal completion without cancelling the work.
 

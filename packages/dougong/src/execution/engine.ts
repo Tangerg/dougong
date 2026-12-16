@@ -1,3 +1,4 @@
+import type { ScheduleDeadline } from "../primitives/deadline.js";
 import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
 import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import {
@@ -65,7 +66,7 @@ const transitionPhase = { start: "starting", stop: "stopping", change: "changing
 export class Engine {
   readonly name: string;
   readonly reportError: (error: unknown) => void;
-  readonly #restorationTimeoutMilliseconds: number | undefined;
+  readonly #restorationDeadline: ScheduleDeadline | undefined;
   readonly #environment: InstanceEnvironment;
   readonly #contributions: ContributionRegistry;
   readonly #commands = new SerialQueue();
@@ -89,14 +90,14 @@ export class Engine {
     const captured = captureHostOptions(options);
     this.name = captured.name;
     this.reportError = captured.reportError;
-    this.#restorationTimeoutMilliseconds = captured.restorationTimeoutMilliseconds;
+    this.#restorationDeadline = captured.restorationDeadline;
     this.#contributions = new ContributionRegistry(this.reportError);
     this.#environment = Object.freeze({
       hostName: captured.name,
       log: captured.log,
       events: new EventHub(),
       contributions: this.#contributions,
-      shutdownTimeoutMilliseconds: captured.shutdownTimeoutMilliseconds,
+      shutdownDeadline: captured.shutdownDeadline,
       report: this.reportError,
       releaseFailed: (instance: Instance, failure: ReleaseFailure) =>
         this.#releaseFailed(instance, failure),
@@ -471,7 +472,7 @@ export class Engine {
     const scope = { graph: previous.graph, declarations: previous.declarations, instances };
     const failures = new PreparationFailures(this.reportError);
     try {
-      transition.beginRestoration(this.#restorationTimeoutMilliseconds);
+      transition.beginRestoration(this.#restorationDeadline);
       await this.#prepare(scope, failed.previousLayers, failures, transition);
       transition.checkpoint();
       transition.close();
@@ -480,8 +481,13 @@ export class Engine {
       this.#lastTransitionFailure = recorded;
       this.#publish(instances, failed.previousLayers);
     } catch (restoreError) {
-      transition.close();
-      throw await this.#quarantine([error, failures.seal(restoreError)], failed, "restore");
+      const causes = [error, failures.seal(restoreError)];
+      try {
+        transition.close();
+      } catch (closeError) {
+        causes.push(closeError);
+      }
+      throw await this.#quarantine(causes, failed, "restore");
     }
   }
 
@@ -736,7 +742,7 @@ export class Engine {
       return;
     this.#observationPhase = "closing";
     // The enclosing notification batch must deliver its final snapshot before subscriptions detach.
-    queueMicrotask(() => {
+    void Promise.resolve().then(() => {
       this.#observationPhase = "closed";
       this.#contributions.sealHostViews();
       this.#publisher[disposeSymbol]();

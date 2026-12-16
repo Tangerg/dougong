@@ -1,3 +1,4 @@
+import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
 import type { CancellationSignal } from "../primitives/cancellation-signal.js";
@@ -9,7 +10,7 @@ type TransitionState =
   | {
       readonly phase: "restoration";
       readonly controller: CancellationSource;
-      readonly timer: ReturnType<typeof setTimeout> | undefined;
+      readonly disarm: (() => void) | undefined;
     }
   | { readonly phase: "closed" };
 
@@ -39,31 +40,28 @@ export class ExecutionTransition {
   }
 
   // Reconstructing the old execution must not inherit the request that already cancelled its replacement.
-  beginRestoration(timeoutMilliseconds: number | undefined) {
+  beginRestoration(schedule: ScheduleDeadline | undefined) {
     if (this.#cancellation.phase !== "request")
       throw new Error("Execution transition cannot begin restoration again");
     this.close();
     const controller = createCancellation();
-    const timer =
-      timeoutMilliseconds === undefined
-        ? undefined
-        : setTimeout(() => {
-            controller.abort(
-              freezeAbortReason(
-                Object.assign(new Error("Restoration preparation timed out"), {
-                  name: "TimeoutError",
-                }),
-              ),
-            );
-          }, timeoutMilliseconds);
-    this.#cancellation = { phase: "restoration", controller, timer };
+    const disarm =
+      schedule &&
+      armDeadline(schedule, () => {
+        controller.abort(
+          freezeAbortReason(
+            Object.assign(new Error("Restoration preparation timed out"), { name: "TimeoutError" }),
+          ),
+        );
+      });
+    this.#cancellation = { phase: "restoration", controller, disarm };
   }
 
   // Commit closes cancellation before publishing callbacks can reenter the caller's controller.
   close() {
     const source = this.#cancellation;
-    if (source.phase === "request") source.controller[disposeSymbol]();
-    else if (source.phase === "restoration") clearTimeout(source.timer);
     this.#cancellation = { phase: "closed" };
+    if (source.phase === "request") source.controller[disposeSymbol]();
+    else if (source.phase === "restoration") source.disarm?.();
   }
 }

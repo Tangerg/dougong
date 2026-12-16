@@ -1,8 +1,9 @@
+import type { ScheduleDeadline } from "../primitives/deadline.js";
 import type { HostLogRecord, HostOptions } from "./host-api.js";
 import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { captureTimerDelay } from "../primitives/timer.js";
-import { onPromiseSettlement } from "../primitives/async-result.js";
+import { reportUnhandledError } from "../primitives/unhandled-error.js";
+import { assertSynchronous, onPromiseSettlement } from "../primitives/async-result.js";
 
 const defaultHostName = "host";
 
@@ -10,15 +11,15 @@ const hostOptionFields = recordFields<HostOptions>()(
   "name",
   "log",
   "onError",
-  "shutdownTimeoutMilliseconds",
-  "restorationTimeoutMilliseconds",
+  "shutdownDeadline",
+  "restorationDeadline",
 );
 export interface CapturedHostOptions {
   readonly name: string;
-  readonly log: (record: HostLogRecord) => unknown;
+  readonly log: HostOptions["log"];
   readonly reportError: (error: unknown) => void;
-  readonly shutdownTimeoutMilliseconds: number | undefined;
-  readonly restorationTimeoutMilliseconds: number | undefined;
+  readonly shutdownDeadline: ScheduleDeadline | undefined;
+  readonly restorationDeadline: ScheduleDeadline | undefined;
 }
 
 // Defaults apply only to omitted options; an explicit null is rejected like any other invalid value.
@@ -30,42 +31,34 @@ export function captureHostOptions(options: HostOptions): CapturedHostOptions {
     throw new TypeError("Host onError must be a function");
   if (input.log !== undefined && typeof input.log !== "function")
     throw new TypeError("Host log must be a function");
-  const log = input.log ?? consoleLog;
-  const shutdownTimeoutMilliseconds = captureTimerDelay(
-    input.shutdownTimeoutMilliseconds,
-    "shutdownTimeoutMilliseconds",
-  );
-  const restorationTimeoutMilliseconds = captureTimerDelay(
-    input.restorationTimeoutMilliseconds,
-    "restorationTimeoutMilliseconds",
-  );
+  if (input.shutdownDeadline !== undefined && typeof input.shutdownDeadline !== "function")
+    throw new TypeError("Host shutdownDeadline must be a function");
+  if (input.restorationDeadline !== undefined && typeof input.restorationDeadline !== "function")
+    throw new TypeError("Host restorationDeadline must be a function");
+  const write = input.log;
+  const log =
+    write &&
+    ((record: HostLogRecord) =>
+      assertSynchronous(write(record), "Logger methods must be synchronous"));
   return Object.freeze({
     name,
     log,
     reportError: createReporter(input.onError, log),
-    shutdownTimeoutMilliseconds,
-    restorationTimeoutMilliseconds,
+    shutdownDeadline: input.shutdownDeadline,
+    restorationDeadline: input.restorationDeadline,
   });
-}
-
-function consoleLog({ level, message, instance, details }: HostLogRecord): void {
-  if (instance) console[level](message, instance, ...details);
-  else console[level](message, ...details);
 }
 
 function createReporter(
   onError: HostOptions["onError"],
-  log: (record: HostLogRecord) => unknown,
+  log: HostOptions["log"],
 ): (error: unknown) => void {
   const reportToLogger = (message: unknown) => {
+    if (!log) return reportUnhandledError(message);
     try {
-      onPromiseSettlement(
-        Promise.resolve(log({ level: "error", message, details: [] })),
-        undefined,
-        () => undefined,
-      );
-    } catch {
-      // The terminal sink cannot change the outcome being reported.
+      log({ level: "error", message, details: [] });
+    } catch (failure) {
+      reportUnhandledError(new AggregateError([message, failure], "Host error logging failed"));
     }
   };
   if (!onError) return reportToLogger;

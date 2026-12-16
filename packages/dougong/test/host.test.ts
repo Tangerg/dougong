@@ -1,3 +1,5 @@
+import { captureUnhandledErrors } from "../../../shared/test-support/unhandled-errors";
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { describe, expect, it, vi } from "vitest";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import {
@@ -560,6 +562,14 @@ describe("Host execution", () => {
     subscription[Symbol.dispose]();
   });
 
+  it("surfaces unhandled background failures without a console or a logger", async () => {
+    using unhandled = captureUnhandledErrors();
+    await using host = createHost();
+    const failure = new Error("background");
+    host.reportError(failure);
+    expect(unhandled).toHaveBeenCalledExactlyOnceWith(failure);
+  });
+
   it("observes failing asynchronous error reporters through the terminal logger", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
     await using host = createHost({
@@ -584,6 +594,7 @@ describe("Host execution", () => {
   it.each(["throw", "reject"] as const)(
     "calls a failing terminal logger once (%s)",
     async (outcome) => {
+      using unhandled = captureUnhandledErrors();
       const observed = new Error("observer");
       const failure = new Error("logger failed");
       const log = vi.fn<(record: HostLogRecord) => void>(() => {
@@ -603,6 +614,14 @@ describe("Host execution", () => {
           message: observed,
           details: [],
         });
+        expect(unhandled).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            errors: [
+              observed,
+              outcome === "throw" ? failure : new TypeError("Logger methods must be synchronous"),
+            ],
+          }),
+        );
       } finally {
         subscription[Symbol.dispose]();
         await host.stop();
@@ -677,13 +696,13 @@ describe("Host execution", () => {
     { name: " padded " },
     { log: {} },
     { onError: 1 },
-    { shutdownTimeoutMilliseconds: 0 },
-    { restorationTimeoutMilliseconds: 0 },
-    { restorationTimeoutMilliseconds: null },
-    { restorationTimeoutMilliseconds: Number.NaN },
-    { restorationTimeoutMilliseconds: Number.POSITIVE_INFINITY },
-    { restorationTimeoutMilliseconds: 2 ** 31 },
-    { restorationTimeoutMilliseconds: "1000" },
+    { shutdownDeadline: 0 },
+    { restorationDeadline: 0 },
+    { restorationDeadline: null },
+    { restorationDeadline: Number.NaN },
+    { restorationDeadline: Number.POSITIVE_INFINITY },
+    { restorationDeadline: 2 ** 31 },
+    { restorationDeadline: "1000" },
     { groups: [] },
     { installations: [] },
   ])("validates Host input %j", (options) => {
@@ -863,10 +882,10 @@ it("keeps installation identity and status under the Host's control", async () =
   expect(installation.status).toBe("running");
 });
 
-it("rejects shutdown delays that native timers would overflow instead of expiring almost immediately", () => {
+it("keeps timer limits in the application scheduler and rejects numeric deadline options", () => {
   const limit = 2 ** 31 - 1;
-  expect(() => createHost({ shutdownTimeoutMilliseconds: limit + 1 })).toThrow(
-    /shutdownTimeoutMilliseconds/,
-  );
-  expect(createHost({ shutdownTimeoutMilliseconds: limit }).status).toBe("stopped");
+  expect(() => afterMilliseconds(limit + 1)).toThrow(RangeError);
+  expect(createHost({ shutdownDeadline: afterMilliseconds(limit) }).status).toBe("stopped");
+  expect(() => createHost({ shutdownTimeoutMilliseconds: 1 } as never)).toThrow(TypeError);
+  expect(() => createHost({ restorationTimeoutMilliseconds: 1 } as never)).toThrow(TypeError);
 });

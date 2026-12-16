@@ -1,6 +1,7 @@
+import type { ScheduleDeadline } from "../primitives/deadline.js";
 import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DougongError } from "../errors/dougong-error.js";
-import type { HostLogRecord } from "./host-api.js";
+import type { HostOptions } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime, type ReleaseFailure } from "../lifetime/lifetime.js";
@@ -20,10 +21,10 @@ export interface PreparationScope extends InstallationSet {
 
 export interface InstanceEnvironment {
   readonly hostName: string;
-  readonly log: (record: HostLogRecord) => unknown;
+  readonly log: HostOptions["log"];
   readonly events: EventHub;
   readonly contributions: ContributionRegistry;
-  readonly shutdownTimeoutMilliseconds: number | undefined;
+  readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly report: (error: unknown) => void;
   readonly releaseFailed: (instance: Instance, failure: ReleaseFailure) => void;
   readonly changed: (instance: Instance) => void;
@@ -55,7 +56,7 @@ export class Instance {
       report: environment.report,
       releaseFailed: (failure) => environment.releaseFailed(this, failure),
       changed: () => environment.changed(this),
-      shutdownTimeoutMilliseconds: environment.shutdownTimeoutMilliseconds,
+      shutdownDeadline: environment.shutdownDeadline,
     });
     this.settled = Object.freeze(this.lifetime.settled.then(() => this.#services.clear()));
     void this.settled.catch(() => undefined);

@@ -46,7 +46,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 清理失败不会被当作干净退出。失败的子树不能释放父资源，未退出消费者的提供者也被保留；独立分支继续清理。任何释放失败，包括通过 child 或 defer 句柄提前释放的失败，都会使整个 Host 进入[隔离](./transactions.md#quarantine)：直接调用者收到原失败，Host 错误报告端口收到隔离结果。失败的清理不会重试。
 
-`shutdownTimeoutMilliseconds` 只结束等待，不证明工作已经停止；`CancellationSignal` 不能强制终止 JavaScript，硬终止需要 Worker 或进程隔离。超时后 Engine 继续推进同一次退出：借用排空或消费者真正退出后，仍会执行此前暂缓的释放。迟到的完成或失败更新诊断并上报，但不恢复可用性，也不推进 `stateRevision`。子 Lifetime 的截止时间独立生效，到期即隔离 Host。
+`shutdownDeadline` 只结束等待，不证明工作已经停止；`CancellationSignal` 不能强制终止 JavaScript，硬终止需要 Worker 或进程隔离。超时后 Engine 继续推进同一次退出：借用排空或消费者真正退出后，仍会执行此前暂缓的释放。迟到的完成或失败更新诊断并上报，但不恢复可用性，也不推进 `stateRevision`。子 Lifetime 的截止时间独立生效，到期即隔离 Host。
 
 `LifetimeSnapshot.unresolved` 按 `kind` 区分未完成义务：`cleanup`、`interrupt`、`publication` 带原登记的数值 `id`，`shutdown` 表示该 Lifetime 自身的退出等待超时。
 

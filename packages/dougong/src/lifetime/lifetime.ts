@@ -1,3 +1,4 @@
+import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
 import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
 import type { CancellationSignal } from "../primitives/cancellation-signal.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
@@ -62,7 +63,7 @@ export interface LifetimeOptions {
   readonly report: (error: unknown) => void;
   readonly releaseFailed?: ((failure: ReleaseFailure) => void) | undefined;
   readonly changed?: (() => void) | undefined;
-  readonly shutdownTimeoutMilliseconds?: number | undefined;
+  readonly shutdownDeadline?: ScheduleDeadline | undefined;
 }
 
 export interface ReleaseFailure {
@@ -74,6 +75,7 @@ export interface ReleaseFailure {
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
   readonly controller: CancellationSource;
+  readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
@@ -100,12 +102,11 @@ export class Lifetime {
   #foreground = 0;
   #drained: (() => void) | undefined;
   readonly #settlement = Promise.withResolvers<void>();
-  readonly #shutdownTimeoutMilliseconds: number | undefined;
   #binding: LifetimeBinding | undefined;
   #phase: LifetimePhase = "active";
   #sequence = 0;
   #completion: Promise<void> | undefined;
-  #timeoutFailure: ErrorSnapshot | undefined;
+  #deadlineFailure: ErrorSnapshot | undefined;
   #handle: LifetimeContext | undefined;
 
   constructor(options: LifetimeOptions, parent?: Lifetime) {
@@ -118,8 +119,8 @@ export class Lifetime {
       report: options.report,
       releaseFailed: options.releaseFailed,
       changed: options.changed,
+      shutdownDeadline: options.shutdownDeadline,
     };
-    this.#shutdownTimeoutMilliseconds = options.shutdownTimeoutMilliseconds;
     Object.freeze(this.#settlement.promise);
     // A deadline may end the caller's wait before the real shutdown rejects.
     void this.#settlement.promise.catch(() => undefined);
@@ -258,8 +259,8 @@ export class Lifetime {
     for (const record of this.#interrupts) add(record.id, record.kind, record.failure?.snapshot);
     for (const record of this.#publications)
       add(record.id, "publication", record.failure?.snapshot);
-    if (this.#timeoutFailure) {
-      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#timeoutFailure }));
+    if (this.#deadlineFailure) {
+      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#deadlineFailure }));
     }
     return Object.freeze(unresolved);
   }
@@ -299,10 +300,7 @@ export class Lifetime {
 
   child(label: string): ChildLifetime {
     const binding = this.#requireActive();
-    const child = new Lifetime(
-      { label, ...binding, shutdownTimeoutMilliseconds: this.#shutdownTimeoutMilliseconds },
-      this,
-    );
+    const child = new Lifetime({ label, ...binding }, this);
     this.#children.add(child);
     this.#childrenChanged();
     const handle = child.#context({ [asyncDisposeSymbol]: child.stop.bind(child) });
@@ -526,43 +524,49 @@ export class Lifetime {
   #beginShutdown(errors: unknown[]) {
     this.#phase = "disposing";
     this.#invalidateSnapshot();
-    void Promise.resolve()
-      .then(() => this.#finishShutdown(errors))
-      .then(this.#settlement.resolve, this.#settlement.reject);
-    if (this.#shutdownTimeoutMilliseconds === undefined) {
-      this.#completion = this.settled;
-      return;
+    const schedule = this.#binding!.shutdownDeadline;
+    const completion = schedule && Promise.withResolvers<void>();
+    this.#completion = completion ? Object.freeze(completion.promise) : this.settled;
+    if (completion) {
+      // A child deadline can expire without a direct caller waiting on its receipt.
+      void completion.promise.catch(() => undefined);
+      void this.settled.then(completion.resolve, completion.reject);
     }
-    const completion = Promise.withResolvers<void>();
-    this.#completion = Object.freeze(completion.promise);
-    // A nested deadline can expire without a direct caller waiting on the child receipt.
-    void completion.promise.catch(() => undefined);
-    const timeout = setTimeout(() => {
-      const failure = new DougongError(
-        "SHUTDOWN_TIMEOUT",
-        "Lifetime shutdown did not complete before its deadline",
-      );
+    // All subtree joins must exist before an application scheduler can reenter shutdown.
+    void Promise.resolve()
+      .then(() => {
+        const disarm = schedule && completion && this.#armShutdown(schedule, completion.reject);
+        return this.#finishShutdown(errors, disarm);
+      })
+      .then(this.#settlement.resolve, this.#settlement.reject);
+  }
+
+  #armShutdown(schedule: ScheduleDeadline, reject: (error: unknown) => void) {
+    const fail = (failure: unknown) => {
       this.#phase = "quarantined";
-      this.#timeoutFailure = RecordedFailure.capture(failure);
+      this.#deadlineFailure = RecordedFailure.capture(failure);
       batchSnapshotNotifications(() => {
         this.#notifyReleaseFailure(failure, "shutdown");
         this.#changed();
       });
-      completion.reject(failure);
-    }, this.#shutdownTimeoutMilliseconds);
-    void this.settled.then(
-      () => {
-        clearTimeout(timeout);
-        completion.resolve();
-      },
-      (error) => {
-        clearTimeout(timeout);
-        completion.reject(error);
-      },
-    );
+      reject(failure);
+    };
+    try {
+      return armDeadline(schedule, () =>
+        fail(
+          new DougongError(
+            "SHUTDOWN_TIMEOUT",
+            "Lifetime shutdown did not complete before its deadline",
+          ),
+        ),
+      );
+    } catch (error) {
+      fail(error);
+      return undefined;
+    }
   }
 
-  async #finishShutdown(errors: unknown[]) {
+  async #finishShutdown(errors: unknown[], disarm: (() => void) | undefined) {
     for (const record of this.#publications) {
       if (record.failure) errors.push(record.failure.reason);
     }
@@ -595,8 +599,13 @@ export class Lifetime {
         }
       }
     }
-    if (this.#timeoutFailure) {
-      this.#timeoutFailure = undefined;
+    try {
+      disarm?.();
+    } catch (error) {
+      errors.push(error);
+    }
+    if (this.#deadlineFailure) {
+      this.#deadlineFailure = undefined;
       this.#unresolved = undefined;
     }
     if (errors.length) {

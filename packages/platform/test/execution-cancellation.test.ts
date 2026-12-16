@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { trackSubscriptions } from "../../../shared/test-support/cancellation";
 import { setImmediate } from "node:timers/promises";
 import { createCancellation, createHost, definePlugin } from "dougong";
@@ -19,7 +20,7 @@ it("preserves Core quarantine when cancelled setup does not cooperate", async ()
       await release.promise;
     },
   });
-  const host = createHost({ shutdownTimeoutMilliseconds: 1, onError() {} });
+  const host = createHost({ shutdownDeadline: afterMilliseconds(1), onError() {} });
   const platform = createPlatform({
     id: "cancellation",
     host,

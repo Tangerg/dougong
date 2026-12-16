@@ -1,3 +1,4 @@
+import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin, type ContributionEntry, type HostSnapshot } from "../src";
 import { extensionPoint } from "dougong/contracts";
@@ -96,7 +97,10 @@ it("delivers late shutdown progress before sealing observation without a new rev
   const items = extensionPoint<number>("terminal-observation/during-release");
   const release = Promise.withResolvers<void>();
   const report = vi.fn<(error: unknown) => void>();
-  const host = createHost({ shutdownTimeoutMilliseconds, onError: report });
+  const host = createHost({
+    shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
+    onError: report,
+  });
   await installPlugin(host, {
     name: "owner",
     setup({ lifetime, contributions }) {

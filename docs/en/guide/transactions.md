@@ -38,14 +38,34 @@ After a candidate fails, the Engine cleans up the candidates and rebuilds the pr
 
 While a start or change is unsettled, `stop()` and `host[Symbol.asyncDispose]()` reject with `HOST_BUSY` so setup or cleanup callbacks cannot wait on themselves. Abort the execution request you hold, then await its result.
 
-Both waiting budgets are optional and mean no deadline when omitted; when set, each is a positive finite number of milliseconds no greater than `2 ** 31 - 1`. Neither falls back to the other, and neither limits a normal start:
+Each optional `ScheduleDeadline` starts a fresh alarm and returns a `Disposable` synchronously. Call `expire` when the deadline arrives. The library disarms the alarm when that phase ends. Omission means no deadline. Neither option limits a normal start.
 
 | Host option | Bounds |
 | --- | --- |
-| `shutdownTimeoutMilliseconds` | Each Lifetime's shutdown wait, not a total for the whole Host |
-| `restorationTimeoutMilliseconds` | The whole preparation phase that rebuilds previous declarations after a failure |
+| `shutdownDeadline` | Each Lifetime's shutdown wait, not a total for the whole Host |
+| `restorationDeadline` | The whole preparation phase that rebuilds previous declarations after a failure |
 
 A deadline only ends the wait: the real obligations stay retained and the Host is quarantined. For an uncooperative restoration setup to end in a failure receipt, set both budgets.
+
+Application code can use a native timer or its own scheduler. A timer adapter must check the delay against the runtime's limits before starting the alarm.
+
+```ts
+import { createHost, disposeSymbol, type ScheduleDeadline } from "dougong";
+
+function afterMilliseconds(delay: number): ScheduleDeadline {
+  if (!Number.isFinite(delay) || delay <= 0 || delay > 2 ** 31 - 1)
+    throw new RangeError("Invalid timer delay");
+  return (expire) => {
+    const timer = setTimeout(expire, delay);
+    return { [disposeSymbol]: () => clearTimeout(timer) };
+  };
+}
+
+const host = createHost({
+  shutdownDeadline: afterMilliseconds(5000),
+  restorationDeadline: afterMilliseconds(10000),
+});
+```
 
 ## Application handling after quarantine {#quarantine}
 

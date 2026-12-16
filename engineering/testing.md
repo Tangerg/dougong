@@ -9,7 +9,7 @@
 | Core 事务与资源归属 | 在真实 Host 安装插件，经由公开方法启动、变更、借用和停止 | 已提交的 Installation、可读的贡献、取消原因、释放次数与未完成义务 |
 | Platform 准入与激活 | 在真实 Host 上选择 Artifact 并激活。可控制应用提供的 Loader 或 Authorizer | 被拒绝的模块有没有执行，成功后的 Service 和 origin 是否来自同一次提交 |
 | Reactive 值与生命周期 | 用公开的 signal、computed、bridge、observe 驱动订阅。跨包退出通过 Host 的 Lifetime 验证 | 收到的值和次序、退订后的行为、子资源是否实际释放 |
-| 声明与分包 | 安装打包后的 tarball，用 NodeNext 和 Bundler 编译消费者，在 Node 中执行公开入口 | 纯 ES2022 契约独立加载，浏览器、Worker、Node 三种类型环境都可消费执行入口，跨包共用同一个 Core 和释放协议 |
+| 声明与分包 | 安装打包后的 tarball，用 NodeNext 和 Bundler 编译消费者，在 Node 中执行公开入口 | 纯 ES2022 契约独立加载，所有入口通过纯 ES、浏览器、Worker、Node 类型检查。隔离的 ES 环境直接执行发行模块，跨包共用同一个 Core 和释放协议 |
 
 Dougong 是库，同一进程调用真实公开入口就能验证大部分行为，安装解析由打包消费者检查覆盖。依赖安装完成后，默认检查应可离线执行。仓库工具不另写测试：门禁每次都在真实仓库上运行，发布脚本保持短小，修改时直接阅读核对。
 

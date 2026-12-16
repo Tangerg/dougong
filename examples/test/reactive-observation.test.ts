@@ -140,7 +140,8 @@ describe("observe composition", () => {
     const source = new ControlledReadable(1);
     const observerFailure = new Error("observer failed");
     const cleanupFailure = new Error("observation cleanup failed");
-    const host = createHost();
+    const report = vi.fn<(error: unknown) => void>();
+    const host = createHost({ onError: report });
     await installObservation(host, source, (_value, lifetime) => {
       lifetime.defer(() => {
         throw cleanupFailure;
@@ -150,6 +151,12 @@ describe("observe composition", () => {
     const failure = await host.start().catch((error: unknown) => error);
 
     expect(errorTree(failure)).toEqual(expect.arrayContaining([observerFailure, cleanupFailure]));
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        code: "HOST_QUARANTINED",
+        details: expect.objectContaining({ phase: "release" }),
+      }),
+    );
   });
 
   it("fails initial subscription without running the observer", async () => {

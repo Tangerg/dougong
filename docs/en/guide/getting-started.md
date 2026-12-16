@@ -18,7 +18,7 @@ A module that only declares contracts can import `dougong/contracts` with `lib: 
 
 Plugin execution requires `Promise.withResolvers`. Supported runtimes include Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124 and Safari ≥ 17.4. The distribution uses ESM and supports Bundler and NodeNext module resolution.
 
-Use `ES2024` and `ESNext.Disposable` for execution. Dougong provides cancellation. [Connect native I/O](./lifetime.md#native-io) in application code.
+All five entry points work with `lib: ["ES2024", "ESNext.Disposable"]`, `types: []` and `skipLibCheck: false`. Execution needs neither DOM nor Node globals. Dougong owns cancellation. Applications connect [native I/O](./lifetime.md#native-io), [deadlines](./transactions.md#execution) and [logging](../reference/core-api.md#errors) when needed.
 
 Disposal uses the standard `Symbol.dispose` and `Symbol.asyncDispose`. When the runtime lacks built-in disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong` as keys, for example `await host[asyncDisposeSymbol]()`; the global Symbol is never modified.
 
@@ -38,7 +38,9 @@ Bundlers such as Vite resolve each package's `exports` directly. When you host n
   "imports": {
     "dougong": "/vendor/dougong/dist/index.js",
     "dougong/contracts": "/vendor/dougong/dist/contracts.js",
-    "dougong/advanced": "/vendor/dougong/dist/advanced.js"
+    "dougong/advanced": "/vendor/dougong/dist/advanced.js",
+    "@dougongjs/reactive": "/vendor/reactive/dist/index.js",
+    "@dougongjs/platform": "/vendor/platform/dist/index.js"
   }
 }
 </script>

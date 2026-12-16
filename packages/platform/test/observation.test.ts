@@ -1,3 +1,4 @@
+import { captureUnhandledErrors } from "../../../shared/test-support/unhandled-errors";
 import { setImmediate } from "node:timers/promises";
 import { createHost, type CancellationSignal, type HostOptions } from "dougong";
 import { SnapshotPublisher } from "dougong/advanced";
@@ -51,6 +52,7 @@ it("notifies Platform observers for execution changes, not for Service borrows",
 it.each(["Host", "Platform"] as const)(
   "reports a %s observer failure and any sink failure through the Host after commit",
   async (source) => {
+    using unhandled = captureUnhandledErrors();
     const reporting = Promise.withResolvers<void>();
     const logging = Promise.withResolvers<void>();
     const reportReceipt = decoratedReceipt(reporting.promise, undefined);
@@ -110,6 +112,15 @@ it.each(["Host", "Platform"] as const)(
 
       logging.reject(sinkFailure);
       await setImmediate();
+      expect(unhandled).toHaveBeenCalledTimes(reports);
+      for (const [error] of unhandled.mock.calls) {
+        expect(error).toMatchObject({
+          errors: [
+            { errors: [observerFailure, reporterFailure] },
+            new TypeError("Logger methods must be synchronous"),
+          ],
+        });
+      }
 
       expect(reportError).toHaveBeenCalledTimes(reports);
       expect(logError).toHaveBeenCalledTimes(reports);
