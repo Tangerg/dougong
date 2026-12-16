@@ -123,7 +123,7 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 来源的 `get()` 必须在无变更时返回同一快照，租约的 `entry` 必须与实际借用的发布条目是同一对象。构建选择期间若借到另一版条目或来源快照被替换，读者归还租约并抛出 `CONTRIBUTION_UNAVAILABLE`。批量推迟通知时也会核对快照。
 
-未选项在选择结束时失效。来源通知或关闭句柄时，整组旧条目在归还第一份租约前失效。失效后仍可读 `entry`、`entry.installation` 和 `entry.key`，读取 `value` 会抛出 `LIFETIME_DISPOSED`。发生选择错误时也会归还所有借用。多个释放错误合并为 `AggregateError`。来源通知的 `onChange` 在旧租约成功归还后同步运行。更换来源前先关闭原句柄。
+未选项在选择结束时失效。来源通知或关闭句柄时，整组旧条目在归还第一份租约前失效，包括 `select` 正在读取的条目。失效后仍可读 `entry`、`entry.installation` 和 `entry.key`，读取 `value` 会抛出 `LIFETIME_DISPOSED`。发生选择错误时也会归还所有借用。多个释放错误合并为 `AggregateError`。来源通知的 `onChange` 在旧租约成功归还后同步运行。更换来源前先关闭原句柄。
 
 `ContributionOperations.add(point, key, value, lifetime?)` 登记贡献，`EventOperations.on(event, listener, lifetime?)` 登记监听，`emit` 等待所有监听结束并汇总失败，见[编写插件](../guide/writing-plugins.md)。`EventListener` 与 `EventArguments` 描述监听签名。
 

@@ -469,6 +469,10 @@ it("releases in-flight leases when a selector closes the retained view", async (
     host.contributions(labels),
     (values) => {
       retained[Symbol.dispose]();
+      expect(() => values[0]!.value).toThrow(
+        expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
+      );
+      expect(host.diagnostics.get().installations[0]!.lifetime!.foreground).toBe(0);
       return values;
     },
     () => undefined,
@@ -542,6 +546,7 @@ it("keeps a newer selection when publication reenters the reader", async () => {
   );
   await host.start();
   let published = false;
+  let heldAtNotification: number | undefined;
   let next: ReadonlyArray<RetainedContribution<{ readonly title: string }>> | undefined;
   const retained: RetainedContributions<{ readonly title: string }> = retainContributions(
     host.contributions(labels),
@@ -553,6 +558,7 @@ it("keeps a newer selection when publication reenters the reader", async () => {
       return values;
     },
     () => {
+      heldAtNotification = host.diagnostics.get().installations[0]!.lifetime!.foreground;
       next = retained.get();
     },
   );
@@ -560,6 +566,7 @@ it("keeps a newer selection when publication reenters the reader", async () => {
     expect(() => retained.get()).toThrowError(
       expect.objectContaining({ code: "CONTRIBUTION_UNAVAILABLE" }),
     );
+    expect(heldAtNotification).toBe(0);
     expect(valuesOf(next!)).toEqual([{ title: "After" }]);
     expect(retained.get()).toBe(next);
   } finally {
@@ -567,6 +574,46 @@ it("keeps a newer selection when publication reenters the reader", async () => {
     await host.stop();
   }
 });
+
+it.each(["borrow", "discard"] as const)(
+  "returns the whole selection before reporting a publication during %s",
+  async (phase) => {
+    await using host = createHost();
+    let publish!: () => void;
+    await installPlugin(host, {
+      name: "lease.batch",
+      setup({ contributions }) {
+        const first = contributions.add(labels, "first", { title: "one" });
+        contributions.add(labels, "second", { title: "two" });
+        contributions.add(labels, "third", { title: "three" });
+        publish = () => first.update({ title: "changed" });
+      },
+    });
+    await host.start();
+    const foreground = () => host.diagnostics.get().installations[0]!.lifetime!.foreground;
+    const atNotification: number[] = [];
+    let discarding = false;
+    using reader = retainContributions(
+      host.contributions(labels),
+      (rows) => {
+        discarding = true;
+        return rows.slice(0, 1);
+      },
+      () => atNotification.push(foreground()),
+    );
+    using observer = host.diagnostics.subscribe(() => {
+      if (phase === "discard" && !discarding) return;
+      observer[Symbol.dispose]();
+      publish();
+    });
+    expect(() => reader.get()).toThrow(
+      expect.objectContaining({ code: "CONTRIBUTION_UNAVAILABLE" }),
+    );
+    expect(atNotification).toEqual([0]);
+    expect(foreground()).toBe(0);
+    expect(reader.get()[0]!.value.title).toBe("changed");
+  },
+);
 
 it("rejects recursive selection and lets the next read select again", async () => {
   const host = await contributingHost();
