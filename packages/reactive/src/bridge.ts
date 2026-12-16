@@ -6,7 +6,7 @@ import {
   batch,
   signalView,
   sameOutcome,
-  assertWritable,
+  assertEffectAllowed,
   SignalNode,
   type Outcome,
   type Signal,
@@ -91,6 +91,7 @@ class ReadableBridge<T> implements Disposable {
     batch(() => {
       const binding = this.#binding;
       if (!binding || !this.#release) return;
+      assertEffectAllowed("refresh a bridge");
       // A foreign getter may deliver another notification before returning an obsolete value.
       const read = Symbol();
       this.#reading = read;
@@ -126,7 +127,7 @@ class ReadableBridge<T> implements Disposable {
   [disposeSymbol]() {
     const binding = this.#binding;
     if (!binding) return this.#checkRelease();
-    assertWritable();
+    assertEffectAllowed("dispose a bridge");
     // Revoke before notifying so reentrant cleanup cannot release the source twice.
     this.#binding = undefined;
     const errors: unknown[] = [];
@@ -151,6 +152,7 @@ class ReadableBridge<T> implements Disposable {
 }
 
 export function bridge<T>(owner: BridgeOwner, source: Readable<T>): Signal<T> {
+  assertEffectAllowed("create a bridge");
   const defer = owner?.defer;
   if (typeof defer !== "function") throw new TypeError("bridge() expects a resource owner");
   const instance = new ReadableBridge(captureReadable(source, "bridge()"));

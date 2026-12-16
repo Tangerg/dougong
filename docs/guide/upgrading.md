@@ -4,6 +4,8 @@
 
 ## 尚未发布
 
+将 `computed` 内创建的订阅、`bridge` 和 `observe` 移到计算外，由明确的所有者管理。计算期间创建这些资源会抛出 `TypeError`。
+
 `batch` 和订阅回调中的写入在当前批次或投递轮结束后生效。若要在回调中使用新值，请先用局部变量计算，再调用写入函数。提交前加入的订阅能看到最终变化。需要逐次记录时使用事件。
 
 用 `const [count, setCount] = signal(0)` 创建信号，把 `count.set(1)` 改为 `setCount(1)`。源信号、派生信号和桥接信号统一使用只读的 `Signal<T>`，删除 `ReadonlySignal<T>` 导入。只读暴露时直接传递 `count`，可以删掉只为隐藏写入方法而添加的 `computed(() => count.get())`。

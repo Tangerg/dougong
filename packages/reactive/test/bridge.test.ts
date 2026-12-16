@@ -705,3 +705,50 @@ it("coalesces foreign snapshots and revokes a pending projection immediately", (
   expect(changed).toHaveBeenCalledOnce();
   expect(() => local.get()).toThrow("disposed");
 });
+
+it("rejects bridge construction in a calculation before touching the owner or source", () => {
+  const defer = vi.fn<BridgeOwner["defer"]>();
+  const get = vi.fn<() => number>();
+  const source = { get, subscribe: vi.fn<Readable<number>["subscribe"]>() };
+  const view = computed(() => bridge({ defer }, source));
+  expect(() => view.get()).toThrow("cannot create a bridge");
+  expect(defer).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+  expect(source.subscribe).not.toHaveBeenCalled();
+});
+
+it("blocks bridge effects while calculating and leaves the owner in control", () => {
+  let close!: () => unknown;
+  let notify!: () => void;
+  const get = vi.fn<() => number>(() => 7);
+  const release = vi.fn<() => void>();
+  const local = bridge(
+    {
+      defer(cleanup) {
+        close = cleanup;
+        return {
+          async [Symbol.asyncDispose]() {
+            await cleanup();
+          },
+        };
+      },
+    },
+    {
+      get,
+      subscribe(listener) {
+        notify = listener;
+        return { [Symbol.dispose]: release };
+      },
+    },
+  );
+  const listener = vi.fn<() => void>();
+  expect(() => computed(() => local.subscribe(listener)).get()).toThrow("cannot subscribe");
+  expect(() => computed(() => notify()).get()).toThrow("cannot refresh a bridge");
+  expect(() => computed(() => close()).get()).toThrow("cannot dispose a bridge");
+  expect(get).toHaveBeenCalledOnce();
+  expect(release).not.toHaveBeenCalled();
+  expect(local.get()).toBe(7);
+  close();
+  expect(release).toHaveBeenCalledOnce();
+  expect(listener).not.toHaveBeenCalled();
+});

@@ -33,6 +33,8 @@ console.log(count.get()); // 2
 
 Subscribers in a round see the same committed signal values. Their writes commit together after the round. If the first subscriber writes 2 on seeing 1, both subscribers see 1 and then 2. Feedback writes must converge. A throwing batch callback still commits its writes. Delivery continues past subscriber failures, then throws the failure or an ordered `AggregateError` synchronously.
 
+A `computed` calculation can run repeatedly or never run. Keep it pure. Writing signals, subscribing, creating, refreshing or disposing a bridge, and starting an observation during calculation throw a `TypeError`. Subscribe outside the calculation and give the subscription to its owner, or use `observe` to manage resources for each value.
+
 An unobserved `computed` stays lazy. A subscribed one checks its result before delivery and notifies only when its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle. Use events to record individual actions.
 
 ## Bridges

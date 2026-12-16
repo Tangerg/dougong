@@ -22,6 +22,8 @@ Share the read-only signal and keep its writer with the state owner. Reads insid
 
 `Readable<T>` exposes `get()` and `subscribe()`; subscriptions implement standard `Symbol.dispose` and do not replay. `bridge(owner, readable)` adapts another module copy or implementation into the local dependency graph. `observe(owner, readable, observer)` releases the previous child before building the next one; the owner supplies `child`, `defer` and `spawn`, and no framework base class is required.
 
+Keep `computed` pure. Establish subscriptions, bridges and observations outside calculations so the owner can dispose them.
+
 Callbacks passed to `batch`, `computed`, `subscribe` and `observe` must complete synchronously; types and runtime checks both reject asynchronous results. Use `generation.spawn` for asynchronous observer work.
 
 ESM; Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4.

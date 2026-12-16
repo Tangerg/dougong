@@ -36,7 +36,13 @@ let activeCalculation: ComputedNode<unknown> | undefined;
 // Each frame validates cached inputs in read order until the calculation needs to run again.
 const readPath: ComputedNode<unknown>[] = [];
 
+// A calculation may be replayed or abandoned. It has no lifetime to own effects.
+export function assertEffectAllowed(operation: string) {
+  if (activeCalculation) throw new TypeError(`Computed signal calculations cannot ${operation}`);
+}
+
 function captureListener(listener: Listener): Listener {
+  assertEffectAllowed("subscribe");
   assertListener(listener);
   return () => assertSynchronous(listener(), "Signal subscribers must be synchronous");
 }
@@ -54,10 +60,6 @@ export function signal<T>(initialValue: T): readonly [source: Signal<T>, set: (v
 export function computed<T>(calculate: () => SynchronousResult<T>): Signal<T> {
   if (typeof calculate !== "function") throw new TypeError("computed() expects a function");
   return new ComputedNode(calculate).view;
-}
-
-export function assertWritable() {
-  if (activeCalculation) throw new TypeError("Computed signal calculations cannot write signals");
 }
 
 const noWrite = Symbol();
@@ -86,7 +88,7 @@ export class SignalNode<T> implements ReactiveNode {
   }
 
   set(value: T) {
-    assertWritable();
+    assertEffectAllowed("write signals");
     if (observers.batching) {
       if (this.#staged === noWrite) observers.stage(this);
       this.#staged = value;

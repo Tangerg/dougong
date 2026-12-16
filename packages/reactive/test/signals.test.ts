@@ -892,3 +892,28 @@ it.each(["batch", "computed", "subscriber"] as const)(
     subscription?.[Symbol.dispose]();
   },
 );
+
+it.each(["source", "computed"] as const)(
+  "prevents a calculation from accumulating %s subscriptions across reevaluations",
+  (kind) => {
+    const [revision, setRevision] = signal(0);
+    const [source, setSource] = signal(0);
+    const view = kind === "source" ? source : computed(() => source.get());
+    const listener = vi.fn<() => void>();
+    const derived = computed(() => {
+      if (revision.get() < 2) view.subscribe(listener);
+      return view.get();
+    });
+    expect(() => derived.get()).toThrow("cannot subscribe");
+    setRevision(1);
+    expect(() => derived.get()).toThrow("cannot subscribe");
+    setRevision(2);
+    expect(derived.get()).toBe(0);
+    setSource(1);
+    expect(derived.get()).toBe(1);
+    expect(listener).not.toHaveBeenCalled();
+    using _subscription = view.subscribe(listener);
+    setSource(2);
+    expect(listener).toHaveBeenCalledOnce();
+  },
+);

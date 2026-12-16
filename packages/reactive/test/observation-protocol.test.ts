@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { observe, signal, type ObservationOwner, type Readable } from "../src";
+import { computed, observe, signal, type ObservationOwner, type Readable } from "../src";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -687,4 +687,19 @@ it("keeps a terminal observation handle without retaining the external registrat
   await handle[Symbol.asyncDispose]();
   await expectCollected({ registration: reference });
   await handle[Symbol.asyncDispose]();
+});
+
+it("rejects observation in a calculation before capturing any owner or readable methods", () => {
+  const owner = manualOwner(manualLifetime(() => {}));
+  const source = new ControlledReadable(1);
+  const defer = vi.spyOn(owner, "defer");
+  const read = vi.spyOn(source, "get");
+  const subscribe = vi.spyOn(source, "subscribe");
+  const observer = vi.fn<() => void>();
+  const derived = computed(() => observe(owner, source, observer));
+  expect(() => derived.get()).toThrow("cannot start an observation");
+  expect(defer).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(observer).not.toHaveBeenCalled();
 });

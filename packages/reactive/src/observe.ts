@@ -1,5 +1,6 @@
 import { onAbort } from "./abort.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
+import { assertEffectAllowed } from "./signals.js";
 import { asyncDisposerOf } from "./protocol.js";
 import { asyncDisposeSymbol } from "./disposal-runtime.js";
 import {
@@ -259,6 +260,7 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
   source: Readable<T>,
   observer: Observer<T, Child, Result>,
 ): AsyncDisposable {
+  assertEffectAllowed("start an observation");
   const readable = captureReadable(source, "observe()");
   if (typeof observer !== "function") throw new TypeError("Observer must be a function");
   const defer = owner?.defer;
