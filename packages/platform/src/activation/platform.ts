@@ -48,7 +48,7 @@ import { recordActivationFailure } from "./activation-failure.js";
 import { authorizeArtifact } from "./authorization.js";
 import type { Loader } from "../loaders/loader.js";
 import { HostObservation } from "./host-observation.js";
-import { ActivationOperation } from "./operation.js";
+import { type ActivationOperation, PendingActivations } from "./operation.js";
 import {
   ActivationPlan,
   type ActivationOptions,
@@ -151,7 +151,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #members: ReadonlyArray<Registration<Reference>> | undefined;
   readonly #handles = new WeakMap<Registration<Reference>, RegistrationRecord<Reference>>();
   readonly #queue = new SerialQueue();
-  readonly #operations = new Set<ActivationOperation<Reference>>();
+  readonly #operations = new PendingActivations<Reference>();
   readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
@@ -159,13 +159,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const command = this.#executing;
       if (command?.kind === "disposal") return "removing";
       // The command actually driving Core takes precedence over requests still preparing.
-      const executing = command?.operation.statusFor(selection);
-      if (executing) return executing;
-      for (const operation of this.#operations) {
-        const status = operation.statusFor(selection);
-        if (status) return status;
-      }
-      return undefined;
+      return command?.operation.statusFor(selection) ?? this.#operations.statusFor(selection);
     },
   };
   readonly #hostObservation: HostObservation;
@@ -231,7 +225,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return registration.facade;
       });
       if (retired.length || this.#registrations.size !== previousSize)
-        this.#publishBeforeCancellation(() => this.#supersede(retired));
+        this.#publishBeforeCancellation(() => this.#operations.supersede(retired));
       return Object.freeze(selected) as {
         readonly [Index in keyof typeof artifacts]: Registration<Reference>;
       };
@@ -295,9 +289,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (command?.kind === "disposal" || command?.operation.handedOff)
       return Promise.reject(this.#busy());
     if (state.phase === "disposing") return state.completion;
-    const completion: Promise<void> = Promise.all(
-      Array.from(this.#operations, (operation) => operation.settled),
-    ).then(() => this.#execute(disposalCommand, () => this.#release(completion)));
+    const completion: Promise<void> = this.#operations
+      .join()
+      .then(() => this.#execute(disposalCommand, () => this.#release(completion)));
     this.#session.state = { phase: "disposing", ports: state.ports, completion };
     this.#publishBeforeCancellation(() => state.cancellation.abort(freezeAbortReason()));
     return completion;
@@ -319,8 +313,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#publish();
       throw failure;
     }
-    const operation = new ActivationOperation(plan, session.cancellation.signal, signal);
-    this.#operations.add(operation);
+    const operation = this.#operations.start(plan, session.cancellation.signal, signal);
     try {
       // Disposal must own the operation before a notification can reenter it.
       this.#publish();
@@ -333,8 +326,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #finishActivation(operation: ActivationOperation<Reference>) {
-    this.#operations.delete(operation);
-    operation.finish();
+    this.#operations.finish(operation);
     this.#publish();
   }
 
@@ -452,7 +444,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     for (const selection of plan.selections) selection.error = undefined;
     if (plan.removals.size) {
       this.#commitRemovals(plan.removals);
-      this.#publishBeforeCancellation(() => this.#supersede(plan.removals));
+      this.#publishBeforeCancellation(() => this.#operations.supersede(plan.removals));
     }
   }
 
@@ -462,11 +454,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#members = undefined;
       registration.remove();
     }
-  }
-
-  #supersede(selections: Iterable<Selection<Reference>>) {
-    for (const selection of selections)
-      for (const operation of this.#operations) operation.supersede(selection);
   }
 
   #publishBeforeCancellation(cancel: () => void) {

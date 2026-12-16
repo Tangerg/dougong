@@ -4,14 +4,15 @@ import type { ActivationPlan } from "./plan.js";
 import { PlatformError } from "../errors/platform-error.js";
 import { selectionSupersededCode } from "../errors/error-codes.js";
 
+export type { ActivationOperation };
+
 // Supersession cancels through the operation's own controller. Composing one signal per Selection
 // would make every cancellation check cost O(selections) in the runtime's AbortSignal.any.
-export class ActivationOperation<Reference> {
+class ActivationOperation<Reference> {
   readonly signal: AbortSignal;
   readonly #superseded = new AbortController();
   readonly #caller: AbortSignal | undefined;
   #handedOff = false;
-  readonly #completion = Promise.withResolvers<void>();
   readonly plan: ActivationPlan<Reference>;
 
   constructor(
@@ -29,9 +30,6 @@ export class ActivationOperation<Reference> {
   get handedOff() {
     return this.#handedOff;
   }
-  get settled() {
-    return this.#completion.promise;
-  }
 
   handoff() {
     this.signal.throwIfAborted();
@@ -47,7 +45,7 @@ export class ActivationOperation<Reference> {
   }
 
   supersede(selection: Selection<Reference>) {
-    if (this.#superseded.signal.aborted || !this.statusFor(selection)) return;
+    if (this.#superseded.signal.aborted) return;
     this.#superseded.abort(
       freezeAbortReason(
         new PlatformError(
@@ -58,7 +56,53 @@ export class ActivationOperation<Reference> {
     );
   }
 
-  finish() {
-    this.#completion.resolve();
+  *affected() {
+    yield* this.plan.selections;
+    yield* this.plan.removals;
+  }
+}
+
+// Admission order determines the visible request until a command takes over Core.
+// Both diagnostics and supersession need the operations that captured this exact Selection.
+export class PendingActivations<Reference> {
+  readonly #completions = new Map<ActivationOperation<Reference>, PromiseWithResolvers<void>>();
+  readonly #bySelection = new Map<Selection<Reference>, Set<ActivationOperation<Reference>>>();
+
+  start(plan: ActivationPlan<Reference>, session: AbortSignal, caller: AbortSignal | undefined) {
+    const operation = new ActivationOperation(plan, session, caller);
+    this.#completions.set(operation, Promise.withResolvers<void>());
+    for (const selection of operation.affected()) {
+      const pending = this.#bySelection.get(selection);
+      if (pending) pending.add(operation);
+      else this.#bySelection.set(selection, new Set([operation]));
+    }
+    return operation;
+  }
+
+  finish(operation: ActivationOperation<Reference>) {
+    for (const selection of operation.affected()) {
+      const pending = this.#bySelection.get(selection)!;
+      pending.delete(operation);
+      if (!pending.size) this.#bySelection.delete(selection);
+    }
+    const completion = this.#completions.get(operation)!;
+    this.#completions.delete(operation);
+    completion.resolve();
+  }
+
+  join() {
+    return Promise.all(Array.from(this.#completions.values(), ({ promise }) => promise));
+  }
+
+  statusFor(selection: Selection<Reference>) {
+    const first = this.#bySelection.get(selection)?.values().next().value;
+    return first?.statusFor(selection);
+  }
+
+  supersede(selections: Iterable<Selection<Reference>>) {
+    for (const selection of selections) {
+      const pending = this.#bySelection.get(selection);
+      if (pending) for (const operation of pending) operation.supersede(selection);
+    }
   }
 }

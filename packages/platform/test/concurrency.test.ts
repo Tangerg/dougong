@@ -239,6 +239,47 @@ describe("selection and activation races", () => {
     expect(setup).not.toHaveBeenCalled();
   });
 
+  it("reveals the next request on cancellation and supersedes it with its exact selection", async () => {
+    const loading = Promise.withResolvers<void>();
+    const removing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await using platform = createPlatform({
+      id: "overlapping",
+      host: createHost(),
+      apiVersion: "1.0.0",
+      async load(name: string) {
+        if (name === "first") loading.resolve();
+        else removing.resolve();
+        await release.promise;
+        return emptyPlugin(name);
+      },
+    });
+    const first = await select(platform, "first", "first");
+    const second = await select(platform, "second", "second");
+    const controller = new AbortController();
+    const activate = platform
+      .activate([first], { signal: controller.signal })
+      .catch((error: unknown) => error);
+    await loading.promise;
+    const replace = platform
+      .activate([second], { remove: [first] })
+      .catch((error: unknown) => error);
+    try {
+      await removing.promise;
+      expect(first.snapshot?.status).toBe("activating");
+      controller.abort("withdrawn");
+      expect(await activate).toBe("withdrawn");
+      expect(first.snapshot?.status).toBe("removing");
+      expect(platform.diagnostics.get().registrations.first).toBe(first.snapshot);
+      await platform.select([add(platform, "first", "first", "2.0.0")]);
+      expect(await replace).toMatchObject({ code: "SELECTION_SUPERSEDED" });
+      expect(first.snapshot?.status).toBe("selected");
+      expect(second.snapshot?.status).toBe("selected");
+    } finally {
+      release.resolve();
+    }
+  });
+
   it("cancels before admission if a loading observer disposes the Platform", async () => {
     const authorize = vi.fn<() => void>();
     const load = vi.fn<() => void>();
