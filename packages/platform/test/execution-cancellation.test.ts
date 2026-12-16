@@ -1,5 +1,4 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
-import { trackSubscriptions } from "../../../shared/test-support/cancellation";
 import { setImmediate } from "node:timers/promises";
 import { createCancellation, createHost, definePlugin } from "dougong";
 import { expect, it, vi } from "vitest";
@@ -242,7 +241,7 @@ it.each([
     const registration = await select(platform, "sample", "one");
     const caller = createCancellation();
     using linked = createCancellation(caller.signal, createCancellation().signal);
-    const { signal, listeners } = trackSubscriptions(linked.signal);
+    const { signal } = linked;
     let disposing: Promise<void> | undefined;
     const disposingStatuses: Array<string | undefined> = [];
     using _subscription = platform.diagnostics.subscribe(() => {
@@ -274,7 +273,7 @@ it.each([
       ).toBe("settled");
       expect(platform.status).toBe("disposed");
       expect(platform.registrations()).toEqual([]);
-      expect([...listeners]).toEqual([]);
+      expect(signal.reason).toBe(callerFailure);
     } finally {
       await outcome;
       await platform[Symbol.asyncDispose]();

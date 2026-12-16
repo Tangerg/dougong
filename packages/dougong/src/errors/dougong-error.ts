@@ -1,4 +1,4 @@
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import type { CancellationSignal } from "../primitives/cancellation.js";
 import { DiagnosticData } from "./diagnostic-data.js";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";

@@ -141,6 +141,8 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 `createCancellation(...parents)` 创建冻结的 `CancellationSource`。所有者保留 `abort(reason?)`，只向操作传递只读的 `signal`（`CancellationSignal`）。首次取消生效，创建时已经取消的父信号也参与这一规则。省略原因或传入 `undefined` 时，库创建名为 `AbortError` 的冻结 `Error`。取消会解除全部父订阅。工作正常完成时释放取消源即可断开父订阅，操作本身不会因此取消。
 
+组合信号时使用同一份 Core 创建的信号。所有可达信号都先收到同一原因，再开始通知监听器。即使多条路径通向同一信号，回调中取消另一个父信号也不会改写结果。独立的 Reactive 包只依赖只读观察协议。
+
 `signal.aborted` 和 `signal.reason` 来自同一次取消。`signal.throwIfAborted()` 抛出原始原因。`signal.onAbort(listener)` 返回 `Disposable`，同步传递一次原因。已取消时注册会立即调用，异常直接传给注册方。分发期间，单个监听器抛错不会阻断其他监听器或清理流程，异常由独立的拒绝态 Promise 报告。监听器必须同步完成。参见[原生 I/O](../guide/lifetime.md#native-io)。
 
 `DougongError` 与错误码见[错误码](./errors.md)。`ErrorDetails` 给出 outcome、phase、stateRevision，以及可选的安装、契约、依赖路径和影响范围。`isError(value)` 识别包括其他 Realm 在内的原生 Error。

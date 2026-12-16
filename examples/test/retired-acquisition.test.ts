@@ -1,4 +1,3 @@
-import { trackSubscriptions } from "../../shared/test-support/cancellation";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createHost, type LifetimeContext } from "dougong";
@@ -58,8 +57,9 @@ describe("resource acquisition with explicit waiter retirement", () => {
       const start = vi.fn<() => Promise<object>>(() => Promise.resolve({}));
       const dispose = vi.fn<(value: object) => void>();
       const submittedSignal = generation.signal;
-      const { signal, listeners } = trackSubscriptions(submittedSignal);
-      const result = acquireForLifetime({ ...generation, signal }, submission, start, dispose);
+      const observed = vi.fn<(reason: unknown) => void>();
+      submittedSignal.onAbort(observed);
+      const result = acquireForLifetime(generation, submission, start, dispose);
       if (timing === "synchronously") retire();
       if (timing === "later microtask") queueMicrotask(retire);
 
@@ -73,7 +73,7 @@ describe("resource acquisition with explicit waiter retirement", () => {
       expect(start).not.toHaveBeenCalled();
       expect(dispose).not.toHaveBeenCalled();
       expect(report).not.toHaveBeenCalled();
-      expect(listeners.size).toBe(0);
+      expect(observed).toHaveBeenCalledExactlyOnceWith(submittedSignal.reason);
       expect(generation.signal.aborted).toBe(true);
     },
   );

@@ -1,5 +1,5 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import type { CancellationSignal } from "../primitives/cancellation.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { HostOptions } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";

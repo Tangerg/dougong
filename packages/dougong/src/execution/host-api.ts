@@ -1,5 +1,5 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import type { CancellationSignal } from "../primitives/cancellation.js";
 import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { InstanceMetadata } from "../composition/plugin.js";
 import type { Logger } from "../observation/logger.js";

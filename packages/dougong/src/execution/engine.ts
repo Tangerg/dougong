@@ -1,6 +1,9 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
-import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import {
+  createCancellation,
+  type CancellationSignal,
+  type CancellationSource,
+} from "../primitives/cancellation.js";
 import {
   DougongError,
   isCancellationReason,

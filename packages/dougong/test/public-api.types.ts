@@ -1007,6 +1007,14 @@ function verifySnapshotThenableCallbacks(
 }
 void verifySnapshotThenableCallbacks;
 
+expectTypeOf<
+  ReturnType<typeof core.createCancellation>["signal"]
+>().toEqualTypeOf<CancellationSignal>();
+expectTypeOf<AbortSignal>().not.toExtend<CancellationSignal>();
+expectTypeOf<
+  Pick<CancellationSignal, keyof CancellationSignal>
+>().not.toExtend<CancellationSignal>();
+
 function verifySynchronousAbortCallbacks(
   signal: CancellationSignal,
   synchronous: () => void,

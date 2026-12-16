@@ -1,6 +1,9 @@
 import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
-import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import {
+  createCancellation,
+  type CancellationSignal,
+  type CancellationSource,
+} from "../primitives/cancellation.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
 import { assertTrimmedText } from "../primitives/text.js";

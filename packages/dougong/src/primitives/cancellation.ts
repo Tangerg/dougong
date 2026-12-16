@@ -1,8 +1,8 @@
-import { reportUnhandledError } from "./unhandled-error.js";
 import { freezeAbortReason } from "./abort-reason.js";
 import { assertSynchronous } from "./async-result.js";
-import type { CancellationSignal } from "./cancellation-signal.js";
+import type { CancellationSignal as SignalProtocol } from "./cancellation-signal.js";
 import { disposeSymbol } from "./disposal-runtime.js";
+import { reportUnhandledError } from "./unhandled-error.js";
 
 export interface CancellationSource extends Disposable {
   readonly signal: CancellationSignal;
@@ -17,15 +17,15 @@ function notify(listener: Listener, reason: unknown) {
 
 // A retained subscription holds its source only until delivery or explicit disposal.
 class Subscription {
-  #binding: { owner: Cancellation; listener: Listener } | undefined;
+  #binding: { listener: Listener; remove: (entry: Subscription) => void } | undefined;
 
-  constructor(owner: Cancellation, listener: Listener) {
-    this.#binding = { owner, listener };
+  constructor(listener: Listener, remove: (entry: Subscription) => void) {
+    this.#binding = { listener, remove };
   }
 
   readonly handle = Object.freeze({
     [disposeSymbol]: () => {
-      this.#binding?.owner.remove(this);
+      this.#binding?.remove(this);
       this.#binding = undefined;
     },
   });
@@ -37,85 +37,93 @@ class Subscription {
   }
 }
 
-class Cancellation {
-  #state: Set<Subscription> | { reason: unknown } = new Set();
-  #links: Disposable[] | undefined;
-  readonly signal: CancellationSignal;
+class CancellationSignal implements SignalProtocol {
+  #state: Set<Subscription | CancellationSignal> | { reason: unknown } = new Set();
+  #parents: readonly CancellationSignal[] | undefined;
 
-  constructor() {
-    const owner = this;
-    this.signal = Object.freeze({
-      get aborted() {
-        return !(owner.#state instanceof Set);
-      },
-      get reason() {
-        return owner.#state instanceof Set ? undefined : owner.#state.reason;
-      },
-      throwIfAborted() {
-        if (!(owner.#state instanceof Set)) throw owner.#state.reason;
-      },
-      onAbort(listener: Listener) {
-        if (typeof listener !== "function")
-          throw new TypeError("Abort listener must be a function");
-        if (!(owner.#state instanceof Set)) {
-          notify(listener, owner.#state.reason);
-          return Object.freeze({ [disposeSymbol]() {} });
-        }
-        const subscription = new Subscription(owner, listener);
-        owner.#state.add(subscription);
-        return subscription.handle;
-      },
-    } satisfies CancellationSignal);
+  private constructor() {
+    Object.freeze(this);
   }
 
-  remove(subscription: Subscription) {
-    if (this.#state instanceof Set) this.#state.delete(subscription);
+  static create(...parents: readonly CancellationSignal[]): CancellationSource {
+    const signal = new CancellationSignal();
+    for (const parent of parents) {
+      if (!(#state in parent)) throw new TypeError("Expected a Dougong cancellation signal");
+    }
+    const cancelled = parents.find((parent) => parent.aborted);
+    if (cancelled) signal.#state = cancelled.#state;
+    else if (parents.length) {
+      signal.#parents = parents;
+      for (const parent of parents) {
+        if (parent.#state instanceof Set) parent.#state.add(signal);
+      }
+    }
+    return Object.freeze({
+      signal,
+      abort: (reason?: unknown) => signal.#abort(reason),
+      [disposeSymbol]: () => signal.#disconnect(),
+    } satisfies CancellationSource);
   }
 
-  link(parent: CancellationSignal) {
-    const link = parent.onAbort(this.abort);
-    if (this.signal.aborted) link[disposeSymbol]();
-    else (this.#links ??= []).push(link);
+  get aborted() {
+    return !(this.#state instanceof Set);
   }
 
-  readonly disconnect = () => {
-    const links = this.#links;
-    this.#links = undefined;
-    if (links) for (const link of links) link[disposeSymbol]();
+  get reason() {
+    return this.#state instanceof Set ? undefined : this.#state.reason;
+  }
+
+  readonly throwIfAborted = () => {
+    if (!(this.#state instanceof Set)) throw this.#state.reason;
   };
 
-  readonly abort = (reason?: unknown) => {
-    const pending = this.#state;
-    if (!(pending instanceof Set)) return;
-    if (reason === undefined) reason = freezeAbortReason();
-    this.#state = { reason };
-    this.disconnect();
-    for (const subscription of pending) {
+  readonly onAbort: SignalProtocol["onAbort"] = (listener: Listener) => {
+    if (typeof listener !== "function") throw new TypeError("Abort listener must be a function");
+    if (!(this.#state instanceof Set)) {
+      notify(listener, this.#state.reason);
+      return Object.freeze({ [disposeSymbol]() {} });
+    }
+    const subscription = new Subscription(listener, this.#remove);
+    this.#state.add(subscription);
+    return subscription.handle;
+  };
+
+  readonly #remove = (entry: Subscription | CancellationSignal) => {
+    if (this.#state instanceof Set) this.#state.delete(entry);
+  };
+
+  #disconnect() {
+    if (!this.#parents) return;
+    for (const parent of this.#parents) parent.#remove(this);
+    this.#parents = undefined;
+  }
+
+  #abort(reason: unknown) {
+    if (this.aborted) return;
+    const cancelled = { reason: reason === undefined ? freezeAbortReason() : reason };
+    // Publish the whole reachable graph before any observer can cancel a competing parent.
+    const pending: CancellationSignal[] = [this];
+    const listeners: Subscription[] = [];
+    for (const signal of pending) {
+      const entries = signal.#state;
+      if (!(entries instanceof Set)) continue;
+      signal.#state = cancelled;
+      signal.#disconnect();
+      for (const entry of entries) {
+        if (entry instanceof Subscription) listeners.push(entry);
+        else pending.push(entry);
+      }
+    }
+    for (const subscription of listeners) {
       try {
-        subscription.deliver(reason);
+        subscription.deliver(cancelled.reason);
       } catch (error) {
-        // Listener failures must surface independently without interrupting teardown.
         reportUnhandledError(error);
       }
     }
-  };
+  }
 }
 
-// Disposal ends propagation from the parents without cancelling already completed work.
-export function createCancellation(...parents: readonly CancellationSignal[]): CancellationSource {
-  const owner = new Cancellation();
-  try {
-    for (const parent of parents) {
-      owner.link(parent);
-      if (owner.signal.aborted) break;
-    }
-  } catch (error) {
-    owner.disconnect();
-    throw error;
-  }
-  return Object.freeze({
-    signal: owner.signal,
-    abort: owner.abort,
-    [disposeSymbol]: owner.disconnect,
-  } satisfies CancellationSource);
-}
+Object.freeze(CancellationSignal.prototype);
+export type { CancellationSignal };
+export const createCancellation = CancellationSignal.create;

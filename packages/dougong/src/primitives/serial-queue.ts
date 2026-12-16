@@ -1,5 +1,5 @@
 import { disposeSymbol } from "./disposal-runtime.js";
-import type { CancellationSignal } from "./cancellation-signal.js";
+import type { CancellationSignal } from "./cancellation.js";
 import { onPromiseSettlement } from "./async-result.js";
 
 export class SerialQueue {

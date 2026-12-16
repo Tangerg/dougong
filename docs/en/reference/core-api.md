@@ -141,6 +141,8 @@ Plugin logs have no output unless you supply a synchronous `log`. Route backgrou
 
 `createCancellation(...parents)` returns a frozen `CancellationSource`. Keep `abort(reason?)` with the owner and pass its read-only `signal` (`CancellationSignal`) to the operation. The first request wins, including a parent already cancelled at creation. An omitted or undefined reason creates a frozen `Error` named `AbortError`. Cancellation detaches all parents. Dispose the source to end propagation on normal completion without cancelling the work.
 
+Composition accepts signals issued by the same Core. Every linked signal receives the reason before the first listener runs. A listener that cancels another parent cannot replace that reason, even when several paths lead to the same signal. The independent Reactive package needs only the read-only observation protocol.
+
 `signal.aborted` and `signal.reason` reflect the same request. `signal.throwIfAborted()` throws that reason. `signal.onAbort(listener)` returns a `Disposable` and calls the listener synchronously once with the reason. Late registration runs immediately and propagates exceptions to the caller. During dispatch, one failing listener cannot block others or interrupt cleanup. Its failure surfaces as a separate rejected Promise. Listeners must finish synchronously. See [native I/O](../guide/lifetime.md#native-io).
 
 [Error codes](./errors.md) covers `DougongError` and its codes. `ErrorDetails` reports the outcome, phase and stateRevision, plus optional installations, contracts, dependency path and impact. `isError(value)` recognizes native Errors, including those from other realms.

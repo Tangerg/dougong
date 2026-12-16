@@ -1,7 +1,10 @@
 import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
 import { disposeSymbol } from "../primitives/disposal-runtime.js";
-import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import {
+  createCancellation,
+  type CancellationSignal,
+  type CancellationSource,
+} from "../primitives/cancellation.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 

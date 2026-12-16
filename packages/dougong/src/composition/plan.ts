@@ -1,5 +1,4 @@
-import { createCancellation } from "../primitives/cancellation.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import { createCancellation, type CancellationSignal } from "../primitives/cancellation.js";
 import { DougongError } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import type { BindingReport, InstallationSet, InstallationLayers } from "./installation-graph.js";

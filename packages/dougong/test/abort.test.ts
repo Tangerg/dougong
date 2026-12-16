@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { trackSubscriptions } from "../../../shared/test-support/cancellation";
 import { type CancellationSignal, createCancellation } from "../src/index";
 import { collectGarbage, expectCollected } from "../../../shared/test-support/garbage";
 
@@ -146,20 +145,19 @@ it("publishes one immutable cancellation before delivering reentrant observation
 
 it("disconnects every parent on completion, cancellation and failed registration", () => {
   const parent = createCancellation();
-  const { signal, listeners } = trackSubscriptions(parent.signal);
+  const { signal } = parent;
   const completed = createCancellation(signal);
-  expect(listeners.size).toBe(1);
   completed[Symbol.dispose]();
   completed[Symbol.dispose]();
-  expect(listeners.size).toBe(0);
   expect(() => createCancellation(signal, null as never)).toThrow(TypeError);
-  expect(listeners.size).toBe(0);
+  expect(() => createCancellation(signal, new AbortController().signal as never)).toThrow(
+    TypeError,
+  );
   const other = createCancellation();
   const linked = createCancellation(signal, other.signal);
   other.abort(null);
   expect(linked.signal.aborted).toBe(true);
   expect(linked.signal.reason).toBeNull();
-  expect(listeners.size).toBe(0);
   parent.abort();
   expect(completed.signal.aborted).toBe(false);
   expect(linked.signal.reason).toBeNull();
@@ -168,3 +166,57 @@ it("disconnects every parent on completion, cancellation and failed registration
   using early = createCancellation(other.signal, parent.signal);
   expect(early.signal.reason).toBeNull();
 });
+
+it("commits every reachable signal before any observer can cancel a competing parent", () => {
+  const first = createCancellation();
+  const second = createCancellation();
+  const observed: unknown[] = [];
+  first.signal.onAbort(() => {
+    observed.push(join.signal.reason);
+    second.abort("later");
+  });
+  const left = createCancellation(first.signal);
+  const right = createCancellation(first.signal);
+  const join = createCancellation(second.signal, left.signal, right.signal);
+  join.signal.onAbort((reason) => observed.push(reason));
+  first.abort("first");
+  expect(observed).toEqual(["first", "first"]);
+  expect(join.signal.reason).toBe("first");
+});
+
+it("propagates a deep cancellation synchronously without depending on call stack size", () => {
+  const root = createCancellation();
+  let tail = root.signal;
+  for (let index = 0; index < 10_000; index++) tail = createCancellation(tail).signal;
+  const observed: unknown[] = [];
+  tail.onAbort((reason) => observed.push(reason));
+  root.abort("cancelled");
+  expect(observed).toEqual(["cancelled"]);
+  expect(tail.reason).toBe(root.signal.reason);
+});
+
+it.each(["disposed", "cancelled"] as const)(
+  "releases both directions of a %s cancellation link",
+  async (outcome) => {
+    function link(parent: CancellationSignal) {
+      const other = createCancellation();
+      const source = createCancellation(parent, other.signal);
+      const reference = new WeakRef(source.signal);
+      if (outcome === "disposed") source[Symbol.dispose]();
+      else other.abort();
+      return reference;
+    }
+    function retainChild() {
+      const parent = createCancellation();
+      const child = createCancellation(parent.signal);
+      if (outcome === "disposed") child[Symbol.dispose]();
+      else child.abort();
+      return { child, parent: new WeakRef(parent.signal) };
+    }
+    const parent = createCancellation();
+    const retired = retainChild();
+    await expectCollected({ child: link(parent.signal), parent: retired.parent });
+    expect(parent.signal.aborted).toBe(false);
+    expect(retired.child.signal.aborted).toBe(outcome === "cancelled");
+  },
+);

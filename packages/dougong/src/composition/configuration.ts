@@ -1,4 +1,4 @@
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import type { CancellationSignal } from "../primitives/cancellation.js";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";

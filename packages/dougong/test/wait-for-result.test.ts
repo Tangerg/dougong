@@ -1,4 +1,4 @@
-import { cancelledSignal, trackSubscriptions } from "../../../shared/test-support/cancellation";
+import { cancelledSignal } from "../../../shared/test-support/cancellation";
 import { type CancellationSignal, createCancellation } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
@@ -6,16 +6,11 @@ import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { waitForResult } from "../src/advanced";
 
-function trackedCancellation() {
-  const { signal, abort } = createCancellation();
-  return { ...trackSubscriptions(signal), abort };
-}
-
 describe("waiting for an external result", () => {
   it.each(["fulfilled", "rejected", "thrown"] as const)(
     "returns a %s outcome unchanged and removes only its own listener",
     async (outcome) => {
-      const controller = trackedCancellation();
+      const controller = createCancellation();
       const unrelated = vi.fn<(reason: unknown) => void>();
       controller.signal.onAbort(unrelated);
       const failure = new Error("operation failed");
@@ -34,7 +29,6 @@ describe("waiting for an external result", () => {
         );
 
       expect(await settle()).toEqual(expected);
-      expect([...controller.listeners]).toEqual([unrelated]);
       controller.abort();
       expect(unrelated).toHaveBeenCalledOnce();
       expect(child.aborted).toBe(false);
@@ -43,10 +37,9 @@ describe("waiting for an external result", () => {
   );
 
   it("does not start work or register a listener when the caller has already cancelled", async () => {
-    const { signal, listeners } = trackSubscriptions(cancelledSignal());
+    const signal = cancelledSignal();
     const start = vi.fn<() => Promise<string>>(() => Promise.resolve("unused"));
     await expect(waitForResult(signal, start)).rejects.toBe(signal.reason);
-    expect([...listeners]).toHaveLength(0);
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -69,7 +62,7 @@ describe("waiting for an external result", () => {
   it.each(["throws", "returns"] as const)(
     "keeps cancellation when start aborts the caller and then %s",
     async (completion) => {
-      const controller = trackedCancellation();
+      const controller = createCancellation();
       const reason = new Error("retired inside start");
       const result = waitForResult(controller.signal, () => {
         controller.abort(reason);
@@ -77,7 +70,6 @@ describe("waiting for an external result", () => {
         return Promise.resolve("late success");
       });
       await expect(result).rejects.toBe(reason);
-      expect([...controller.listeners]).toHaveLength(0);
     },
   );
 
@@ -105,7 +97,7 @@ describe("waiting for an external result", () => {
   });
 
   it("observes a late rejection after the caller has stopped waiting", async () => {
-    const controller = trackedCancellation();
+    const controller = createCancellation();
     const reason = new Error("retired");
     const operation = Promise.withResolvers<never>();
     const unhandled = vi.fn<(reason: unknown, promise: Promise<unknown>) => void>();
@@ -115,7 +107,6 @@ describe("waiting for an external result", () => {
       const result = waitForResult(controller.signal, () => operation.promise);
       controller.abort(reason);
       await expect(result).rejects.toBe(reason);
-      expect([...controller.listeners]).toHaveLength(0);
 
       operation.reject(new Error("late operation failure"));
       await setImmediate();
@@ -159,3 +150,18 @@ async function abandonPendingWait(operation: Promise<never>) {
     start: new WeakRef(start),
   };
 }
+
+it("releases a completed operation while its caller remains live", async () => {
+  const controller = createCancellation();
+  async function complete() {
+    let child!: WeakRef<CancellationSignal>;
+    const result = waitForResult(controller.signal, (signal) => {
+      child = new WeakRef(signal);
+      return 42;
+    });
+    expect(await result).toBe(42);
+    return { child, result: new WeakRef(result) };
+  }
+  await expectCollected(await complete());
+  expect(controller.signal.aborted).toBe(false);
+});

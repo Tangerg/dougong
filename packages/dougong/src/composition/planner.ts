@@ -1,4 +1,4 @@
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import type { CancellationSignal } from "../primitives/cancellation.js";
 import { DougongError } from "../errors/dougong-error.js";
 import { InstallationGraph, type InstallationSet } from "./installation-graph.js";
 import { resolvePluginConfiguration } from "./configuration.js";

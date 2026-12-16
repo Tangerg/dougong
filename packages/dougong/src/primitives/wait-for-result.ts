@@ -1,6 +1,9 @@
 import { disposeSymbol } from "./disposal-runtime.js";
-import { type CancellationSource, createCancellation } from "./cancellation.js";
-import type { CancellationSignal } from "./cancellation-signal.js";
+import {
+  createCancellation,
+  type CancellationSignal,
+  type CancellationSource,
+} from "./cancellation.js";
 import { onPromiseSettlement } from "./async-result.js";
 
 // The caller owns the reason. External work receives only its own cancellation signal.

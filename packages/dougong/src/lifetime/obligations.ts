@@ -1,5 +1,8 @@
-import { type CancellationSource, createCancellation } from "../primitives/cancellation.js";
-import type { CancellationSignal } from "../primitives/cancellation-signal.js";
+import {
+  createCancellation,
+  type CancellationSignal,
+  type CancellationSource,
+} from "../primitives/cancellation.js";
 import { isCancellationReason } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
