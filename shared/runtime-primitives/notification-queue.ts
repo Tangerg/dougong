@@ -99,21 +99,24 @@ export class NotificationQueue<Pending extends Commit = Commit> {
   // already has a turn, and disposal can unlink it without scanning other listeners.
   enqueue(subscription: Subscription) {
     if (subscription.next || this.#last === subscription) return;
-    subscription.previous = this.#last;
-    if (this.#last) this.#last.next = subscription;
-    else this.#first = subscription;
+    if (this.#last) {
+      subscription.previous = this.#last;
+      this.#last.next = subscription;
+    } else this.#first = subscription;
     this.#last = subscription;
   }
 
   remove(subscription: Subscription) {
     const { previous, next } = subscription;
-    if (previous) previous.next = next;
-    else if (this.#first === subscription) this.#first = next;
+    if (previous) {
+      previous.next = next;
+      subscription.previous = undefined;
+    } else if (this.#first === subscription) this.#first = next;
     else return;
-    if (next) next.previous = previous;
-    else this.#last = previous;
-    subscription.previous = undefined;
-    subscription.next = undefined;
+    if (next) {
+      next.previous = previous;
+      subscription.next = undefined;
+    } else this.#last = previous;
   }
 
   flush() {
