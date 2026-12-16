@@ -75,14 +75,35 @@ class Subscribers {
   }
 }
 
+interface PendingChange {
+  commit(): void;
+}
+
 export class NotificationQueue {
   #first: Subscription | undefined;
   #last: Subscription | undefined;
   readonly #label: string;
+  #changes: PendingChange[] | undefined;
   #depth = 0;
 
   constructor(label: string) {
     this.#label = label;
+  }
+
+  get batching() {
+    return this.#depth !== 0;
+  }
+
+  // Each source stages itself once and owns its pending value. Committing can
+  // enqueue listeners but must never execute application code.
+  stage(change: PendingChange) {
+    (this.#changes ??= []).push(change);
+  }
+
+  #commit() {
+    const changes = this.#changes!;
+    this.#changes = undefined;
+    for (const change of changes) change.commit();
   }
 
   subscribers(onEmpty?: () => void) {
@@ -111,24 +132,26 @@ export class NotificationQueue {
   }
 
   flush() {
-    if (this.#depth || !this.#first) return;
+    if (this.batching || !this.#first) return;
     this.#depth++;
-    const errors: unknown[] = [];
+    let errors: unknown[] | undefined;
     try {
-      // A reentrant write can append the current listener behind those still waiting.
+      // A commit can enqueue another round. Finish the current snapshot first,
+      // even if one of its subscribers failed.
       while (this.#first) {
         const subscription = this.#first;
         this.remove(subscription);
         try {
           subscription.notify();
         } catch (error) {
-          errors.push(error);
+          (errors ??= []).push(error);
         }
+        if (!this.#first && this.#changes) this.#commit();
       }
     } finally {
       this.#depth--;
     }
-    if (errors.length) throw combineFailures(errors, `${this.#label} subscribers failed`);
+    if (errors) throw combineFailures(errors, `${this.#label} subscribers failed`);
   }
 
   batch<T>(operation: () => SynchronousResult<T>): T {
@@ -151,6 +174,8 @@ export class NotificationQueue {
 
   #finishBatch() {
     this.#depth--;
+    if (this.batching) return;
+    if (this.#changes) this.#commit();
     this.flush();
   }
 }

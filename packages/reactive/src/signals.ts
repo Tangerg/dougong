@@ -56,11 +56,18 @@ export function computed<T>(calculate: () => SynchronousResult<T>): Signal<T> {
   return new ComputedNode(calculate).view;
 }
 
-class SignalNode<T> implements ReactiveNode {
+export function assertWritable() {
+  if (activeCalculation) throw new TypeError("Computed signal calculations cannot write signals");
+}
+
+const noWrite = Symbol();
+
+export class SignalNode<T> implements ReactiveNode {
   readonly #subscribers = observers.subscribers();
   readonly dependents = new Set<ComputedNode<unknown>>();
   #value: T;
-  #version: number | undefined;
+  #staged: T | typeof noWrite = noWrite;
+  #version = 0;
   readonly view: Signal<T>;
 
   constructor(initialValue: T) {
@@ -74,27 +81,43 @@ class SignalNode<T> implements ReactiveNode {
     });
   }
 
-  // Dependencies compare versions only within one source. Writes before its next
-  // dependency read share one invalidation, even when other signals change in between.
   get version() {
-    return (this.#version ??= writeVersion);
+    return this.#version;
   }
 
   set(value: T) {
-    if (activeCalculation) {
-      throw new TypeError("Computed signal calculations cannot write signals");
+    assertWritable();
+    if (observers.batching) {
+      if (this.#staged === noWrite) observers.stage(this);
+      this.#staged = value;
+      return;
     }
+    this.#publish(value);
+    observers.flush();
+  }
+
+  commit() {
+    const value = this.#staged;
+    this.#staged = noWrite;
+    if (value !== noWrite) this.#publish(value);
+  }
+
+  // A bridge must be readable when returned and inaccessible as soon as its owner exits.
+  reset(value: T) {
+    this.#staged = noWrite;
+    this.#publish(value);
+    observers.flush();
+  }
+
+  #publish(value: T) {
     if (Object.is(this.#value, value)) return;
     this.#value = value;
-    writeVersion++;
+    this.#version = ++writeVersion;
     this.#subscribers.enqueue();
-    const tracked = this.#version !== undefined;
-    this.#version = undefined;
-    if (tracked && this.dependents.size) {
+    if (this.dependents.size) {
       const pending = [...this.dependents];
       for (const node of pending) node.invalidate(pending);
     }
-    observers.flush();
   }
 }
 
@@ -221,13 +244,11 @@ class ComputedNode<T> implements ReactiveNode {
     this.#refresh();
     this.#readResult();
     if (!this.#observed) this.#observeSources(true);
-    // A subscription can join midway through a batch, after a read of an intermediate result.
-    let delivered = this.#result!;
+    let delivered = this.#version;
     return this.#subscribers.subscribe(() => {
       this.#refresh();
-      const next = this.#result!;
-      if (sameOutcome(delivered, next)) return;
-      delivered = next;
+      if (delivered === this.#version) return;
+      delivered = this.#version;
       notify();
     });
   }

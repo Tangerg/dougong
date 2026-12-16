@@ -1,6 +1,6 @@
 # 响应式与观察
 
-`@dougongjs/reactive` 零外部依赖，不依赖 Host。`signal` 返回一个冻结的二元组，包含只读的 `Signal` 和写入函数。状态所有者保留写入函数，直接将信号交给消费者。`computed` 创建惰性的 `Signal`，`batch` 合并通知。`get()` 读取，`subscribe(listener)` 不立即重放，返回标准 Disposable。显式释放时从本包导入 `disposeSymbol` 或 `asyncDisposeSymbol`，它们在缺少原生释放符号的环境中同样可用。
+`@dougongjs/reactive` 零外部依赖，不依赖 Host。`signal` 返回一个冻结的二元组，包含只读的 `Signal` 和写入函数。状态所有者保留写入函数，直接将信号交给消费者。`computed` 创建惰性的 `Signal`，`batch` 合并写入。`get()` 读取，`subscribe(listener)` 不立即重放，返回标准 Disposable。显式释放时从本包导入 `disposeSymbol` 或 `asyncDisposeSymbol`，它们在缺少原生释放符号的环境中同样可用。
 
 ```ts
 import { bridge, computed, observe, signal } from "@dougongjs/reactive";
@@ -19,11 +19,25 @@ setQuery("dougong");
 
 ## 信号
 
-写入后立即可读，在 `batch` 中也一样。可写信号的值变化时会通知订阅者。无人订阅的 `computed` 按需计算。有订阅时，它在投递前核对结果，只有值或抛出的错误按 `Object.is` 比较发生变化时才通知。失败和恢复各算一次变化。计算形成循环时读取抛错，输入解除循环后恢复。
+在批次和订阅回调之外，写入函数会先提交新值，再同步投递通知。`batch` 内的 `get()` 只读上一次提交的值。嵌套批次共享一个提交点。外层回调退出时，每个源只提交最后一次写入，按各源首次写入的顺序处理。最终值与原值按 `Object.is` 相等时，连依赖都不会失效。提交前加入的订阅会收到这次变化。
 
-每个订阅以加入时的结果为起点。假设一个批次内计算值从 0 变为 1 又回到 0，原有订阅不会收到通知，在 1 时加入的订阅会收到最终的 0。如果需要跟踪派生结果相同时的输入变化，请直接订阅输入信号。
+```ts
+const [count, setCount] = signal(0);
+batch(() => {
+  setCount(1);
+  setCount(2);
+  console.log(count.get()); // 0
+});
+console.log(count.get()); // 2
+```
+
+同一轮订阅者看到同一组已提交的信号值。回调里的写入等本轮结束后一起提交。若第一个订阅者在看到 1 时写入 2，两个订阅者都会先看到 1，再看到 2。反馈写入必须能收敛。批次回调抛错时仍提交已经发出的写入。订阅者抛错时会继续投递，最后同步抛出异常或按发生顺序合并的 `AggregateError`。
+
+无人订阅的 `computed` 按需计算。有订阅时，它在投递前核对结果，只有值或抛出的错误按 `Object.is` 比较发生变化时才通知。失败和恢复各算一次变化。计算形成循环时读取抛错，输入解除循环后恢复。需要逐个记录动作时，使用事件。
 
 ## 桥接
+
+桥接先订阅，再读取初值。后续值遵循本地信号的提交规则。所有者退出时立即撤销读取权限并丢弃待提交的值，即使此时仍在批次中。
 
 `Readable<T>` 是 `get()` 加 `subscribe()` 的结构协议。来自另一个 bundle、版本副本或其他实现的源通过 `bridge(owner, source)` 进入本地依赖图，订阅由 `BridgeOwner` 的 `defer` 拥有，没有跨副本的全局状态。所有者退出时，bridge 取消外部订阅、清除保存的值，并给现有订阅一次终止通知；之后调用 `get` 或 `subscribe` 会抛错。源读取失败时本地读取抛出同一错误，下一次成功读取即恢复。
 

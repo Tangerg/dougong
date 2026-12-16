@@ -18,6 +18,8 @@ batch(() => {
 subscription[disposeSymbol]();
 ```
 
+Share the read-only signal and keep its writer with the state owner. Reads inside `batch` and subscriber callbacks see committed values. Writes commit together at the end of the outer batch or delivery round. A throwing batch callback still commits its writes.
+
 `Readable<T>` exposes `get()` and `subscribe()`; subscriptions implement standard `Symbol.dispose` and do not replay. `bridge(owner, readable)` adapts another module copy or implementation into the local dependency graph. `observe(owner, readable, observer)` releases the previous child before building the next one; the owner supplies `child`, `defer` and `spawn`, and no framework base class is required.
 
 Callbacks passed to `batch`, `computed`, `subscribe` and `observe` must complete synchronously; types and runtime checks both reject asynchronous results. Use `generation.spawn` for asynchronous observer work.

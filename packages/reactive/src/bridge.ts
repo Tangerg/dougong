@@ -2,7 +2,15 @@ import { captureReadable, type CapturedReadable, type Readable } from "./readabl
 import { asyncDisposerOf, assertListener } from "./protocol.js";
 import { disposeSymbol } from "./disposal-runtime.js";
 import { runDeferred } from "./async-result.js";
-import { batch, signalView, sameOutcome, signal, type Outcome, type Signal } from "./signals.js";
+import {
+  batch,
+  signalView,
+  sameOutcome,
+  assertWritable,
+  SignalNode,
+  type Outcome,
+  type Signal,
+} from "./signals.js";
 import { combineFailures } from "./failures.js";
 
 export interface BridgeOwner {
@@ -15,8 +23,7 @@ class ReadableBridge<T> implements Disposable {
   #binding:
     | {
         readonly source: CapturedReadable<T>;
-        readonly value: Signal<Outcome<T> | undefined>;
-        readonly setValue: (value: Outcome<T> | undefined) => void;
+        readonly projection: SignalNode<Outcome<T> | undefined>;
       }
     | undefined;
   #release: (() => void) | undefined;
@@ -25,14 +32,10 @@ class ReadableBridge<T> implements Disposable {
   readonly view: Signal<T>;
 
   constructor(source: CapturedReadable<T>) {
-    const [value, setValue] = signal<Outcome<T> | undefined>({
-      outcome: "value",
-      value: source.get(),
-    });
-    this.#binding = { source, value, setValue };
+    this.#binding = { source, projection: new SignalNode<Outcome<T> | undefined>(undefined) };
     this.view = signalView({
       get: () => {
-        const state = this.#binding?.value.get();
+        const state = this.#binding?.projection.view.get();
         if (!state) throw new Error(disposedBridgeMessage);
         if (state.outcome === "error") throw state.error;
         return state.value;
@@ -55,9 +58,9 @@ class ReadableBridge<T> implements Disposable {
         "BridgeOwner.defer() must return an AsyncDisposable",
       );
       const binding = this.#binding;
-      if (!binding?.value.get()) throw new Error(disposedBridgeMessage);
+      if (!binding) throw new Error(disposedBridgeMessage);
       const release = binding.source.subscribe(() => this.#refresh());
-      if (!this.#binding?.value.get()) {
+      if (!this.#binding) {
         try {
           release();
         } catch (error) {
@@ -66,7 +69,7 @@ class ReadableBridge<T> implements Disposable {
         throw new Error(disposedBridgeMessage);
       }
       this.#release = release;
-      // Re-read after subscription so a source change during attachment cannot be lost.
+      // Read once after attachment. Notifications during subscribe are covered by this read.
       this.#refresh();
       this.view.get();
     } catch (error) {
@@ -87,9 +90,7 @@ class ReadableBridge<T> implements Disposable {
     // Deliver subscribers outside foreign getters so a superseded read cannot swallow their errors.
     batch(() => {
       const binding = this.#binding;
-      if (!binding) return;
-      const before = binding.value.get();
-      if (!before) return;
+      if (!binding || !this.#release) return;
       // A foreign getter may deliver another notification before returning an obsolete value.
       const read = Symbol();
       this.#reading = read;
@@ -101,8 +102,9 @@ class ReadableBridge<T> implements Disposable {
           next = { outcome: "error", error };
         }
         if (this.#reading !== read || this.#binding !== binding) return;
-        if (sameOutcome(before, next)) return;
-        binding.setValue(next);
+        const before = binding.projection.view.get();
+        if (!before) binding.projection.reset(next);
+        else binding.projection.set(sameOutcome(before, next) ? before : next);
       } finally {
         this.#reading = undefined;
       }
@@ -110,12 +112,12 @@ class ReadableBridge<T> implements Disposable {
   }
 
   #subscribe(listener: () => void): Disposable {
-    const value = this.#binding?.value;
-    if (!value?.get()) throw new Error(disposedBridgeMessage);
+    const value = this.#binding?.projection.view;
+    if (!value) throw new Error(disposedBridgeMessage);
     assertListener(listener);
     const subscription = value.subscribe(() => {
       // A batch may deliver termination later. Keep the slot until delivery or explicit withdrawal.
-      if (!this.#binding?.value.get()) subscription[disposeSymbol]();
+      if (!this.#binding) subscription[disposeSymbol]();
       return listener();
     });
     return subscription;
@@ -123,17 +125,16 @@ class ReadableBridge<T> implements Disposable {
 
   [disposeSymbol]() {
     const binding = this.#binding;
-    if (!binding?.value.get()) return this.#checkRelease();
+    if (!binding) return this.#checkRelease();
+    assertWritable();
+    // Revoke before notifying so reentrant cleanup cannot release the source twice.
+    this.#binding = undefined;
     const errors: unknown[] = [];
     try {
-      binding.setValue(undefined);
+      binding.projection.reset(undefined);
     } catch (error) {
-      // A pure calculation may reject a write before it happens; ownership has not changed in that case.
-      if (binding.value.get()) throw error;
       errors.push(error);
     }
-    // A retained terminal bridge must no longer root the computed graph that observed this signal.
-    this.#binding = undefined;
     const release = this.#release;
     this.#release = undefined;
     try {

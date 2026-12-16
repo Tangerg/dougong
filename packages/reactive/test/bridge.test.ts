@@ -184,13 +184,11 @@ describe("Readable bridge", () => {
   });
 
   it("cleans a subscription when the post-attachment read fails", () => {
-    let reads = 0;
     const disposed = vi.fn<() => void>();
     expect(() =>
       bridge(new Owner(), {
         get() {
-          if (++reads > 1) throw new Error("read failed");
-          return 1;
+          throw new Error("read failed");
         },
         subscribe: () => ({ [Symbol.dispose]: disposed }),
       }),
@@ -247,12 +245,10 @@ describe("Readable bridge", () => {
     const owner = new Owner();
     const readFailure = new Error("read");
     const releaseFailure = new Error("release");
-    let reads = 0;
     expect(() =>
       bridge(owner, {
         get() {
-          if (++reads === 2) throw readFailure;
-          return 1;
+          throw readFailure;
         },
         subscribe: () => ({
           [Symbol.dispose]() {
@@ -637,5 +633,75 @@ it("detaches computed dependants even while the application retains a terminal b
   const observer = attach();
   await owner[Symbol.asyncDispose]();
   await expectCollected({ observer });
+  expect(() => local.get()).toThrow("disposed");
+});
+
+it("attaches once after subscription, including when a batch creates the bridge", async () => {
+  const owner = new Owner();
+  let subscribed = false;
+  const get = vi.fn<() => number>(() => {
+    expect(subscribed).toBe(true);
+    return 42;
+  });
+  const local = batch(() => {
+    const local = bridge(owner, {
+      get,
+      subscribe(listener) {
+        subscribed = true;
+        listener();
+        return { [Symbol.dispose]() {} };
+      },
+    });
+    expect(local.get()).toBe(42);
+    return local;
+  });
+  expect(local.get()).toBe(42);
+  expect(get).toHaveBeenCalledOnce();
+  await owner[Symbol.asyncDispose]();
+});
+
+it("coalesces foreign snapshots and revokes a pending projection immediately", () => {
+  let value = 0;
+  let notify!: () => void;
+  let close!: () => unknown;
+  const local = bridge(
+    {
+      defer(cleanup) {
+        close = cleanup;
+        return {
+          async [Symbol.asyncDispose]() {
+            await cleanup();
+          },
+        };
+      },
+    },
+    {
+      get: () => value,
+      subscribe(listener) {
+        notify = listener;
+        return { [Symbol.dispose]() {} };
+      },
+    },
+  );
+  const observed = computed(() => local.get());
+  const changed = vi.fn<() => void>();
+  using _subscription = local.subscribe(changed);
+  expect(observed.get()).toBe(0);
+  batch(() => {
+    value = 1;
+    notify();
+    expect(local.get()).toBe(0);
+    value = 0;
+    notify();
+  });
+  expect(changed).not.toHaveBeenCalled();
+  batch(() => {
+    value = 2;
+    notify();
+    close();
+    expect(() => local.get()).toThrow("disposed");
+    expect(() => observed.get()).toThrow("disposed");
+  });
+  expect(changed).toHaveBeenCalledOnce();
   expect(() => local.get()).toThrow("disposed");
 });

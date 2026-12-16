@@ -1,6 +1,6 @@
 # Reactive state and observation
 
-`@dougongjs/reactive` has no external dependencies and does not depend on a Host. `signal` returns a frozen pair containing a read-only `Signal` and its writer. Keep the writer with the state owner and share the signal directly. `computed` creates a lazy `Signal`, and `batch` merges notifications. `get()` reads, and `subscribe(listener)` does not replay and returns a standard Disposable. For explicit disposal, import `disposeSymbol` or `asyncDisposeSymbol` from this package; they work in runtimes without native disposal symbols.
+`@dougongjs/reactive` has no external dependencies and does not depend on a Host. `signal` returns a frozen pair containing a read-only `Signal` and its writer. Keep the writer with the state owner and share the signal directly. `computed` creates a lazy `Signal`, and `batch` groups writes. `get()` reads, and `subscribe(listener)` does not replay and returns a standard Disposable. For explicit disposal, import `disposeSymbol` or `asyncDisposeSymbol` from this package; they work in runtimes without native disposal symbols.
 
 ```ts
 import { bridge, computed, observe, signal } from "@dougongjs/reactive";
@@ -19,11 +19,25 @@ Callbacks passed to `batch`, `computed`, `subscribe` and `observe` must complete
 
 ## Signals
 
-A write is visible immediately, including inside `batch`. A writable signal invalidates subscribers on a change. An unobserved `computed` stays lazy. A subscribed one checks its result before delivery and notifies only when its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle.
+Outside batches and subscriber callbacks, a writer commits its value and delivers notifications synchronously. Inside `batch`, `get()` reads the last commit. Nested batches share one commit. When the outer callback exits, each source commits only its final write, in order of first write. An `Object.is` round trip skips even dependency invalidation. Subscriptions that join before commit receive the change.
 
-Each subscription starts from the result at the time it joins. If a batch changes a computed value from 0 to 1 and back to 0, existing subscribers see no change. A subscriber that joined at 1 receives the final 0. Subscribe to the input directly if its changes matter even when the derived result stays equal.
+```ts
+const [count, setCount] = signal(0);
+batch(() => {
+  setCount(1);
+  setCount(2);
+  console.log(count.get()); // 0
+});
+console.log(count.get()); // 2
+```
+
+Subscribers in a round see the same committed signal values. Their writes commit together after the round. If the first subscriber writes 2 on seeing 1, both subscribers see 1 and then 2. Feedback writes must converge. A throwing batch callback still commits its writes. Delivery continues past subscriber failures, then throws the failure or an ordered `AggregateError` synchronously.
+
+An unobserved `computed` stays lazy. A subscribed one checks its result before delivery and notifies only when its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle. Use events to record individual actions.
 
 ## Bridges
+
+A bridge subscribes before reading its initial value. Updates follow local signal commit rules. Owner shutdown revokes reads immediately and discards any pending value, even inside a batch.
 
 `Readable<T>` is the structural `get()` plus `subscribe()` protocol. A source from another bundle, version copy or implementation joins the local dependency graph through `bridge(owner, source)`; its subscription is owned through the `BridgeOwner`'s `defer`, and no state is shared globally across copies. When the owner exits, the bridge cancels the external subscription, clears the stored value and gives existing subscriptions one terminal notification; `get` and `subscribe` throw afterward. A failing source read makes the local read throw the same error until the next successful read.
 

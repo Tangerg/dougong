@@ -4,6 +4,8 @@ Upgrade the Dougong packages your application uses together, then run your appli
 
 ## Unreleased
 
+Writes inside `batch` or a subscriber take effect at the end of the batch or delivery round. To use the new value inside the callback, compute it in a local variable before writing. Subscribers added before commit see the final change. Use events to record every action.
+
 Use `const [count, setCount] = signal(0)` and call `setCount(1)` in place of `count.set(1)`. Sources, computed values and bridges all expose a read-only `Signal<T>`. Remove `ReadonlySignal<T>` imports and pass `count` directly wherever a `computed(() => count.get())` wrapper only hid the writer.
 
 When you return to a previous Artifact and an install or update is needed, Platform requests `load` admission again and calls the loader. Allow repeated loads of the same revision.

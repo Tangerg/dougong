@@ -78,7 +78,7 @@ describe("signal", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
-  it("orders subscriptions joining a batch by their first subsequent write", () => {
+  it("orders subscribers at commit by first staged source and then subscription order", () => {
     const [left, setLeft] = signal(0);
     const [right, setRight] = signal(0);
     const order: string[] = [];
@@ -92,12 +92,12 @@ describe("signal", () => {
       setLeft(3);
       left.subscribe(() => order.push("last"));
     });
-    expect(order).toEqual(["first", "right", "second"]);
+    expect(order).toEqual(["first", "second", "last", "right"]);
     setLeft(4);
-    expect(order.slice(3)).toEqual(["first", "second", "last"]);
+    expect(order.slice(4)).toEqual(["first", "second", "last"]);
   });
 
-  it("withdraws the first, middle and last pending listeners without losing later writes", () => {
+  it("withdraws subscriptions before commit without losing later writes", () => {
     const [left, setLeft] = signal(0);
     const [right, setRight] = signal(0);
     const order: string[] = [];
@@ -117,11 +117,11 @@ describe("signal", () => {
       setLeft(2);
     });
     setRight(2);
-    expect(order).toEqual(["left", "right", "joined", "right"]);
+    expect(order).toEqual(["left", "joined", "right", "right"]);
   });
 
   it.each(["signal", "computed"] as const)(
-    "withdraws only the queued %s subscription when a listener resubscribes inside a batch",
+    "delivers the final commit to both live %s subscriptions when a listener resubscribes",
     (kind) => {
       const [count, setCount] = signal(0);
       const view = kind === "signal" ? count : computed(() => count.get());
@@ -134,12 +134,29 @@ describe("signal", () => {
         replaced[Symbol.dispose]();
         replaced = view.subscribe(listener);
       });
-      expect(listener).toHaveBeenCalledOnce();
+      expect(listener).toHaveBeenCalledTimes(2);
       setCount(2);
-      expect(listener).toHaveBeenCalledTimes(3);
+      expect(listener).toHaveBeenCalledTimes(4);
       replaced[Symbol.dispose]();
     },
   );
+
+  it("unlinks the first, middle and last pending listeners during delivery", () => {
+    const [value, setValue] = signal(0);
+    const seen: number[] = [];
+    using _first = value.subscribe(() => {
+      first[Symbol.dispose]();
+      middle[Symbol.dispose]();
+      last[Symbol.dispose]();
+    });
+    const first = value.subscribe(() => seen.push(1));
+    using _second = value.subscribe(() => seen.push(2));
+    const middle = value.subscribe(() => seen.push(3));
+    using _fourth = value.subscribe(() => seen.push(4));
+    const last = value.subscribe(() => seen.push(5));
+    setValue(1);
+    expect(seen).toEqual([2, 4]);
+  });
 
   it("withdraws a disposed subscription before its notification turn", () => {
     const [immediate, setImmediate] = signal(0);
@@ -387,7 +404,7 @@ it.each([false, true])(
   },
 );
 
-it("invalidates a branch read midway through interleaved writes while its sibling stays dirty", () => {
+it("keeps nested batches on one committed snapshot across interleaved writes", () => {
   const [input, setInput] = signal(0);
   const [other, setOther] = signal(0);
   const first = computed(() => input.get() + other.get());
@@ -398,8 +415,13 @@ it("invalidates a branch read midway through interleaved writes while its siblin
   batch(() => {
     setInput(1);
     setInput(2);
-    setOther(4);
-    expect(first.get()).toBe(6);
+    batch(() => {
+      setOther(4);
+      expect(first.get()).toBe(0);
+    });
+    expect(other.get()).toBe(0);
+    expect(first.get()).toBe(0);
+    expect(second.get()).toBe(0);
     setInput(3);
     setInput(5);
   });
@@ -408,7 +430,7 @@ it("invalidates a branch read midway through interleaved writes while its siblin
   expect(results).toEqual([9, 10, 10, 12]);
 });
 
-it("requeues an already notified subscriber behind those still waiting", () => {
+it("gives every subscriber the same snapshot before committing reentrant writes", () => {
   const [source, setSource] = signal(0);
   const trace: string[] = [];
   using _first = source.subscribe(() => {
@@ -418,7 +440,65 @@ it("requeues an already notified subscriber behind those still waiting", () => {
   });
   using _second = source.subscribe(() => trace.push(`second:${source.get()}`));
   setSource(1);
-  expect(trace).toEqual(["first:1", "second:2", "first:2"]);
+  expect(trace).toEqual(["first:1", "second:1", "first:2", "second:2"]);
+});
+
+it("drops round trips without invalidating even a lazily read branch", () => {
+  const [input, setInput] = signal<number | undefined>(undefined);
+  const invalidated = vi.fn<() => void>();
+  const calculate = vi.fn<() => number>(() => input.get() ?? 0);
+  const result = computed(calculate);
+  using _input = input.subscribe(invalidated);
+  expect(result.get()).toBe(0);
+  batch(() => {
+    setInput(1);
+    setInput(undefined);
+  });
+  expect(result.get()).toBe(0);
+  expect(invalidated).not.toHaveBeenCalled();
+  expect(calculate).toHaveBeenCalledOnce();
+});
+
+it("commits reentrant writes together and collects failures in delivery order", () => {
+  const [left, setLeft] = signal(0);
+  const [right, setRight] = signal(0);
+  const total = computed(() => left.get() + right.get());
+  const seen: number[] = [];
+  const first = new Error("first");
+  const second = new Error("second");
+  let duringWrite: number | undefined;
+  using _input = left.subscribe(() => {
+    if (left.get() === 1) {
+      setLeft(2);
+      batch(() => setRight(4));
+      duringWrite = total.get();
+      throw first;
+    }
+    throw second;
+  });
+  using _sum = total.subscribe(() => seen.push(total.get()));
+  expect(() => setLeft(1)).toThrow(expect.objectContaining({ errors: [first, second] }));
+  expect(duringWrite).toBe(1);
+  expect(seen).toEqual([1, 6]);
+  expect(right.get()).toBe(4);
+});
+
+it("allows withdrawal of an already queued peer and joins new listeners on the next commit", () => {
+  const [source, setSource] = signal(0);
+  const seen: number[] = [];
+  const skipped = vi.fn<() => void>();
+  let late!: Disposable;
+  using _writer = source.subscribe(() => {
+    if (source.get() !== 1) return;
+    peer[Symbol.dispose]();
+    setSource(2);
+    late = source.subscribe(() => seen.push(source.get()));
+  });
+  const peer = source.subscribe(skipped);
+  setSource(1);
+  expect(skipped).not.toHaveBeenCalled();
+  expect(seen).toEqual([2]);
+  late[Symbol.dispose]();
 });
 
 it.each([false, true])("coalesces a diamond by downstream subscription (batch=%s)", (batched) => {
@@ -562,7 +642,7 @@ it("runs computed calculations as standalone callbacks without exposing their mu
 });
 
 it.each(["batch", "observer"] as const)(
-  "does not replay a preceding write to a newly subscribed computed inside a %s",
+  "includes a subscription created before commit inside the %s",
   (boundary) => {
     const [source, setSource] = signal(0);
     const derived = computed(() => source.get() + 1);
@@ -582,10 +662,10 @@ it.each(["batch", "observer"] as const)(
     }
     try {
       expect(first).toEqual([2]);
-      expect(second).toEqual([]);
+      expect(second).toEqual([2]);
       setSource(2);
       expect(first).toEqual([2, 3]);
-      expect(second).toEqual([3]);
+      expect(second).toEqual([2, 3]);
     } finally {
       late[Symbol.dispose]();
     }
@@ -734,7 +814,7 @@ it("checks a subscribed diamond once per delivery even when listeners defer read
   expect(evaluations).toBe(4);
 });
 
-it("compares each subscription with the result it joined or last received", () => {
+it("never exposes an intermediate result to a computed subscription joining a batch", () => {
   const [input, setInput] = signal(0);
   const parity = computed(() => input.get() % 2);
   const first: number[] = [];
@@ -743,15 +823,15 @@ it("compares each subscription with the result it joined or last received", () =
   let late!: Disposable;
   batch(() => {
     setInput(1);
-    expect(parity.get()).toBe(1);
+    expect(parity.get()).toBe(0);
     late = parity.subscribe(() => second.push(parity.get()));
     setInput(2);
   });
   expect(first).toEqual([]);
-  expect(second).toEqual([0]);
+  expect(second).toEqual([]);
   setInput(3);
   expect(first).toEqual([1]);
-  expect(second).toEqual([0, 1]);
+  expect(second).toEqual([1]);
   late[Symbol.dispose]();
 });
 
