@@ -116,10 +116,7 @@ export class SignalNode<T> implements ReactiveNode {
     this.#value = value;
     this.#version = ++writeVersion;
     this.#subscribers.enqueue();
-    if (this.dependents.size) {
-      const pending = [...this.dependents];
-      for (const node of pending) node.invalidate(pending);
-    }
+    if (this.dependents.size) ComputedNode.invalidateFrom(this);
   }
 }
 
@@ -254,12 +251,18 @@ class ComputedNode<T> implements ReactiveNode {
     });
   }
 
-  invalidate(pending: ComputedNode<unknown>[]) {
-    // Until the next read, every downstream path is already dirty and queued for delivery.
-    if (this.#checkedAt === undefined) return;
-    this.#checkedAt = undefined;
-    this.#subscribers.enqueue();
-    for (const dependent of this.dependents) pending.push(dependent);
+  static invalidateFrom(source: ReactiveNode) {
+    // Mark on discovery so converging paths never put the same branch into the
+    // worklist twice. Leaves need only their notification slot.
+    const branches = [source];
+    for (const branch of branches) {
+      for (const node of branch.dependents) {
+        if (node.#checkedAt === undefined) continue;
+        node.#checkedAt = undefined;
+        node.#subscribers.enqueue();
+        if (node.dependents.size) branches.push(node);
+      }
+    }
   }
 
   // The current read established the source graph. Only a first or last observer changes

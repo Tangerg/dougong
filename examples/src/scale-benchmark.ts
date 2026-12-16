@@ -235,6 +235,27 @@ export function benchmarkRepeatedReads(width: number, writes: number) {
   return elapsed;
 }
 
+export function benchmarkConvergingBranches(width: number, writes: number) {
+  const [input, setInput] = signal(0);
+  const branches = Array.from({ length: width }, (_, index) => computed(() => input.get() + index));
+  const outputs = Array.from({ length: width }, () =>
+    computed(() => branches.reduce((sum, branch) => sum + branch.get(), 0)),
+  );
+  let checksum = 0;
+  const subscriptions = outputs.map((output) =>
+    output.subscribe(() => {
+      checksum += output.get();
+    }),
+  );
+  const started = performance.now();
+  for (let step = 1; step <= writes; step++) setInput(step);
+  const elapsed = performance.now() - started;
+  for (const subscription of subscriptions) subscription[Symbol.dispose]();
+  const meanBranch = (writes + 1) / 2 + (width - 1) / 2;
+  assert.equal(checksum, writes * width * width * meanBranch);
+  return elapsed;
+}
+
 export function benchmarkBatchedWrites(
   topology: "signal" | "independent" | "shared",
   width: number,

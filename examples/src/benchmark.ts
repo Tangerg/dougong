@@ -1,6 +1,7 @@
 import {
   benchmarkBatchedWrites,
   benchmarkContributionUpdates,
+  benchmarkConvergingBranches,
   benchmarkLifetimeDiagnostics,
   benchmarkObservedReads,
   benchmarkRepeatedReads,
@@ -55,6 +56,13 @@ const recalculations = 100;
 const repeatedReads = benchmarkRepeatedReads(inputs, recalculations);
 console.log(
   `${recalculations} recalculations with repeated reads of ${inputs} inputs: ${repeatedReads.toFixed(2)} ms`,
+);
+
+const branches = 200;
+const changes = 10;
+const converging = benchmarkConvergingBranches(branches, changes);
+console.log(
+  `${changes} writes through ${branches} branches shared by ${branches} outputs: ${converging.toFixed(2)} ms`,
 );
 
 const width = 500;
