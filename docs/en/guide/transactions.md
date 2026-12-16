@@ -40,6 +40,8 @@ While a start or change is unsettled, `stop()` and `host[Symbol.asyncDispose]()`
 
 Each optional `ScheduleDeadline` starts a fresh alarm and returns a `Disposable` synchronously. Call `expire` when the deadline arrives. The library disarms the alarm when that phase ends. Omission means no deadline. Neither option limits a normal start.
 
+A scheduler may call `expire` before it returns. That expiry takes effect only after the library validates the returned handle. If the scheduler throws or returns an invalid handle, the caller receives the registration failure. Repeated calls and calls after disarming have no effect.
+
 | Host option | Bounds |
 | --- | --- |
 | `shutdownDeadline` | Each Lifetime's shutdown wait, not a total for the whole Host |

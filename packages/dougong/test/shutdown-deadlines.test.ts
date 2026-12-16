@@ -261,7 +261,7 @@ it("reserves all joins before calling a scheduler and revokes retained callbacks
   expect(host.diagnostics.get().unresolved).toEqual([]);
 });
 
-it.each(["register", "dispose"] as const)(
+it.each(["register", "register after expiry", "dispose"] as const)(
   "quarantines failed deadline %s without skipping resource cleanup",
   async (phase) => {
     const failure = new Error("deadline failed");
@@ -270,7 +270,8 @@ it.each(["register", "dispose"] as const)(
     const host = createHost({
       shutdownDeadline(expire) {
         stale = expire;
-        if (phase === "register") throw failure;
+        if (phase === "register after expiry") expire();
+        if (phase !== "dispose") throw failure;
         return {
           [Symbol.dispose]() {
             throw failure;
@@ -294,6 +295,39 @@ it.each(["register", "dispose"] as const)(
     expect(host.diagnostics.get()).toBe(snapshot);
   },
 );
+
+it("honors inline expiry once and disarms the returned alarm", async () => {
+  const dispose = vi.fn<() => void>();
+  const host = createHost({
+    shutdownDeadline(expire) {
+      expire();
+      expire();
+      return { [Symbol.dispose]: dispose };
+    },
+  });
+  await installPlugin(host, { name: "inline", setup() {} });
+  await host.start();
+  const error = await host.stop().catch((error: unknown) => error);
+  expect(error).toMatchObject({ code: "HOST_QUARANTINED" });
+  expect(errorTree(error)).toContainEqual(expect.objectContaining({ code: "SHUTDOWN_TIMEOUT" }));
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+it("rejects an invalid alarm even when the scheduler has already called expire", async () => {
+  const host = createHost({
+    shutdownDeadline(expire) {
+      expire();
+      return {} as never;
+    },
+  });
+  await installPlugin(host, { name: "invalid", setup() {} });
+  await host.start();
+  const error = await host.stop().catch((error: unknown) => error);
+  expect(error).toMatchObject({ code: "HOST_QUARANTINED" });
+  const failures = errorTree(error);
+  expect(failures).not.toContainEqual(expect.objectContaining({ code: "SHUTDOWN_TIMEOUT" }));
+  expect(failures).toContainEqual(new TypeError("Deadline scheduler must return a Disposable"));
+});
 
 it("accepts a manual deadline only once and keeps joining until real cleanup settles", async () => {
   const armed = Promise.withResolvers<() => void>();
