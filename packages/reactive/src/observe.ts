@@ -1,5 +1,6 @@
 import { onAbort } from "./abort.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
+import { SourceReader } from "./source-reader.js";
 import { assertEffectAllowed } from "./signals.js";
 import { asyncDisposerOf } from "./protocol.js";
 import { asyncDisposeSymbol } from "./disposal-runtime.js";
@@ -46,7 +47,7 @@ class Observation<T, Child extends AsyncDisposable> {
   #unsubscribe: (() => void) | undefined;
   #current: ObservationGeneration<T> | undefined;
   #starting = false;
-  #dirty = false;
+  readonly #reader = new SourceReader();
   #drainTask: Release | undefined;
   #registration: Release | Promise<void> | undefined;
   #wakeDrain: (() => void) | undefined;
@@ -119,7 +120,6 @@ class Observation<T, Child extends AsyncDisposable> {
     if (typeof this.#registration === "function") this.#registration = undefined;
     this.#binding = undefined;
     if (this.#current) this.#current.observed = undefined;
-    this.#dirty = false;
     this.#wakeDrain?.();
     // A reentrant close must also join resources the active factory has not returned yet.
     const work = this.#starting
@@ -152,9 +152,7 @@ class Observation<T, Child extends AsyncDisposable> {
   }
 
   #invalidate() {
-    if (!this.#binding) return;
-    this.#dirty = true;
-    this.#wakeDrain?.();
+    if (this.#binding && this.#reader.invalidate()) this.#wakeDrain?.();
   }
 
   async #drain(signal: AbortSignal) {
@@ -163,8 +161,7 @@ class Observation<T, Child extends AsyncDisposable> {
     try {
       detach = onAbort(signal, () => this.#wakeDrain?.());
       while (this.#binding && !signal.aborted) {
-        if (this.#dirty) {
-          this.#dirty = false;
+        if (this.#reader.dirty) {
           await this.#replaceCurrent(signal);
         } else {
           const wake = Promise.withResolvers<void>();
@@ -188,13 +185,20 @@ class Observation<T, Child extends AsyncDisposable> {
     if (errors.length) throw combineFailures(errors, "Observation drain and cleanup failed");
   }
 
+  #read(get: () => T, signal?: AbortSignal) {
+    const result = this.#reader.read(get, () => !!this.#binding && !signal?.aborted);
+    if (result?.outcome === "error") throw result.error;
+    return result;
+  }
+
   async #replaceCurrent(signal: AbortSignal) {
     const binding = this.#binding;
     if (!binding || signal.aborted) return;
-    const beforeCleanup = binding.read();
+    const beforeCleanup = this.#read(binding.read, signal);
+    if (!beforeCleanup) return;
     // Notifications can preserve the value; compare again before tearing down its live resources.
     const observed = this.#current?.observed;
-    if (observed && Object.is(beforeCleanup, observed.value)) return;
+    if (observed && Object.is(beforeCleanup.value, observed.value)) return;
 
     try {
       await this.#releaseCurrent();
@@ -218,11 +222,11 @@ class Observation<T, Child extends AsyncDisposable> {
     this.#current = generation;
     // Creating a child can synchronously change the source, so subscribe before ownership and read afterward.
     if (!this.#binding || signal?.aborted) return;
-    const value = read();
-    if (!this.#binding || signal?.aborted) return;
-    const result = observer(value, child);
+    const observed = this.#read(read, signal);
+    if (!observed) return;
+    const result = observer(observed.value, child);
     assertSynchronous(result, "Observers must be synchronous; use owner.spawn() for async work");
-    if (this.#binding) generation.observed = { value };
+    if (this.#binding) generation.observed = observed;
   }
 
   #releaseCurrent() {

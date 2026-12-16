@@ -11,6 +11,7 @@ import {
   type Outcome,
   type Signal,
 } from "./signals.js";
+import { SourceReader } from "./source-reader.js";
 import { combineFailures } from "./failures.js";
 
 export interface BridgeOwner {
@@ -27,7 +28,7 @@ class ReadableBridge<T> implements Disposable {
       }
     | undefined;
   #release: (() => void) | undefined;
-  #reading: symbol | undefined;
+  readonly #reader = new SourceReader();
   #failure: { readonly value: unknown } | undefined;
   readonly view: Signal<T>;
 
@@ -87,28 +88,17 @@ class ReadableBridge<T> implements Disposable {
   }
 
   #refresh() {
-    // Deliver subscribers outside foreign getters so a superseded read cannot swallow their errors.
+    const binding = this.#binding;
+    if (!binding || !this.#release) return;
+    assertEffectAllowed("refresh a bridge");
+    if (!this.#reader.invalidate()) return;
+    // Revocation inside a getter must deliver terminal errors outside that getter.
     batch(() => {
-      const binding = this.#binding;
-      if (!binding || !this.#release) return;
-      assertEffectAllowed("refresh a bridge");
-      // A foreign getter may deliver another notification before returning an obsolete value.
-      const read = Symbol();
-      this.#reading = read;
-      try {
-        let next: Outcome<T>;
-        try {
-          next = { outcome: "value", value: binding.source.get() };
-        } catch (error) {
-          next = { outcome: "error", error };
-        }
-        if (this.#reading !== read || this.#binding !== binding) return;
-        const before = binding.projection.view.get();
-        if (!before) binding.projection.reset(next);
-        else binding.projection.set(sameOutcome(before, next) ? before : next);
-      } finally {
-        this.#reading = undefined;
-      }
+      const next = this.#reader.read(binding.source.get, () => this.#binding === binding);
+      if (!next) return;
+      const before = binding.projection.view.get();
+      if (!before) binding.projection.reset(next);
+      else binding.projection.set(sameOutcome(before, next) ? before : next);
     });
   }
 

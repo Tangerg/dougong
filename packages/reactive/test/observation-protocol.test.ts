@@ -703,3 +703,102 @@ it("rejects observation in a calculation before capturing any owner or readable 
   expect(subscribe).not.toHaveBeenCalled();
   expect(observer).not.toHaveBeenCalled();
 });
+
+it.each(["value", "error"] as const)(
+  "starts only the settled observation when its initial %s is superseded inside get",
+  async (outcome) => {
+    const source = new ControlledReadable(0);
+    const seen: number[] = [];
+    const release = vi.fn<() => void>();
+    const get = vi.fn<() => number>(() => {
+      const current = source.value;
+      if (current < 5000) {
+        source.value++;
+        source.notify();
+        if (outcome === "error") throw undefined;
+      }
+      return current;
+    });
+    const handle = observe(
+      manualOwner(manualLifetime(release)),
+      { get, subscribe: source.subscribe.bind(source) },
+      (value) => seen.push(value),
+    );
+    try {
+      expect(seen).toEqual([5000]);
+      await tick();
+      expect(get).toHaveBeenCalledTimes(5001);
+      expect(release).not.toHaveBeenCalled();
+    } finally {
+      await handle[Symbol.asyncDispose]();
+    }
+    expect(release).toHaveBeenCalledOnce();
+  },
+);
+
+it("preserves the live child when a superseded read returns a different value", async () => {
+  const source = new ControlledReadable(0);
+  const seen: number[] = [];
+  const read = Promise.withResolvers<void>();
+  const release = vi.fn<() => void>();
+  const handle = observe(
+    manualOwner(manualLifetime(release)),
+    {
+      get() {
+        const current = source.value;
+        if (current === 1) {
+          source.value = 0;
+          source.notify();
+          read.resolve();
+        }
+        return current;
+      },
+      subscribe: source.subscribe.bind(source),
+    },
+    (value) => seen.push(value),
+  );
+  try {
+    source.value = 1;
+    source.notify();
+    await read.promise;
+    await tick();
+    expect(release).not.toHaveBeenCalled();
+    expect(seen).toEqual([0]);
+    source.value = 2;
+    source.notify();
+    await tick();
+    expect(seen).toEqual([0, 2]);
+  } finally {
+    await handle[Symbol.asyncDispose]();
+  }
+});
+
+it("consumes notifications during release without a redundant read after replacement", async () => {
+  const source = new ControlledReadable(0);
+  const get = vi.spyOn(source, "get");
+  const seen: number[] = [];
+  const released = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const owner = manualOwner(
+    manualLifetime(async () => {
+      released.resolve();
+      await resume.promise;
+    }),
+  );
+  const handle = observe(owner, source, (value) => {
+    seen.push(value);
+    if (value === 2) started.resolve();
+  });
+  source.value = 1;
+  source.notify();
+  await released.promise;
+  source.value = 2;
+  source.notify();
+  resume.resolve();
+  await started.promise;
+  await tick();
+  await handle[Symbol.asyncDispose]();
+  expect(seen).toEqual([0, 2]);
+  expect(get).toHaveBeenCalledTimes(3);
+});

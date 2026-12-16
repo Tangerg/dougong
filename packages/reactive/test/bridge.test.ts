@@ -752,3 +752,31 @@ it("blocks bridge effects while calculating and leaves the owner in control", ()
   expect(release).toHaveBeenCalledOnce();
   expect(listener).not.toHaveBeenCalled();
 });
+
+it("settles synchronous source invalidations without nesting foreign reads", async () => {
+  const owner = new Owner();
+  let notify!: () => void;
+  let value = 0;
+  let reading = false;
+  let nested = false;
+  const local = bridge(owner, {
+    get() {
+      nested ||= reading;
+      reading = true;
+      const current = value;
+      if (value < 5000) {
+        value++;
+        notify();
+      }
+      reading = false;
+      return current;
+    },
+    subscribe(listener) {
+      notify = listener;
+      return { [Symbol.dispose]() {} };
+    },
+  });
+  expect(local.get()).toBe(5000);
+  expect(nested).toBe(false);
+  await owner[Symbol.asyncDispose]();
+});

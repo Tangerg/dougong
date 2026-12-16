@@ -39,6 +39,8 @@ An unobserved `computed` stays lazy. A subscribed one checks its result before d
 
 ## Bridges
 
+If a foreign `Readable` notifies during `get()`, both `bridge` and `observe` discard that superseded value or error and read again once the getter returns. The source must eventually allow a read without notifying. Only a settled result can cause `observe` to replace live resources.
+
 A bridge subscribes before reading its initial value. Updates follow local signal commit rules. Owner shutdown revokes reads immediately and discards any pending value, even inside a batch.
 
 `Readable<T>` is the structural `get()` plus `subscribe()` protocol. A source from another bundle, version copy or implementation joins the local dependency graph through `bridge(owner, source)`; its subscription is owned through the `BridgeOwner`'s `defer`, and no state is shared globally across copies. When the owner exits, the bridge cancels the external subscription, clears the stored value and gives existing subscriptions one terminal notification; `get` and `subscribe` throw afterward. A failing source read makes the local read throw the same error until the next successful read.
