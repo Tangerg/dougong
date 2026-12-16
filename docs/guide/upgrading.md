@@ -4,6 +4,8 @@
 
 ## 尚未发布
 
+Platform 切回之前的 Artifact 时，如果需要重新安装或更新，会再次请求 `load` 授权并调用加载器。加载器应允许多次加载同一修订。
+
 插件和契约包需要一起重新构建。可选依赖的标识从 `requirement.service.id` 改为 `requirement.id`。声明时仍用 `optional(TOKEN)`。
 
 `computed.subscribe` 现在会在投递时核对派生结果。若需要跟踪结果相同时的输入变化，请改为订阅输入。详见[信号](./reactive.md#信号)。

@@ -4,6 +4,8 @@ Upgrade the Dougong packages your application uses together, then run your appli
 
 ## Unreleased
 
+When you return to a previous Artifact and an install or update is needed, Platform requests `load` admission again and calls the loader. Allow repeated loads of the same revision.
+
 Rebuild plugins and contract packages together. Read an optional requirement’s ID as `requirement.id` in place of `requirement.service.id`. Keep using `optional(TOKEN)` to declare it.
 
 `computed.subscribe` now checks the derived result at delivery. To track input changes that produce the same result, subscribe to the input. See [Signals](./reactive.md#signals).

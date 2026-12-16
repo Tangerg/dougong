@@ -16,32 +16,64 @@ import {
 import type { Loader } from "../loaders/loader.js";
 import { authorizeArtifact } from "./authorization.js";
 
-export function createModuleLoader<Reference>(load: Loader<Reference>, authorize: Authorizer) {
-  const loads = new WeakMap<Artifact<Reference>, SharedLoad>();
-  return (artifact: Artifact<Reference>, signal: AbortSignal) => {
+interface PendingLoad {
+  readonly controller: AbortController;
+  readonly waiters: Set<PromiseWithResolvers<AnyPlugin>>;
+}
+
+// Only callers of the same Selection share admission and a successful declaration.
+// An Artifact is public metadata and can outlive every selection of that revision.
+export function createModuleLoader<Reference>(artifact: Artifact<Reference>) {
+  let current: PendingLoad | { readonly plugin: AnyPlugin } | undefined;
+
+  return (load: Loader<Reference>, authorize: Authorizer, signal: AbortSignal) => {
     signal.throwIfAborted();
-    let operation = loads.get(artifact);
-    if (!operation || operation.cancelled) {
-      const current = new SharedLoad(async (loadSignal) => {
-        await authorizeArtifact(authorize, artifact.origin, "load", loadSignal);
-        loadSignal.throwIfAborted();
-        return loadPlugin(load, artifact, loadSignal);
-      });
-      loads.set(artifact, current);
-      void current.result.catch(() => {
-        if (loads.get(artifact) === current) loads.delete(artifact);
-      });
-      operation = current;
+    if (current && "plugin" in current) return Promise.resolve(current.plugin);
+
+    const pending: PendingLoad = current ?? {
+      controller: new AbortController(),
+      waiters: new Set(),
+    };
+    const waiter = Promise.withResolvers<AnyPlugin>();
+    pending.waiters.add(waiter);
+    const detach = onAbort(signal, (reason) => {
+      if (current !== pending) return;
+      pending.waiters.delete(waiter);
+      if (!pending.waiters.size) {
+        current = undefined;
+        pending.controller.abort(freezeAbortReason());
+      }
+      waiter.reject(reason);
+    });
+
+    // Attach the first waiter before calling application code, which can cancel synchronously.
+    if (!current) {
+      current = pending;
+      void loadPlugin(load, authorize, artifact, pending.controller.signal).then(
+        (plugin) => {
+          if (current !== pending) return;
+          current = { plugin };
+          for (const waiter of pending.waiters) waiter.resolve(plugin);
+        },
+        (error) => {
+          if (current !== pending) return;
+          current = undefined;
+          for (const waiter of pending.waiters) waiter.reject(error);
+        },
+      );
     }
-    return operation.wait(signal);
+    return waiter.promise.finally(detach);
   };
 }
 
 async function loadPlugin<Reference>(
   load: Loader<Reference>,
+  authorize: Authorizer,
   artifact: Artifact<Reference>,
   signal: AbortSignal,
 ): Promise<AnyPlugin> {
+  await authorizeArtifact(authorize, artifact.origin, "load", signal);
+  signal.throwIfAborted();
   let loaded: unknown;
   try {
     loaded = await waitForResult(signal, (loadSignal) => load(artifact.reference, loadSignal));
@@ -71,64 +103,4 @@ async function loadPlugin<Reference>(
     );
   }
   return plugin;
-}
-
-interface LoadWaiter {
-  resolve: (value: AnyPlugin) => void;
-  reject: (reason: unknown) => void;
-}
-
-type LoadState =
-  | { readonly controller: AbortController; readonly waiters: Set<LoadWaiter> }
-  | "settled"
-  | "cancelled";
-
-class SharedLoad {
-  #state: LoadState;
-  readonly result: Promise<AnyPlugin>;
-
-  constructor(run: (signal: AbortSignal) => Promise<AnyPlugin>) {
-    const controller = new AbortController();
-    this.#state = { controller, waiters: new Set() };
-    this.result = Promise.resolve().then(() => {
-      controller.signal.throwIfAborted();
-      return run(controller.signal);
-    });
-    // One reaction per load; a cancelled waiter detaches even when external work never settles.
-    void this.result.then(
-      (value) => this.#settle((waiter) => waiter.resolve(value)),
-      (error) => this.#settle((waiter) => waiter.reject(error)),
-    );
-  }
-
-  get cancelled() {
-    return this.#state === "cancelled";
-  }
-
-  wait(signal: AbortSignal): Promise<AnyPlugin> {
-    signal.throwIfAborted();
-    const state = this.#state;
-    if (state === "settled") return this.result;
-    if (state === "cancelled") throw new TypeError("Cannot join a cancelled module load");
-    const { promise, resolve, reject } = Promise.withResolvers<AnyPlugin>();
-    const waiter = { resolve, reject };
-    state.waiters.add(waiter);
-    const detach = onAbort(signal, (reason) => {
-      if (!state.waiters.delete(waiter)) return;
-      if (!state.waiters.size) {
-        this.#state = "cancelled";
-        state.controller.abort(freezeAbortReason());
-      }
-      reject(reason);
-    });
-    return promise.finally(detach);
-  }
-
-  #settle(complete: (waiter: LoadWaiter) => void) {
-    const state = this.#state;
-    if (typeof state === "string") return;
-    this.#state = "settled";
-    for (const waiter of state.waiters) complete(waiter);
-    state.waiters.clear();
-  }
 }

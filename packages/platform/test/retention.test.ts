@@ -239,6 +239,28 @@ it("does not pin withdrawn artifact references or loaded plugins for a live Plat
   expect(platform.status).toBe("active");
 });
 
+it("releases a removed selection's plugin even when its Artifact stays reachable", async () => {
+  let loaded: WeakRef<AnyPlugin>;
+  await using platform = createPlatform({
+    id: "selected-code",
+    host: createHost(),
+    apiVersion: "1.0.0",
+    load() {
+      const plugin = emptyPlugin("sample");
+      loaded = new WeakRef(plugin);
+      return plugin;
+    },
+  });
+  const artifact = add(platform, "sample", "one");
+  const [registration] = await platform.select([artifact]);
+  await platform.activate([registration]);
+  await platform.activate([], { remove: [registration] });
+  platform.catalog.remove(artifact);
+  await expectCollected({ plugin: loaded! });
+  expect(artifact.reference).toBe("one");
+  expect(platform.status).toBe("active");
+});
+
 it("detaches an aborted caller while a different caller still waits on a shared module", async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();

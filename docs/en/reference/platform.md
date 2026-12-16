@@ -44,6 +44,8 @@ Platform captures `load` and `authorize` when it is created; pass bound methods 
 
 An Artifact's configuration is the input used when installing or updating that revision, not a desired state that keeps overriding Core. When a committed Installation's revision and Manifest both match the selection, activation reuses it and keeps any configuration the application changed through Core; deliver new configuration as a new revision.
 
+Concurrent activations of one selection revision share a load. Retries can reuse a successfully loaded declaration. Platform cancels an unfinished load when its last waiter cancels. Changing the selection or removing the Registration ends that reuse. Holding an Artifact handle does not extend the lifetime of Platform's cache.
+
 ## Activation
 
 `preview(target)` and `activate(target)` accept a Registration array or a Manifest activation event name. Activation matches events when the command is accepted, so earlier queued selections take effect. Selection and activation report input errors by rejecting their Promise.

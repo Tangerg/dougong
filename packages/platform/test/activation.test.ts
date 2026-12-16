@@ -450,6 +450,29 @@ describe("activation compilation", () => {
     expect(operations).toEqual(["load", "activate", "activate"]);
   });
 
+  it("requires fresh load admission when returning to a previously selected revision", async () => {
+    let allowLoad = true;
+    await using platform = createPlatform({
+      id: "reselection",
+      host: createHost(),
+      apiVersion: "1.0.0",
+      load: () => emptyPlugin("sample"),
+      authorize({ operation }) {
+        if (operation === "load" && !allowLoad) throw new Error("load denied");
+      },
+    });
+    const first = add(platform, "sample", "one");
+    const second = add(platform, "sample", "two", "2.0.0");
+    const [registration] = await platform.select([first]);
+    await platform.activate([registration]);
+    await platform.select([second]);
+    await platform.activate([registration]);
+    allowLoad = false;
+    await platform.select([first]);
+    await expect(platform.activate([registration])).rejects.toThrow("load denied");
+    expect(registration.snapshot?.activeOrigin).toEqual(second.origin);
+  });
+
   it.each(["update", "remove"] as const)(
     "authorizes the committed consumer revision before a provider %s restarts it",
     async (command) => {

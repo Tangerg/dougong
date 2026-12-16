@@ -44,6 +44,8 @@ Platform 在创建时捕获 `load` 与 `authorize`；依赖 `this` 的适配器�
 
 Artifact 的配置是安装或更新该修订时的输入，不是持续覆盖 Core 的期望状态。已提交 Installation 的修订与 Manifest 都与选择一致时，激活复用它并保留应用通过 Core 修改过的配置；要交付新配置，添加新的修订。
 
+同一选择修订的并发激活共享加载，重试可以复用已成功加载的声明。最后一个等待者取消时，Platform 会中止尚未完成的加载。切换选择或移除 Registration 会结束这次复用。保留 Artifact 句柄不会延长 Platform 的加载缓存寿命。
+
 ## 激活
 
 `preview(target)` 与 `activate(target)` 接受 Registration 数组或 Manifest 激活事件名。激活在命令被接纳时匹配事件，因此先排队的选择会生效。选择和激活通过拒绝的 Promise 报告输入错误。

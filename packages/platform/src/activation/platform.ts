@@ -46,7 +46,7 @@ import {
 } from "../errors/error-codes.js";
 import { recordActivationFailure } from "./activation-failure.js";
 import { authorizeArtifact } from "./authorization.js";
-import { createModuleLoader } from "./loading.js";
+import type { Loader } from "../loaders/loader.js";
 import { HostObservation } from "./host-observation.js";
 import { ActivationOperation } from "./operation.js";
 import {
@@ -87,7 +87,7 @@ export interface Platform<Reference> extends AsyncDisposable {
 }
 
 interface PlatformPorts<Reference> {
-  readonly loadModule: ReturnType<typeof createModuleLoader<Reference>>;
+  readonly load: Loader<Reference>;
   readonly host: Host;
   readonly authorize: Authorizer;
   readonly group: Group | undefined;
@@ -181,7 +181,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       host,
       group,
       authorize,
-      loadModule: createModuleLoader(load, authorize),
+      load,
     });
     this.#session = new PlatformSession(ports);
     this.#catalog = new ArtifactCatalog(id, apiVersion, this.#session.requireActive);
@@ -266,12 +266,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         admittedOperation = this.#beginActivation(roots(), removing, signal);
         return admittedOperation;
       }, signal);
-      const { loadModule } = this.#session.ports;
+      const { load, authorize } = this.#session.ports;
       const loaded = new Map(
         await waitForAll(
           operation.plan.pendingSelections(),
           AbortSignal.any([operation.signal, this.#placement.signal]),
-          async ({ artifact }, signal) => [artifact, await loadModule(artifact, signal)] as const,
+          async (selection, signal) =>
+            [selection, await selection.load(load, authorize, signal)] as const,
         ),
       );
       return await this.#execute({ kind: "activation", operation }, () =>
@@ -339,7 +340,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   async #commitActivation(
     operation: ActivationOperation<Reference>,
-    loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
+    loaded: ReadonlyMap<Selection<Reference>, AnyPlugin>,
   ): Promise<ApplyResult | undefined> {
     const activation = operation.plan;
     if (activation.selections.size) this.#placementSignal().throwIfAborted();
@@ -372,11 +373,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #stageSelections(
     change: ChangeSet,
     pending: ReadonlyArray<Selection<Reference>>,
-    loaded: ReadonlyMap<Artifact<Reference>, AnyPlugin>,
+    loaded: ReadonlyMap<Selection<Reference>, AnyPlugin>,
     group: Group | undefined,
   ) {
     for (const selection of pending) {
-      const plugin = loaded.get(selection.artifact);
+      const plugin = loaded.get(selection);
       if (!plugin)
         throw new PlatformError(
           activationStaleCode,

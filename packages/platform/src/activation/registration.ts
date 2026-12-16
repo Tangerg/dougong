@@ -7,6 +7,7 @@ import {
 } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
 import { registrationUnavailableCode } from "../errors/error-codes.js";
+import { createModuleLoader } from "./loading.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
 
@@ -59,6 +60,7 @@ export interface RegistrationPort<Reference> {
 export class Selection<Reference> {
   readonly registration: RegistrationRecord<Reference>;
   readonly artifact: Artifact<Reference>;
+  readonly load: ReturnType<typeof createModuleLoader<Reference>>;
   readonly revision: number;
   error: ErrorSnapshot | undefined;
 
@@ -69,6 +71,7 @@ export class Selection<Reference> {
   ) {
     this.registration = registration;
     this.artifact = artifact;
+    this.load = createModuleLoader(artifact);
     this.revision = revision;
   }
 
