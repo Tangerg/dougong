@@ -83,6 +83,29 @@ describe("signal", () => {
     expect(order.slice(3)).toEqual(["first", "second", "last"]);
   });
 
+  it("withdraws the first, middle and last pending listeners without losing later writes", () => {
+    const left = signal(0);
+    const right = signal(0);
+    const order: string[] = [];
+    const first = left.subscribe(() => order.push("first"));
+    left.subscribe(() => order.push("left"));
+    const middle = left.subscribe(() => order.push("middle"));
+    right.subscribe(() => order.push("right"));
+    const last = right.subscribe(() => order.push("last"));
+
+    batch(() => {
+      left.set(1);
+      right.set(1);
+      middle[Symbol.dispose]();
+      first[Symbol.dispose]();
+      last[Symbol.dispose]();
+      left.subscribe(() => order.push("joined"));
+      left.set(2);
+    });
+    right.set(2);
+    expect(order).toEqual(["left", "right", "joined", "right"]);
+  });
+
   it.each(["signal", "computed"] as const)(
     "withdraws only the queued %s subscription when a listener resubscribes inside a batch",
     (kind) => {

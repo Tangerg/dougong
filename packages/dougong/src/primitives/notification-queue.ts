@@ -9,6 +9,8 @@ interface SubscriptionBinding {
 }
 
 class Subscription {
+  previous: Subscription | undefined;
+  next: Subscription | undefined;
   #binding: SubscriptionBinding | undefined;
 
   constructor(binding: SubscriptionBinding) {
@@ -29,16 +31,16 @@ class Subscription {
 
 class Subscribers {
   #members: Set<Subscription> | undefined;
-  readonly #pending: Set<Subscription>;
+  readonly #queue: NotificationQueue;
   readonly #onEmpty: (() => void) | undefined;
   #allQueued = false;
 
-  constructor(pending: Set<Subscription>, onEmpty?: () => void) {
-    this.#pending = pending;
+  constructor(queue: NotificationQueue, onEmpty?: () => void) {
+    this.#queue = queue;
     this.#onEmpty = onEmpty;
   }
 
-  get members(): ReadonlySet<Subscription> | undefined {
+  get members(): ReadonlySet<Pick<Subscription, "close">> | undefined {
     return this.#members;
   }
 
@@ -50,10 +52,10 @@ class Subscribers {
   }
 
   // Entries stay ordered by their first invalidation, including subscriptions added mid-batch.
-  // Only joining or beginning delivery can leave a live member outside the pending set.
+  // Only joining or beginning delivery can leave a live member outside the queue.
   enqueue() {
     if (this.#allQueued || !this.#members) return;
-    for (const subscription of this.#members) this.#pending.add(subscription);
+    for (const subscription of this.#members) this.#queue.enqueue(subscription);
     this.#allQueued = true;
   }
 
@@ -65,7 +67,7 @@ class Subscribers {
   remove(subscription: Subscription) {
     const members = this.#members!;
     members.delete(subscription);
-    this.#pending.delete(subscription);
+    this.#queue.remove(subscription);
     if (!members.size) {
       this.#members = undefined;
       this.#onEmpty?.();
@@ -74,7 +76,8 @@ class Subscribers {
 }
 
 export class NotificationQueue {
-  readonly #pending = new Set<Subscription>();
+  #first: Subscription | undefined;
+  #last: Subscription | undefined;
   readonly #label: string;
   #depth = 0;
 
@@ -83,17 +86,39 @@ export class NotificationQueue {
   }
 
   subscribers(onEmpty?: () => void) {
-    return new Subscribers(this.#pending, onEmpty);
+    return new Subscribers(this, onEmpty);
+  }
+
+  // A subscription belongs to one queue. Its position also tells us whether it
+  // already has a turn, and disposal can unlink it without scanning other listeners.
+  enqueue(subscription: Subscription) {
+    if (subscription.next || this.#last === subscription) return;
+    subscription.previous = this.#last;
+    if (this.#last) this.#last.next = subscription;
+    else this.#first = subscription;
+    this.#last = subscription;
+  }
+
+  remove(subscription: Subscription) {
+    const { previous, next } = subscription;
+    if (previous) previous.next = next;
+    else if (this.#first === subscription) this.#first = next;
+    else return;
+    if (next) next.previous = previous;
+    else this.#last = previous;
+    subscription.previous = undefined;
+    subscription.next = undefined;
   }
 
   flush() {
-    if (this.#depth || !this.#pending.size) return;
+    if (this.#depth || !this.#first) return;
     this.#depth++;
     const errors: unknown[] = [];
     try {
-      // Deleting before a call lets reentrant writes append a fresh turn in insertion order.
-      for (const subscription of this.#pending) {
-        this.#pending.delete(subscription);
+      // A reentrant write can append the current listener behind those still waiting.
+      while (this.#first) {
+        const subscription = this.#first;
+        this.remove(subscription);
         try {
           subscription.notify();
         } catch (error) {
