@@ -917,3 +917,55 @@ it.each(["source", "computed"] as const)(
     expect(listener).toHaveBeenCalledOnce();
   },
 );
+
+it("attaches nested computations in the order their reads settle", () => {
+  const [enabled, setEnabled] = signal(false);
+  const [input, setInput] = signal(1);
+  const inner = computed(() => (enabled.get() ? input.get() : 0));
+  const outer = computed(() => (enabled.get() ? input.get() + inner.get() : 0));
+  const order: string[] = [];
+  using _outer = outer.subscribe(() => order.push("outer"));
+  using _inner = inner.subscribe(() => order.push("inner"));
+  setEnabled(true);
+  expect(outer.get()).toBe(2);
+  order.length = 0;
+  setInput(2);
+  expect(order).toEqual(["inner", "outer"]);
+  expect(outer.get()).toBe(4);
+});
+
+it.each([true, false])(
+  "preserves active edges through reordered, repeated and removed inputs (observed=%s)",
+  (observed) => {
+    const [left, setLeft] = signal(1);
+    const [middle, setMiddle] = signal(2);
+    const [right, setRight] = signal(3);
+    const [order, setOrder] = signal([left, middle, right]);
+    const calculate = vi.fn<() => number>(() =>
+      order.get().reduce((n, value) => n * 10 + value.get(), 0),
+    );
+    const result = computed(calculate);
+    const seen: number[] = [];
+    using _subscription = observed ? result.subscribe(() => seen.push(result.get())) : undefined;
+    expect(result.get()).toBe(123);
+    setOrder([middle, middle, left, right, left, middle]);
+    expect(result.get()).toBe(221312);
+    setOrder([right, left]);
+    expect(result.get()).toBe(31);
+    setMiddle(4);
+    expect(result.get()).toBe(31);
+    expect(calculate).toHaveBeenCalledTimes(3);
+    setLeft(5);
+    expect(result.get()).toBe(35);
+    setOrder([middle, right, left, middle]);
+    expect(result.get()).toBe(4354);
+    setRight(6);
+    expect(result.get()).toBe(4654);
+    setOrder([]);
+    expect(result.get()).toBe(0);
+    setLeft(7);
+    expect(result.get()).toBe(0);
+    expect(calculate).toHaveBeenCalledTimes(7);
+    expect(seen).toEqual(observed ? [221312, 31, 35, 4354, 4654, 0] : []);
+  },
+);

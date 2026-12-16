@@ -143,8 +143,10 @@ class ComputedNode<T> implements ReactiveNode {
   readonly dependents = new Set<ComputedNode<unknown>>();
   #dependencies: Dependency[] = [];
   #inputIndex = -1;
-  // An unchanged prefix needs only its length. Allocate a set only if the read order diverges.
-  #collecting: number | Set<ReactiveNode> | undefined;
+  // The prefix contains this calculation's reads. An index into the same
+  // array lets repeated or reordered reads reuse their existing edges.
+  #collecting = -1;
+  #positions: Map<ReactiveNode, number> | undefined;
   #result: Outcome<T> | undefined;
   #checkedAt: number | undefined;
   #version = 0;
@@ -219,11 +221,8 @@ class ComputedNode<T> implements ReactiveNode {
     const inputs = new Set<ReactiveNode>(readPath.slice(readPath.indexOf(this)));
     for (const input of inputs) {
       if (input instanceof ComputedNode) {
-        if (input.#collecting === undefined) {
-          for (const { source } of input.#dependencies) inputs.add(source);
-        } else {
-          for (const source of input.#collectedSources()) inputs.add(source);
-        }
+        const count = input.#collecting < 0 ? input.#dependencies.length : input.#collecting;
+        for (let index = 0; index < count; index++) inputs.add(input.#dependencies[index]!.source);
       } else consumer.track(input);
     }
   }
@@ -286,27 +285,49 @@ class ComputedNode<T> implements ReactiveNode {
 
   track(source: ReactiveNode) {
     const index = this.#collecting;
-    if (typeof index === "number") {
-      const input = this.#dependencies[index];
-      if (input?.source === source) {
-        input.version = source.version;
-        this.#collecting = index + 1;
-        return;
-      }
+    const input = this.#dependencies[index];
+    if (input?.source === source) {
+      input.version = source.version;
+      this.#collecting++;
+      return;
     }
-    this.#collectedSources().add(source);
+    if (index && this.#dependencies[index - 1]!.source === source) return;
+    this.#placeSource(source);
   }
 
-  #collectedSources() {
-    const sources = this.#collecting!;
-    if (typeof sources !== "number") return sources;
-    const inputs = new Set<ReactiveNode>();
-    for (let index = 0; index < sources; index++) inputs.add(this.#dependencies[index]!.source);
-    return (this.#collecting = inputs);
+  #placeSource(source: ReactiveNode) {
+    const inputs = this.#dependencies;
+    if (!this.#positions) {
+      this.#positions = new Map();
+      for (let position = 0; position < inputs.length; position++)
+        this.#positions.set(inputs[position]!.source, position);
+    }
+    const index = this.#collecting;
+    const previous = this.#positions.get(source);
+    if (previous !== undefined && previous < index) return;
+
+    // Move the displaced edge to the unread suffix. A later read in this
+    // calculation can still reclaim it without dropping its subscription.
+    const reused = previous === undefined ? undefined : inputs[previous];
+    const displaced = inputs[index];
+    if (displaced) {
+      const target = previous ?? inputs.length;
+      inputs[target] = displaced;
+      this.#positions.set(displaced.source, target);
+    }
+    this.#positions.set(source, index);
+    if (reused) {
+      reused.version = source.version;
+      inputs[index] = reused;
+    } else {
+      inputs[index] = { source, version: source.version };
+    }
+    this.#collecting++;
   }
 
   #recalculate() {
     const previous = activeCalculation;
+    const previousCount = this.#dependencies.length;
     this.#collecting = 0;
     activeCalculation = this;
     let next: Outcome<T>;
@@ -320,24 +341,33 @@ class ComputedNode<T> implements ReactiveNode {
     } finally {
       activeCalculation = previous;
     }
-    if (this.#collecting !== this.#dependencies.length)
-      this.#reconcileDependencies(this.#collectedSources());
-    this.#collecting = undefined;
+    this.#finishCollection(previousCount);
     if (!this.#result || !sameOutcome(this.#result, next)) {
       this.#version++;
       this.#result = next;
     }
   }
 
-  #reconcileDependencies(sources: ReadonlySet<ReactiveNode>) {
-    if (this.#observed) {
+  #finishCollection(previousCount: number) {
+    // Reverse edges change only after the read has settled. Link new inputs
+    // after detaching the old ones so nested calculations see a complete graph.
+    const added = this.#dependencies.length > previousCount;
+    while (this.#dependencies.length > this.#collecting) {
+      const { source } = this.#dependencies.pop()!;
+      this.#positions?.delete(source);
+      if (this.#observed) this.#observeSources(false, source);
+    }
+    if (added && this.#observed) {
       for (const { source } of this.#dependencies) {
-        if (!sources.has(source)) this.#observeSources(false, source);
-      }
-      for (const source of sources) {
         if (!source.dependents.has(this)) this.#observeSources(true, source);
       }
     }
-    this.#dependencies = Array.from(sources, (source) => ({ source, version: source.version }));
+    this.#collecting = -1;
+    if (!this.#result) {
+      // Most graphs keep their original read order. Retain a compact input
+      // array and rebuild the index only if a later read diverges.
+      this.#dependencies = this.#dependencies.slice();
+      this.#positions = undefined;
+    }
   }
 }

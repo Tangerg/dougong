@@ -213,6 +213,28 @@ export function benchmarkObservedReads(inputCount: number, readCount: number) {
   return elapsed;
 }
 
+export function benchmarkRepeatedReads(width: number, writes: number) {
+  const [revision, setRevision] = signal(0);
+  const inputs = Array.from({ length: width }, () => signal(1)[0]);
+  const total = computed(() => {
+    const start = revision.get();
+    let sum = 0;
+    for (const input of inputs) {
+      if (input.get() > 0) sum += input.get();
+    }
+    return start + sum + revision.get();
+  });
+  let checksum = 0;
+  using _subscription = total.subscribe(() => {
+    checksum += total.get();
+  });
+  const started = performance.now();
+  for (let step = 1; step <= writes; step++) setRevision(step);
+  const elapsed = performance.now() - started;
+  assert.equal(checksum, writes * (width + writes + 1));
+  return elapsed;
+}
+
 export function benchmarkBatchedWrites(
   topology: "signal" | "independent" | "shared",
   width: number,

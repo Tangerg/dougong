@@ -3,6 +3,7 @@ import {
   benchmarkContributionUpdates,
   benchmarkLifetimeDiagnostics,
   benchmarkObservedReads,
+  benchmarkRepeatedReads,
   benchmarkScale,
   benchmarkScopedListeners,
 } from "./scale-benchmark.ts";
@@ -48,6 +49,12 @@ const reads = 20000;
 const cachedReads = benchmarkObservedReads(inputs, reads);
 console.log(
   `${reads} cached reads of ${inputs} inputs after unrelated writes: ${cachedReads.toFixed(2)} ms`,
+);
+
+const recalculations = 100;
+const repeatedReads = benchmarkRepeatedReads(inputs, recalculations);
+console.log(
+  `${recalculations} recalculations with repeated reads of ${inputs} inputs: ${repeatedReads.toFixed(2)} ms`,
 );
 
 const width = 500;
