@@ -10,12 +10,12 @@ Object.defineProperties(maskedSymbol, descriptors);
 globalThis.Symbol = maskedSymbol;
 
 const { bridge, signal, disposeSymbol, asyncDisposeSymbol } = await import("@dougongjs/reactive");
-const value = signal(0);
+const [value, setValue] = signal(0);
 let updates = 0;
 const listener = value.subscribe(() => updates++);
-value.set(1);
+setValue(1);
 listener[disposeSymbol]();
-value.set(2);
+setValue(2);
 assert.equal(updates, 1);
 
 const core = await import("dougong");
@@ -49,7 +49,7 @@ initial.install("owner", {
       });
       child = lifetime.child("child");
       child.defer(() => released.push("child"));
-      readable = bridge(child, signal(7));
+      readable = bridge(child, signal(7)[0]);
     },
   }),
 });

@@ -92,7 +92,7 @@ it.each([false, true])(
         return runner;
       },
     };
-    const source = signal(0);
+    const [source, setSource] = signal(0);
     const seen: number[] = [];
     const observation = observe(
       owner,
@@ -117,7 +117,7 @@ it.each([false, true])(
       expect(unsubscribe).toHaveBeenCalledOnce();
       await stopped;
       expect(releaseChild).toHaveBeenCalledOnce();
-      source.set(1);
+      setSource(1);
       await nextTurn();
       expect(seen).toEqual([0]);
     } finally {
@@ -146,7 +146,7 @@ it("shares a failed cancellation cleanup with later observation disposal", async
       return runner;
     },
   };
-  const observation = observe(owner, signal(0), () => undefined);
+  const observation = observe(owner, signal(0)[0], () => undefined);
   await expect(runner[Symbol.asyncDispose]()).rejects.toBe(failure);
   await expect(observation[Symbol.asyncDispose]()).rejects.toBe(failure);
   expect(releaseChild).toHaveBeenCalledOnce();

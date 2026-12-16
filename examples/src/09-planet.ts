@@ -8,7 +8,7 @@ import {
 } from "dougong";
 import { event, extensionPoint, service } from "dougong/contracts";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
-import { computed, signal, type ReadonlySignal } from "@dougongjs/reactive";
+import { signal, type Signal } from "@dougongjs/reactive";
 import type { ExampleResult } from "./example.ts";
 
 interface Track {
@@ -28,7 +28,7 @@ interface MediaSource {
 }
 
 interface Player {
-  readonly current: ReadonlySignal<Track | undefined>;
+  readonly current: Signal<Track | undefined>;
   play(query: string): Promise<"played" | "superseded">;
 }
 
@@ -81,7 +81,7 @@ export async function planetScenario(): Promise<ExampleResult> {
     provides: { player: PLAYER },
     setup(context) {
       playerStarts++;
-      const current = signal<Track | undefined>(undefined);
+      const [current, setCurrent] = signal<Track | undefined>(undefined);
       let playback: ChildLifetime | undefined;
 
       async function playTrack(query: string, signal: AbortSignal) {
@@ -102,13 +102,13 @@ export async function planetScenario(): Promise<ExampleResult> {
         });
         // An external output can finish after the next playback has taken ownership.
         signal.throwIfAborted();
-        current.set(track);
+        setCurrent(track);
         await context.events.emit(TRACK_CHANGED, track);
       }
 
       return {
         player: {
-          current: computed(() => current.get()),
+          current,
           async play(query: string) {
             const previous = playback;
             const currentPlayback = context.lifetime.child("playback");

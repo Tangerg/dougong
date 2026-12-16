@@ -7,13 +7,13 @@ Read the [upgrade guide](https://tangerg.github.io/dougong/en/guide/upgrading) f
 ```ts
 import { batch, computed, disposeSymbol, signal } from "@dougongjs/reactive";
 
-const first = signal("Dougong");
-const last = signal("Plugins");
+const [first, setFirst] = signal("Dougong");
+const [last, setLast] = signal("Plugins");
 const title = computed(() => `${first.get()} ${last.get()}`);
 const subscription = title.subscribe(() => render(title.get()));
 batch(() => {
-  first.set("Typed");
-  last.set("Composition");
+  setFirst("Typed");
+  setLast("Composition");
 });
 subscription[disposeSymbol]();
 ```

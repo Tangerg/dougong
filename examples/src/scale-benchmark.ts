@@ -189,8 +189,8 @@ export async function benchmarkLifetimeDiagnostics(
 
 export function benchmarkObservedReads(inputCount: number, readCount: number) {
   const inputs = Array.from({ length: inputCount }, () => signal(1));
-  const total = computed(() => inputs.reduce((sum, input) => sum + input.get(), 0));
-  const unrelated = signal(0);
+  const total = computed(() => inputs.reduce((sum, [input]) => sum + input.get(), 0));
+  const [, setUnrelated] = signal(0);
   let observed: number | undefined;
   using _subscription = total.subscribe(() => {
     observed = total.get();
@@ -199,7 +199,7 @@ export function benchmarkObservedReads(inputCount: number, readCount: number) {
   let checksum = 0;
   const started = performance.now();
   for (let revision = 1; revision <= readCount; revision++) {
-    unrelated.set(revision);
+    setUnrelated(revision);
     checksum += total.get();
   }
   const elapsed = performance.now() - started;
@@ -207,7 +207,8 @@ export function benchmarkObservedReads(inputCount: number, readCount: number) {
   assert.equal(observed, undefined);
   const [first] = inputs;
   assert.ok(first);
-  first.set(2);
+  const [, setFirst] = first;
+  setFirst(2);
   assert.equal(observed, inputCount + 1);
   return elapsed;
 }
@@ -218,7 +219,7 @@ export function benchmarkBatchedWrites(
   batches: number,
   writes: number,
 ) {
-  const input = signal(0);
+  const [input, setInput] = signal(0);
   const shared = topology === "shared" ? computed(() => input.get() * 2) : undefined;
   let notifications = 0;
   let checksum = 0;
@@ -235,7 +236,7 @@ export function benchmarkBatchedWrites(
   const started = performance.now();
   for (let step = 0; step < batches; step++) {
     batch(() => {
-      for (let offset = 1; offset <= writes; offset++) input.set(step * writes + offset);
+      for (let offset = 1; offset <= writes; offset++) setInput(step * writes + offset);
     });
   }
   const elapsed = performance.now() - started;

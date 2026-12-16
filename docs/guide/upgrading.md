@@ -4,6 +4,8 @@
 
 ## 尚未发布
 
+用 `const [count, setCount] = signal(0)` 创建信号，把 `count.set(1)` 改为 `setCount(1)`。源信号、派生信号和桥接信号统一使用只读的 `Signal<T>`，删除 `ReadonlySignal<T>` 导入。只读暴露时直接传递 `count`，可以删掉只为隐藏写入方法而添加的 `computed(() => count.get())`。
+
 Platform 切回之前的 Artifact 时，如果需要重新安装或更新，会再次请求 `load` 授权并调用加载器。加载器应允许多次加载同一修订。
 
 插件和契约包需要一起重新构建。可选依赖的标识从 `requirement.service.id` 改为 `requirement.id`。声明时仍用 `optional(TOKEN)`。

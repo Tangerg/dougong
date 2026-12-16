@@ -84,10 +84,11 @@ assert(
   "Packed core cannot provide a borrowed service",
 );
 
-const source = signal(2);
+const [source, setSource] = signal(2);
+assert(!("set" in source), "A shared signal exposes its writer");
 const local = bridge(owner, source);
 const doubled = computed(() => local.get() * 2);
-source.set(3);
+setSource(3);
 assert(doubled.get() === 6, "Packed reactive cannot bridge a signal into a Lifetime");
 const controller = new AbortController();
 let aborted = 0;

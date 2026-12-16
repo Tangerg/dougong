@@ -6,21 +6,15 @@ import { NotificationQueue } from "./notification-queue.js";
 declare const dougongSignal: unique symbol;
 
 // Readable is the structural input protocol; a library signal is a frozen view of its node.
-export interface ReadonlySignal<T> extends Readable<T> {
+export interface Signal<T> extends Readable<T> {
   readonly [dougongSignal]: true;
   readonly get: () => T;
   readonly subscribe: Readable<T>["subscribe"];
 }
 
-// Every derived view gains the brand here, after its ordinary members are checked.
-export function readonlySignal<T>(
-  view: Omit<ReadonlySignal<T>, typeof dougongSignal>,
-): ReadonlySignal<T> {
-  return Object.freeze(view) as ReadonlySignal<T>;
-}
-
-export interface Signal<T> extends ReadonlySignal<T> {
-  readonly set: (value: T) => void;
+// Every signal view gains the brand here, after its ordinary members are checked.
+export function signalView<T>(view: Omit<Signal<T>, typeof dougongSignal>): Signal<T> {
+  return Object.freeze(view) as Signal<T>;
 }
 
 type Listener = () => void;
@@ -52,11 +46,12 @@ export function batch<T>(callback: () => SynchronousResult<T>): T {
   return observers.batch<T>(callback);
 }
 
-export function signal<T>(initialValue: T): Signal<T> {
-  return new SignalNode(initialValue).view;
+export function signal<T>(initialValue: T): readonly [source: Signal<T>, set: (value: T) => void] {
+  const node = new SignalNode(initialValue);
+  return Object.freeze([node.view, (value: T) => node.set(value)] as const);
 }
 
-export function computed<T>(calculate: () => SynchronousResult<T>): ReadonlySignal<T> {
+export function computed<T>(calculate: () => SynchronousResult<T>): Signal<T> {
   if (typeof calculate !== "function") throw new TypeError("computed() expects a function");
   return new ComputedNode(calculate).view;
 }
@@ -70,14 +65,13 @@ class SignalNode<T> implements ReactiveNode {
 
   constructor(initialValue: T) {
     this.#value = initialValue;
-    this.view = Object.freeze({
+    this.view = signalView({
       get: () => {
         activeCalculation?.track(this);
         return this.#value;
       },
-      set: (value: T) => this.#set(value),
       subscribe: (listener: Listener) => this.#subscribers.subscribe(captureListener(listener)),
-    } satisfies Omit<Signal<T>, typeof dougongSignal>) as Signal<T>;
+    });
   }
 
   // Dependencies compare versions only within one source. Writes before its next
@@ -86,7 +80,7 @@ class SignalNode<T> implements ReactiveNode {
     return (this.#version ??= writeVersion);
   }
 
-  #set(value: T) {
+  set(value: T) {
     if (activeCalculation) {
       throw new TypeError("Computed signal calculations cannot write signals");
     }
@@ -130,11 +124,11 @@ class ComputedNode<T> implements ReactiveNode {
   #checkedAt: number | undefined;
   #version = 0;
 
-  readonly view: ReadonlySignal<T>;
+  readonly view: Signal<T>;
 
   constructor(calculate: () => T) {
     this.#calculate = calculate;
-    this.view = readonlySignal({
+    this.view = signalView({
       get: () => this.#get(),
       subscribe: (listener: Listener) => this.#subscribe(listener),
     });

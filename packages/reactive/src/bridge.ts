@@ -2,15 +2,7 @@ import { captureReadable, type CapturedReadable, type Readable } from "./readabl
 import { asyncDisposerOf, assertListener } from "./protocol.js";
 import { disposeSymbol } from "./disposal-runtime.js";
 import { runDeferred } from "./async-result.js";
-import {
-  batch,
-  readonlySignal,
-  sameOutcome,
-  signal,
-  type Outcome,
-  type ReadonlySignal,
-  type Signal,
-} from "./signals.js";
+import { batch, signalView, sameOutcome, signal, type Outcome, type Signal } from "./signals.js";
 import { combineFailures } from "./failures.js";
 
 export interface BridgeOwner {
@@ -21,19 +13,24 @@ const disposedBridgeMessage = "Readable bridge has been disposed";
 
 class ReadableBridge<T> implements Disposable {
   #binding:
-    | { readonly source: CapturedReadable<T>; readonly value: Signal<Outcome<T> | undefined> }
+    | {
+        readonly source: CapturedReadable<T>;
+        readonly value: Signal<Outcome<T> | undefined>;
+        readonly setValue: (value: Outcome<T> | undefined) => void;
+      }
     | undefined;
   #release: (() => void) | undefined;
   #reading: symbol | undefined;
   #failure: { readonly value: unknown } | undefined;
-  readonly view: ReadonlySignal<T>;
+  readonly view: Signal<T>;
 
   constructor(source: CapturedReadable<T>) {
-    this.#binding = {
-      source,
-      value: signal<Outcome<T> | undefined>({ outcome: "value", value: source.get() }),
-    };
-    this.view = readonlySignal({
+    const [value, setValue] = signal<Outcome<T> | undefined>({
+      outcome: "value",
+      value: source.get(),
+    });
+    this.#binding = { source, value, setValue };
+    this.view = signalView({
       get: () => {
         const state = this.#binding?.value.get();
         if (!state) throw new Error(disposedBridgeMessage);
@@ -105,7 +102,7 @@ class ReadableBridge<T> implements Disposable {
         }
         if (this.#reading !== read || this.#binding !== binding) return;
         if (sameOutcome(before, next)) return;
-        binding.value.set(next);
+        binding.setValue(next);
       } finally {
         this.#reading = undefined;
       }
@@ -125,14 +122,14 @@ class ReadableBridge<T> implements Disposable {
   }
 
   [disposeSymbol]() {
-    const value = this.#binding?.value;
-    if (!value?.get()) return this.#checkRelease();
+    const binding = this.#binding;
+    if (!binding?.value.get()) return this.#checkRelease();
     const errors: unknown[] = [];
     try {
-      value.set(undefined);
+      binding.setValue(undefined);
     } catch (error) {
       // A pure calculation may reject a write before it happens; ownership has not changed in that case.
-      if (value.get()) throw error;
+      if (binding.value.get()) throw error;
       errors.push(error);
     }
     // A retained terminal bridge must no longer root the computed graph that observed this signal.
@@ -152,7 +149,7 @@ class ReadableBridge<T> implements Disposable {
   }
 }
 
-export function bridge<T>(owner: BridgeOwner, source: Readable<T>): ReadonlySignal<T> {
+export function bridge<T>(owner: BridgeOwner, source: Readable<T>): Signal<T> {
   const defer = owner?.defer;
   if (typeof defer !== "function") throw new TypeError("bridge() expects a resource owner");
   const instance = new ReadableBridge(captureReadable(source, "bridge()"));

@@ -3,8 +3,8 @@ import { batch, computed, observe, signal } from "@dougongjs/reactive";
 import type { ExampleResult } from "./example.ts";
 
 export async function reactiveLifetime(): Promise<ExampleResult> {
-  const origin = signal("https://api.example");
-  const account = signal("alice");
+  const [origin, setOrigin] = signal("https://api.example");
+  const [account, setAccount] = signal("alice");
   const endpoint = computed(() => `${origin.get()}/events/${account.get()}`);
   const trace: string[] = [];
   const rebuilt = Promise.withResolvers<void>();
@@ -27,8 +27,8 @@ export async function reactiveLifetime(): Promise<ExampleResult> {
   await host.start();
 
   batch(() => {
-    origin.set("https://edge.example");
-    account.set("bob");
+    setOrigin("https://edge.example");
+    setAccount("bob");
   });
   await rebuilt.promise;
 

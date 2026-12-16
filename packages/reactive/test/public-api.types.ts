@@ -17,10 +17,10 @@ interface User extends Entity {
   readonly email: string;
 }
 
-expectTypeOf<reactive.Signal<User>>().not.toExtend<reactive.Signal<Entity>>();
+expectTypeOf<ReturnType<typeof signal<User>>>().not.toExtend<ReturnType<typeof signal<Entity>>>();
+expectTypeOf<ReturnType<typeof signal<Entity>>>().not.toExtend<ReturnType<typeof signal<User>>>();
+expectTypeOf<reactive.Signal<User>>().toExtend<reactive.Signal<Entity>>();
 expectTypeOf<reactive.Signal<Entity>>().not.toExtend<reactive.Signal<User>>();
-expectTypeOf<reactive.ReadonlySignal<User>>().toExtend<reactive.ReadonlySignal<Entity>>();
-expectTypeOf<reactive.ReadonlySignal<Entity>>().not.toExtend<reactive.ReadonlySignal<User>>();
 
 type MinimalChild = AsyncDisposable & { readonly value: string };
 expectTypeOf<
@@ -49,33 +49,33 @@ expectTypeOf<ResultOwner>().toExtend<reactive.ObservationOwner>();
 expectTypeOf<typeof reactive.disposeSymbol>().toEqualTypeOf<typeof Symbol.dispose>();
 expectTypeOf<typeof reactive.asyncDisposeSymbol>().toEqualTypeOf<typeof Symbol.asyncDispose>();
 
-expectTypeOf<ReturnType<typeof reactive.bridge<number>>>().toEqualTypeOf<
-  reactive.ReadonlySignal<number>
->();
+expectTypeOf<ReturnType<typeof reactive.bridge<number>>>().toEqualTypeOf<reactive.Signal<number>>();
 
 expectTypeOf(batch(() => 7 as const)).toEqualTypeOf<7>();
 expectTypeOf(batch(() => {})).toEqualTypeOf<void>();
-expectTypeOf(computed(() => "ready" as const)).toEqualTypeOf<reactive.ReadonlySignal<"ready">>();
+expectTypeOf(computed(() => "ready" as const)).toEqualTypeOf<reactive.Signal<"ready">>();
 
 const pending = Promise.resolve(1);
-expectTypeOf(signal(pending)).toEqualTypeOf<reactive.Signal<Promise<number>>>();
+expectTypeOf(signal(pending)).toEqualTypeOf<
+  readonly [reactive.Signal<Promise<number>>, (value: Promise<number>) => void]
+>();
 expectTypeOf(batch(() => ({ pending }))).toEqualTypeOf<{ pending: Promise<number> }>();
 expectTypeOf(computed(() => ({ pending }))).toEqualTypeOf<
-  reactive.ReadonlySignal<{ pending: Promise<number> }>
+  reactive.Signal<{ pending: Promise<number> }>
 >();
 expectTypeOf(batch((): unknown => "checked at runtime")).toEqualTypeOf<unknown>();
 expectTypeOf(computed((): unknown => "checked at runtime")).toEqualTypeOf<
-  reactive.ReadonlySignal<unknown>
+  reactive.Signal<unknown>
 >();
 
 function synchronousComposition<T>(callback: Parameters<typeof batch<T>>[0]) {
   const value: T = batch<T>(callback);
-  const derived: reactive.ReadonlySignal<T> = computed<T>(callback);
+  const derived: reactive.Signal<T> = computed<T>(callback);
   return { value, derived };
 }
 expectTypeOf(synchronousComposition(() => 1)).toEqualTypeOf<{
   value: number;
-  derived: reactive.ReadonlySignal<number>;
+  derived: reactive.Signal<number>;
 }>();
 
 // @ts-expect-error An async callback cannot keep its continuation inside a synchronous batch.
@@ -99,7 +99,7 @@ batch(mixedResult);
 // @ts-expect-error Every possible result must satisfy the synchronous boundary.
 computed(mixedResult);
 
-const count = signal(1);
+const [count] = signal(1);
 declare const observationOwner: reactive.ObservationOwner<MinimalChild>;
 
 expectTypeOf(count.subscribe(() => count.get())).toEqualTypeOf<Disposable>();
@@ -158,25 +158,23 @@ declare const optionalSynchronousValue: () => number | undefined;
 
 expectTypeOf(batch(() => textThenData)).toEqualTypeOf<{ then: "ready" }>();
 expectTypeOf(computed(() => undefinedThenData)).toEqualTypeOf<
-  reactive.ReadonlySignal<{ then: undefined }>
+  reactive.Signal<{ then: undefined }>
 >();
 expectTypeOf(batch(() => ordinaryThenData)).toEqualTypeOf<typeof ordinaryThenData>();
 expectTypeOf(batch(() => indexedData)).toEqualTypeOf<typeof indexedData>();
 expectTypeOf(computed(() => ordinaryThenData)).toEqualTypeOf<
-  reactive.ReadonlySignal<typeof ordinaryThenData>
+  reactive.Signal<typeof ordinaryThenData>
 >();
 expectTypeOf(batch(() => ({ pending: completing }))).toEqualTypeOf<{
   pending: typeof completing;
 }>();
 expectTypeOf(batch(synchronousVoid)).toEqualTypeOf<void>();
-expectTypeOf(computed(synchronousVoid)).toEqualTypeOf<reactive.ReadonlySignal<void>>();
+expectTypeOf(computed(synchronousVoid)).toEqualTypeOf<reactive.Signal<void>>();
 expectTypeOf(batch(synchronousUnion)).toEqualTypeOf<number | "unavailable">();
-expectTypeOf(computed(synchronousUnion)).toEqualTypeOf<
-  reactive.ReadonlySignal<number | "unavailable">
->();
+expectTypeOf(computed(synchronousUnion)).toEqualTypeOf<reactive.Signal<number | "unavailable">>();
 expectTypeOf(batch(optionalSynchronousValue)).toEqualTypeOf<number | undefined>();
 expectTypeOf(computed(optionalSynchronousValue)).toEqualTypeOf<
-  reactive.ReadonlySignal<number | undefined>
+  reactive.Signal<number | undefined>
 >();
 count.subscribe(() => ordinaryThenData);
 observe(observationOwner, count, () => ordinaryThenData);
@@ -226,7 +224,9 @@ count.subscribe(mixedThenableResult);
 // @ts-expect-error Every observer result branch must register ownership synchronously.
 observe(observationOwner, count, mixedThenableResult);
 
-const frozenSignal = signal(1);
+const [frozenSignal] = signal(1);
+// @ts-expect-error The writer is a separate capability.
+frozenSignal.set(2);
 // @ts-expect-error A signal is a frozen view of its node.
 frozenSignal.get = () => 2;
 // @ts-expect-error A computed signal is a frozen view of its node.

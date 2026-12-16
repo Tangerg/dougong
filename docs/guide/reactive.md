@@ -1,17 +1,18 @@
 # 响应式与观察
 
-`@dougongjs/reactive` 零外部依赖，不依赖 Host。`signal` 创建可写的 `Signal`，`computed` 创建惰性的 `ReadonlySignal`，`batch` 合并通知。`get()` 读取，`subscribe(listener)` 不立即重放，返回标准 Disposable。显式释放时从本包导入 `disposeSymbol` 或 `asyncDisposeSymbol`，它们在缺少原生释放符号的环境中同样可用。
+`@dougongjs/reactive` 零外部依赖，不依赖 Host。`signal` 返回一个冻结的二元组，包含只读的 `Signal` 和写入函数。状态所有者保留写入函数，直接将信号交给消费者。`computed` 创建惰性的 `Signal`，`batch` 合并通知。`get()` 读取，`subscribe(listener)` 不立即重放，返回标准 Disposable。显式释放时从本包导入 `disposeSymbol` 或 `asyncDisposeSymbol`，它们在缺少原生释放符号的环境中同样可用。
 
 ```ts
 import { bridge, computed, observe, signal } from "@dougongjs/reactive";
 
-const query = signal("");
+const [query, setQuery] = signal("");
 const local = bridge(lifetime, readableFromAnotherBundle);
 const title = computed(() => `${query.get()}: ${local.get()}`);
 
 observe(lifetime, title, (value, generation) => {
   generation.spawn((signal) => render(value, signal));
 });
+setQuery("dougong");
 ```
 
 `batch`、`computed`、`subscribe` 与 `observe` 的回调必须同步完成。类型拒绝返回 Promise 或 thenable 的回调，运行时也会以 TypeError 拒绝并观察该异步结果。Promise 可以作为数据保存；异步工作通过所有者的 `spawn` 管理。

@@ -53,7 +53,7 @@ describe("observe composition", () => {
     const report = vi.fn<(error: unknown) => void>();
     const host = createHost({ onError: report });
     const change = host.change();
-    const source = signal(1);
+    const [source, setSource] = signal(1);
     const seen: number[] = [];
     stagePlugin(change, {
       name: "observe.cancelled-replacement",
@@ -69,7 +69,7 @@ describe("observe composition", () => {
     });
     await host.apply(await host.plan(change));
     await host.start();
-    source.set(2);
+    setSource(2);
     await entered.promise;
     const stopped = host.stop();
     await tick();
@@ -82,7 +82,7 @@ describe("observe composition", () => {
   it("reads the initial value after ownership and subscription have been established", async () => {
     const host = createHost();
     const change = host.change();
-    const source = signal(0);
+    const [source, setSource] = signal(0);
     const seen: number[] = [];
     let begin!: () => AsyncDisposable;
     const installation = change.install("observe.initial-boundary", {
@@ -99,7 +99,7 @@ describe("observe composition", () => {
       const lifetime = host.diagnostics
         .get()
         .installations.find((item) => item.id === installation.id)?.lifetime;
-      if (lifetime?.children.length) source.set(1);
+      if (lifetime?.children.length) setSource(1);
     });
     try {
       const observation = begin();

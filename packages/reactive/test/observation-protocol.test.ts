@@ -101,7 +101,7 @@ it("drains a Task handed back by a factory that closed the observation", async (
     },
   };
 
-  observe(owner, signal(1), () => undefined);
+  observe(owner, signal(1)[0], () => undefined);
   await closing;
   expect(releaseTask).toHaveBeenCalledOnce();
 });
@@ -447,7 +447,7 @@ it("retains independent child and registration failures on one close receipt", a
           throw ownerFailure;
         }),
     },
-    signal(1),
+    signal(1)[0],
     () => undefined,
   );
   await expect(handle[Symbol.asyncDispose]()).rejects.toMatchObject({
@@ -497,7 +497,7 @@ it("reports both registration and synchronous rollback failures on observation c
 it("runs an observer without handing its caller the internal mutation binding", async () => {
   const owner = manualOwner(manualLifetime(() => undefined));
   let receiver: unknown = null;
-  const stop = observe(owner, signal(0), function (this: unknown) {
+  const stop = observe(owner, signal(0)[0], function (this: unknown) {
     receiver = this;
   });
   try {
@@ -511,7 +511,7 @@ it.each(["child", "read"] as const)(
   "does not invoke a replacement observer after its %s supplier cancels the task",
   async (boundary) => {
     const controller = new AbortController();
-    const input = signal(0);
+    const [input, setInput] = signal(0);
     const seen: number[] = [];
     let released = 0;
     let drained!: Promise<unknown>;
@@ -546,7 +546,7 @@ it.each(["child", "read"] as const)(
     };
     const handle = observe(owner, source, (value) => seen.push(value));
     try {
-      input.set(1);
+      setInput(1);
       await drained;
       expect(seen).toEqual([0]);
     } finally {
@@ -576,7 +576,7 @@ it("joins the same owner release for concurrent and repeated observation shutdow
         });
       },
     },
-    signal(0),
+    signal(0)[0],
     () => undefined,
   );
 
@@ -627,7 +627,7 @@ it("joins a replacement child returned after its factory closes the observation"
   let releaseObservation!: () => unknown;
   let result!: PromiseLike<unknown>;
   let children = 0;
-  const source = signal(1);
+  const [source, setSource] = signal(1);
   const observed: number[] = [];
   const handle = observe(
     {
@@ -656,7 +656,7 @@ it("joins a replacement child returned after its factory closes the observation"
     source,
     (value) => observed.push(value),
   );
-  source.set(2);
+  setSource(2);
   await closing.promise;
   await handle[Symbol.asyncDispose]();
   await expect(Promise.resolve(result)).resolves.toBeUndefined();
@@ -678,7 +678,7 @@ it("keeps a terminal observation handle without retaining the external registrat
           return registration;
         },
       },
-      signal(1),
+      signal(1)[0],
       () => undefined,
     );
     return { handle, reference };

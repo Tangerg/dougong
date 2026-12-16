@@ -35,12 +35,12 @@ describe("Readable bridge", () => {
   it("tracks a signal created by an independently loaded reactive copy", async () => {
     vi.resetModules();
     const foreign = await import("../src/signals");
-    const source = foreign.signal(1);
+    const [source, setSource] = foreign.signal(1);
     const owner = new Owner();
     const local = bridge(owner, source);
     const derived = computed(() => local.get() * 2);
     expect(derived.get()).toBe(2);
-    source.set(2);
+    setSource(2);
     expect(derived.get()).toBe(4);
     await owner[Symbol.asyncDispose]();
     expect(() => local.get()).toThrow("disposed");
@@ -48,7 +48,7 @@ describe("Readable bridge", () => {
   });
 
   it("owns one standard subscription, releases once and rejects terminal access", async () => {
-    const signalSource = signal({ id: "a" });
+    const [signalSource, setSignalSource] = signal({ id: "a" });
     const disposed = vi.fn<() => void>();
     let sourceSubscription!: Disposable;
     const source: Readable<{ id: string }> = {
@@ -72,14 +72,14 @@ describe("Readable bridge", () => {
     const changed = vi.fn<() => void>();
     const subscription = local.subscribe(changed);
     expect(changed).not.toHaveBeenCalled();
-    signalSource.set({ id: "b" });
+    setSignalSource({ id: "b" });
     expect(changed).toHaveBeenCalledOnce();
     subscription[Symbol.dispose]();
     subscription[Symbol.dispose]();
     sourceSubscription[Symbol.dispose] = () => undefined;
     await owner[Symbol.asyncDispose]();
     await owner[Symbol.asyncDispose]();
-    signalSource.set({ id: "c" });
+    setSignalSource({ id: "c" });
     expect(changed).toHaveBeenCalledOnce();
     expect(disposed).toHaveBeenCalledOnce();
     expect(() => local.subscribe(() => undefined)).toThrow("disposed");
@@ -198,10 +198,10 @@ describe("Readable bridge", () => {
     expect(disposed).toHaveBeenCalledOnce();
   });
   it("validates owner and readable protocols before subscribing", () => {
-    expect(() => bridge(undefined as never, signal(0))).toThrow("resource owner");
+    expect(() => bridge(undefined as never, signal(0)[0])).toThrow("resource owner");
     expect(() => bridge(new Owner(), undefined as never)).toThrow("readable source");
     expect(() => bridge(new Owner(), { get: () => 0 } as never)).toThrow("readable source");
-    expect(() => bridge({ defer: () => ({}) } as never, signal(0))).toThrow("AsyncDisposable");
+    expect(() => bridge({ defer: () => ({}) } as never, signal(0)[0])).toThrow("AsyncDisposable");
     expect(() => bridge(new Owner(), { get: () => 0, subscribe: () => ({}) } as never)).toThrow(
       "Disposable",
     );
@@ -562,7 +562,7 @@ it("delivers terminal subscriber failures after a foreign getter revokes its own
 });
 
 it("projects a source read failure and notifies recovery even when the recovered value is unchanged", async () => {
-  const revision = signal(0);
+  const [revision, setRevision] = signal(0);
   const failure = new Error("unavailable");
   const source = computed(() => {
     if (revision.get() === 1) throw failure;
@@ -581,9 +581,9 @@ it("projects a source read failure and notifies recovery even when the recovered
   using subscription = rendered.subscribe(() => {
     seen.push(rendered.get());
   });
-  revision.set(1);
+  setRevision(1);
   expect(() => local.get()).toThrow(failure);
-  revision.set(2);
+  setRevision(2);
   expect(seen).toEqual([failure, "ready"]);
   subscription[Symbol.dispose]();
   await owner[Symbol.asyncDispose]();
@@ -604,7 +604,7 @@ it.each(["batch", "subscriber"] as const)(
           };
         },
       },
-      signal(1),
+      signal(1)[0],
     );
     const notified = vi.fn<() => void>(() => expect(() => local.get()).toThrow("disposed"));
     const withdrawn = vi.fn<() => void>();
@@ -616,9 +616,9 @@ it.each(["batch", "subscriber"] as const)(
     };
     if (boundary === "batch") batch(stop);
     else {
-      const trigger = signal(false);
+      const [trigger, setTrigger] = signal(false);
       using _subscription = trigger.subscribe(stop);
-      trigger.set(true);
+      setTrigger(true);
     }
     expect(notified).toHaveBeenCalledTimes(1);
     expect(withdrawn).not.toHaveBeenCalled();
@@ -627,7 +627,7 @@ it.each(["batch", "subscriber"] as const)(
 
 it("detaches computed dependants even while the application retains a terminal bridge", async () => {
   const owner = new Owner();
-  const local = bridge(owner, signal(1));
+  const local = bridge(owner, signal(1)[0]);
   function attach() {
     const dependant = computed(() => local.get());
     const observer = () => {};
