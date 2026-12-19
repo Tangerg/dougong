@@ -26,8 +26,31 @@ interface SnapshotBinding<T> {
   readonly report: SnapshotErrorReporter;
 }
 
+export class SnapshotSubscriptions implements Disposable {
+  readonly #subscribers: Subscribers;
+  readonly #report: SnapshotErrorReporter;
+
+  constructor(report: SnapshotErrorReporter, onEmpty: () => void) {
+    this.#subscribers = snapshotNotifications.subscribers(onEmpty);
+    this.#report = report;
+  }
+
+  subscribe(listener: () => void) {
+    return this.#subscribers.subscribe(() => notifySnapshotSubscriber(listener, this.#report));
+  }
+
+  invalidate() {
+    this.#subscribers.enqueue();
+    snapshotNotifications.flush();
+  }
+
+  [Symbol.dispose]() {
+    for (const subscription of this.#subscribers.members) subscription.close();
+  }
+}
+
 export class SnapshotPublisher<T> implements Disposable {
-  #subscriptions: Subscribers | undefined;
+  #subscriptions: SnapshotSubscriptions | undefined;
   #binding: SnapshotBinding<T> | undefined;
   readonly #reader = new SourceReader();
   #snapshot: Outcome<T>;
@@ -50,9 +73,7 @@ export class SnapshotPublisher<T> implements Disposable {
   invalidate() {
     this.#requireActive();
     this.#reader.invalidate();
-    if (!this.#subscriptions) return;
-    this.#subscriptions.enqueue();
-    snapshotNotifications.flush();
+    this.#subscriptions?.invalidate();
   }
 
   [Symbol.dispose]() {
@@ -66,7 +87,7 @@ export class SnapshotPublisher<T> implements Disposable {
       // Seal the final read before detaching so retained views cannot present stale data as success.
       this.#materialize(binding.read);
     } finally {
-      for (const subscription of this.#subscriptions?.members ?? []) subscription.close();
+      this.#subscriptions?.[Symbol.dispose]();
     }
   }
 
@@ -82,10 +103,10 @@ export class SnapshotPublisher<T> implements Disposable {
     if (typeof listener !== "function") throw new TypeError("Subscriber must be a function");
     const { report } = this.#requireActive();
 
-    this.#subscriptions ??= snapshotNotifications.subscribers(() => {
+    this.#subscriptions ??= new SnapshotSubscriptions(report, () => {
       this.#subscriptions = undefined;
     });
-    return this.#subscriptions.subscribe(() => notifySnapshotSubscriber(listener, report));
+    return this.#subscriptions.subscribe(listener);
   }
 
   #materialize(read: SnapshotBinding<T>["read"]) {

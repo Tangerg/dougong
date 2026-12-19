@@ -3,6 +3,7 @@ import { expectCollected } from "../../../shared/test-support/garbage";
 import { extensionPoint } from "../src/contracts/contracts";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { ContributionStore } from "../src/contributions/contribution-store";
+import { createContributionView } from "../src/contributions/contribution-view";
 import { Lifetime } from "../src/lifetime/lifetime";
 
 const owner = () => new Lifetime({ label: "owner", report: () => undefined });
@@ -10,25 +11,23 @@ const owner = () => new Lifetime({ label: "owner", report: () => undefined });
 describe("ContributionStore invariants", () => {
   it("commits publication state before notifying reentrant subscribers", async () => {
     let releases = 0;
-    const store = new ContributionStore<number>(
-      {
-        invalidate: (current) => current.publishSnapshot(),
-        release: () => {
-          releases++;
-        },
+    const store = new ContributionStore<number>({
+      report() {},
+      invalidate: (current) => current.publishSnapshot(),
+      release: () => {
+        releases++;
       },
-      () => undefined,
-    );
+    });
     const lifetime = owner();
     const contribution = store.stage("owner", "item", 1, lifetime);
     let subscription!: Disposable;
-    subscription = store.view(lifetime).subscribe(() => {
+    subscription = store.subscribe(() => {
       contribution[Symbol.dispose]();
       subscription[Symbol.dispose]();
     });
     lifetime.publish();
-    expect(store.snapshot.get().length).toBe(0);
-    expect(releases).toBe(0);
+    expect(store.snapshot).toEqual([]);
+    expect(releases).toBe(1);
     subscription[Symbol.dispose]();
     await lifetime.stop();
     expect(releases).toBe(1);
@@ -57,16 +56,14 @@ describe("ContributionStore invariants", () => {
     const failure = new Error("withdrawal failed");
     function withdraw() {
       let fail = false;
-      const store = new ContributionStore<object>(
-        {
-          invalidate(current) {
-            if (fail) throw failure;
-            current.publishSnapshot();
-          },
-          release() {},
+      const store = new ContributionStore<object>({
+        report() {},
+        invalidate(current) {
+          if (fail) throw failure;
+          current.publishSnapshot();
         },
-        () => undefined,
-      );
+        release() {},
+      });
       const lifetime = owner();
       const value = {};
       const handle = store.stage("owner", "item", value, lifetime);
@@ -82,27 +79,28 @@ describe("ContributionStore invariants", () => {
     await expect(retained.lifetime.stop()).rejects.toMatchObject({ errors: [failure] });
   });
 
-  it("releases its notification reporter when its last view is sealed", async () => {
+  it("detaches a retained Store and its subscriptions from their reporter when sealed", async () => {
     function createRetainedStore() {
       const reporter = { report() {} };
-      const store = new ContributionStore<number>(
-        { invalidate: (current) => current.publishSnapshot(), release: () => undefined },
-        reporter.report.bind(reporter),
-      );
-      const view = store.hostView();
-      store.sealHostView();
-      return { store, view, reporter: new WeakRef(reporter) };
+      const store = new ContributionStore<number>({
+        invalidate: (current) => current.publishSnapshot(),
+        release: () => undefined,
+        report: reporter.report.bind(reporter),
+      });
+      const subscription = store.subscribe(() => {});
+      store.seal();
+      return { store, subscription, reporter: new WeakRef(reporter) };
     }
 
     const retained = createRetainedStore();
     await expectCollected({ reporter: retained.reporter });
-    expect(retained.store.snapshot.get()).toEqual([]);
-    expect(retained.view.get()).toEqual([]);
+    retained.subscription[Symbol.dispose]();
+    expect(retained.store.snapshot).toBeUndefined();
   });
 });
 
 it.each(["Error", "undefined"] as const)(
-  "retains the last view's failed %s release after its subscriptions close",
+  "retains a failed %s release when an owned subscription is the last observer",
   async (reason) => {
     const failure = reason === "Error" ? new Error("Store release failed") : undefined;
     const unjoinedFailure = vi.fn<(error: unknown) => void>();
@@ -114,11 +112,22 @@ it.each(["Error", "undefined"] as const)(
     const release = vi.fn<() => void>(() => {
       throw failure;
     });
-    const store = new ContributionStore<number>(
-      { invalidate: (current) => current.publishSnapshot(), release },
-      () => undefined,
+    const store = new ContributionStore<number>({
+      invalidate: (current) => current.publishSnapshot(),
+      release,
+      report() {},
+    });
+    const view = createContributionView<number>(
+      "point",
+      owner.bind({
+        owner,
+        source: {
+          snapshot: () => store.snapshot,
+          retain: () => undefined,
+          subscribe: (_id: string, listener: () => void) => store.subscribe(listener),
+        },
+      }),
     );
-    const view = store.view(owner);
     const first = view.subscribe(() => undefined);
     const second = view.subscribe(() => undefined);
     first[Symbol.dispose]();
@@ -129,7 +138,7 @@ it.each(["Error", "undefined"] as const)(
     expect(owner.stop()).toBe(stopped);
     expect(unjoinedFailure).not.toHaveBeenCalled();
     expect(owner.snapshot()).toMatchObject({ cleanups: 1, unresolved: [{ kind: "cleanup" }] });
-    second[Symbol.dispose]();
+    await expect(async () => second[Symbol.dispose]()).rejects.toBe(failure);
     expect(release).toHaveBeenCalledOnce();
   },
 );

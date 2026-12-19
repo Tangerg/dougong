@@ -683,6 +683,40 @@ it.each(["borrow", "select"] as const)(
   },
 );
 
+it("distinguishes empty publications during selection and keeps the final snapshot after unsubscribe", async () => {
+  const point = extensionPoint<number>("transient/items");
+  let publish!: () => Contribution<number>;
+  await using host = createHost();
+  await installPlugin(host, {
+    name: "owner",
+    setup({ contributions }) {
+      publish = () => contributions.add(point, "item", 1);
+    },
+  });
+  await host.start();
+  const view = host.contributions(point);
+  const initial = view.get();
+  const selection = retainContributions(
+    view,
+    (rows) => {
+      publish()[Symbol.dispose]();
+      return rows;
+    },
+    () => {},
+  );
+  expect(view.get()).toBe(initial);
+  batchSnapshotNotifications(() => {
+    expect(() => selection.get()).toThrow(
+      expect.objectContaining({ code: "CONTRIBUTION_UNAVAILABLE" }),
+    );
+  });
+  const final = view.get();
+  expect(final).toEqual([]);
+  expect(final).not.toBe(initial);
+  selection[Symbol.dispose]();
+  expect(view.get()).toBe(final);
+});
+
 it("keeps a newer selection when publication reenters the reader", async () => {
   let publish!: () => void;
   const host = createHost();
@@ -1146,6 +1180,10 @@ it("publishes executable contribution values at the same boundary as their colle
       await gate.promise;
     },
   });
+  const retiringPoint = extensionPoint<number>("authority/retiring");
+  const retiringView = host.contributions(retiringPoint);
+  const last = retainedContext.contributions.add(retiringPoint, "last", 1);
+  const retiringSnapshot = retiringView.get();
   const existing = retainedContext.contributions.add(point, "existing", first);
   retainedContext.contributions.add(point, "stable", first);
   const retiring = retainedContext.contributions.add(point, "retiring", first);
@@ -1153,6 +1191,9 @@ it("publishes executable contribution values at the same boundary as their colle
   const updating = host.apply(await host.plan(change));
   await entered.promise;
   try {
+    last[Symbol.dispose]();
+    expect(retiringView.get()).toBe(retiringSnapshot);
+    expect(retiringView.retain(retiringSnapshot[0]!)).toBeUndefined();
     existing.update(next);
     retiring[Symbol.dispose]();
     const transient = retainedContext.contributions.add(point, "transient", next);
@@ -1176,6 +1217,7 @@ it("publishes executable contribution values at the same boundary as their colle
     gate.resolve();
     await updating;
     try {
+      expect(retiringView.get()).toEqual([]);
       expect(view.get()).toEqual(
         ["existing", "stable", "new", "retiring"].map((key) => entry(key, "owner")),
       );
@@ -1332,8 +1374,11 @@ it("publishes dynamic contribution membership and Lifetime ownership before noti
 it("closes contribution views with their owning lifetime", async () => {
   const owner = lifetime();
   const registry = new ContributionRegistry(() => undefined);
-  const view = registry.store("view").view(owner);
+  const view = registry.view("view", owner);
   expect(view.get().length).toBe(0);
+  expect(owner.snapshot().cleanups).toBe(0);
+  view.subscribe(() => undefined);
+  expect(owner.snapshot().cleanups).toBe(1);
   await owner.stop();
   const closed = expect.objectContaining({ code: "LIFETIME_DISPOSED" });
   expect(() => view.get()).toThrowError(closed);
@@ -1381,11 +1426,11 @@ it("keeps contributions whose Installation and key join to the same text distinc
   registry.scope(owner, "owner:1").add(token, "nested:2/item", 1);
   registry.scope(owner, "owner:1/nested:2").add(token, "item", 2);
   owner.publish();
-  const store = registry.store<number>(token.id);
-  const entries = store.snapshot.get();
+  const view = registry.view<number>(token.id);
+  const entries = view.get();
   expect(entries).toEqual([entry("nested:2/item", "owner:1"), entry("item", "owner:1/nested:2")]);
-  expect(
-    await Promise.all(entries.map((offered) => store.hostView().use(offered, (value) => value))),
-  ).toEqual([1, 2]);
+  expect(await Promise.all(entries.map((offered) => view.use(offered, (value) => value)))).toEqual([
+    1, 2,
+  ]);
   await owner.stop();
 });

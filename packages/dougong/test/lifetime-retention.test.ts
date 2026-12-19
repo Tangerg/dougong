@@ -87,7 +87,7 @@ describe("lifetime retention", () => {
     const registry = new ContributionRegistry(() => undefined);
     const items = extensionPoint<number>("retention/items");
     const contributions = registry.scope(owner, "owner");
-    const view = registry.store<number>(items.id).view(owner);
+    const view = registry.view<number>(items.id, owner);
     owner.publish();
     const baseline = owner.snapshot();
     const references = await createAndReleaseResources(owner, events, contributions, view);
@@ -96,10 +96,39 @@ describe("lifetime retention", () => {
     await owner.stop();
   });
 
-  it("releases an empty ContributionStore after its final owner", async () => {
+  it("drops read-only contribution views while the Host and their subscribers stay live", async () => {
+    await using host = createHost();
+    const items = extensionPoint<number>("retention/observed");
+    let calls = 0;
+    function observe() {
+      const view = host.contributions(items);
+      const unused = host.contributions(extensionPoint("retention/unused"));
+      expect(unused.get()).toEqual([]);
+      const subscription = view.subscribe(() => {
+        calls++;
+      });
+      return { observed: new WeakRef(view), unused: new WeakRef(unused), subscription };
+    }
+    const { observed, unused, subscription } = observe();
+    await expectCollected({ observed, unused });
+    await installPlugin(host, {
+      name: "owner",
+      setup({ contributions }) {
+        contributions.add(items, "value", 42);
+      },
+    });
+    await host.start();
+    expect(calls).toBe(1);
+    subscription[Symbol.dispose]();
+    await host.stop();
+    expect(calls).toBe(1);
+  });
+
+  it("releases the last Store while an application view can still follow the point", async () => {
     const registry = new ContributionRegistry(() => undefined);
-    const reference = await releasedStore(registry);
-    await expectCollected({ reference: reference });
+    const { reference, view } = await releasedStore(registry);
+    await expectCollected({ reference });
+    expect(view.get()).toEqual([]);
   });
 
   it.each(HANDLE_KINDS)(
@@ -303,13 +332,15 @@ async function createAndReleaseResources(
 async function releasedStore(registry: ContributionRegistry) {
   const owner = new Lifetime({ label: "store-owner", report: () => undefined });
   const point = extensionPoint<number>("retention/released-store");
+  const view = registry.view<number>(point.id);
   const store = registry.store<number>(point.id);
   const reference = new WeakRef(store);
   store.stage("owner", "item", 1, owner);
-  store.view(owner);
+  registry.view<number>(point.id, owner).subscribe(() => undefined);
   owner.publish();
+  expect(view.get()).toEqual([{ installation: "owner", key: "item" }]);
   await owner.stop();
-  return reference;
+  return { reference, view };
 }
 
 async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {

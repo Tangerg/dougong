@@ -114,6 +114,8 @@ Each list follows setup order, then the Service requirements in declaration orde
 
 ## Contributions and events
 
+Keep the view returned by `host.contributions(point)` for repeated reads. It follows the same Contract ID across withdrawals, stops and restarts. Compare the snapshots and entries returned by `get()` for changes. Separate calls can return different view handles. A plugin's dependency view closes with its Lifetime. Only a subscription adds a cleanup to that Lifetime.
+
 `ContributionView<T>`:
 
 - `get()` returns a frozen array of `ContributionEntry` values in publication order, each naming the contributing `installation` and its `key`. The entry reference stays stable for one publication, including across updates to other entries. A published update, re-registration or rebuilt instance creates a new entry. Updating directly with an `Object.is`-equal value does nothing. A copy can address the current value but loses publication identity.

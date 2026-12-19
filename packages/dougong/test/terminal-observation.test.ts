@@ -47,7 +47,7 @@ it("seals terminal views after delivering the final committed snapshot", async (
   expect(snapshots.at(-1)).toBe(final);
   expect(final.error).toBeDefined();
   expect(values.at(-1)).toEqual([]);
-  expect(contributions.get()).toEqual([]);
+  expect(contributions.get()).toBe(values.at(-1));
   expect(() => diagnostics.subscribe(() => {})).toThrow("disposed");
   expect(() => contributions.subscribe(() => {})).toThrow("sealed");
   await expect(

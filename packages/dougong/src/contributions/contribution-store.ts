@@ -1,15 +1,8 @@
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import { SnapshotPublisher } from "../observation/snapshot-view.js";
+import { SnapshotSubscriptions } from "../observation/snapshot-view.js";
 import { describeContribution, type ContributionEntry } from "./contribution-entry.js";
-import {
-  ContributionViewHandle,
-  type ContributionLease,
-  type ContributionSource,
-  type ContributionView,
-  type ContributionViewState,
-  type RetainedContribution,
-} from "./contribution-view.js";
+import type { ContributionLease, RetainedContribution } from "./contribution-view.js";
 
 export interface Contribution<T> extends Disposable {
   readonly update: (value: T) => void;
@@ -21,6 +14,7 @@ export interface SnapshotBatchMember {
 }
 
 interface StoreCallbacks {
+  readonly report: (error: unknown) => void;
   readonly invalidate: (store: SnapshotBatchMember) => void;
   readonly release: (store: SnapshotBatchMember) => void;
 }
@@ -33,24 +27,17 @@ interface Claim<T> {
   published?: RetainedContribution<T>;
 }
 
-export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatchMember {
-  readonly #callbacks: StoreCallbacks;
+export class ContributionStore<T> implements SnapshotBatchMember {
+  #callbacks: StoreCallbacks | undefined;
   readonly #claims = new Map<string, Map<string, Claim<T>>>();
   // The slot keeps its order through updates. Only the published entry escapes the store.
   readonly #published = new Map<ContributionEntry, ContributionEntry>();
   readonly #pending = new Map<ContributionEntry, Claim<T> | undefined>();
-  readonly #publisher: SnapshotPublisher<ReadonlyArray<ContributionEntry>>;
-  #views = 0;
-  #hostView:
-    { readonly view: ContributionView<T>; readonly state: ContributionViewState<T> } | undefined;
-  #released = false;
+  #snapshot: readonly ContributionEntry[] | undefined;
+  #subscriptions: SnapshotSubscriptions | undefined;
 
-  constructor(callbacks: StoreCallbacks, report: (error: unknown) => void) {
+  constructor(callbacks: StoreCallbacks) {
     this.#callbacks = callbacks;
-    this.#publisher = new SnapshotPublisher(
-      () => Object.freeze([...this.#published.values()]),
-      report,
-    );
   }
 
   stage(installation: string, key: string, value: T, owner: Lifetime): Contribution<T> {
@@ -101,44 +88,23 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     const claims = this.#claims.get(slot.installation)!;
     claims.delete(slot.key);
     if (!claims.size) this.#claims.delete(slot.installation);
-    try {
-      if (claim.published) this.#invalidate(slot, undefined);
-      else this.#pending.delete(slot);
-    } finally {
+    if (claim.published) this.#invalidate(slot, undefined);
+    else {
+      this.#pending.delete(slot);
       this.#releaseIfUnused();
     }
   }
 
-  view(owner: Lifetime): ContributionView<T> {
-    const state: ContributionViewState<T> = {
-      binding: { phase: "active", source: this, owner },
-    };
-    owner.registerSynchronousCleanup(() => {
-      this.#views++;
-      return () => {
-        state.binding = undefined;
-        this.#views--;
-        this.#releaseIfUnused();
-      };
+  subscribe(listener: () => void) {
+    this.#subscriptions ??= new SnapshotSubscriptions(this.#callbacks!.report, () => {
+      this.#subscriptions = undefined;
+      this.#releaseIfUnused();
     });
-    return new ContributionViewHandle(state);
+    return this.#subscriptions.subscribe(listener);
   }
 
-  // Host-owned views pin the store because application code has no Lifetime from which to lease one.
-  hostView(): ContributionView<T> {
-    if (!this.#hostView) {
-      const state: ContributionViewState<T> = { binding: { phase: "active", source: this } };
-      this.#hostView = { state, view: new ContributionViewHandle(state) };
-    }
-    return this.#hostView.view;
-  }
-
-  sealHostView() {
-    const current = this.#hostView;
-    if (!current) return;
-    this.#hostView = undefined;
-    current.state.binding = { phase: "sealed", snapshot: this.snapshot.get() };
-    this.#releaseIfUnused();
+  seal() {
+    this.#subscriptions?.[Symbol.dispose]();
   }
 
   retain({ installation, key }: ContributionEntry): ContributionLease<T> | undefined {
@@ -147,12 +113,13 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
   }
 
   get snapshot() {
-    return this.#publisher.view;
+    if (this.#published.size) this.#snapshot ??= Object.freeze([...this.#published.values()]);
+    return this.#snapshot;
   }
 
   #invalidate(slot: ContributionEntry, claim: Claim<T> | undefined) {
     this.#pending.set(slot, claim);
-    this.#callbacks.invalidate(this);
+    this.#callbacks!.invalidate(this);
   }
 
   publishSnapshot() {
@@ -165,17 +132,16 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
       } else this.#published.delete(slot);
     }
     this.#pending.clear();
-    this.#publisher.invalidate();
+    this.#snapshot = this.#published.size ? undefined : Object.freeze([]);
+    if (this.#subscriptions) this.#subscriptions.invalidate();
+    else this.#releaseIfUnused();
   }
 
-  // Owned subscriptions close before their view's Lifetime releases the store.
+  // A deferred withdrawal stays visible to every reader until the transaction commits.
   #releaseIfUnused() {
-    if (this.#released || this.#hostView || this.#claims.size || this.#views) return;
-    this.#released = true;
-    try {
-      this.#publisher[Symbol.dispose]();
-    } finally {
-      this.#callbacks.release(this);
-    }
+    const callbacks = this.#callbacks;
+    if (!callbacks || this.#subscriptions || this.#claims.size || this.#pending.size) return;
+    this.#callbacks = undefined;
+    callbacks.release(this);
   }
 }

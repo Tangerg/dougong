@@ -114,6 +114,8 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 ## 贡献与事件
 
+反复读取时，保留 `host.contributions(point)` 返回的视图即可。贡献全部撤回、Host 停止和重启后，视图仍跟踪同一个契约 ID。多次调用可能返回不同的视图句柄，请用 `get()` 返回的快照和条目引用判断变化。插件的依赖视图随 Lifetime 关闭，只有实际订阅才会为它登记清理。
+
 `ContributionView<T>`：
 
 - `get()` 返回按发布顺序排列的冻结 `ContributionEntry` 数组，每项是贡献方 `installation` 与 `key`。同一次发布保持条目引用稳定。更新发布、撤回后重新加入或重建实例都会生成新条目，邻项变化不影响该引用。直接用 `Object.is` 相等的值更新不会触发发布。条目的副本仍能按位置借用当前值，复制会丢失发布身份。

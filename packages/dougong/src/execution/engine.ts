@@ -238,7 +238,7 @@ export class Engine {
   contributions<T>(point: ExtensionPoint<T>) {
     const id = contractId(point, "extensionPoint");
     this.#requireHealthy();
-    return this.#contributions.store<T>(id).hostView();
+    return this.#contributions.view<T>(id);
   }
 
   // A callback inside a transition cannot await a command queued behind that transition.

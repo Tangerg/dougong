@@ -437,8 +437,7 @@ describe("structured lifetime", () => {
     owner.publish();
     expect(
       await registry
-        .store<string>(token.id)
-        .hostView()
+        .view<string>(token.id)
         .use({ installation: "owner", key: "kept" }, (value) => [value]),
     ).toEqual(["value"]);
     draining.resolve();
@@ -451,7 +450,7 @@ describe("structured lifetime", () => {
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<string>("late");
     const contributions = registry.scope(owner, "owner");
-    const view = registry.store<string>(point.id).hostView();
+    const view = registry.view<string>(point.id);
     owner.publish();
     const child = owner.child("outer").child("inner");
     contributions.add(point, "key", "value", child);

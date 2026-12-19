@@ -91,7 +91,6 @@ export class Instance {
     });
   }
 
-  // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.
   #resolveDependencies(
     { graph, instances }: PreparationScope,
     { requires }: PluginContractDescriptor,
@@ -99,7 +98,7 @@ export class Instance {
     const dependencies: Record<string, unknown> = Object.create(null);
     for (const { alias, id: contract, kind } of requires) {
       if (kind === "extensionPoint") {
-        dependencies[alias] = this.#environment.contributions.store(contract).view(this.lifetime);
+        dependencies[alias] = this.#environment.contributions.view(contract, this.lifetime);
       } else {
         const provider = graph.providerOf(contract);
         dependencies[alias] = provider

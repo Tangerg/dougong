@@ -36,7 +36,8 @@ it.each(adoptionMethods)(
     const interruption = owner.interrupt(interrupt);
     const hub = new EventHub();
     const subscription = hub.stage("owned/notice", listener, owner);
-    const store = new ContributionRegistry(() => undefined).store<number>("owned/items");
+    const registry = new ContributionRegistry(() => undefined);
+    const store = registry.store<number>("owned/items");
     const contribution = store.stage("owner", "item", 1, owner);
     const handles = [task, deferred, interruption, subscription, contribution];
     owner.publish();
@@ -56,7 +57,9 @@ it.each(adoptionMethods)(
       expect(listener).toHaveBeenCalledOnce();
       contribution.update(2);
       expect(
-        await store.hostView().use({ installation: "owner", key: "item" }, (value) => value),
+        await registry
+          .view<number>("owned/items")
+          .use({ installation: "owner", key: "item" }, (value) => value),
       ).toBe(2);
 
       const taskCompletion = task[Symbol.asyncDispose]();

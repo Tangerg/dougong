@@ -30,45 +30,69 @@ export interface ContributionView<T> extends SnapshotView<ReadonlyArray<Contribu
   readonly retain: (entry: ContributionEntry) => ContributionLease<T> | undefined;
 }
 
-export interface ContributionSource<T> extends Pick<ContributionView<T>, "retain"> {
-  readonly snapshot: SnapshotView<ReadonlyArray<ContributionEntry>>;
+interface ContributionSource {
+  snapshot(id: string): readonly ContributionEntry[] | undefined;
+  subscribe(id: string, listener: () => void): Disposable;
+  retain<T>(id: string, entry: ContributionEntry): ContributionLease<T> | undefined;
 }
 
-interface ActiveViewBinding<T> {
-  readonly phase: "active";
-  readonly source: ContributionSource<T>;
+export interface ContributionScope {
+  readonly source: ContributionSource;
   readonly owner?: Lifetime;
 }
 
-interface SealedViewBinding {
-  readonly phase: "sealed";
-  readonly snapshot: ReadonlyArray<ContributionEntry>;
-}
+const empty: readonly ContributionEntry[] = Object.freeze([]);
 
-// Revocable bindings prevent a retained view from keeping its released store alive.
-export interface ContributionViewState<T> {
-  binding: ActiveViewBinding<T> | SealedViewBinding | undefined;
-}
+export function createContributionView<T>(
+  id: string,
+  resolve: () => ContributionScope | undefined,
+): ContributionView<T> {
+  function current() {
+    const scope = resolve();
+    if (scope?.owner && !scope.owner.acceptsWork)
+      throw new DougongError(lifetimeDisposedCode, "Contribution view owner is closed");
+    return scope;
+  }
 
-export class ContributionViewHandle<T> implements ContributionView<T> {
-  readonly #state: ContributionViewState<T>;
-  readonly get: ContributionView<T>["get"];
-  readonly subscribe: ContributionView<T>["subscribe"];
-  readonly use: ContributionView<T>["use"];
-  readonly retain: ContributionView<T>["retain"];
+  function active() {
+    const scope = current();
+    if (!scope) throw new DougongError(lifetimeDisposedCode, "Contribution view has been sealed");
+    return scope;
+  }
 
-  constructor(state: ContributionViewState<T>) {
-    this.#state = state;
-    this.get = () => this.#read();
-    this.subscribe = (listener) => this.#subscribe(listener);
-    this.use = async <Result>(
+  // Keep the last empty publication stable across store release and terminal sealing.
+  let lastEmpty = empty;
+  return Object.freeze<ContributionView<T>>({
+    get() {
+      const snapshot = current()?.source.snapshot(id);
+      if (!snapshot) return lastEmpty;
+      if (!snapshot.length) lastEmpty = snapshot;
+      return snapshot;
+    },
+    subscribe(listener) {
+      const { source, owner } = active();
+      if (typeof listener !== "function")
+        throw new TypeError("Contribution subscriber must be a function");
+      if (!owner) return source.subscribe(id, listener);
+      return owner.registerSynchronousCleanup(() => {
+        const subscription = source.subscribe(id, () =>
+          owner.acceptsWork ? listener() : undefined,
+        );
+        return () => subscription[Symbol.dispose]();
+      });
+    },
+    retain(input) {
+      const address = captureContributionAddress(input);
+      return active().source.retain<T>(id, address);
+    },
+    async use<Result>(
       input: ContributionEntry,
       callback: (value: T) => Awaitable<Result>,
-    ): Promise<Awaited<Result>> => {
+    ): Promise<Awaited<Result>> {
       if (typeof callback !== "function")
         throw new TypeError("Contribution callback must be a function");
       const address = captureContributionAddress(input);
-      const lease = this.#requireBinding().source.retain(address);
+      const lease = active().source.retain<T>(id, address);
       if (!lease)
         throw new DougongError(
           contributionUnavailableCode,
@@ -79,42 +103,6 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
       } finally {
         lease[Symbol.dispose]();
       }
-    };
-    this.retain = (input) => {
-      const address = captureContributionAddress(input);
-      return this.#requireBinding().source.retain(address);
-    };
-    Object.freeze(this);
-  }
-
-  #read() {
-    const current = this.#state.binding;
-    if (current?.phase === "sealed") return current.snapshot;
-    return this.#requireBinding().source.snapshot.get();
-  }
-
-  #subscribe(listener: () => void) {
-    const { source, owner } = this.#requireBinding();
-    if (typeof listener !== "function")
-      throw new TypeError("Contribution subscriber must be a function");
-    if (!owner) return source.snapshot.subscribe(listener);
-    return owner.registerSynchronousCleanup(() => {
-      const subscription = source.snapshot.subscribe(() => {
-        if (owner.acceptsWork) return listener();
-      });
-      return () => subscription[Symbol.dispose]();
-    });
-  }
-
-  #requireBinding() {
-    const binding = this.#state.binding;
-    if (!binding)
-      throw new DougongError(lifetimeDisposedCode, "Contribution view has been disposed");
-    if (binding.phase === "sealed")
-      throw new DougongError(lifetimeDisposedCode, "Contribution view has been sealed");
-    if (binding.owner && !binding.owner.acceptsWork) {
-      throw new DougongError(lifetimeDisposedCode, "Contribution view owner is closed");
-    }
-    return binding;
-  }
+    },
+  });
 }
