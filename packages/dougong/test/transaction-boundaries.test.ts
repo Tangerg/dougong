@@ -1,4 +1,5 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import { createCancellation } from "../src/index";
 import { expect, it, vi } from "vitest";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
@@ -456,8 +457,8 @@ it("rejects a concurrent start and preserves quarantined ownership after the act
 it("reports late setup failure and refreshes unresolved ownership after the deadline", async () => {
   const lateFailure = new Error("late setup failure");
   const resume = Promise.withResolvers<void>();
-  const finished = Promise.withResolvers<void>();
-  const report = vi.fn<(error: unknown) => void>();
+  const reported = Promise.withResolvers<void>();
+  const report = vi.fn<(error: unknown) => void>(() => reported.resolve());
   const host = createHost({ shutdownDeadline: afterMilliseconds(5), onError: report });
   const initial = host.change();
   stagePlugin(
@@ -475,12 +476,8 @@ it("reports late setup failure and refreshes unresolved ownership after the dead
     {
       name: "deadline.late",
       async setup() {
-        try {
-          await resume.promise;
-          throw lateFailure;
-        } finally {
-          finished.resolve();
-        }
+        await resume.promise;
+        throw lateFailure;
       },
     },
     "late",
@@ -491,9 +488,9 @@ it("reports late setup failure and refreshes unresolved ownership after the dead
   expect(before.unresolved.find((record) => record.installation === "late")?.lifetime.tasks).toBe(
     1,
   );
+  const drained = whenQuarantineRetains(host, []);
   resume.resolve();
-  await finished.promise;
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await Promise.all([reported.promise, drained]);
   const after = host.diagnostics.get();
   expect(report).toHaveBeenCalledExactlyOnceWith(lateFailure);
   expect(after).not.toBe(before);
@@ -643,22 +640,21 @@ it.each([false, true])(
         configuration: null,
       });
     }
-    const reason = vi.fn<(error: unknown) => void>();
     const caller = createCancellation();
-    const done = host.plan(change, caller.signal).then(() => {
-      throw new Error("Obsolete plan issued");
-    }, reason);
+    const planning = Promise.allSettled([host.plan(change, caller.signal)]);
     try {
       await entered.promise;
-      await Promise.allSettled([host.stop()]);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(reason).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ code: quarantine ? "HOST_QUARANTINED" : "PLAN_STALE" }),
-      );
+      const [stopped] = await Promise.allSettled([host.stop()]);
+      expect(stopped.status).toBe(quarantine ? "rejected" : "fulfilled");
+      expect(await planning).toMatchObject([
+        {
+          status: "rejected",
+          reason: { code: quarantine ? "HOST_QUARANTINED" : "PLAN_STALE" },
+        },
+      ]);
       expect(caller.signal.aborted).toBe(false);
     } finally {
       blocked.resolve();
-      await done;
     }
     expect(later).not.toHaveBeenCalled();
   },
@@ -688,22 +684,19 @@ it.each([false, true])(
     const stateRevision = host.stateRevision;
     const other = await host.plan(host.change());
     if (early) controller.abort(reason);
-    const outcome = vi.fn<(error: unknown) => void>();
-    const done = host.plan(change, controller.signal).then(() => outcome("issued"), outcome);
+    const plan = host.plan(change, controller.signal);
     try {
       if (!early) {
         await entered.promise;
         controller.abort(reason);
       }
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(outcome).toHaveBeenCalledExactlyOnceWith(reason);
+      await expect(plan).rejects.toBe(reason);
       expect(validate).toHaveBeenCalledTimes(early ? 0 : 1);
       expect(pending.status).toBe("removed");
       expect(host.stateRevision).toBe(stateRevision);
       await expect(host.apply(other)).resolves.toMatchObject({ stateRevision });
     } finally {
       blocked.resolve({ value: null });
-      await done;
     }
   },
 );

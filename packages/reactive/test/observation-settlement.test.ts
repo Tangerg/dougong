@@ -1,9 +1,8 @@
+import { setImmediate } from "node:timers/promises";
 import { type CancellationSignal, createCancellation } from "dougong";
 import { expect, it, vi } from "vitest";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { observe, signal, type ObservationOwner, type ObservationTask } from "../src";
-
-const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function ownerWithChildren(child: () => AsyncDisposable): ObservationOwner {
   return {
@@ -33,7 +32,9 @@ it.each([undefined, new Error("child release failed")])(
   "closes a cancelled observation whose scheduler skipped dispatch (%s)",
   async (failure) => {
     const source = new ControlledReadable(0);
+    const closing = Promise.withResolvers<void>();
     const released = vi.fn<() => Promise<void>>(async () => {
+      closing.resolve();
       if (failure) throw failure;
     });
     const base = ownerWithChildren(() => ({ [Symbol.asyncDispose]: released }));
@@ -57,7 +58,7 @@ it.each([undefined, new Error("child release failed")])(
     const handle = observe(owner, source, () => {});
 
     controller.abort();
-    await nextTurn();
+    await closing.promise;
     try {
       expect(source.subscriptionsDisposed).toBe(1);
       expect(released).toHaveBeenCalledOnce();
@@ -110,14 +111,12 @@ it.each([false, true])(
       (value) => seen.push(value),
     );
     try {
-      if (!beforeStart) await nextTurn();
-      const stopped = runner[Symbol.asyncDispose]();
-      await nextTurn();
+      if (!beforeStart) await setImmediate();
+      await runner[Symbol.asyncDispose]();
       expect(unsubscribe).toHaveBeenCalledOnce();
-      await stopped;
       expect(releaseChild).toHaveBeenCalledOnce();
       setSource(1);
-      await nextTurn();
+      await setImmediate();
       expect(seen).toEqual([0]);
     } finally {
       await observation[Symbol.asyncDispose]();

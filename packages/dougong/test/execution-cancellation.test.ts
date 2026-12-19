@@ -1,4 +1,5 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import { cancelledSignal } from "../../../shared/test-support/cancellation";
 import { type CancellationSignal, createCancellation } from "../src/index";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -235,11 +236,15 @@ describe("execution cancellation", () => {
   it("quarantines non-cooperative setup without forgetting its retained obligations", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const cleaned = Promise.withResolvers<void>();
-    const cleanup = vi.fn<() => void>(() => {
-      cleaned.resolve();
+    const armed = Promise.withResolvers<() => void>();
+    const cleanup = vi.fn<() => void>();
+    const host = createHost({
+      shutdownDeadline(expire) {
+        armed.resolve(expire);
+        return { [Symbol.dispose]() {} };
+      },
+      onError() {},
     });
-    const host = createHost({ shutdownDeadline: afterMilliseconds(1), onError() {} });
     await installPlugin(host, {
       name: "sample",
       async setup({ lifetime }) {
@@ -253,6 +258,8 @@ describe("execution cancellation", () => {
     await entered.promise;
     controller.abort();
     try {
+      const expire = await armed.promise;
+      expire();
       const failure = await outcome;
       expect(failure).toMatchObject({
         code: "HOST_QUARANTINED",
@@ -263,9 +270,11 @@ describe("execution cancellation", () => {
       expect(host.diagnostics.get().unresolved).toHaveLength(1);
       expect(cleanup).not.toHaveBeenCalled();
       const revision = host.stateRevision;
+      const drained = whenQuarantineRetains(host, []);
       release.resolve();
-      await cleaned.promise;
-      await vi.waitFor(() => expect(host.diagnostics.get().unresolved).toEqual([]));
+      await drained;
+      expect(cleanup).toHaveBeenCalledOnce();
+      expect(host.diagnostics.get().unresolved).toEqual([]);
       expect(host.status).toBe("quarantined");
       expect(host.stateRevision).toBe(revision);
     } finally {

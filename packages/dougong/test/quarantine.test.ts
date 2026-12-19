@@ -1,4 +1,5 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { errorTree } from "../../../shared/test-support/error-tree";
@@ -55,7 +56,6 @@ it("makes quarantine visible to error accessors before delivering the recorded f
 it("keeps quarantine terminal after its last pending release finishes", async () => {
   vi.useFakeTimers();
   const release = Promise.withResolvers<void>();
-  const settled = Promise.withResolvers<void>();
   const cleanup = vi.fn<() => Promise<void>>(() => release.promise);
   const value = service<number>("terminal/value");
   const setup = vi.fn<() => void>();
@@ -82,11 +82,9 @@ it("keeps quarantine terminal after its last pending release finishes", async ()
     });
     const before = host.diagnostics.get();
     expect(before.unresolved).toHaveLength(1);
-    using _subscription = host.diagnostics.subscribe(() => {
-      if (host.diagnostics.get().unresolved.length === 0) settled.resolve();
-    });
+    const drained = whenQuarantineRetains(host, []);
     release.resolve();
-    await settled.promise;
+    await drained;
 
     const after = host.diagnostics.get();
     expect(after).not.toBe(before);
@@ -252,9 +250,10 @@ it("reports quarantine before a foreground borrow drains and then releases its i
       code: "HOST_QUARANTINED",
     });
 
+    const drained = whenQuarantineRetains(host, ["failed"]);
     resume.resolve();
     await borrowing;
-    await setImmediate();
+    await drained;
     expect(releaseBorrowed).toHaveBeenCalledOnce();
     expect(releaseFailed).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
@@ -315,12 +314,13 @@ it("cancels cooperative foreground work and joins its cancellation before destro
   await host.apply(await host.plan(initial));
   await host.start();
   const borrowing = host.use(operation, (run) => run()).catch((error: unknown) => error);
+  const drained = whenQuarantineRetains(host, ["failed"]);
   try {
     await expect(early[Symbol.asyncDispose]()).rejects.toThrow("early release failed");
     await reported.promise;
     expect(signal.aborted).toBe(true);
     expect(await borrowing).toBe(signal.reason);
-    await setImmediate();
+    await drained;
     expect(cancel).toHaveBeenCalledOnce();
     expect(release).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
@@ -766,9 +766,9 @@ it("keeps a late caller cancellation from reclaiming peers already released by q
   const caller = createCancellation();
   const starting = Promise.allSettled([host.start(caller.signal)]);
   await entered.promise;
+  const peerReleased = whenQuarantineRetains(host, ["releasing", "pending"]);
   await expect(releaseEarly()).rejects.toBe(releaseFailure);
-  await retired.promise;
-  await setImmediate();
+  await Promise.all([retired.promise, peerReleased]);
   caller.abort();
   resume.resolve();
   await expect(starting).resolves.toMatchObject([

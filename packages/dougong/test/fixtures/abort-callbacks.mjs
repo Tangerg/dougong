@@ -1,4 +1,5 @@
 // Observe the independent failure reported by a listener without terminating the test runner.
+import { setImmediate } from "node:timers/promises";
 import { registerHooks } from "node:module";
 
 const primitives = new URL("../../src/primitives/", import.meta.url);
@@ -53,7 +54,7 @@ for (const timing of ["already", "later"]) {
     controller.abort(new Error("already cancelled"));
     detach?.[Symbol.dispose]();
     detach?.[Symbol.dispose]();
-    await new Promise((resolve) => setImmediate(resolve));
+    await setImmediate();
     if (timing === "later" && unhandled.length) errors.push(unhandled.shift());
     const [error] = errors;
     results.push({

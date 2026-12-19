@@ -1,4 +1,5 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import type { CancellationSignal, LifetimeContext } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
@@ -381,10 +382,9 @@ it.each([false, true])(
     const starting = Promise.allSettled([host.start()]);
     try {
       await Promise.all([firstEntered.promise, laterEntered.promise]);
+      const firstReleased = whenQuarantineRetains(host, ["cleanup-owner", "later-setup"]);
       await expect(release[Symbol.asyncDispose]()).rejects.toBe(cleanupFailure);
-      await laterCancelled.promise;
-      // The first rejection must leave preparation before the delayed result settles.
-      await setImmediate();
+      await Promise.all([laterCancelled.promise, firstReleased]);
       expect(host.status).toBe("quarantined");
       finishLater.resolve();
       await expect(starting).resolves.toMatchObject([

@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../shared/test-support/garbage";
 import { ControlledReadable } from "../../shared/test-support/controlled-readable";
@@ -13,18 +14,20 @@ import { observe, bridge, signal, type Observer, type Readable } from "@dougongj
 import { installPlugin, stagePlugin } from "../../shared/test-support/plugins";
 import { errorTree } from "../../shared/test-support/error-tree";
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 function disposable(dispose: () => void): Disposable {
   return { [Symbol.dispose]: dispose };
 }
 
-function observeHostErrors() {
-  const error = vi.fn<(failure: unknown) => void>();
+function observeHostErrors(expected = 1) {
+  const failures: unknown[] = [];
+  const reported = Promise.withResolvers<void>();
   return {
-    error,
+    failures,
+    reported: reported.promise,
     log: (record: HostLogRecord) => {
-      if (record.level === "error") error(record.message);
+      if (record.level !== "error") return;
+      failures.push(record.message);
+      if (failures.length === expected) reported.resolve();
     },
   };
 }
@@ -50,6 +53,7 @@ describe("observe composition", () => {
   it("does not establish a replacement after cancellation during the previous cleanup", async () => {
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
+    const cancelled = Promise.withResolvers<void>();
     const report = vi.fn<(error: unknown) => void>();
     const host = createHost({ onError: report });
     const change = host.change();
@@ -58,6 +62,7 @@ describe("observe composition", () => {
     stagePlugin(change, {
       name: "observe.cancelled-replacement",
       setup(context) {
+        context.lifetime.signal.onAbort(() => cancelled.resolve());
         observe(context.lifetime, source, (value, child) => {
           seen.push(value);
           child.defer(async () => {
@@ -72,7 +77,7 @@ describe("observe composition", () => {
     setSource(2);
     await entered.promise;
     const stopped = host.stop();
-    await tick();
+    await cancelled.promise;
     resume.resolve();
     await stopped;
     expect(seen).toEqual([1]);
@@ -103,7 +108,7 @@ describe("observe composition", () => {
     });
     try {
       const observation = begin();
-      await tick();
+      await setImmediate();
       expect(seen).toEqual([1]);
       await observation[Symbol.asyncDispose]();
     } finally {
@@ -190,17 +195,13 @@ describe("observe composition", () => {
       source.notify();
       const expected =
         stage === "read" ? ["start:1", "stop:1"] : ["start:1", "stop:1", "start:2", "stop:2"];
-      await vi.waitFor(() => {
-        expect(trace).toEqual(expected);
-        expect(source.subscriptionsDisposed).toBe(1);
-        expect(logger.error).toHaveBeenCalledWith(
-          expect.objectContaining({ message: failure.message }),
-        );
-      });
-      source.getError = undefined;
+      await logger.reported;
+      expect(trace).toEqual(expected);
+      expect(source.subscriptionsDisposed).toBe(1);
+      expect(logger.failures).toEqual([failure]);
       source.value = 3;
       source.notify();
-      await tick();
+      await setImmediate();
       expect(trace).toEqual(expected);
     },
   );
@@ -219,7 +220,7 @@ describe("observe composition", () => {
     async (failedValue) => {
       const source = new ControlledReadable(1);
       const trace: string[] = [];
-      const logger = observeHostErrors();
+      const logger = observeHostErrors(2);
       const observerFailure = new Error("observer failed");
       const cleanupFailure = new Error("resource release failed");
       const host = createHost({ log: logger.log });
@@ -236,15 +237,14 @@ describe("observe composition", () => {
       source.notify();
       const expected =
         failedValue === 1 ? ["start:1", "stop:1"] : ["start:1", "stop:1", "start:2", "stop:2"];
-      await vi.waitFor(() => {
-        expect(source.subscriptionsDisposed).toBe(1);
-        expect(logger.error).toHaveBeenCalledTimes(2);
-      });
+      await logger.reported;
+      expect(source.subscriptionsDisposed).toBe(1);
+      expect(logger.failures).toHaveLength(2);
       source.value = 3;
       source.notify();
-      await tick();
+      await setImmediate();
       expect(trace).toEqual(expected);
-      const failures = logger.error.mock.calls.map(([failure]) => failure);
+      const { failures } = logger;
       const quarantines = failures.filter(isQuarantineFailure);
       const taskFailures = failures.filter((failure) => !isQuarantineFailure(failure));
       expect(quarantines).toHaveLength(1);
@@ -264,7 +264,7 @@ describe("observe composition", () => {
       expect(host.status).toBe("quarantined");
       expect(host.stateRevision).toBe(revision);
       expect(trace).toEqual(expected);
-      expect(logger.error).toHaveBeenCalledTimes(2);
+      expect(failures).toHaveLength(2);
     },
   );
 });
@@ -282,7 +282,8 @@ async function createStoppedObservationRetentionFixture() {
     source: ControlledReadable<object | undefined> | undefined;
     observer: ((value: object | undefined) => void) | undefined;
   } = { source, observer };
-  const host = createHost({ log: observeHostErrors().log });
+  const logger = observeHostErrors();
+  const host = createHost({ log: logger.log });
   await installPlugin(host, {
     name: "observe.stopped-retention",
     setup(context) {
@@ -296,7 +297,8 @@ async function createStoppedObservationRetentionFixture() {
 
   source.getError = new Error("stop observation");
   source.notify();
-  await vi.waitFor(() => expect(source?.subscriptionsDisposed).toBe(1));
+  await logger.reported;
+  expect(source.subscriptionsDisposed).toBe(1);
 
   source.value = undefined;
   declaration.source = undefined;
@@ -311,6 +313,7 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   const source = new ControlledReadable("A");
   const cleaning = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
   const seen: string[] = [];
   await using host = createHost();
   await installPlugin(host, {
@@ -318,6 +321,7 @@ it("observes only the latest value after asynchronous cleanup completes", async 
     setup(context) {
       observe(context.lifetime, source, (value, child) => {
         seen.push(value);
+        if (value === "C") delivered.resolve();
         child.defer(async () => {
           if (value === "A") {
             cleaning.resolve();
@@ -334,7 +338,7 @@ it("observes only the latest value after asynchronous cleanup completes", async 
   source.value = "C";
   source.notify();
   release.resolve();
-  await tick();
+  await delivered.promise;
   expect(seen).toEqual(["A", "C"]);
 });
 
@@ -422,8 +426,17 @@ it.each(["bridge", "observe"] as const)(
     });
     await host.start();
     const before = host.diagnostics.get().installations[0]!.lifetime!;
+    const restored = Promise.withResolvers<void>();
+    using _subscription = host.diagnostics.subscribe(() => {
+      const current = host.diagnostics.get().installations[0]!.lifetime!;
+      if (
+        current.cleanups === before.cleanups &&
+        current.children.length === before.children.length
+      )
+        restored.resolve();
+    });
     expect(attach).toThrow(failed);
-    await tick();
+    await restored.promise;
     expect(subscribed).toBe(false);
     expect(host.diagnostics.get().installations[0]?.lifetime).toEqual(before);
   },

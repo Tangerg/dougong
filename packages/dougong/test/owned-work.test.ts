@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { cancelledSignal } from "../../../shared/test-support/cancellation";
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
@@ -22,12 +23,12 @@ it("publishes setup and finishes shutdown only after the underlying SDK work set
     },
   });
   const starting = host.start();
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await setImmediate();
   const openingStatus = host.status;
   opening.resolve();
   await starting;
   const stopping = host.stop();
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await setImmediate();
   const closingStatus = host.status;
   closing.resolve();
   await stopping;
@@ -66,13 +67,12 @@ it("runs owned work whose failure belongs to the caller, not the Host reporter",
   await expect(lifetime.run(() => Promise.reject(failure))).rejects.toBe(failure);
   await expect(lifetime.run(() => 42)).resolves.toEqual(42);
 
-  let observed: CancellationSignal | undefined;
-  const pending = lifetime.run(untilAborted((signal) => (observed = signal)));
-  void pending.catch(() => undefined);
-  await vi.waitFor(() => expect(observed).toBeDefined());
+  const entered = Promise.withResolvers<CancellationSignal>();
+  const pending = lifetime.run(untilAborted(entered.resolve));
+  const observed = await entered.promise;
   await host.stop();
-  expect(observed!.aborted).toBe(true);
-  await expect(pending).rejects.toBe(observed!.reason);
+  expect(observed.aborted).toBe(true);
+  await expect(pending).rejects.toBe(observed.reason);
   expect(report).not.toHaveBeenCalled();
 });
 
@@ -80,14 +80,12 @@ it("cancels only the work whose caller signal aborts", async () => {
   const { host, lifetime } = await startedLifetime();
   const caller = createCancellation();
   caller.signal.onAbort(() => false);
-  let observed: CancellationSignal | undefined;
-  const pending = lifetime.run(
-    untilAborted((signal) => (observed = signal)),
-    caller.signal,
-  );
-  await vi.waitFor(() => expect(observed).toBeDefined());
+  const entered = Promise.withResolvers<CancellationSignal>();
+  const pending = lifetime.run(untilAborted(entered.resolve), caller.signal);
+  const observed = await entered.promise;
   const reason = new Error("caller no longer needs the result");
   caller.abort(reason);
+  expect(observed.reason).toBe(reason);
   await expect(pending).rejects.toBe(reason);
   expect(lifetime.signal.aborted).toBe(false);
   await expect(lifetime.run(() => "still open")).resolves.toEqual("still open");

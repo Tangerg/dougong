@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
@@ -507,7 +508,7 @@ it.each(["native", "structural"] as const)(
     nested = true;
     expect(notify).toThrow("Signal subscribers must be synchronous");
     expect(local.get()).toBe(2);
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await setImmediate();
     expect(then).toHaveBeenCalledTimes(protocol === "structural" ? 1 : 0);
     subscription[Symbol.dispose]();
     await owner[Symbol.asyncDispose]();

@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { createCancellation } from "../src/index";
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
@@ -11,7 +12,7 @@ describe("SerialQueue", () => {
     const committed: string[] = [];
     const first = queue.run(() => decoratedReceipt(write.promise, "submitted"));
     const next = queue.run(() => committed.push("next"));
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await setImmediate();
     try {
       expect(committed).toEqual([]);
     } finally {

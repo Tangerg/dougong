@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { type ChangeSet, createHost, definePlugin, type ChildLifetime } from "../src/index";
 import { optional, service, type Service } from "dougong/contracts";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import { errorTree } from "../../../shared/test-support/error-tree";
 
 it("releases independent branches, retains failed consumers' providers and reports each failure once", async () => {
@@ -339,6 +340,7 @@ it("drains a borrower after its callback receives quarantine without releasing i
   const change = host.change();
   change.remove(host.installation("failure")!);
   const plan = await host.plan(change);
+  const drained = whenQuarantineRetains(host, ["failure"]);
   const error = await host.use(consumer, async (value) => {
     expect(value).toBe(1);
     const failure = await host.apply(plan).catch((error: unknown) => error);
@@ -351,7 +353,7 @@ it("drains a borrower after its callback receives quarantine without releasing i
     return failure;
   });
   expect(error).toMatchObject({ details: { outcome: "quarantined", phase: "stop" } });
-  await setImmediate();
+  await drained;
   expect(releaseConsumer).toHaveBeenCalledOnce();
   expect(releaseProvider).toHaveBeenCalledOnce();
   expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual(["failure"]);
@@ -398,6 +400,7 @@ it("joins an already running shutdown without retrying it or quarantining succes
 it("starts independent shutdown branches while protecting a provider until its last consumer finishes", async () => {
   const value = service<number>("stop/value");
   const waiting = Promise.withResolvers<void>();
+  const independent = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const order: string[] = [];
   const host = createHost();
@@ -417,6 +420,7 @@ it("starts independent shutdown branches while protecting a provider until its l
     setup({ lifetime }) {
       lifetime.defer(() => {
         order.push("independent");
+        independent.resolve();
       });
     },
   });
@@ -435,9 +439,8 @@ it("starts independent shutdown branches while protecting a provider until its l
   await host.start();
   const stopping = host.stop();
   try {
-    await waiting.promise;
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    expect([...order]).toEqual(["independent"]);
+    await Promise.all([waiting.promise, independent.promise]);
+    expect(order).toEqual(["independent"]);
   } finally {
     release.resolve();
     await stopping;

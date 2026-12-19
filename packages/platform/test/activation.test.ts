@@ -400,8 +400,8 @@ describe("activation compilation", () => {
   });
 
   it("authorizes the activation of every loaded Artifact together", async () => {
-    let waiting = 0;
-    let concurrent = 0;
+    const entered: string[] = [];
+    const ready = Promise.withResolvers<void>();
     await using platform = createPlatform({
       id: "concurrent-admission",
       host: createHost(),
@@ -410,17 +410,17 @@ describe("activation compilation", () => {
         ["dependency", emptyPlugin("dependency")],
         ["root", emptyPlugin("root")],
       ]),
-      async authorize({ operation }) {
+      async authorize({ operation, origin }) {
         if (operation !== "activate") return;
-        concurrent = Math.max(concurrent, ++waiting);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        waiting--;
+        entered.push(origin.manifest.name);
+        if (entered.length === 2) ready.resolve();
+        await ready.promise;
       },
     });
     await select(platform, "dependency", "dependency");
     const root = await select(platform, "root", "root", { dependencies: { dependency: "*" } });
     await platform.activate([root]);
-    expect(concurrent).toBe(2);
+    expect(entered.toSorted()).toEqual(["dependency", "root"]);
     expect(root.snapshot?.status).toBe("installed");
   });
 
@@ -692,17 +692,17 @@ describe("activation compilation", () => {
 
   it("loads an activation's Artifacts together and stops waiting for them after a failure", async () => {
     const failure = new Error("dependency unavailable");
-    let rootSignal: CancellationSignal | undefined;
+    const loadingRoot = Promise.withResolvers<CancellationSignal>();
     await using platform = createPlatform({
       id: "concurrent-load",
       host: createHost(),
       apiVersion: "1.0.0",
       async load(reference: string, signal: CancellationSignal) {
         if (reference === "root") {
-          rootSignal = signal;
+          loadingRoot.resolve(signal);
           return new Promise<never>(() => {});
         }
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await loadingRoot.promise;
         throw failure;
       },
     });
@@ -712,7 +712,7 @@ describe("activation compilation", () => {
       code: "MODULE_LOAD_FAILED",
       cause: failure,
     });
-    expect(rootSignal?.aborted).toBe(true);
+    expect((await loadingRoot.promise).aborted).toBe(true);
     expect(dependency.snapshot?.status).toBe("failed");
     expect(root.snapshot?.status).toBe("failed");
   });

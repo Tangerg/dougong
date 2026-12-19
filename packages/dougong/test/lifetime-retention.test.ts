@@ -1,4 +1,5 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import { describe, expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { event, extensionPoint, service } from "../src/contracts/contracts";
@@ -493,7 +494,6 @@ async function completedLateRetirement() {
   const observerPayload = { notifications: 0 };
   const value = service<object>("retention/late-provider");
   const resume = Promise.withResolvers<void>();
-  const finished = Promise.withResolvers<void>();
   let owner!: LifetimeContext;
   let provided!: WeakRef<object>;
   const host = createHost({ shutdownDeadline: afterMilliseconds(1), onError: reporter });
@@ -519,8 +519,6 @@ async function completedLateRetirement() {
   const view = host.diagnostics;
   const subscription = view.subscribe(() => {
     observerPayload.notifications++;
-    if (view.get().status === "quarantined" && view.get().unresolved.length === 0)
-      finished.resolve();
   });
   await host.start();
   const failed = await host.stop().then(
@@ -528,8 +526,9 @@ async function completedLateRetirement() {
     () => true,
   );
   if (!failed || host.status !== "quarantined") throw new Error("Expected shutdown quarantine");
+  const drained = whenQuarantineRetains(host, []);
   resume.resolve();
-  await finished.promise;
+  await drained;
   return {
     view,
     subscription,

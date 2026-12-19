@@ -1,5 +1,6 @@
 import { errorTree } from "../../../shared/test-support/error-tree";
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
+import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin, type ChildLifetime, type HostSnapshot } from "../src";
 import { service } from "dougong/contracts";
@@ -419,7 +420,6 @@ it("rejects an invalid alarm even when the scheduler has already called expire",
 it("accepts a manual deadline only once and keeps joining until real cleanup settles", async () => {
   const armed = Promise.withResolvers<() => void>();
   const release = Promise.withResolvers<void>();
-  const drained = Promise.withResolvers<void>();
   const dispose = vi.fn<() => void>();
   const messages: unknown[] = [];
   const host = createHost({
@@ -441,10 +441,7 @@ it("accepts a manual deadline only once and keeps joining until real cleanup set
     },
   });
   await host.start();
-  using _subscription = host.diagnostics.subscribe(() => {
-    const snapshot = host.diagnostics.get();
-    if (snapshot.status === "quarantined" && snapshot.unresolved.length === 0) drained.resolve();
-  });
+  const drained = whenQuarantineRetains(host, []);
   const closing = host.stop();
   const expire = await armed.promise;
   try {
@@ -458,7 +455,7 @@ it("accepts a manual deadline only once and keeps joining until real cleanup set
   } finally {
     release.resolve();
   }
-  await drained.promise;
+  await drained;
   expect(dispose).toHaveBeenCalledOnce();
   expect(messages).toEqual(["finished after deadline"]);
   expect(host.diagnostics.get().unresolved).toEqual([]);

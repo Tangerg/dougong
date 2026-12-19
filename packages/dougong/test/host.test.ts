@@ -165,24 +165,22 @@ describe("Host execution", () => {
 
   it("prepares independent providers concurrently", async () => {
     const gate = Promise.withResolvers<void>();
-    let entered = 0;
-    const make = (name: string) =>
-      definePlugin({
-        name,
-        async setup() {
-          entered++;
-          await gate.promise;
-        },
-      });
+    const entered: string[] = [];
     await using host = createHost();
     const initial = host.change();
-    initial.install("a", { plugin: make("a") });
-    initial.install("b", { plugin: make("b") });
+    for (const name of ["a", "b"]) {
+      stagePlugin(initial, {
+        name,
+        setup() {
+          entered.push(name);
+          if (entered.length === 2) gate.resolve();
+          return gate.promise;
+        },
+      });
+    }
     await host.apply(await host.plan(initial));
-    const starting = host.start();
-    await vi.waitFor(() => expect(entered).toBe(2));
-    gate.resolve();
-    await starting;
+    await host.start();
+    expect(entered.toSorted()).toEqual(["a", "b"]);
   });
 
   it("cancels sibling preparation with the failure and joins it", async () => {
@@ -571,9 +569,9 @@ describe("Host execution", () => {
   });
 
   it("observes failing asynchronous error reporters through the terminal logger", async () => {
-    const log = vi.fn<(record: HostLogRecord) => void>();
+    const logged = Promise.withResolvers<HostLogRecord>();
     await using host = createHost({
-      log,
+      log: logged.resolve,
       onError: async () => {
         throw new Error("report");
       },
@@ -582,13 +580,11 @@ describe("Host execution", () => {
       throw new Error("observer");
     });
     await host.start();
-    await vi.waitFor(() =>
-      expect(log).toHaveBeenCalledWith({
-        level: "error",
-        message: expect.any(AggregateError),
-        details: [],
-      }),
-    );
+    expect(await logged.promise).toEqual({
+      level: "error",
+      message: expect.any(AggregateError),
+      details: [],
+    });
   });
 
   it.each(["throw", "reject"] as const)(

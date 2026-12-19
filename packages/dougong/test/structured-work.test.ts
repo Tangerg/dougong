@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
 import type { CancellationSignal, ScheduleDeadline } from "../src/index";
 import { describe, expect, it, vi } from "vitest";
@@ -158,7 +159,7 @@ describe("structured work boundaries", () => {
       const release = vi.fn<() => void>();
       scope.defer(release);
       const closing = scope.stop();
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await setImmediate();
       expect(release).not.toHaveBeenCalled();
       pending.resolve();
       await result;
@@ -275,14 +276,8 @@ describe("structured work boundaries", () => {
     const interruptOperation = vi.fn<() => void>(blockedOperation.resolve);
     owner.interrupt(interruptOperation);
     owner.interrupt(() => task.result);
-    const closing = owner.stop();
-    try {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(interruptOperation).toHaveBeenCalledOnce();
-    } finally {
-      blockedOperation.resolve();
-      await closing;
-    }
+    await owner.stop();
+    expect(interruptOperation).toHaveBeenCalledOnce();
     expect(finalCleanup).toHaveBeenCalledOnce();
   });
 
@@ -403,7 +398,7 @@ describe("structured work boundaries", () => {
     expect(released).toBe(false);
     pending.resolve();
     await task.result;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await owner.settled;
     expect(released).toBe(true);
     expect(owner.phase).toBe("disposed");
   });
@@ -443,7 +438,7 @@ describe("structured work boundaries", () => {
     expect(owner.snapshot().unresolved[0]).not.toHaveProperty("id");
     pending.resolve();
     await task.result;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await owner.settled;
     expect(owner.snapshot()).toMatchObject({ phase: "disposed", tasks: 0, unresolved: [] });
   });
 });

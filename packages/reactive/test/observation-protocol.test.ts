@@ -1,10 +1,9 @@
+import { setImmediate } from "node:timers/promises";
 import { createCancellation } from "dougong";
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
 import { computed, observe, signal, type ObservationOwner, type Readable } from "../src";
-
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function disposable(dispose: () => void): Disposable {
   return { [Symbol.dispose]: dispose };
@@ -14,7 +13,9 @@ function asyncDisposable(dispose: () => PromiseLike<void>): AsyncDisposable {
   return { [Symbol.asyncDispose]: dispose };
 }
 
-function manualOwner(child: AsyncDisposable): ObservationOwner {
+function manualOwner(
+  releaseChild: () => void | PromiseLike<void> = () => undefined,
+): ObservationOwner {
   return {
     defer(dispose) {
       let active = true;
@@ -25,7 +26,7 @@ function manualOwner(child: AsyncDisposable): ObservationOwner {
       };
       return asyncDisposable(release);
     },
-    child: () => child,
+    child: () => manualLifetime(releaseChild),
     spawn: (task) => {
       const controller = createCancellation();
       const result = Promise.resolve().then(() => task(controller.signal));
@@ -45,11 +46,9 @@ function manualOwner(child: AsyncDisposable): ObservationOwner {
 }
 
 function manualLifetime(dispose: () => void | PromiseLike<void>): AsyncDisposable {
-  const release = async () => {
+  return asyncDisposable(async () => {
     await dispose();
-  };
-  const child: AsyncDisposable = asyncDisposable(release);
-  return child;
+  });
 }
 
 // oxlint-disable-next-line unicorn/no-thenable -- Exercise a present, non-callable completion method.
@@ -57,8 +56,9 @@ it.each([undefined, { then: 1 }])(
   "rolls back a runner with an invalid completion %j",
   async (result) => {
     const source = new ControlledReadable(0);
-    const childReleased = vi.fn<() => void>();
-    const base = manualOwner(manualLifetime(childReleased));
+    const released = Promise.withResolvers<void>();
+    const childReleased = vi.fn<() => void>(released.resolve);
+    const base = manualOwner(childReleased);
     const runnerReleased = Promise.withResolvers<void>();
     const owner: ObservationOwner = {
       ...base,
@@ -76,15 +76,14 @@ it.each([undefined, { then: 1 }])(
     expect(() => observe(owner, source, () => {})).toThrow(
       "ObservationTask.result must be a PromiseLike",
     );
-    await runnerReleased.promise;
-    await tick();
+    await Promise.all([runnerReleased.promise, released.promise]);
     expect(source.subscriptionsDisposed).toBe(1);
     expect(childReleased).toHaveBeenCalledOnce();
   },
 );
 
 it("drains a Task handed back by a factory that closed the observation", async () => {
-  const base = manualOwner(manualLifetime(() => undefined));
+  const base = manualOwner();
   let cleanup!: AsyncDisposable;
   let closing!: PromiseLike<void>;
   let releaseTask!: ReturnType<typeof vi.fn<() => PromiseLike<void>>>;
@@ -110,7 +109,7 @@ it("drains a Task handed back by a factory that closed the observation", async (
 it.each([undefined, new Error("late subscription disposal failed")])(
   "releases a subscription returned after observation disposal has already started (%s)",
   async (failure) => {
-    const base = manualOwner(manualLifetime(() => undefined));
+    const base = manualOwner();
     let cleanup!: AsyncDisposable;
     let disposal!: PromiseLike<void>;
     const owner: ObservationOwner = {
@@ -185,36 +184,30 @@ it("validates its public protocols before creating work", async () => {
     ),
   ).toThrow("ObservationOwner.child() must return an AsyncDisposable");
 
-  const owner = manualOwner(
-    manualLifetime(() => {
-      throw new Error("rollback failed");
-    }),
-  );
+  const released = Promise.withResolvers<void>();
+  const release = vi.fn<() => void>(released.resolve);
+  const owner = manualOwner(release);
   expect(() =>
     observe(owner, { get: () => 1, subscribe: () => ({}) as Disposable }, () => {}),
   ).toThrow("Readable.subscribe() must return a Disposable");
+  expect(release).not.toHaveBeenCalled();
   const malformedTaskOwner = {
-    defer: (dispose: () => void | PromiseLike<void>) =>
-      asyncDisposable(async () => {
-        await dispose();
-      }),
-    child: (_label: string) => manualLifetime(() => undefined),
-    spawn: () => ({ dispose() {}, result: Promise.resolve() }),
-  } as unknown as ObservationOwner;
+    ...owner,
+    spawn: () => ({ dispose() {}, result: Promise.resolve() }) as never,
+  };
   expect(() => observe(malformedTaskOwner, source, () => {})).toThrow(
     "ObservationOwner.spawn() must return an ObservationTask",
   );
-  await tick();
+  await released.promise;
+  expect(release).toHaveBeenCalledOnce();
 });
 
 it("aggregates failures from the source and current lifetime during disposal", async () => {
   const subscriptionFailure = new Error("subscription cleanup failed");
   const lifetimeFailure = new Error("lifetime cleanup failed");
-  const owner = manualOwner(
-    manualLifetime(() => {
-      throw lifetimeFailure;
-    }),
-  );
+  const owner = manualOwner(() => {
+    throw lifetimeFailure;
+  });
   const source: Readable<number> = {
     get: () => 1,
     subscribe: () =>
@@ -234,8 +227,9 @@ it("aggregates failures from the source and current lifetime during disposal", a
 
 it("detaches its owner cleanup after stopping", async () => {
   const source = new ControlledReadable(1);
+  const detached = Promise.withResolvers<void>();
   const ownedCleanups = new Set<AsyncDisposable>();
-  const base = manualOwner(manualLifetime(() => undefined));
+  const base = manualOwner();
   const owner: ObservationOwner = {
     ...base,
     defer(dispose) {
@@ -248,6 +242,7 @@ it("detaches its owner cleanup after stopping", async () => {
           await dispose();
         } finally {
           ownedCleanups.delete(handle);
+          detached.resolve();
         }
       });
       ownedCleanups.add(handle);
@@ -259,19 +254,17 @@ it("detaches its owner cleanup after stopping", async () => {
 
   source.getError = new Error("read failed");
   source.notify();
-  await vi.waitFor(() => expect(ownedCleanups.size).toBe(0));
+  await detached.promise;
+  expect(ownedCleanups.size).toBe(0);
   await handle[Symbol.asyncDispose]();
 });
 
 it("surfaces a synchronous failure while creating the owned drain task", async () => {
   const source = new ControlledReadable(1);
-  let childDisposed = false;
+  const disposed = Promise.withResolvers<void>();
+  const release = vi.fn<() => void>(disposed.resolve);
   const owner = {
-    ...manualOwner(
-      manualLifetime(() => {
-        childDisposed = true;
-      }),
-    ),
+    ...manualOwner(release),
     spawn: () => {
       throw new Error("owner spawn failed");
     },
@@ -279,55 +272,21 @@ it("surfaces a synchronous failure while creating the owned drain task", async (
 
   expect(() => observe(owner, source, () => {})).toThrow("owner spawn failed");
   expect(source.subscriptionsDisposed).toBe(1);
-  await tick();
-  expect(childDisposed).toBe(true);
+  await disposed.promise;
+  expect(release).toHaveBeenCalledOnce();
 });
 
 it("coalesces invalidations behind one live replacement task", async () => {
   const source = new ControlledReadable(0);
-  let release!: () => void;
-  const barrier = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const barrier = Promise.withResolvers<void>();
   const releasing = Promise.withResolvers<void>();
   const delivered = Promise.withResolvers<void>();
-  let childIndex = 0;
-  let spawnCount = 0;
   const values: number[] = [];
-  const owner: ObservationOwner = {
-    defer(dispose) {
-      let active = true;
-      return asyncDisposable(async () => {
-        if (!active) return;
-        active = false;
-        await dispose();
-      });
-    },
-    child(_label: string) {
-      const index = childIndex++;
-      return manualLifetime(() => {
-        if (index !== 0) return undefined;
-        releasing.resolve();
-        return barrier;
-      });
-    },
-    spawn(task) {
-      spawnCount++;
-      const controller = createCancellation();
-      const result = Promise.resolve().then(() => task(controller.signal));
-      const dispose = () => {
-        controller.abort();
-        return result.then(
-          () => undefined,
-          () => undefined,
-        );
-      };
-      return {
-        result,
-        ...asyncDisposable(dispose),
-      };
-    },
-  };
+  const owner = manualOwner(() => {
+    releasing.resolve();
+    return barrier.promise;
+  });
+  const spawn = vi.spyOn(owner, "spawn");
   const observation = observe(owner, source, (value) => {
     values.push(value);
     if (value === 20) delivered.resolve();
@@ -342,8 +301,8 @@ it("coalesces invalidations behind one live replacement task", async () => {
     await Promise.resolve();
   }
 
-  expect(spawnCount).toBe(1);
-  release();
+  expect(spawn).toHaveBeenCalledOnce();
+  barrier.resolve();
   await delivered.promise;
   expect(values).toEqual([0, 20]);
   await observation[Symbol.asyncDispose]();
@@ -360,7 +319,7 @@ it("joins an ongoing failed child release when the caller closes during replacem
   });
   const source = new ControlledReadable(1);
   const observer = vi.fn<(value: number) => void>();
-  const handle = observe(manualOwner(manualLifetime(release)), source, observer);
+  const handle = observe(manualOwner(release), source, observer);
   source.value = 2;
   source.notify();
   await entered.promise;
@@ -383,11 +342,9 @@ it.each(["throw", "async"] as const)(
       if (mode === "async") return Promise.reject(listenerFailure);
       throw listenerFailure;
     });
-    const base = manualOwner(
-      manualLifetime(() => {
-        throw childFailure;
-      }),
-    );
+    const base = manualOwner(() => {
+      throw childFailure;
+    });
     let result!: PromiseLike<unknown>;
     const owner: ObservationOwner = {
       ...base,
@@ -420,7 +377,7 @@ it.each(["throw", "async"] as const)(
 it("still releases the child after its drain task fails to close", async () => {
   const failure = new Error("drain teardown failed");
   const released = vi.fn<() => void>();
-  const base = manualOwner(manualLifetime(released));
+  const base = manualOwner(released);
   const owner: ObservationOwner = {
     ...base,
     spawn(task) {
@@ -448,7 +405,7 @@ it("closes local work even when the owner rejects before invoking its callback",
   const unregister = vi.fn<() => Promise<never>>(async () => {
     throw failure;
   });
-  const base = manualOwner(manualLifetime(released));
+  const base = manualOwner(released);
   const cancel = vi.fn<() => void>();
   const handle = observe(
     {
@@ -480,11 +437,9 @@ it("closes local work even when the owner rejects before invoking its callback",
 it("retains independent child and registration failures on one close receipt", async () => {
   const childFailure = new Error("child failed");
   const ownerFailure = new Error("release failed");
-  const owner = manualOwner(
-    manualLifetime(() => {
-      throw childFailure;
-    }),
-  );
+  const owner = manualOwner(() => {
+    throw childFailure;
+  });
   const handle = observe(
     {
       ...owner,
@@ -507,7 +462,7 @@ it("unwinds the initial child and subscription if owner rollback throws", async 
   const ownerFailure = new Error("registration failed");
   const released = Promise.withResolvers<void>();
   const owner = {
-    ...manualOwner(manualLifetime(released.resolve)),
+    ...manualOwner(released.resolve),
     defer: () =>
       asyncDisposable(() => {
         throw ownerFailure;
@@ -528,7 +483,7 @@ it("reports both registration and synchronous rollback failures on observation c
   const source = new ControlledReadable(1);
   source.subscribeError = sourceFailure;
   const owner: ObservationOwner = {
-    ...manualOwner(manualLifetime(() => undefined)),
+    ...manualOwner(),
     defer: () => ({
       [Symbol.asyncDispose]() {
         throw cleanupFailure;
@@ -541,7 +496,7 @@ it("reports both registration and synchronous rollback failures on observation c
 });
 
 it("runs an observer without handing its caller the internal mutation binding", async () => {
-  const owner = manualOwner(manualLifetime(() => undefined));
+  const owner = manualOwner();
   let receiver: unknown = null;
   const stop = observe(owner, signal(0)[0], function (this: unknown) {
     receiver = this;
@@ -561,7 +516,7 @@ it.each(["child", "read"] as const)(
     const seen: number[] = [];
     let released = 0;
     let drained!: Promise<unknown>;
-    const base = manualOwner(manualLifetime(() => undefined));
+    const base = manualOwner();
     const owner: ObservationOwner = {
       ...base,
       child() {
@@ -604,7 +559,7 @@ it.each(["child", "read"] as const)(
 
 it("joins the same owner release for concurrent and repeated observation shutdown", async () => {
   const failure = new Error("registration release failed");
-  const base = manualOwner(manualLifetime(() => undefined));
+  const base = manualOwner();
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const release = vi.fn<() => Promise<never>>(async () => {
@@ -636,7 +591,7 @@ it("joins the same owner release for concurrent and repeated observation shutdow
 });
 
 it("does not create a drain after the initial observer closes its owner", async () => {
-  const base = manualOwner(manualLifetime(() => undefined));
+  const base = manualOwner();
   let stop!: () => unknown;
   let closing!: Promise<unknown>;
   const spawned = vi.fn<() => void>();
@@ -668,7 +623,7 @@ it("does not create a drain after the initial observer closes its owner", async 
 it("joins a replacement child returned after its factory closes the observation", async () => {
   const originalRelease = vi.fn<() => void>();
   const replacementRelease = vi.fn<() => void>();
-  const base = manualOwner(manualLifetime(originalRelease));
+  const base = manualOwner(originalRelease);
   const closing = Promise.withResolvers<void>();
   let releaseObservation!: () => unknown;
   let result!: PromiseLike<unknown>;
@@ -713,7 +668,7 @@ it("joins a replacement child returned after its factory closes the observation"
 
 it("keeps a terminal observation handle without retaining the external registration", async () => {
   function attach() {
-    const base = manualOwner(manualLifetime(() => undefined));
+    const base = manualOwner();
     let reference!: WeakRef<AsyncDisposable>;
     const handle = observe(
       {
@@ -736,7 +691,7 @@ it("keeps a terminal observation handle without retaining the external registrat
 });
 
 it("rejects observation in a calculation before capturing any owner or readable methods", () => {
-  const owner = manualOwner(manualLifetime(() => {}));
+  const owner = manualOwner();
   const source = new ControlledReadable(1);
   const defer = vi.spyOn(owner, "defer");
   const read = vi.spyOn(source, "get");
@@ -766,13 +721,13 @@ it.each(["value", "error"] as const)(
       return current;
     });
     const handle = observe(
-      manualOwner(manualLifetime(release)),
+      manualOwner(release),
       { get, subscribe: source.subscribe.bind(source) },
       (value) => seen.push(value),
     );
     try {
       expect(seen).toEqual([5000]);
-      await tick();
+      await setImmediate();
       expect(get).toHaveBeenCalledTimes(5001);
       expect(release).not.toHaveBeenCalled();
     } finally {
@@ -786,9 +741,10 @@ it("preserves the live child when a superseded read returns a different value", 
   const source = new ControlledReadable(0);
   const seen: number[] = [];
   const read = Promise.withResolvers<void>();
+  const replaced = Promise.withResolvers<void>();
   const release = vi.fn<() => void>();
   const handle = observe(
-    manualOwner(manualLifetime(release)),
+    manualOwner(release),
     {
       get() {
         const current = source.value;
@@ -801,18 +757,21 @@ it("preserves the live child when a superseded read returns a different value", 
       },
       subscribe: source.subscribe.bind(source),
     },
-    (value) => seen.push(value),
+    (value) => {
+      seen.push(value);
+      if (value === 2) replaced.resolve();
+    },
   );
   try {
     source.value = 1;
     source.notify();
     await read.promise;
-    await tick();
+    await setImmediate();
     expect(release).not.toHaveBeenCalled();
     expect(seen).toEqual([0]);
     source.value = 2;
     source.notify();
-    await tick();
+    await replaced.promise;
     expect(seen).toEqual([0, 2]);
   } finally {
     await handle[Symbol.asyncDispose]();
@@ -826,12 +785,10 @@ it("consumes notifications during release without a redundant read after replace
   const released = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();
-  const owner = manualOwner(
-    manualLifetime(async () => {
-      released.resolve();
-      await resume.promise;
-    }),
-  );
+  const owner = manualOwner(async () => {
+    released.resolve();
+    await resume.promise;
+  });
   const handle = observe(owner, source, (value) => {
     seen.push(value);
     if (value === 2) started.resolve();
@@ -843,7 +800,7 @@ it("consumes notifications during release without a redundant read after replace
   source.notify();
   resume.resolve();
   await started.promise;
-  await tick();
+  await setImmediate();
   await handle[Symbol.asyncDispose]();
   expect(seen).toEqual([0, 2]);
   expect(get).toHaveBeenCalledTimes(3);
