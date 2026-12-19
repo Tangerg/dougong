@@ -47,7 +47,9 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   draft.cascadeGroupRemovals();
   // Resolve conflicts, missing providers and cycles before calling application validators.
   const graph = InstallationGraph.rebind(current, draft.edits);
-  const declarations = draft.edits.size ? await draft.resolve(validity) : current.declarations;
+  const declarations = draft.edits.size
+    ? await draft.resolve(graph, validity)
+    : current.declarations;
   const affected = current.graph.affectedByTransitionTo(graph, draft.edits.keys());
   const running = current.phase === "running";
   const previousLayers = running ? current.graph.layersFor(affected) : [];
@@ -86,13 +88,10 @@ class CompositionDraft {
     return (this.#editedGroups ??= new Map(this.#committed.groups));
   }
 
-  async resolve(validity: CancellationSignal) {
-    const declarations = new Map(this.#committed.declarations);
+  async resolve(graph: InstallationGraph, validity: CancellationSignal) {
+    const declarations = this.#committed.declarations.copyFor(graph);
     for (const [record, edit] of this.edits) {
-      if (!edit) {
-        declarations.delete(record);
-        continue;
-      }
+      if (!edit) continue;
       const { plugin, origin, configurationInput } = edit;
       const configuration = await resolvePluginConfiguration(
         plugin.configuration,
@@ -231,7 +230,7 @@ function describeChange(
   const running = current.phase === "running";
   const candidates = running
     ? (transition?.candidateLayers.flat() ?? [])
-    : Array.from(changed).filter((record) => candidate.declarations.has(record));
+    : Array.from(changed).filter((record) => candidate.graph.has(record));
   return Object.freeze({
     baseStateRevision: current.revision,
     operations: Object.freeze(operations),

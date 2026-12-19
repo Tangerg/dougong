@@ -185,6 +185,53 @@ it("skips untouched layers and orders affected peers by their own graph", async 
   await expect(host.apply(removal)).rejects.toMatchObject({ code: "PLAN_STALE" });
 });
 
+it("keeps unaffected Instances bound when a provider moves during rollback and commit", async () => {
+  const stable = service<number>("plan/stable");
+  const seen: number[] = [];
+  await using host = createHost();
+  const initial = host.change();
+  const original = initial.install("original", { plugin: provider(1) });
+  stagePlugin(initial, {
+    name: "stable",
+    provides: { stable },
+    setup: ({ metadata }) => ({ stable: metadata.generation }),
+  });
+  stagePlugin(initial, {
+    name: "reader",
+    requires: { value },
+    setup({ dependencies }) {
+      seen.push(dependencies.value);
+      if (dependencies.value === 2) throw new Error("broken candidate");
+    },
+  });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const readStable = () => host.useSync(stable, (item) => item);
+  const retained = readStable();
+  const switchProvider = async (next: number) => {
+    const change = host.change();
+    change.remove(original);
+    change.install("replacement", { plugin: provider(next) });
+    return host.apply(await host.plan(change));
+  };
+
+  await expect(switchProvider(2)).rejects.toMatchObject({ details: { outcome: "restored" } });
+  expect(readStable()).toBe(retained);
+  expect(host.installation("original")).toBe(original);
+  expect(host.installation("replacement")).toBeUndefined();
+  expect(host.useSync(value, (current) => current)).toBe(1);
+
+  await switchProvider(3);
+  expect(readStable()).toBe(retained);
+  expect(original.status).toBe("removed");
+  expect(host.diagnostics.get().installations.map((item) => item.id)).toEqual([
+    "stable",
+    "reader",
+    "replacement",
+  ]);
+  expect(seen).toEqual([1, 2, 1, 3]);
+});
+
 it("reports both changed Services on the one Installation that restarts", async () => {
   const other = service<number>("plan/other");
   const observed: Array<[number | undefined, number | undefined]> = [];

@@ -10,7 +10,7 @@ import type {
 
 export interface InstallationSet {
   readonly graph: InstallationGraph;
-  readonly declarations: ReadonlyMap<InstallationRecord, ResolvedInstallationDeclaration>;
+  readonly declarations: InstallationValues<ResolvedInstallationDeclaration>;
 }
 
 type Sources = ReadonlyMap<InstallationRecord, PluginSource>;
@@ -59,6 +59,48 @@ interface InstallationNode {
 }
 
 type Nodes = ReadonlyMap<InstallationRecord, InstallationNode>;
+
+export type InstallationValues<Value> = Pick<
+  InstallationTable<Value>,
+  "get" | "copyFor" | typeof Symbol.iterator
+>;
+
+// Declarations and Instances share their graph's index. A draft owns its rows, so
+// competing Plans and a failed preparation cannot write into a committed version.
+export class InstallationTable<Value> {
+  readonly #nodes: Nodes;
+  #values: Value[] = [];
+
+  constructor(nodes: Nodes) {
+    this.#nodes = nodes;
+  }
+
+  *[Symbol.iterator](): IterableIterator<[InstallationRecord, Value]> {
+    for (const { record, position } of this.#nodes.values())
+      yield [record, this.#values[position]!];
+  }
+
+  get(record: InstallationRecord) {
+    const node = this.#nodes.get(record);
+    return node && this.#values[node.position];
+  }
+
+  set(record: InstallationRecord, value: Value) {
+    this.#values[this.#nodes.get(record)!.position] = value;
+  }
+
+  copyFor(graph: InstallationGraph) {
+    const next = graph.table<Value>();
+    if (next.#nodes === this.#nodes) next.#values = this.#values.slice();
+    else {
+      for (const { record, position } of this.#nodes.values()) {
+        const target = next.#nodes.get(record);
+        if (target) next.#values[target.position] = this.#values[position]!;
+      }
+    }
+    return next;
+  }
+}
 
 // Only membership and Plugin contracts determine bindings. Configuration and origin belong
 // to the declaration version and can change without rebuilding this graph.
@@ -109,6 +151,14 @@ export class InstallationGraph {
     this.layers = Object.freeze(groupLayers(nodes.values()).map((layer) => Object.freeze(layer)));
     this.order = Object.freeze(this.layers.flat());
     this.providers = providers;
+  }
+
+  table<Value>() {
+    return new InstallationTable<Value>(this.#nodes);
+  }
+
+  has(installation: InstallationRecord) {
+    return this.#nodes.has(installation);
   }
 
   *membersOf(groups: ReadonlySet<Group>) {

@@ -28,8 +28,16 @@ import { observeCompletion } from "../primitives/async-result.js";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
 import { ChangeSets } from "../composition/change-set.js";
-import { installationIds, type InstallationRecord } from "../composition/installation.js";
-import { InstallationGraph, type InstallationLayers } from "../composition/installation-graph.js";
+import {
+  installationIds,
+  type InstallationRecord,
+  type ResolvedInstallationDeclaration,
+} from "../composition/installation.js";
+import {
+  InstallationGraph,
+  type InstallationLayers,
+  type InstallationValues,
+} from "../composition/installation-graph.js";
 import { compileChange } from "../composition/planner.js";
 import {
   PlanAuthority,
@@ -101,11 +109,12 @@ export class Engine {
       changed: (instance: Instance) => this.#instanceChanged(instance),
     });
     this.#retirements = new Retirements(this.#environment.unjoinedFailure);
+    const graph = new InstallationGraph(new Map());
     this.#state = Object.freeze({
       revision: 0,
       groups: new Map(),
-      graph: new InstallationGraph(new Map()),
-      declarations: new Map(),
+      graph,
+      declarations: graph.table<ResolvedInstallationDeclaration>(),
       phase: "stopped",
     });
     this.#publisher = new SnapshotPublisher(
@@ -284,8 +293,10 @@ export class Engine {
       if (prepared.intent === "stop") return this.#commit(prepared);
 
       // Commit and release the transition in one turn. A yield would expose the revision before its snapshots.
-      const instances = new Map(previous.instances);
-      for (const record of prepared.affected) instances.delete(record);
+      const instances =
+        previous.phase === "running"
+          ? previous.instances.copyFor(prepared.graph)
+          : prepared.graph.table<Instance>();
       const scope = { graph: prepared.graph, declarations: prepared.declarations, instances };
       const failures = new PreparationFailures(this.reportError);
       try {
@@ -294,7 +305,8 @@ export class Engine {
       } catch (error) {
         if (this.#isQuarantined())
           throw await this.#quarantine([failures.seal(error)], prepared, "prepare");
-        const candidates = [...instances.values()].filter((instance) =>
+        // Retirement has released every affected predecessor. Any affected Instance still owned is new.
+        const candidates = [...this.#owned].filter((instance) =>
           prepared.affected.has(instance.installation),
         );
         const errors = await this.#retirements.release(candidates);
@@ -310,15 +322,14 @@ export class Engine {
           throw this.#transitionError("Startup failed", failure, "restored", affected, "prepare");
         }
 
-        for (const candidate of candidates) instances.delete(candidate.installation);
-        const restoration = { ...previous, instances };
+        const restoration = { ...previous, instances: previous.instances.copyFor(previous.graph) };
         const restoreFailures = new PreparationFailures(this.reportError);
         try {
           transition.beginRestoration(this.#restorationDeadline);
           await this.#prepare(restoration, prepared.previousLayers, restoreFailures, transition);
           transition.finishPreparation();
           this.#advance(restoration, RecordedFailure.capture(failure));
-          this.#publish(instances, prepared.previousLayers);
+          this.#publish(restoration.instances, prepared.previousLayers);
         } catch (restoreError) {
           const causes = [failure, restoreFailures.seal(restoreError)];
           try {
@@ -432,7 +443,7 @@ export class Engine {
     }
   }
 
-  #commit(prepared: PreparedTransition, instances?: ReadonlyMap<InstallationRecord, Instance>) {
+  #commit(prepared: PreparedTransition, instances?: InstallationValues<Instance>) {
     this.#advance({
       groups: prepared.groups,
       graph: prepared.graph,
@@ -445,7 +456,7 @@ export class Engine {
     return this.#result(prepared.affected);
   }
 
-  #publish(instances: ReadonlyMap<InstallationRecord, Instance>, layers: InstallationLayers) {
+  #publish(instances: InstallationValues<Instance>, layers: InstallationLayers) {
     for (const layer of layers)
       for (const record of layer) instances.get(record)!.lifetime.publish();
   }
@@ -465,9 +476,9 @@ export class Engine {
       this.#plans.invalidate(quarantinedHost(revision));
     } else {
       if (next.graph !== previous.graph) {
-        for (const record of next.declarations.keys())
-          if (!previous.declarations.has(record)) this.#attachInstallation(record);
-        this.#detachUncommitted(previous.declarations.keys());
+        for (const record of next.graph.byId.values())
+          if (!previous.graph.has(record)) this.#attachInstallation(record);
+        this.#detachUncommitted(previous.graph.byId.values());
       }
       this.#plans.invalidate(stalePlan(revision - 1, revision));
     }

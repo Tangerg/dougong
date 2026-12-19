@@ -5,7 +5,7 @@ import type { HostOptions } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime } from "../lifetime/lifetime.js";
-import type { InstallationSet } from "../composition/installation-graph.js";
+import type { InstallationSet, InstallationTable } from "../composition/installation-graph.js";
 import type {
   InstallationRecord,
   ResolvedInstallationDeclaration,
@@ -16,7 +16,7 @@ import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
 
 export interface PreparationScope extends InstallationSet {
-  readonly instances: Map<InstallationRecord, Instance>;
+  readonly instances: InstallationTable<Instance>;
 }
 
 export interface InstanceEnvironment {
