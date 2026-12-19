@@ -66,6 +66,16 @@ export function observeCompletion(
 
 const ignoreSettlement = () => {};
 
+// Inspect then only after the required protocol is missing. Valid handles and data may expose it.
+export function rejectInvalidResult(
+  value: unknown,
+  message: string,
+  onLateValue: (value: unknown) => void = ignoreSettlement,
+): never {
+  observeCompletion(value, onLateValue, ignoreSettlement);
+  throw new TypeError(message);
+}
+
 export function assertSynchronous(value: unknown, message: string): void {
   if (observeCompletion(value, ignoreSettlement)) throw new TypeError(message);
 }

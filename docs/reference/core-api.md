@@ -125,7 +125,9 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 `retainContributions(view, select, onChange)` 让多个读者共享一组租约。两个回调都必须提供并同步完成。`select` 接收冻结的 `RetainedContribution` 数组（`entry`、`value`），按所需顺序返回其中互不重复的项。`RetainedContributions.get()` 在下一次来源通知前返回同一数组。
 
-来源的 `get()` 必须在无变更时返回同一快照。读者将快照里的条目原样传给来源的 `retain`，因此来源可以按发布对象的身份索引值。租约的 `entry` 必须与实际借用的发布条目是同一对象。构建选择期间若借到另一版条目或来源快照被替换，读者归还租约并抛出 `CONTRIBUTION_UNAVAILABLE`。批量推迟通知时也会核对快照。
+来源的 `get()` 必须同步返回条目数组，并在无变更时返回同一快照。读者将快照里的条目原样传给来源的 `retain`，因此来源可以按发布对象的身份索引值。租约的 `entry` 必须与实际借用的发布条目是同一对象。构建选择期间若借到另一版条目或来源快照被替换，读者归还租约并抛出 `CONTRIBUTION_UNAVAILABLE`。批量推迟通知时也会核对快照。
+
+自定义来源也遵循同步契约。首次读取或复核时若用 Promise 代替快照，读者会归还已借租约并抛出 `TypeError`。即使来源忽略订阅回调的返回值，读者也会检查 `onChange`，异步结果会在通知时同步报错。
 
 未选项在选择结束时失效。来源通知或关闭句柄时，整组旧条目在归还第一份租约前失效，包括 `select` 正在读取的条目。失效后仍可读 `entry`、`entry.installation` 和 `entry.key`，读取 `value` 会抛出 `LIFETIME_DISPOSED`。发生选择错误时也会归还所有借用。多个释放错误合并为 `AggregateError`。来源通知的 `onChange` 在旧租约成功归还后同步运行。更换来源前先关闭原句柄。
 

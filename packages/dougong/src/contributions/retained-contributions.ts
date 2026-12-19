@@ -3,13 +3,16 @@ import {
   DougongError,
   lifetimeDisposedCode,
 } from "../errors/dougong-error.js";
-import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
+import {
+  batchSnapshotNotifications,
+  invokeSnapshotSubscriber,
+} from "../observation/snapshot-view.js";
 import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
 import { synchronousValues } from "../primitives/synchronous-iteration.js";
-import type { SynchronousResult } from "../primitives/async-result.js";
+import { rejectInvalidResult, type SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
-import { captureDataArray } from "../primitives/data-array.js";
+import { copyDenseArray } from "../primitives/data-array.js";
 import { assertContributionEntry, type ContributionEntry } from "./contribution-entry.js";
 import type {
   ContributionLease,
@@ -27,12 +30,18 @@ type ContributionSelection<T> = (
 type ContributionSelectionSource<T> = Pick<ContributionView<T>, "get" | "subscribe" | "retain">;
 
 function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
-  const readable = captureReadable(source, "retainContributions()");
+  const { get, subscribe } = captureReadable(source, "retainContributions()");
   const retain = source.retain;
   if (typeof retain !== "function")
     throw new TypeError("Contribution source must implement retain");
   return {
-    ...readable,
+    subscribe,
+    get(): readonly ContributionEntry[] {
+      const snapshot = get();
+      if (!Array.isArray(snapshot))
+        rejectInvalidResult(snapshot, "Contribution source entries must be an array");
+      return snapshot;
+    },
     retain: (entry: ContributionEntry) => Reflect.apply(retain, source, [entry]),
   };
 }
@@ -66,7 +75,7 @@ class RetainedSelection<T> {
 
   read<Result>(current: () => SelectionBinding<T, Result>) {
     const snapshot = current().source.get();
-    const entries = captureDataArray(snapshot, "Contribution source entries");
+    const entries = copyDenseArray(snapshot, "Contribution source entries");
     // Host diagnostics can trigger a publication. Expose the complete set of borrows.
     batchSnapshotNotifications(() => {
       for (const entry of entries) {
@@ -165,7 +174,6 @@ interface SelectionBinding<T, Result> {
 }
 
 // The selector chooses both membership and order. Only selected leases survive selection.
-// onChange is the source's snapshot subscriber, so the source checks and reports its result.
 export function retainContributions<T, Result>(
   source: ContributionSelectionSource<T>,
   select: ContributionSelection<T>,
@@ -183,7 +191,7 @@ export function retainContributions<T, Result>(
   };
   let releaseDepth = 0;
   try {
-    binding.unsubscribe = captured.subscribe<Result | undefined>(() => {
+    binding.unsubscribe = captured.subscribe(() => {
       if (!binding) return;
       const previous = binding.selection;
       binding.selection = undefined;
@@ -195,8 +203,7 @@ export function retainContributions<T, Result>(
         releaseDepth--;
       }
       if (releaseDepth || !binding) return;
-      const { onChange } = binding;
-      return onChange();
+      invokeSnapshotSubscriber(binding.onChange);
     });
   } catch (error) {
     binding = undefined;

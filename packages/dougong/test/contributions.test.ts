@@ -76,6 +76,46 @@ it("returns every lease if the selection iterator fails after yielding a row", a
   await host.stop();
 });
 
+it.each(["initial read", "confirmation", "entry"])(
+  "rejects an asynchronous %s and returns all leases before the next read",
+  async (phase) => {
+    await using host = await contributingHost();
+    await host.start();
+    const view = host.contributions(labels);
+    let reads = 0;
+    using reader = retainContributions(
+      {
+        ...view,
+        get() {
+          reads++;
+          if (reads !== (phase === "confirmation" ? 2 : 1)) return view.get();
+          const failed = Promise.reject(new Error("source failed")) as never;
+          return phase === "entry" ? [...view.get(), failed] : failed;
+        },
+      },
+      (rows) => rows,
+      () => undefined,
+    );
+    expect(() => reader.get()).toThrow(TypeError);
+    expect(valuesOf(reader.get())).toEqual([{ title: "Ready" }]);
+  },
+);
+
+it("enforces synchronous change callbacks even when the source ignores their results", () => {
+  const source = new ControlledReadable<ContributionEntry[]>([]);
+  using reader = retainContributions(
+    {
+      get: () => source.get(),
+      subscribe: (listener) => source.subscribe(listener),
+      retain: () => undefined,
+    },
+    (rows) => rows,
+    () => Promise.reject(new Error("late change")) as never,
+  );
+  expect(reader.get()).toEqual([]);
+  expect(() => source.notify()).toThrow("Snapshot subscribers must be synchronous");
+});
+
 it("borrows the published object from a source indexed by entry identity", () => {
   const published = Object.freeze(entry("title"));
   const snapshot = Object.freeze([published]);

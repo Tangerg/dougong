@@ -1,3 +1,5 @@
+import { rejectInvalidResult } from "../primitives/async-result.js";
+
 // The fields address a position. The frozen object issued by the store identifies one publication.
 export interface ContributionEntry {
   readonly installation: string;
@@ -10,7 +12,7 @@ export function assertContributionEntry(entry: ContributionEntry) {
     typeof entry?.installation !== "string" ||
     typeof entry.key !== "string"
   )
-    throw new TypeError("Contribution entry installation and key must be strings");
+    rejectInvalidResult(entry, "Contribution entry installation and key must be strings");
 }
 
 // A caller may supply an address with getters. Read them once before checking the view's binding.

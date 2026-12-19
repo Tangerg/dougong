@@ -1,4 +1,4 @@
-import { assertSynchronous, observeCompletion } from "./async-result.js";
+import { assertSynchronous, rejectInvalidResult } from "./async-result.js";
 
 if (typeof Promise.withResolvers !== "function") {
   throw new Error("Unsupported JavaScript runtime: Promise.withResolvers is required");
@@ -17,17 +17,12 @@ export function rejectRegistration(
   protocol: typeof Symbol.dispose | typeof Symbol.asyncDispose,
   message: string,
 ): never {
-  observeCompletion(
-    result,
-    (handle) => {
-      const release = (handle as Partial<Disposable & AsyncDisposable> | null)?.[protocol];
-      if (typeof release !== "function") return;
-      if (protocol === Symbol.dispose) return bindSynchronousDisposer(handle, release)();
-      return Reflect.apply(release, handle, []);
-    },
-    () => undefined,
-  );
-  throw new TypeError(message);
+  rejectInvalidResult(result, message, (handle) => {
+    const release = (handle as Partial<Disposable & AsyncDisposable> | null)?.[protocol];
+    if (typeof release !== "function") return;
+    if (protocol === Symbol.dispose) return bindSynchronousDisposer(handle, release)();
+    return Reflect.apply(release, handle, []);
+  });
 }
 
 export function bindSynchronousDisposer(resource: unknown, dispose: () => void) {

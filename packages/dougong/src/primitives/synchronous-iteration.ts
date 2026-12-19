@@ -1,9 +1,4 @@
-import { assertSynchronous } from "./async-result.js";
-
-function invalidIterator(value: unknown, message: string): never {
-  assertSynchronous(value, message);
-  throw new TypeError(message);
-}
+import { assertSynchronous, rejectInvalidResult } from "./async-result.js";
 
 function checkedStep<T>(step: IteratorResult<T>) {
   if (!step || (typeof step !== "object" && typeof step !== "function"))
@@ -23,11 +18,11 @@ export class Iteration<T, Parent> implements IterableIterator<T> {
   constructor(values: Iterable<T>, parent: Parent, message: string) {
     this.parent = parent;
     const iterate = values?.[Symbol.iterator];
-    if (typeof iterate !== "function") invalidIterator(values, message);
+    if (typeof iterate !== "function") rejectInvalidResult(values, message);
     const iterator = Reflect.apply(iterate, values, []);
     // A suspended for-of loop retains the original next method and receiver.
     const next = iterator?.next;
-    if (typeof next !== "function") invalidIterator(iterator, message);
+    if (typeof next !== "function") rejectInvalidResult(iterator, message);
     this.#iterator = iterator;
     this.#next = next;
   }

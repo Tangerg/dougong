@@ -6,12 +6,12 @@ export function captureDataArray(input: unknown, label: string): ReadonlyArray<u
   return Object.freeze(copyDenseArray(input, label));
 }
 
-export function copyDenseArray(input: readonly unknown[], label: string): unknown[] {
-  const values: unknown[] = [];
+export function copyDenseArray<T>(input: readonly T[], label: string): T[] {
+  const values: T[] = [];
   for (let index = 0, length = input.length; index < length; index++) {
     if (!Object.hasOwn(input, index))
       throw new TypeError(`${label} has no element at index ${index}`);
-    values.push(input[index]);
+    values.push(input[index]!);
   }
   return values;
 }

@@ -110,9 +110,13 @@ export class SnapshotPublisher<T> implements Disposable {
   }
 }
 
+export function invokeSnapshotSubscriber(listener: () => unknown) {
+  assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
+}
+
 function notifySnapshotSubscriber(listener: () => void, report: SnapshotErrorReporter) {
   try {
-    assertSynchronous(listener(), "Snapshot subscribers must be synchronous");
+    invokeSnapshotSubscriber(listener);
   } catch (subscriberError) {
     try {
       assertSynchronous(report(subscriberError), "Snapshot error reporters must be synchronous");
