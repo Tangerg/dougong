@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
+import { Lifetime } from "../src/lifetime/lifetime";
 import type { Cleanup } from "../src/lifetime/obligations";
 
 function fixture() {
-  const releaseFailed = vi.fn<(failure: ReleaseFailure) => void>();
-  const owner = new Lifetime({ label: "synchronous-cleanup-owner", report() {}, releaseFailed });
-  return { owner, releaseFailed };
+  const unjoinedFailure = vi.fn<(error: unknown) => void>();
+  const owner = new Lifetime({ label: "synchronous-cleanup-owner", report() {}, unjoinedFailure });
+  return { owner, unjoinedFailure };
 }
 
 function disposalFailure(handle: Disposable): unknown {
@@ -41,7 +41,7 @@ describe.each(["early disposal", "shutdown"] as const)("failure during %s", (tri
   it.each(["Error", "undefined"] as const)(
     "retains a synchronous cleanup's failed %s outcome for every caller",
     async (kind) => {
-      const { owner, releaseFailed } = fixture();
+      const { owner, unjoinedFailure } = fixture();
       const failure = kind === "undefined" ? undefined : new Error("synchronous cleanup failed");
       const release = vi.fn<Cleanup>(() => {
         throw failure;
@@ -51,12 +51,8 @@ describe.each(["early disposal", "shutdown"] as const)("failure during %s", (tri
       expect(disposalFailure(handle)).toBe(failure);
       expect(disposalFailure(handle)).toBe(failure);
       expect(release).toHaveBeenCalledOnce();
-      expect(releaseFailed).toHaveBeenCalledExactlyOnceWith({
-        owner,
-        kind: "cleanup",
-        error: failure,
-      });
-      expect(owner.snapshot().cleanups).toBe(1);
+      expect(unjoinedFailure.mock.calls).toEqual(trigger === "shutdown" ? [] : [[failure]]);
+      expect(owner.snapshot()).toMatchObject({ cleanups: 1, unresolved: [{ kind: "cleanup" }] });
       await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
       expect(disposalFailure(handle)).toBe(failure);
       expect(release).toHaveBeenCalledOnce();
@@ -65,7 +61,7 @@ describe.each(["early disposal", "shutdown"] as const)("failure during %s", (tri
 });
 
 it("rejects an asynchronous cleanup result and retains that protocol failure", async () => {
-  const { owner, releaseFailed } = fixture();
+  const { owner, unjoinedFailure } = fixture();
   const release = vi.fn<Cleanup>(() => Promise.reject(new Error("late cleanup failure")));
   const handle = owner.registerSynchronousCleanup(() => release);
   const failure = disposalFailure(handle);
@@ -75,7 +71,7 @@ it("rejects an asynchronous cleanup result and retains that protocol failure", a
   await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
   expect(disposalFailure(handle)).toBe(failure);
   expect(release).toHaveBeenCalledOnce();
-  expect(releaseFailed).toHaveBeenCalledOnce();
+  expect(unjoinedFailure).toHaveBeenCalledExactlyOnceWith(failure);
 });
 
 it("rejects a closed owner before acquiring any retained reference", async () => {

@@ -27,7 +27,6 @@ import { observeCompletion } from "../primitives/async-result.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
-import type { ReleaseFailure } from "../lifetime/lifetime.js";
 import { ChangeSets } from "../composition/change-set.js";
 import { installationIds, type InstallationRecord } from "../composition/installation.js";
 import { InstallationGraph, type InstallationLayers } from "../composition/installation-graph.js";
@@ -102,13 +101,11 @@ export class Engine {
       contributions: this.#contributions,
       shutdownDeadline: captured.shutdownDeadline,
       report: this.reportError,
-      releaseFailed: (instance: Instance, failure: ReleaseFailure) =>
-        this.#releaseFailed(instance, failure),
+      unjoinedFailure: (instance: Instance, error: unknown) =>
+        this.#reportReleaseFailure(instance, error),
       changed: (instance: Instance) => this.#instanceChanged(instance),
     });
-    this.#retirements = new Retirements((instance, error) =>
-      this.#reportReleaseFailure(instance, error),
-    );
+    this.#retirements = new Retirements(this.#environment.unjoinedFailure);
     this.#state = Object.freeze({
       revision: 0,
       groups: new Map(),
@@ -542,16 +539,6 @@ export class Engine {
       }
       this.#plans.invalidate(stalePlan(revision - 1, revision));
     }
-  }
-
-  #releaseFailed(instance: Instance, failure: ReleaseFailure) {
-    if (this.#isQuarantined()) return;
-    const root = instance.lifetime;
-    // A descendant deadline rejects its own receipt, not the actual shutdown work joined by the root.
-    const descendantDeadline = failure.kind === "shutdown" && failure.owner !== root;
-    if (!descendantDeadline && root.phase !== "active" && root.phase !== "sealed") return;
-    if (!this.#owned.has(instance)) return;
-    this.#reportReleaseFailure(instance, failure.error);
   }
 
   #quarantine(

@@ -3,7 +3,7 @@ import { expectCollected } from "../../../shared/test-support/garbage";
 import { extensionPoint } from "../src/contracts/contracts";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { ContributionStore } from "../src/contributions/contribution-store";
-import { Lifetime, type ReleaseFailure } from "../src/lifetime/lifetime";
+import { Lifetime } from "../src/lifetime/lifetime";
 
 const owner = () => new Lifetime({ label: "owner", report: () => undefined });
 
@@ -105,11 +105,11 @@ it.each(["Error", "undefined"] as const)(
   "retains the last view's failed %s release after its subscriptions close",
   async (reason) => {
     const failure = reason === "Error" ? new Error("Store release failed") : undefined;
-    const releaseFailed = vi.fn<(failure: ReleaseFailure) => void>();
+    const unjoinedFailure = vi.fn<(error: unknown) => void>();
     const owner = new Lifetime({
       label: "failed-contribution-retention",
       report() {},
-      releaseFailed,
+      unjoinedFailure,
     });
     const release = vi.fn<() => void>(() => {
       throw failure;
@@ -127,12 +127,8 @@ it.each(["Error", "undefined"] as const)(
     const stopped = owner.stop();
     await expect(stopped).rejects.toMatchObject({ errors: [failure] });
     expect(owner.stop()).toBe(stopped);
-    expect(releaseFailed).toHaveBeenCalledExactlyOnceWith({
-      owner,
-      kind: "cleanup",
-      error: failure,
-    });
-    expect(owner.snapshot().cleanups).toBe(1);
+    expect(unjoinedFailure).not.toHaveBeenCalled();
+    expect(owner.snapshot()).toMatchObject({ cleanups: 1, unresolved: [{ kind: "cleanup" }] });
     second[Symbol.dispose]();
     expect(release).toHaveBeenCalledOnce();
   },

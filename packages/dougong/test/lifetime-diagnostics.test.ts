@@ -57,7 +57,7 @@ describe("Lifetime diagnostic projections", () => {
     const root: Lifetime = new Lifetime({
       label: "root",
       report() {},
-      releaseFailed() {
+      unjoinedFailure() {
         observed.push(...readFailures().map(({ error }) => error.message));
       },
     });

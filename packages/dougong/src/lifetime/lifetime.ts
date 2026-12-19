@@ -64,15 +64,9 @@ export interface ChildLifetime extends LifetimeContext, AsyncDisposable {
 export interface LifetimeOptions {
   readonly label: string;
   readonly report: (error: unknown) => void;
-  readonly releaseFailed?: ((failure: ReleaseFailure) => void) | undefined;
+  readonly unjoinedFailure?: ((error: unknown) => void) | undefined;
   readonly changed?: (() => void) | undefined;
   readonly shutdownDeadline?: ScheduleDeadline | undefined;
-}
-
-export interface ReleaseFailure {
-  readonly owner: Lifetime;
-  readonly kind: ObligationKind;
-  readonly error: unknown;
 }
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
@@ -82,7 +76,7 @@ interface LifetimeBinding {
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
-  readonly releaseFailed: ((failure: ReleaseFailure) => void) | undefined;
+  readonly unjoinedFailure: LifetimeOptions["unjoinedFailure"];
   readonly changed: (() => void) | undefined;
 }
 
@@ -120,7 +114,7 @@ export class Lifetime {
       root: parent ? parent.#root : this,
       parent,
       report: options.report,
-      releaseFailed: options.releaseFailed,
+      unjoinedFailure: options.unjoinedFailure,
       changed: options.changed,
       shutdownDeadline: options.shutdownDeadline,
     };
@@ -395,7 +389,7 @@ export class Lifetime {
     const record: PublicationRecord<T["handle"]> = new PublicationRecord(++this.#sequence, create, {
       detach: () => this.#publications.delete(record),
       changed: () => this.#changed(),
-      releaseFailed: (error) => this.#notifyReleaseFailure(error, "publication"),
+      releaseFailed: (error) => this.#releaseFailed(error),
     });
     this.#publications.add(record);
     markControlHandle(record.handle);
@@ -548,9 +542,14 @@ export class Lifetime {
     const fail = (failure: unknown) => {
       this.#phase = "quarantined";
       this.#deadlineFailure = RecordedFailure.capture(failure);
+      this.#unresolved = undefined;
+      const { parent, unjoinedFailure } = this.#binding!;
       batchSnapshotNotifications(() => {
-        this.#notifyReleaseFailure(failure, "shutdown");
         this.#changed();
+        // Engine awaits the root's deadline. Parents await actual child settlement,
+        // so a child's deadline has no other route to the Engine.
+        if (parent) unjoinedFailure?.(failure);
+        else if (unjoinedFailure) void this.settled.catch(unjoinedFailure);
       });
       reject(failure);
     };
@@ -602,14 +601,18 @@ export class Lifetime {
         }
       }
     }
-    try {
-      disarm?.();
-    } catch (error) {
-      errors.push(error);
-    }
+    // The wait has ended. A failed alarm release is a remaining obligation of its own.
     if (this.#deadlineFailure) {
       this.#deadlineFailure = undefined;
       this.#unresolved = undefined;
+    }
+    try {
+      disarm?.();
+    } catch (error) {
+      this.#phase = "quarantined";
+      this.#deadlineFailure = RecordedFailure.capture(error);
+      this.#releaseFailed(error);
+      errors.push(error);
     }
     if (errors.length) {
       this.#phase = "quarantined";
@@ -639,7 +642,7 @@ export class Lifetime {
         records.delete(record);
         this.#changed();
       },
-      releaseFailed: (error) => this.#notifyReleaseFailure(error, kind),
+      releaseFailed: (error) => this.#releaseFailed(error),
       changed: () => this.#changed(),
     });
     records.add(record);
@@ -674,10 +677,11 @@ export class Lifetime {
       assertSynchronous(binding.report(error), "Lifetime error reporters must be synchronous");
   }
 
-  #notifyReleaseFailure(error: unknown, kind: ObligationKind) {
+  #releaseFailed(error: unknown) {
     this.#unresolved = undefined;
     this.#invalidateSnapshot();
-    this.#binding?.releaseFailed?.(Object.freeze({ owner: this, kind, error }));
+    // Once the root starts shutdown its settlement owns all release failures in this tree.
+    if (!this.#root.#completion) this.#binding?.unjoinedFailure?.(error);
   }
 
   #requireActive(): LifetimeBinding {

@@ -48,7 +48,7 @@ A failed cleanup is never reported as a clean exit. A failed subtree cannot rele
 
 `shutdownDeadline` only ends a wait; it does not prove the work stopped. A `CancellationSignal` cannot terminate JavaScript, so hard termination needs Worker or process isolation. After a deadline the Engine keeps advancing the same shutdown: once borrows drain or consumers actually exit, it still performs the releases it had postponed. Late completions or failures update diagnostics and are reported, but they never restore availability or advance `stateRevision`. A child Lifetime's deadline applies independently and quarantines the Host when it expires.
 
-`LifetimeSnapshot.unresolved` distinguishes outstanding obligations by `kind`: `cleanup`, `interrupt` and `publication` carry the numeric `id` of the original registration, while `shutdown` means the Lifetime's own shutdown wait timed out.
+`LifetimeSnapshot.unresolved` lists outstanding obligations by `kind`. Entries for `cleanup`, `interrupt` and `publication` carry the numeric `id` of the original registration. A `shutdown` entry records a problem with this Lifetime's deadline. Registration failures and timeouts clear when shutdown actually finishes. If releasing the alarm fails, the entry and the parent's resources remain.
 
 ## Cancellation reasons {#cancellation}
 

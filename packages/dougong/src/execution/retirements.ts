@@ -60,26 +60,13 @@ export class Retirements {
       const busy = instance.lifetime.busy;
       const release = instance.lifetime.stop();
       if (busy) deferReceipt();
-      const releaseOutcome = release.then(
-        () => {
-          completion.resolve();
-          return { status: "fulfilled" } as const;
-        },
-        (error: unknown) => {
-          if (deferred) this.#reportReleaseFailure(instance, error);
-          else completion.reject(error);
-          return { status: "rejected", reason: error } as const;
-        },
-      );
       try {
-        await instance.settled;
+        await release;
       } catch (error) {
-        const outcome = await releaseOutcome;
-        if (outcome.status === "fulfilled" || outcome.reason !== error)
-          this.#reportReleaseFailure(instance, error);
-        throw error;
+        if (deferred) this.#reportReleaseFailure(instance, error);
+        else completion.reject(error);
       }
-      await releaseOutcome;
+      return instance.settled;
     });
     void settled.then(completion.resolve, completion.reject);
     return Object.freeze({

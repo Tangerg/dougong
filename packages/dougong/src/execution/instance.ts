@@ -4,7 +4,7 @@ import { DougongError } from "../errors/dougong-error.js";
 import type { HostOptions } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
-import { Lifetime, type ReleaseFailure } from "../lifetime/lifetime.js";
+import { Lifetime } from "../lifetime/lifetime.js";
 import type { InstallationSet } from "../composition/installation-graph.js";
 import type {
   InstallationRecord,
@@ -26,7 +26,7 @@ export interface InstanceEnvironment {
   readonly contributions: ContributionRegistry;
   readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly report: (error: unknown) => void;
-  readonly releaseFailed: (instance: Instance, failure: ReleaseFailure) => void;
+  readonly unjoinedFailure: (instance: Instance, error: unknown) => void;
   readonly changed: (instance: Instance) => void;
 }
 
@@ -54,7 +54,7 @@ export class Instance {
     this.lifetime = new Lifetime({
       label: `${installation.id}@${generation}`,
       report: environment.report,
-      releaseFailed: (failure) => environment.releaseFailed(this, failure),
+      unjoinedFailure: (error) => environment.unjoinedFailure(this, error),
       changed: () => environment.changed(this),
       shutdownDeadline: environment.shutdownDeadline,
     });
