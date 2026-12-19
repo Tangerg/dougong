@@ -1,7 +1,7 @@
 import type { CancellationSignal } from "../primitives/cancellation.js";
 import { DougongError } from "../errors/dougong-error.js";
 import { InstallationGraph, type InstallationSet } from "./installation-graph.js";
-import { resolvePluginConfiguration } from "./configuration.js";
+import { validatePluginConfiguration } from "./configuration.js";
 import type { ChangeOperation } from "./change-set.js";
 import type { Group } from "./declarations.js";
 import {
@@ -93,12 +93,10 @@ class CompositionDraft {
     for (const [record, edit] of this.edits) {
       if (!edit) continue;
       const { plugin, origin, configurationInput } = edit;
-      const configuration = await resolvePluginConfiguration(
-        plugin.configuration,
-        configurationInput,
-        record.id,
-        validity,
-      );
+      const schema = plugin.configuration;
+      const configuration = schema
+        ? await validatePluginConfiguration(schema, configurationInput, record.id, validity)
+        : configurationInput;
       declarations.set(record, Object.freeze({ plugin, origin, configuration }));
     }
     return declarations;
@@ -128,21 +126,20 @@ class CompositionDraft {
       case "replace": {
         const record = operation.installation;
         const previous = this.#declared(record);
-        const declaration =
-          kind === "configure"
-            ? Object.freeze({
-                plugin: previous.plugin,
-                origin: previous.origin,
-                configurationInput: operation.configuration,
-              })
-            : operation.declaration;
-        this.edits.set(record, declaration);
-        return {
-          kind,
-          id: record.id,
-          before: describeDeclaration(previous),
-          after: describeDeclaration(declaration),
-        };
+        const before = describeDeclaration(previous);
+        if (kind === "configure") {
+          this.edits.set(
+            record,
+            Object.freeze({
+              plugin: previous.plugin,
+              origin: previous.origin,
+              configurationInput: operation.configuration,
+            }),
+          );
+          return { kind, id: record.id, before, after: before };
+        }
+        this.edits.set(record, operation.declaration);
+        return { kind, id: record.id, before, after: describeDeclaration(operation.declaration) };
       }
       case "remove": {
         const record = operation.installation;
