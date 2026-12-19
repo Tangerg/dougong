@@ -79,7 +79,7 @@ export class Instance {
     });
     const context: InstanceContext = Object.freeze({
       dependencies,
-      lifetime: this.lifetime.handle,
+      lifetime: this.lifetime.createContext(),
       events: environment.events.scope(this.lifetime),
       contributions: environment.contributions.scope(this.lifetime, this.installation.id),
       metadata,

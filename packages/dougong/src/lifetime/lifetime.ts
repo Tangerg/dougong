@@ -82,6 +82,7 @@ interface LifetimeBinding {
 const empty = Object.freeze([]);
 
 export class Lifetime {
+  // A scope can outlive every public handle while its work is still active.
   static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
   readonly #label: string;
   #retiredSignal: CancellationSignal | undefined;
@@ -105,7 +106,6 @@ export class Lifetime {
   #completion: Promise<ReleaseOutcome> | undefined;
   #receipt: Promise<void> | undefined;
   #deadlineFailure: ReleaseFailure | undefined;
-  #handle: LifetimeContext | undefined;
 
   constructor(options: LifetimeOptions, parent?: Lifetime) {
     assertTrimmedText(options.label, "Lifetime label");
@@ -122,8 +122,8 @@ export class Lifetime {
     };
   }
 
-  get handle(): LifetimeContext {
-    return (this.#handle ??= this.#context({}));
+  createContext(): LifetimeContext {
+    return this.#context({});
   }
 
   get #root(): Lifetime {
@@ -137,16 +137,14 @@ export class Lifetime {
       get signal() {
         return lifetime.signal;
       },
-      use: <T extends Resource>(resource: T) => this.use(resource),
-      defer: (cleanup: Cleanup) => this.defer(cleanup),
-      child: (label: string) => this.child(label),
-      spawn: <T>(task: BackgroundTask<T>) => this.spawn(task),
-      track: <P extends Promise<unknown>>(start: (signal: CancellationSignal) => P) =>
-        this.track(start),
-      run: <T>(task: BackgroundTask<T>, signal?: CancellationSignal) => this.run(task, signal),
-      acquire: <T>(factory: (signal: CancellationSignal) => AcquisitionResult<T>) =>
-        this.acquire(factory),
-      interrupt: (callback: Cleanup) => this.interrupt(callback),
+      use: this.use.bind(this),
+      defer: this.defer.bind(this),
+      child: this.child.bind(this),
+      spawn: this.spawn.bind(this),
+      track: this.track.bind(this),
+      run: this.run.bind(this),
+      acquire: this.acquire.bind(this),
+      interrupt: this.interrupt.bind(this),
     });
     Lifetime.#contexts.set(handle, this);
     return markControlHandle(handle);
@@ -297,8 +295,8 @@ export class Lifetime {
     const child = new Lifetime({ label, ...binding }, this);
     this.#children.add(child);
     this.#childrenChanged();
+    // Native await using on Node 24.22.2 rejects a bound disposal method.
     const handle = child.#context({ [Symbol.asyncDispose]: () => child.stop() });
-    child.#handle = handle;
     return handle;
   }
 

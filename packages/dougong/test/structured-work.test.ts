@@ -21,18 +21,19 @@ describe("structured work boundaries", () => {
   it("accepts symbol-only resources and releases them once in reverse order", async () => {
     const owner = lifetime();
     const trace: string[] = [];
-    owner.handle.use({
+    const context = owner.createContext();
+    context.use({
       [Symbol.dispose]() {
         trace.push("first");
       },
     });
-    owner.handle.use({
+    context.use({
       async [Symbol.asyncDispose]() {
         await Promise.resolve();
         trace.push("second");
       },
     });
-    owner.handle.defer(() => {
+    context.defer(() => {
       trace.push("third");
     });
     await owner.stop();
@@ -188,7 +189,9 @@ describe("structured work boundaries", () => {
     const hub = new EventHub();
     const events = hub.scope(owner);
     const notice = event<void>("foreign");
-    expect(() => events.on(notice, () => undefined, other.handle)).toThrow("current scope tree");
+    expect(() => events.on(notice, () => undefined, other.createContext())).toThrow(
+      "current scope tree",
+    );
     expect(() => events.on(notice, () => undefined, {} as never)).toThrow("current scope tree");
     const point = extensionPoint<number>("scoped");
     const contributions = new ContributionRegistry(() => undefined).scope(owner, "plugin");
@@ -196,7 +199,7 @@ describe("structured work boundaries", () => {
     const foreign = other.child("parent").child("leaf");
     expect(() => contributions.add(point, "foreign", 1, foreign)).toThrow("current scope tree");
     contributions.add(point, "nested", 1, nested);
-    events.on(notice, () => undefined, owner.handle);
+    events.on(notice, () => undefined, owner.createContext());
     await nested[Symbol.asyncDispose]();
     expect(() => events.on(notice, () => undefined, nested)).toThrow("current scope tree");
     expect(() => contributions.add(point, "retired", 2, nested)).toThrow("current scope tree");
@@ -229,7 +232,8 @@ describe("structured work boundaries", () => {
     const release = vi.fn<() => void>(() => {
       throw failure;
     });
-    const cleanup = owner.defer(release);
+    const context = owner.createContext();
+    const cleanup = context.defer(release);
     await expect(cleanup[Symbol.asyncDispose]()).rejects.toBe(failure);
     await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
     await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
@@ -239,7 +243,7 @@ describe("structured work boundaries", () => {
       cleanups: 1,
       unresolved: [{ kind: "cleanup", error: { message: "resource still live" } }],
     });
-    expect(() => owner.handle.defer(() => undefined)).toThrow("closed");
+    expect(() => context.defer(() => undefined)).toThrow("closed");
   });
 
   it("interrupts blocking IO before joining tasks and finally releases resources", async () => {
@@ -329,7 +333,7 @@ describe("structured work boundaries", () => {
 
   it("publishes, inspects, borrows from and drains deep ownership without using the JS call stack", async () => {
     const owner = lifetime();
-    let deepest = owner.handle;
+    let deepest = owner.createContext();
     const depth = 6000;
     for (let level = 0; level < depth; level++) deepest = deepest.child("nested");
     const leaf = owner.resolveOwner(deepest);

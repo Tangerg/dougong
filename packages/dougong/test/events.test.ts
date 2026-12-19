@@ -213,7 +213,7 @@ it("validates the emitted token before rejecting candidate emission", async () =
 
 it("attributes explicit child event ownership to the child borrow", async () => {
   const owner = lifetime();
-  const child = owner.handle.child("session");
+  const child = owner.createContext().child("session");
   const hub = new EventHub();
   const notice = event<void>("child-work");
   const pending = Promise.withResolvers<void>();

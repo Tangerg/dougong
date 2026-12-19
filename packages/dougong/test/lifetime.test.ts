@@ -149,7 +149,8 @@ describe("structured lifetime", () => {
     const ready = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
     const release = vi.fn<() => void>();
-    const acquired = owner.handle.acquire(async () => {
+    const context = owner.createContext();
+    const acquired = context.acquire(async () => {
       ready.resolve();
       await finish.promise;
       return { [Symbol.dispose]: release };
@@ -161,7 +162,7 @@ describe("structured lifetime", () => {
     await ready.promise;
     Lifetime.cancelPreparation([owner], null);
     try {
-      expect(() => owner.handle.defer(() => undefined)).toThrow("closed");
+      expect(() => context.defer(() => undefined)).toThrow("closed");
       expect(() => events.on(event("test"), () => undefined)).toThrow("closed");
       expect(() => contributions.add(token, "b", 2)).toThrow("closed");
       expect(() => contribution.update(2)).toThrow("closed");
@@ -463,7 +464,7 @@ describe("structured lifetime", () => {
 
 it("allows a cancelling parent task to await its child's disposal", async () => {
   const owner = new Lifetime({ label: "owner", report: () => undefined });
-  const parent = owner.handle.child("parent");
+  const parent = owner.createContext().child("parent");
   const child = parent.child("child");
   const entered = Promise.withResolvers<void>();
   let childReleased = false;
@@ -582,14 +583,14 @@ it.each(["task", "acquisition"] as const)(
     const entered = Promise.withResolvers<void>();
     const gate = Promise.withResolvers<void>();
     const cleanup = vi.fn<() => void>();
-    owner.handle.defer(cleanup);
+    const context = owner.createContext();
+    context.defer(cleanup);
     const pending = async () => {
       entered.resolve();
       await gate.promise;
       return { [Symbol.dispose]() {} };
     };
-    const result =
-      kind === "task" ? owner.handle.spawn(pending).result : owner.handle.acquire(pending);
+    const result = kind === "task" ? context.spawn(pending).result : context.acquire(pending);
     const outcome = result.catch(() => undefined);
     await entered.promise;
     // oxlint-disable-next-line unicorn/no-thenable -- the caller must not control the owner’s internal join
@@ -623,7 +624,7 @@ it.each(["deferred cleanup", "child"] as const)(
       return gate.promise;
     };
     const child = root.child("child");
-    const registered = (kind === "child" ? child : root.handle).defer(release);
+    const registered = (kind === "child" ? child : root.createContext()).defer(release);
     const shared = (kind === "child" ? child : registered)[Symbol.asyncDispose]();
     await entered.promise;
     Reflect.defineProperty(shared, "constructor", { value: Object });

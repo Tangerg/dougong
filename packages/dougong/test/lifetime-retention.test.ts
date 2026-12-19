@@ -34,6 +34,33 @@ async function release(resource: Resource) {
 }
 
 describe("lifetime retention", () => {
+  it("releases unused handles while their active scopes still own listeners and cleanup", async () => {
+    await using host = createHost();
+    const notice = event<void>("retention/active-scopes");
+    const calls: string[] = [];
+    let root!: WeakRef<LifetimeContext>;
+    let child!: WeakRef<ChildLifetime>;
+    let emit!: () => Promise<void>;
+    await installPlugin(host, {
+      name: "scopes",
+      setup({ lifetime, events }) {
+        const scope = lifetime.child("request");
+        root = new WeakRef(lifetime);
+        child = new WeakRef(scope);
+        events.on(notice, () => calls.push("listener"), scope);
+        emit = () => events.emit(notice);
+        scope.defer(() => calls.push("child"));
+        lifetime.defer(() => calls.push("root"));
+      },
+    });
+    await host.start();
+    await expectCollected({ root, child });
+    await emit();
+    expect(calls).toEqual(["listener"]);
+    await host.stop();
+    expect(calls).toEqual(["listener", "child", "root"]);
+  });
+
   it("does not retain a completed Task payload after rejecting another owner", async () => {
     const owner = new Lifetime({ label: "task-owner", report() {} });
     const other = new Lifetime({ label: "other", report() {} });
