@@ -1,6 +1,6 @@
 # Reactive state and observation
 
-`@dougongjs/reactive` has no external dependencies and does not depend on a Host. `signal` returns a frozen pair containing a read-only `Signal` and its writer. Keep the writer with the state owner and share the signal directly. `computed` creates a lazy `Signal`, and `batch` groups writes. `get()` reads, and `subscribe(listener)` does not replay and returns a standard Disposable. For explicit disposal, import `disposeSymbol` or `asyncDisposeSymbol` from this package; they work in runtimes without native disposal symbols.
+`@dougongjs/reactive` has no external dependencies and does not depend on a Host. `signal` returns a frozen pair containing a read-only `Signal` and its writer. Keep the writer with the state owner and share the signal directly. `computed` creates a lazy `Signal`, and `batch` groups writes. `get()` reads, and `subscribe(listener)` does not replay and returns a standard Disposable. Call `subscription[Symbol.dispose]()` to unsubscribe or `await observation[Symbol.asyncDispose]()` to close an observation.
 
 ```ts
 import { bridge, computed, observe, signal } from "@dougongjs/reactive";

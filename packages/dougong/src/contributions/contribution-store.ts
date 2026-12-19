@@ -1,6 +1,5 @@
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import { disposeSymbol } from "../lifetime/resource.js";
 import { SnapshotPublisher } from "../observation/snapshot-view.js";
 import { describeContribution, type ContributionEntry } from "./contribution-entry.js";
 import {
@@ -87,10 +86,10 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
           active.value = value;
           if (active.published) active.store.#invalidate(slot, active);
         },
-        [disposeSymbol]: withdraw,
+        [Symbol.dispose]: withdraw,
       }) satisfies Contribution<T>,
       publish: () => active!.store.#invalidate(slot, active),
-      [disposeSymbol]() {
+      [Symbol.dispose]() {
         const current = active!;
         active = undefined;
         current.store.#remove(slot, current);
@@ -174,7 +173,7 @@ export class ContributionStore<T> implements ContributionSource<T>, SnapshotBatc
     if (this.#released || this.#hostView || this.#claims.size || this.#views) return;
     this.#released = true;
     try {
-      this.#publisher[disposeSymbol]();
+      this.#publisher[Symbol.dispose]();
     } finally {
       this.#callbacks.release(this);
     }

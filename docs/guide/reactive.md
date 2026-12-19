@@ -1,6 +1,6 @@
 # 响应式与观察
 
-`@dougongjs/reactive` 零外部依赖，不依赖 Host。`signal` 返回一个冻结的二元组，包含只读的 `Signal` 和写入函数。状态所有者保留写入函数，直接将信号交给消费者。`computed` 创建惰性的 `Signal`，`batch` 合并写入。`get()` 读取，`subscribe(listener)` 不立即重放，返回标准 Disposable。显式释放时从本包导入 `disposeSymbol` 或 `asyncDisposeSymbol`，它们在缺少原生释放符号的环境中同样可用。
+`@dougongjs/reactive` 零外部依赖，不依赖 Host。`signal` 返回一个冻结的二元组，包含只读的 `Signal` 和写入函数。状态所有者保留写入函数，直接将信号交给消费者。`computed` 创建惰性的 `Signal`，`batch` 合并写入。`get()` 读取，`subscribe(listener)` 不立即重放，返回标准 Disposable。用 `subscription[Symbol.dispose]()` 取消订阅，用 `await observation[Symbol.asyncDispose]()` 关闭观察。
 
 ```ts
 import { bridge, computed, observe, signal } from "@dougongjs/reactive";

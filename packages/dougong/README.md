@@ -7,7 +7,7 @@ Read the [upgrade guide](https://tangerg.github.io/dougong/en/guide/upgrading) f
 <!-- #region quickstart -->
 
 ```ts
-import { asyncDisposeSymbol, createHost, definePlugin } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { service } from "dougong/contracts";
 
 const GREETER = service<{ greet(name: string): string }>("application/greeter");
@@ -24,7 +24,7 @@ initial.install("greeter", { plugin: greeter });
 await host.apply(await host.plan(initial));
 await host.start();
 const message = host.useSync(GREETER, (service) => service.greet("Dougong"));
-await host[asyncDisposeSymbol]();
+await host[Symbol.asyncDispose]();
 ```
 
 <!-- #endregion quickstart -->

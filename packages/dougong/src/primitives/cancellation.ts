@@ -1,7 +1,6 @@
 import { freezeAbortReason } from "./abort-reason.js";
 import { assertSynchronous } from "./async-result.js";
 import type { CancellationSignal as SignalProtocol } from "./cancellation-signal.js";
-import { disposeSymbol } from "./disposal-runtime.js";
 import { reportUnhandledError } from "./unhandled-error.js";
 
 export interface CancellationSource extends Disposable {
@@ -26,7 +25,7 @@ class Subscription {
   }
 
   readonly handle = Object.freeze({
-    [disposeSymbol]: () => {
+    [Symbol.dispose]: () => {
       this.#binding?.remove(this);
       this.#binding = undefined;
     },
@@ -79,7 +78,7 @@ class CancellationSignal implements SignalProtocol {
       abort: (reason?: unknown) => {
         if (!signal.aborted) CancellationSignal.#abort([signal], reason);
       },
-      [disposeSymbol]: () => signal.#disconnect(),
+      [Symbol.dispose]: () => signal.#disconnect(),
     } satisfies CancellationSource);
   }
 
@@ -99,7 +98,7 @@ class CancellationSignal implements SignalProtocol {
     if (typeof listener !== "function") throw new TypeError("Abort listener must be a function");
     if (!(this.#state instanceof Set)) {
       notify(listener, this.#state.reason);
-      return Object.freeze({ [disposeSymbol]() {} });
+      return Object.freeze({ [Symbol.dispose]() {} });
     }
     const subscription = new Subscription(listener, this.#remove);
     this.#state.add(subscription);

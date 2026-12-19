@@ -3,7 +3,6 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";
 import { copyDenseArray } from "../primitives/data-array.js";
-import { asyncDisposeSymbol, disposeSymbol } from "../primitives/disposal-runtime.js";
 import { ConfigurationValidationError } from "../errors/dougong-error.js";
 
 export type ConfigurationValue =
@@ -55,7 +54,7 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
         throw new TypeError(`Circular configuration at ${path}`);
       return previous;
     }
-    if (disposeSymbol in value || asyncDisposeSymbol in value)
+    if (Symbol.dispose in value || Symbol.asyncDispose in value)
       throw new TypeError(`Resource at ${path} cannot be used as configuration`);
     // Snapshot all sibling getters before descending. The private array copy becomes the result.
     const frame: CaptureFrame = Array.isArray(value)

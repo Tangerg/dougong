@@ -27,9 +27,9 @@ pnpm examples
 pnpm docs:dev
 ```
 
-五个公开入口都可在纯 ES2024 环境运行。类型检查使用 `ES2024` 和 `ESNext.Disposable`，无需 DOM 或 Node 类型。取消由库提供，原生 I/O、计时与日志由应用接入。
+执行入口需要 `Promise.withResolvers`、`Symbol.dispose` 和 `Symbol.asyncDispose`。类型检查使用 `ES2024` 和 `ESNext.Disposable`，无需 DOM 或 Node 类型。取消由库提供，原生 I/O、计时与日志由应用接入。
 
-请使用[支持的 Node.js 版本](./engineering/runtimes.md)和仓库固定的 pnpm。发行包采用 ESM，同一份清单列出了浏览器最低版本。
+请使用[支持的 Node.js 版本](./engineering/runtimes.md)和仓库固定的 pnpm。发行包采用 ESM。浏览器编译目标与执行所需的标准 API 见[运行环境](./docs/guide/getting-started.md#运行环境)。
 
 [文档](https://tangerg.github.io/dougong/) · [架构](./docs/reference/architecture.md) · [示例](./docs/examples.md) · [协作约束](./AGENTS.md) · [工程架构地图](./engineering/architecture-map.md)
 

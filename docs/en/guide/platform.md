@@ -3,7 +3,6 @@
 Platform composes Dougong's public API to discover, select, load, admit and activate delivered plugins. The Catalog owns immutable Artifacts, a Registration owns the selection, and the origin actually running is read directly from the Core Installation's `origin`.
 
 ```ts
-import { asyncDisposeSymbol } from "dougong";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 
 const platform = createPlatform({
@@ -26,7 +25,7 @@ const artifact = platform.catalog.add({
 const [registration] = await platform.select([artifact]);
 const preview = platform.preview([registration]);
 await platform.activate("command:format");
-await platform[asyncDisposeSymbol]();
+await platform[Symbol.asyncDispose]();
 ```
 
 Manifest `dependencies` maps Registration names to semver ranges, such as `{ formatter: "^1.0.0" }`.

@@ -1,5 +1,4 @@
 import {
-  asyncDisposeSymbol,
   createHost,
   definePlugin,
   isCancellationReason,
@@ -115,7 +114,7 @@ export async function planetScenario(): Promise<ExampleResult> {
             const currentPlayback = context.lifetime.child("playback");
             const { signal } = currentPlayback;
             playback = currentPlayback;
-            await previous?.[asyncDisposeSymbol]();
+            await previous?.[Symbol.asyncDispose]();
             try {
               await playTrack(query, signal);
               return "played";

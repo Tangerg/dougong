@@ -1,4 +1,3 @@
-import { asyncDisposeSymbol } from "./disposal-runtime.js";
 import { onPromiseSettlement } from "./async-result.js";
 import { combineFailures } from "./failures.js";
 
@@ -20,7 +19,7 @@ export function failAttachment(
 }
 
 export function asyncDisposerOf(handle: AsyncDisposable, message: string): () => PromiseLike<void> {
-  const dispose = handle?.[asyncDisposeSymbol];
+  const dispose = handle?.[Symbol.asyncDispose];
   if (typeof dispose !== "function") throw new TypeError(message);
   return () => Reflect.apply(dispose, handle, []);
 }

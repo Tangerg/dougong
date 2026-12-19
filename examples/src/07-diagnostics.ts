@@ -1,4 +1,4 @@
-import { disposeSymbol, createHost, definePlugin, type LifetimeSnapshot, type Task } from "dougong";
+import { createHost, definePlugin, type LifetimeSnapshot, type Task } from "dougong";
 import { extensionPoint, service } from "dougong/contracts";
 import type { ExampleResult } from "./example.ts";
 
@@ -55,7 +55,7 @@ export async function diagnostics(): Promise<ExampleResult> {
     .get()
     .installations.find((item) => item.id === "workbench")?.lifetime;
   if (!settled) throw new Error("Running Instance disappeared after its task finished");
-  subscription[disposeSymbol]();
+  subscription[Symbol.dispose]();
   await host.stop();
   const stopped = host.diagnostics.get();
   const liveLifetimes = stopped.installations.filter((item) => item.lifetime).length;

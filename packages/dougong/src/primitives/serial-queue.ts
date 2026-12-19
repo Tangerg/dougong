@@ -1,4 +1,3 @@
-import { disposeSymbol } from "./disposal-runtime.js";
 import { requireCancellationSignal, type CancellationSignal } from "./cancellation.js";
 import { onPromiseSettlement } from "./async-result.js";
 
@@ -23,7 +22,7 @@ export class SerialQueue {
       () => undefined,
     );
     const start = () => {
-      subscription?.[disposeSymbol]();
+      subscription?.[Symbol.dispose]();
       try {
         onPromiseSettlement(Promise.resolve(operation()), result.resolve, result.reject);
       } catch (error) {

@@ -59,7 +59,7 @@ if (selected) {
 
 ## 诊断
 
-`host.diagnostics.get()` 是读取 Host 快照的唯一入口。订阅不重放，通知没有载荷，回调中调用 `get()` 读取。只有某个 Installation 自身变化时它的条目才替换，可以按引用比较。取消订阅时从 `dougong` 导入 `disposeSymbol`，调用 `subscription[disposeSymbol]()`。错误以有界的 `RecordedFailure` 呈现，不保留插件异常里的资源。
+`host.diagnostics.get()` 是读取 Host 快照的唯一入口。订阅不重放，通知没有载荷，回调中调用 `get()` 读取。只有某个 Installation 自身变化时它的条目才替换，可以按引用比较。取消订阅时调用 `subscription[Symbol.dispose]()`。错误以有界的 `RecordedFailure` 呈现，不保留插件异常里的资源。
 
 应用分派工作前应检查 `host.status`。进入 `quarantined` 后停止新工作，按照应用需求保留诊断。原有视图仍可用于观察释放进度。[隔离后的处理](./transactions.md#quarantine)
 

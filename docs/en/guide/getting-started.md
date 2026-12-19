@@ -16,13 +16,13 @@ Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive`
 
 A module that only declares contracts can import `dougong/contracts` with `lib: ["ES2022"]` and `types: []`. This entry loads no execution runtime.
 
-Plugin execution requires `Promise.withResolvers`. The packages ship as ESM and support Bundler and NodeNext module resolution. These are the [supported runtimes](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md).
+The packages ship as ESM and support Bundler and NodeNext module resolution. These are the [supported Node.js versions and browser build targets](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md).
 
 <!--@include: ../../../engineering/runtimes.md-->
 
 All five entry points work with `lib: ["ES2024", "ESNext.Disposable"]`, `types: []` and `skipLibCheck: false`. Execution needs neither DOM nor Node globals. Dougong owns cancellation. Applications connect [native I/O](./lifetime.md#native-io), [deadlines](./transactions.md#execution) and [logging](../reference/core-api.md#errors) when needed.
 
-Disposal uses the standard `Symbol.dispose` and `Symbol.asyncDispose`. When the runtime lacks built-in disposal symbols, import `disposeSymbol` or `asyncDisposeSymbol` from `dougong` as keys, for example `await host[asyncDisposeSymbol]()`; the global Symbol is never modified.
+All entry points except `dougong/contracts` require `Promise.withResolvers`, `Symbol.dispose` and `Symbol.asyncDispose` at import time. Some target browsers lack built-in disposal symbols. In those environments the application must provide the standard APIs before loading any execution package. Imports fail if any capability is missing. Dispose with the standard keys, for example `await host[Symbol.asyncDispose]()`.
 
 Run the examples from the repository root.
 

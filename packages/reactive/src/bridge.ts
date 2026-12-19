@@ -1,6 +1,5 @@
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { asyncDisposerOf, assertListener, failAttachment } from "./protocol.js";
-import { disposeSymbol } from "./disposal-runtime.js";
 import {
   batch,
   signalView,
@@ -111,7 +110,7 @@ class ReadableBridge<T> {
     assertListener(listener);
     const subscription = value.subscribe(() => {
       // A batch may deliver termination later. Keep the slot until delivery or explicit withdrawal.
-      if (!this.#binding) subscription[disposeSymbol]();
+      if (!this.#binding) subscription[Symbol.dispose]();
       return listener();
     });
     return subscription;

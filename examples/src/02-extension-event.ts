@@ -1,10 +1,4 @@
-import {
-  disposeSymbol,
-  createHost,
-  definePlugin,
-  type Contribution,
-  type ContributionView,
-} from "dougong";
+import { createHost, definePlugin, type Contribution, type ContributionView } from "dougong";
 import { event, extensionPoint } from "dougong/contracts";
 import type { ExampleResult } from "./example.ts";
 
@@ -57,7 +51,7 @@ export async function extensionAndEvent(): Promise<ExampleResult> {
   if (!commandId) throw new TypeError("The command contribution was not published");
   await commands.use(commandId, (command) => command.run());
 
-  contribution[disposeSymbol]();
+  contribution[Symbol.dispose]();
   const remaining = commands.get().length;
 
   return {

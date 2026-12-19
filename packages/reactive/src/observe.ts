@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol, captureSynchronousDisposer } from "./disposal-runtime.js";
+import { captureSynchronousDisposer } from "./disposal-runtime.js";
 import type { CancellationSignal } from "./cancellation-signal.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { SourceReader } from "./source-reader.js";
@@ -94,7 +94,7 @@ class Observation<T, Child extends AsyncDisposable> {
     }
   }
 
-  readonly handle = Object.freeze({ [asyncDisposeSymbol]: () => this.#closeRegistration() });
+  readonly handle = Object.freeze({ [Symbol.asyncDispose]: () => this.#closeRegistration() });
 
   #closeRegistration() {
     const registration = this.#registration;

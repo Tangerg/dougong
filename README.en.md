@@ -27,7 +27,7 @@ pnpm examples
 pnpm docs:dev
 ```
 
-Use a [supported Node.js version](./engineering/runtimes.md) and the pinned pnpm version. Packages ship as ESM. The same list gives the minimum browser versions.
+Use a [supported Node.js version](./engineering/runtimes.md) and the pinned pnpm version. Packages ship as ESM. Execution requires `Promise.withResolvers`, `Symbol.dispose` and `Symbol.asyncDispose`. See [runtime requirements](./docs/en/guide/getting-started.md#runtime-requirements) for browser build targets and required APIs.
 
 [Documentation](https://tangerg.github.io/dougong/en/) · [Architecture](./docs/en/reference/architecture.md) · [Examples](./docs/en/examples.md) · [Contributing rules](./AGENTS.md) · [Engineering map](./engineering/architecture-map.md)
 

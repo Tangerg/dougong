@@ -16,13 +16,13 @@ npm install dougong
 
 只声明契约的模块从 `dougong/contracts` 导入，TypeScript 使用 `lib: ["ES2022"]`、`types: []` 即可。该入口不初始化执行系统。
 
-运行插件需要 `Promise.withResolvers`。发行包使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。[支持的运行环境](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md)如下。
+发行包采用 ESM，类型支持 Bundler 与 NodeNext 模块解析。以下是 [Node.js 支持范围及浏览器编译目标](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md)。
 
 <!--@include: ../../engineering/runtimes.md-->
 
 五个入口都支持 `lib: ["ES2024", "ESNext.Disposable"]`、`types: []`、`skipLibCheck: false`，执行时无需 DOM 或 Node 全局对象。Dougong 提供取消信号，应用按需接入[原生 I/O](./lifetime.md#native-io)、[期限调度](./transactions.md#execution)和[日志](../reference/core-api.md#errors)。
 
-释放协议使用标准 `Symbol.dispose` 与 `Symbol.asyncDispose`。运行时没有内建释放符号时，从 `dougong` 导入 `disposeSymbol` 或 `asyncDisposeSymbol` 作为键，例如 `await host[asyncDisposeSymbol]()`；不会修改全局 Symbol。
+除 `dougong/contracts` 外，导入前运行环境必须提供 `Promise.withResolvers`、`Symbol.dispose` 和 `Symbol.asyncDispose`。部分目标浏览器缺少内建释放符号，应用需在加载任何执行包前统一提供这些标准 API。缺少任一能力时导入失败。释放资源时直接用标准键，例如 `await host[Symbol.asyncDispose]()`。
 
 在仓库根目录运行示例。
 

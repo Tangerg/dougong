@@ -1,7 +1,5 @@
 import {
-  asyncDisposeSymbol,
   createCancellation,
-  disposeSymbol,
   type AnyPlugin,
   type ApplyResult,
   type CancellationSignal,
@@ -258,7 +256,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     }
   };
 
-  readonly [asyncDisposeSymbol] = (): Promise<void> => {
+  readonly [Symbol.asyncDispose] = (): Promise<void> => {
     const command = this.#executing;
     if (
       this.status !== "disposed" &&
@@ -413,7 +411,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         this.#hostObservation.close();
       });
     } finally {
-      this.#publisher[disposeSymbol]();
+      this.#publisher[Symbol.dispose]();
     }
   }
 
@@ -603,7 +601,7 @@ async function waitForAll<Item, Result>(
     cancellation.signal.throwIfAborted();
     return results;
   } finally {
-    cancellation[disposeSymbol]();
+    cancellation[Symbol.dispose]();
   }
 }
 

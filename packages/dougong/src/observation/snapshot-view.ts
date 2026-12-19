@@ -1,5 +1,4 @@
 import { reportUnhandledError } from "../primitives/unhandled-error.js";
-import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { NotificationQueue, type Subscribers } from "../primitives/notification-queue.js";
 import { SourceReader, type Outcome } from "../primitives/source-reader.js";
@@ -56,7 +55,7 @@ export class SnapshotPublisher<T> implements Disposable {
     snapshotNotifications.flush();
   }
 
-  [disposeSymbol]() {
+  [Symbol.dispose]() {
     const binding = this.#binding;
     if (!binding) return;
     if (this.#reader.reading) {

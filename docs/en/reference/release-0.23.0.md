@@ -9,7 +9,7 @@ Upgrade the packages you use from `dougong`, `@dougongjs/reactive` and `@dougong
 If you previously read one input in a callback and waited for another callback to update the total, compute the total from both inputs and subscribe to it once.
 
 ```ts
-import { batch, computed, disposeSymbol, signal } from "@dougongjs/reactive";
+import { batch, computed, signal } from "@dougongjs/reactive";
 
 const [price, setPrice] = signal(10);
 const [quantity, setQuantity] = signal(1);
@@ -23,7 +23,7 @@ batch(() => {
   setPrice(12);
   setQuantity(2);
 });
-subscription[disposeSymbol]();
+subscription[Symbol.dispose]();
 totals; // [24]
 ```
 

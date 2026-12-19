@@ -71,7 +71,7 @@ The example's [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/mai
 Keep the native controller at the application boundary. Forward the same reason and keep the subscription until the body finishes reading. A `finally` block releases the link on success, failure or cancellation.
 
 ```ts
-import { disposeSymbol, type CancellationSignal } from "dougong";
+import type { CancellationSignal } from "dougong";
 
 async function readText(url: string, signal: CancellationSignal) {
   signal.throwIfAborted();
@@ -82,7 +82,7 @@ async function readText(url: string, signal: CancellationSignal) {
     if (!response.ok) throw new Error(response.statusText);
     return await response.text();
   } finally {
-    link[disposeSymbol]();
+    link[Symbol.dispose]();
   }
 }
 ```

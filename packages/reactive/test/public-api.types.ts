@@ -47,9 +47,6 @@ interface ResultOwner {
 
 expectTypeOf<ResultOwner>().toExtend<reactive.ObservationOwner>();
 
-expectTypeOf<typeof reactive.disposeSymbol>().toEqualTypeOf<typeof Symbol.dispose>();
-expectTypeOf<typeof reactive.asyncDisposeSymbol>().toEqualTypeOf<typeof Symbol.asyncDispose>();
-
 expectTypeOf<ReturnType<typeof reactive.bridge<number>>>().toEqualTypeOf<reactive.Signal<number>>();
 
 expectTypeOf(batch(() => 7 as const)).toEqualTypeOf<7>();

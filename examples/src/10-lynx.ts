@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol, createHost, definePlugin, type ContributionView } from "dougong";
+import { createHost, definePlugin, type ContributionView } from "dougong";
 import { extensionPoint, service } from "dougong/contracts";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
@@ -153,7 +153,7 @@ export async function lynxScenario(): Promise<ExampleResult> {
   if (panel === undefined) throw new Error("Explorer did not publish its workspace panel");
   const panelTitle = await workspacePanels.use(panel, (value) => value.title);
 
-  await platform[asyncDisposeSymbol]();
+  await platform[Symbol.asyncDispose]();
   const remove = host.change();
   remove.removeGroup(workspace);
   await host.apply(await host.plan(remove));

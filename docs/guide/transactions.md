@@ -56,14 +56,14 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 应用可以使用原生定时器或自己的调度器。使用原生定时器时，应用应先按运行时的限制校验延迟。
 
 ```ts
-import { createHost, disposeSymbol, type ScheduleDeadline } from "dougong";
+import { createHost, type ScheduleDeadline } from "dougong";
 
 function afterMilliseconds(delay: number): ScheduleDeadline {
   if (!Number.isFinite(delay) || delay <= 0 || delay > 2 ** 31 - 1)
     throw new RangeError("Invalid timer delay");
   return (expire) => {
     const timer = setTimeout(expire, delay);
-    return { [disposeSymbol]: () => clearTimeout(timer) };
+    return { [Symbol.dispose]: () => clearTimeout(timer) };
   };
 }
 

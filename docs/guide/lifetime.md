@@ -71,7 +71,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 在应用边界创建原生控制器，传递同一取消原因。读取响应体期间保留订阅，成功、失败或取消都在 `finally` 中解除订阅。
 
 ```ts
-import { disposeSymbol, type CancellationSignal } from "dougong";
+import type { CancellationSignal } from "dougong";
 
 async function readText(url: string, signal: CancellationSignal) {
   signal.throwIfAborted();
@@ -82,7 +82,7 @@ async function readText(url: string, signal: CancellationSignal) {
     if (!response.ok) throw new Error(response.statusText);
     return await response.text();
   } finally {
-    link[disposeSymbol]();
+    link[Symbol.dispose]();
   }
 }
 ```

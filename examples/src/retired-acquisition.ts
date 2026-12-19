@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol, type CancellationSignal, type LifetimeContext } from "dougong";
+import type { CancellationSignal, LifetimeContext } from "dougong";
 import { waitForResult } from "dougong/advanced";
 
 export type AcquisitionResult<T> =
@@ -34,13 +34,13 @@ async function handoff<T>(
     }
   } catch (error) {
     try {
-      await reservation[asyncDisposeSymbol]();
+      await reservation[Symbol.asyncDispose]();
     } catch (releaseError) {
       throw new AggregateError([error, releaseError], "Resource ownership transfer failed");
     }
     throw error;
   }
-  await reservation[asyncDisposeSymbol]();
+  await reservation[Symbol.asyncDispose]();
   return result;
 }
 

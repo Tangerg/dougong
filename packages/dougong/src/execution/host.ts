@@ -1,4 +1,3 @@
-import { asyncDisposeSymbol } from "../lifetime/resource.js";
 import { Engine } from "./engine.js";
 import type { Host, HostOptions } from "./host-api.js";
 
@@ -28,7 +27,7 @@ export function createHost(options: HostOptions = {}): Host {
     contributions: engine.contributions.bind(engine),
     installation: engine.installation.bind(engine),
     group: engine.group.bind(engine),
-    [asyncDisposeSymbol]: async () => {
+    [Symbol.asyncDispose]: async () => {
       await engine.stop();
     },
   }) satisfies Host;

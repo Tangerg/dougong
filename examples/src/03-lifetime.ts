@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol, createHost, definePlugin, type ChildLifetime } from "dougong";
+import { createHost, definePlugin, type ChildLifetime } from "dougong";
 import { whenAborted, type ExampleResult } from "./example.ts";
 
 export async function lifetimeOwnership(): Promise<ExampleResult> {
@@ -36,7 +36,7 @@ export async function lifetimeOwnership(): Promise<ExampleResult> {
   await host.start();
   const acquired = [...trace];
 
-  await session[asyncDisposeSymbol]();
+  await session[Symbol.asyncDispose]();
   const afterSession = trace.slice(acquired.length);
 
   await host.stop();

@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  asyncDisposeSymbol,
-  createHost,
-  definePlugin,
-  disposeSymbol,
-  type AnyPlugin,
-} from "dougong";
+import { createHost, definePlugin, type AnyPlugin } from "dougong";
 import { service } from "dougong/contracts";
 import type { Loader } from "@dougongjs/platform";
 import { DeploymentController } from "../src/deployment-controller";
@@ -47,10 +41,10 @@ async function createFixture(load: Loader<AnyPlugin> = (reference) => reference)
     deployment,
     artifact,
     commits,
-    async [asyncDisposeSymbol]() {
-      observation[disposeSymbol]();
+    async [Symbol.asyncDispose]() {
+      observation[Symbol.dispose]();
       try {
-        await deployment[asyncDisposeSymbol]();
+        await deployment[Symbol.asyncDispose]();
       } finally {
         await host.stop();
       }
@@ -207,7 +201,7 @@ describe("deployment requests", () => {
     );
     try {
       await loading.promise;
-      await deployment[asyncDisposeSymbol]();
+      await deployment[Symbol.asyncDispose]();
 
       expect(finished).toBe(2);
       expect(await outcomes).toMatchObject([
@@ -259,7 +253,9 @@ describe("deployment requests", () => {
     try {
       await loading.promise;
       await host.use(value, async () => {
-        await expect(deployment[asyncDisposeSymbol]()).rejects.toMatchObject({ code: "HOST_BUSY" });
+        await expect(deployment[Symbol.asyncDispose]()).rejects.toMatchObject({
+          code: "HOST_BUSY",
+        });
       });
       const results = await outcomes;
       expect(loaded).toEqual(["provider", "blocked"]);
@@ -278,7 +274,7 @@ describe("deployment requests", () => {
     const plugin = definePlugin({
       name: "reentrant",
       async setup() {
-        await expect(deployment[asyncDisposeSymbol]()).rejects.toMatchObject({
+        await expect(deployment[Symbol.asyncDispose]()).rejects.toMatchObject({
           code: "PLATFORM_BUSY",
         });
       },

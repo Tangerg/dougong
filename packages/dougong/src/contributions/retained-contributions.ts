@@ -4,7 +4,7 @@ import {
   lifetimeDisposedCode,
 } from "../errors/dougong-error.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
-import { captureSynchronousDisposer, disposeSymbol } from "../primitives/disposal-runtime.js";
+import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
 import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
@@ -224,7 +224,7 @@ export function retainContributions<T, Result>(
         }
       }
     },
-    [disposeSymbol]() {
+    [Symbol.dispose]() {
       const current = binding;
       if (!current) return;
       binding = undefined;

@@ -4,7 +4,7 @@ import {
   contributionUnavailableCode,
 } from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
-import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
+import type { Awaitable } from "../lifetime/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
 import {
   captureContributionAddress,
@@ -77,7 +77,7 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
       try {
         return await callback(lease.value);
       } finally {
-        lease[disposeSymbol]();
+        lease[Symbol.dispose]();
       }
     };
     this.retain = (input) => {
@@ -102,7 +102,7 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
       const subscription = source.snapshot.subscribe(() => {
         if (owner.acceptsWork) return listener();
       });
-      return () => subscription[disposeSymbol]();
+      return () => subscription[Symbol.dispose]();
     });
   }
 

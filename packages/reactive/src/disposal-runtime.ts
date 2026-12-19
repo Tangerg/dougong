@@ -5,13 +5,14 @@ if (typeof Promise.withResolvers !== "function") {
   throw new Error("Unsupported JavaScript runtime: Promise.withResolvers is required");
 }
 
-export const disposeSymbol: typeof Symbol.dispose = (Symbol.dispose ??
-  Symbol.for("Symbol.dispose")) as typeof Symbol.dispose;
-export const asyncDisposeSymbol: typeof Symbol.asyncDispose = (Symbol.asyncDispose ??
-  Symbol.for("Symbol.asyncDispose")) as typeof Symbol.asyncDispose;
+if (typeof Symbol.dispose !== "symbol" || typeof Symbol.asyncDispose !== "symbol") {
+  throw new Error(
+    "Unsupported JavaScript runtime: Symbol.dispose and Symbol.asyncDispose are required",
+  );
+}
 
 export function captureSynchronousDisposer(resource: unknown, missing: string): () => void {
-  const dispose = (resource as Partial<Disposable> | null)?.[disposeSymbol];
+  const dispose = (resource as Partial<Disposable> | null)?.[Symbol.dispose];
   if (typeof dispose !== "function") throw new TypeError(missing);
   return () =>
     assertSynchronous(Reflect.apply(dispose, resource, []), "Symbol.dispose must be synchronous");

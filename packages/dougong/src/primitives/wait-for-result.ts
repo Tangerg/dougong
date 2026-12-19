@@ -1,4 +1,3 @@
-import { disposeSymbol } from "./disposal-runtime.js";
 import {
   createCancellation,
   requireCancellationSignal,
@@ -21,7 +20,7 @@ export function waitForResult<T>(
   const finish = () => {
     const current = waiting;
     waiting = undefined;
-    current?.subscription?.[disposeSymbol]();
+    current?.subscription?.[Symbol.dispose]();
     return current;
   };
   waiting.subscription = signal.onAbort((reason) => {

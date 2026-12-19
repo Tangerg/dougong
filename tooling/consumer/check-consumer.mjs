@@ -59,7 +59,6 @@ try {
     "contracts.mts",
     "isolated-contracts.mjs",
     "isolated-execution.mjs",
-    "fallback-disposal.mjs",
     "tsconfig.json",
     "tsconfig.contracts.json",
   ])
@@ -70,7 +69,8 @@ try {
   compile("tsconfig.contracts.json");
   compile("tsconfig.contracts.json", ...bundler);
   compile("tsconfig.json");
-  compile("tsconfig.json", "--noEmit", ...bundler);
+  // Downlevel TypeScript helpers can accept disposers rejected by native using.
+  compile("tsconfig.json", ...bundler, "--target", "ESNext", "--outDir", "native");
   compile("tsconfig.json", "--noEmit", "--lib", "ES2024,ESNext.Disposable,DOM");
   compile("tsconfig.json", "--noEmit", ...bundler, "--lib", "ES2024,ESNext.Disposable,WebWorker");
   compile(
@@ -81,15 +81,15 @@ try {
     "--types",
     "node",
   );
-  run(process.execPath, "isolated-contracts.mjs");
-  run(process.execPath, "output/application.mjs");
+  for (const missing of ["es2022", "dispose", "asyncDispose"])
+    run(process.execPath, "isolated-contracts.mjs", missing);
+  run(process.execPath, "native/application.mjs");
   run(
     process.execPath,
     "--experimental-vm-modules",
     "--experimental-import-meta-resolve",
     "isolated-execution.mjs",
   );
-  run(process.execPath, "fallback-disposal.mjs");
 } finally {
   rmSync(workspace, { recursive: true, force: true });
 }

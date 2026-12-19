@@ -9,7 +9,7 @@
 如果过去在一个回调里读取单价，再等另一个回调更新总价，现在可以用一个 `computed` 同时读取单价和数量，只订阅总价。
 
 ```ts
-import { batch, computed, disposeSymbol, signal } from "@dougongjs/reactive";
+import { batch, computed, signal } from "@dougongjs/reactive";
 
 const [price, setPrice] = signal(10);
 const [quantity, setQuantity] = signal(1);
@@ -23,7 +23,7 @@ batch(() => {
   setPrice(12);
   setQuantity(2);
 });
-subscription[disposeSymbol]();
+subscription[Symbol.dispose]();
 totals; // [24]
 ```
 

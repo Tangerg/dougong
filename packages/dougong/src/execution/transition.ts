@@ -1,5 +1,4 @@
 import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
-import { disposeSymbol } from "../primitives/disposal-runtime.js";
 import {
   createCancellation,
   type CancellationSignal,
@@ -69,7 +68,7 @@ export class ExecutionTransition {
   close() {
     const source = this.#cancellation;
     this.#cancellation = { phase: "closed" };
-    if (source.phase === "request") source.controller[disposeSymbol]();
+    if (source.phase === "request") source.controller[Symbol.dispose]();
     else if (source.phase === "restoration") source.disarm?.();
   }
 }

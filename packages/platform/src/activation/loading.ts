@@ -1,6 +1,5 @@
 import {
   createCancellation,
-  disposeSymbol,
   type AnyPlugin,
   type CancellationSignal,
   type CancellationSource,
@@ -63,7 +62,7 @@ export function createModuleLoader<Reference>(artifact: Artifact<Reference>) {
         },
       );
     }
-    return waiter.promise.finally(() => subscription[disposeSymbol]());
+    return waiter.promise.finally(() => subscription[Symbol.dispose]());
   };
 }
 

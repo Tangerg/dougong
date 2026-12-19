@@ -5,7 +5,7 @@ Deliver plugins to a Dougong Host. A Catalog stores available Artifact revisions
 ## Deliver a plugin
 
 ```ts
-import { asyncDisposeSymbol, createHost, definePlugin } from "dougong";
+import { createHost, definePlugin } from "dougong";
 import { service } from "dougong/contracts";
 import { createPlatform, memoryLoader } from "@dougongjs/platform";
 
@@ -35,10 +35,10 @@ try {
     await platform.activate([registration]);
     console.log(await host.use(COUNTER, (service) => service.value));
   } finally {
-    await platform[asyncDisposeSymbol]();
+    await platform[Symbol.asyncDispose]();
   }
 } finally {
-  await host[asyncDisposeSymbol]();
+  await host[Symbol.asyncDispose]();
 }
 ```
 

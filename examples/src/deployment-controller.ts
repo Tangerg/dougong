@@ -1,4 +1,4 @@
-import { asyncDisposeSymbol, type ApplyResult, type SnapshotView } from "dougong";
+import type { ApplyResult, SnapshotView } from "dougong";
 import { captureDataArray, SerialQueue } from "dougong/advanced";
 import {
   createPlatform,
@@ -36,8 +36,8 @@ export class DeploymentController<Reference> implements AsyncDisposable {
     }, session);
   }
 
-  async [asyncDisposeSymbol](): Promise<void> {
-    const disposal = this.#platform[asyncDisposeSymbol]();
+  async [Symbol.asyncDispose](): Promise<void> {
+    const disposal = this.#platform[Symbol.asyncDispose]();
     // A refusal inside setup leaves this session active. Joining that request would deadlock.
     if (this.#platform.status === "active") return disposal;
     const drained = this.#requests.settled();

@@ -30,6 +30,7 @@ const greeting = definePlugin({
     logger.info("installing greeting");
     owner = lifetime;
     child = lifetime.child("consumer-work");
+    using _temporary = contributions.add(ACTIONS, "temporary", () => "temporary");
     update = contributions.add(ACTIONS, "hello", () => "hello", child).update;
     lifetime.use({
       [Symbol.dispose]() {
@@ -86,12 +87,16 @@ assert(
   "Cannot borrow a listed contribution",
 );
 let childReleases = 0;
-await child.acquire(() => ({
-  [Symbol.dispose]() {
-    childReleases++;
-  },
-}));
-await child[Symbol.asyncDispose]();
+{
+  await using scoped = child;
+  await using task = scoped.spawn(() => "finished");
+  assert((await task.result) === "finished", "Packed task did not complete");
+  await scoped.acquire(() => ({
+    [Symbol.dispose]() {
+      childReleases++;
+    },
+  }));
+}
 assert(
   actions.get().length === 0 && childReleases === 1,
   "Closing a child Lifetime must withdraw its contribution and release its resource",
@@ -103,6 +108,8 @@ assert(
 
 const [source, setSource] = signal(2);
 assert(!("set" in source), "A shared signal exposes its writer");
+const updates: number[] = [];
+owner.use(source.subscribe(() => updates.push(source.get())));
 const local = bridge(owner, source);
 const doubled = computed(() => local.get() * 2);
 setSource(3);
@@ -115,6 +122,7 @@ setSource(4);
 assert((await seen.promise) === 4, "Observation failed to switch owners");
 const controller = createCancellation();
 let aborted = 0;
+controller.signal.onAbort(() => aborted++)[Symbol.dispose]();
 controller.signal.onAbort(() => aborted++);
 controller.abort();
 assert(aborted === 1, "Packed Core cannot observe cancellation");
@@ -163,7 +171,11 @@ assert(
 
 await platform[Symbol.asyncDispose]();
 assert(delivery.signal.aborted, "Packed Platform disposal did not cancel queued work");
+assert(platform.diagnostics.get().status === "disposed", "Platform did not finish disposal");
 await host[Symbol.asyncDispose]();
+setSource(5);
+assert(updates.join(",") === "3,4", "Core did not release the Reactive subscription");
+assert(host.status === "stopped", "The Host did not finish disposal");
 assert(released === 1, "Packed resource protocol failed to release exactly once");
 assert(owner.signal.aborted, "The retired Lifetime lost its cancellation signal");
 const diagnostic = RecordedFailure.capture(new Error("diagnostic"));

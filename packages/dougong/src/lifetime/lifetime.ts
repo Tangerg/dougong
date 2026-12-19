@@ -35,13 +35,7 @@ import {
   type CleanupProtocol,
   type Task,
 } from "./obligations.js";
-import {
-  asyncDisposeSymbol,
-  disposeSymbol,
-  type Awaitable,
-  type Publication,
-  type Resource,
-} from "./resource.js";
+import type { Awaitable, Publication, Resource } from "./resource.js";
 
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
 
@@ -277,7 +271,7 @@ export class Lifetime {
     this.#requireActive();
     if (typeof cleanup !== "function") throw new TypeError("Cleanup must be a function");
     const record = this.#own(cleanup, "cleanup");
-    return markControlHandle(Object.freeze({ [asyncDisposeSymbol]: () => record.dispose() }));
+    return markControlHandle(Object.freeze({ [Symbol.asyncDispose]: () => record.dispose() }));
   }
 
   // Admission precedes acquiring the reference the cleanup releases.
@@ -285,7 +279,7 @@ export class Lifetime {
     this.#requireActive();
     const record = this.#own(acquire(), "cleanup", "synchronous");
     return markControlHandle(
-      Object.freeze({ [disposeSymbol]: () => record.disposeSynchronously() }),
+      Object.freeze({ [Symbol.dispose]: () => record.disposeSynchronously() }),
     );
   }
 
@@ -293,7 +287,7 @@ export class Lifetime {
     this.#requireActive();
     if (typeof callback !== "function") throw new TypeError("Interrupt must be a function");
     const record = this.#own(callback, "interrupt");
-    return markControlHandle(Object.freeze({ [disposeSymbol]: () => record.forget() }));
+    return markControlHandle(Object.freeze({ [Symbol.dispose]: () => record.forget() }));
   }
 
   child(label: string): ChildLifetime {
@@ -301,7 +295,7 @@ export class Lifetime {
     const child = new Lifetime({ label, ...binding }, this);
     this.#children.add(child);
     this.#childrenChanged();
-    const handle = child.#context({ [asyncDisposeSymbol]: child.stop.bind(child) });
+    const handle = child.#context({ [Symbol.asyncDispose]: () => child.stop() });
     child.#handle = handle;
     return handle;
   }
@@ -446,7 +440,7 @@ export class Lifetime {
         if (!binding) throw new DougongError(lifetimeDisposedCode, "Lease has been released");
         return binding.value;
       },
-      [disposeSymbol]() {
+      [Symbol.dispose]() {
         const current = binding;
         if (!current) return;
         // Releasing the hold can synchronously notify diagnostics.

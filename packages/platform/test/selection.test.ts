@@ -1,4 +1,4 @@
-import { createHost, disposeSymbol, type CancellationSignal } from "dougong";
+import { createHost, type CancellationSignal } from "dougong";
 import { assert, expect, it, vi } from "vitest";
 import { installPlugin } from "../../../shared/test-support/plugins";
 import { createPlatform } from "../src/index";
@@ -58,7 +58,7 @@ it("accepts a whole selection before notifying observers or cancelling supersede
     expect(platform.catalog.get("right", right.origin.revision)).toBeUndefined();
     expect(await loading).toMatchObject({ code: "SELECTION_SUPERSEDED" });
   } finally {
-    subscription[disposeSymbol]();
+    subscription[Symbol.dispose]();
     release.resolve();
     await loading;
     await platform[Symbol.asyncDispose]();

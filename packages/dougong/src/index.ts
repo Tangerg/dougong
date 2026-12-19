@@ -84,9 +84,4 @@ export {
   type ErrorDetails,
 } from "./errors/dougong-error.js";
 export { RecordedFailure, type ErrorSnapshot } from "./errors/recorded-failure.js";
-export {
-  disposeSymbol,
-  asyncDisposeSymbol,
-  type Resource,
-  type Awaitable,
-} from "./lifetime/resource.js";
+export type { Resource, Awaitable } from "./lifetime/resource.js";

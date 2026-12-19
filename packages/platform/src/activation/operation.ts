@@ -1,6 +1,5 @@
 import {
   createCancellation,
-  disposeSymbol,
   isCancellationReason,
   isRestoredCancellation,
   type CancellationSignal,
@@ -34,8 +33,8 @@ class ActivationOperation<Reference> {
     return this.#cancellation.signal;
   }
 
-  [disposeSymbol]() {
-    this.#cancellation[disposeSymbol]();
+  [Symbol.dispose]() {
+    this.#cancellation[Symbol.dispose]();
   }
 
   get handedOff() {
@@ -108,7 +107,7 @@ export class PendingActivations<Reference> {
     }
     const completion = this.#completions.get(operation)!;
     this.#completions.delete(operation);
-    operation[disposeSymbol]();
+    operation[Symbol.dispose]();
     completion.resolve();
   }
 

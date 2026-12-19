@@ -6,13 +6,7 @@ import {
 import { isCancellationReason } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
-import {
-  asyncDisposeSymbol,
-  disposeSymbol,
-  type Awaitable,
-  type Publication,
-  type Resource,
-} from "./resource.js";
+import type { Awaitable, Publication, Resource } from "./resource.js";
 import { assertSynchronous, runDeferred } from "../primitives/async-result.js";
 import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
@@ -49,7 +43,7 @@ export function claimResource(resource: Resource): () => Promise<void> {
 }
 
 function captureDisposer(resource: Resource): () => Awaitable<void> {
-  const asynchronous = (resource as Partial<AsyncDisposable>)[asyncDisposeSymbol];
+  const asynchronous = (resource as Partial<AsyncDisposable>)[Symbol.asyncDispose];
   if (asynchronous !== undefined && asynchronous !== null) {
     if (typeof asynchronous !== "function")
       throw new TypeError("Symbol.asyncDispose must be a function");
@@ -199,7 +193,7 @@ export class PublicationRecord<Handle extends object = object> {
     binding: PublicationBinding,
   ) {
     this.id = id;
-    const publication = create(this.#dispose.bind(this));
+    const publication = create(this.#dispose);
     this.handle = publication.handle;
     this.#state = { phase: "owned", publication, binding };
   }
@@ -222,7 +216,7 @@ export class PublicationRecord<Handle extends object = object> {
     batchSnapshotNotifications(() => {
       try {
         assertSynchronous(
-          state.publication[disposeSymbol](),
+          state.publication[Symbol.dispose](),
           "Publication withdrawal must be synchronous",
         );
       } catch (error) {
@@ -236,11 +230,11 @@ export class PublicationRecord<Handle extends object = object> {
     });
   }
 
-  #dispose() {
+  readonly #dispose = () => {
     this.withdraw();
     const failure = this.failure;
     if (failure) throw failure.reason;
-  }
+  };
 }
 
 export class TaskRecord<T> {
@@ -273,22 +267,22 @@ export class TaskRecord<T> {
     );
     this.handle = Object.freeze({
       result,
-      // A bound method keeps the retained handle out of this constructor's closure context,
-      // which still references the task function and its error reporter.
-      [asyncDisposeSymbol]: this.#dispose.bind(this),
+      [Symbol.asyncDispose]: this.#dispose,
     });
   }
 
   #settle() {
-    this.#controller?.[disposeSymbol]();
+    this.#controller?.[Symbol.dispose]();
     this.#controller = undefined;
     const detach = this.#detach;
     this.#detach = undefined;
     detach?.();
   }
 
-  #dispose() {
+  // A field keeps the task and reporter out of the handle's closure. Native using on
+  // Node 24 can reject a bound method even when calling it directly works.
+  readonly #dispose = () => {
     this.#controller?.abort(createDisposalReason());
     return this.settled;
-  }
+  };
 }

@@ -5,7 +5,7 @@ Independent synchronous signals and structurally owned reactive generations. No 
 Read the [upgrade guide](https://tangerg.github.io/dougong/en/guide/upgrading) for migration steps and release notes for your target version.
 
 ```ts
-import { batch, computed, disposeSymbol, signal } from "@dougongjs/reactive";
+import { batch, computed, signal } from "@dougongjs/reactive";
 
 const [first, setFirst] = signal("Dougong");
 const [last, setLast] = signal("Plugins");
@@ -15,7 +15,7 @@ batch(() => {
   setFirst("Typed");
   setLast("Composition");
 });
-subscription[disposeSymbol]();
+subscription[Symbol.dispose]();
 ```
 
 Share the read-only signal and keep its writer with the state owner. Reads inside `batch` and subscriber callbacks see committed values. Writes commit together at the end of the outer batch or delivery round. A throwing batch callback still commits its writes.

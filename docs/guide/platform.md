@@ -3,7 +3,6 @@
 Platform 组合 Dougong 的公开 API，负责发行物的发现、选择、加载、准入与激活。Catalog 拥有不可变的 Artifact，Registration 拥有选择，实际运行的来源直接读取 Core Installation 的 `origin`。
 
 ```ts
-import { asyncDisposeSymbol } from "dougong";
 import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
 
 const platform = createPlatform({
@@ -26,7 +25,7 @@ const artifact = platform.catalog.add({
 const [registration] = await platform.select([artifact]);
 const preview = platform.preview([registration]);
 await platform.activate("command:format");
-await platform[asyncDisposeSymbol]();
+await platform[Symbol.asyncDispose]();
 ```
 
 Manifest 的 `dependencies` 以 Registration 名称为键、semver 范围为值，例如 `{ formatter: "^1.0.0" }`。

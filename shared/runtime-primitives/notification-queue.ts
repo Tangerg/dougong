@@ -1,5 +1,4 @@
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { disposeSymbol } from "./disposal-runtime.js";
 import { combineFailures } from "./failures.js";
 
 interface SubscriptionBinding {
@@ -49,7 +48,7 @@ class SubscriptionGroup implements Subscribers {
     const subscription = new Subscription({ group: this, listener });
     this.members.add(subscription);
     this.#allQueued = false;
-    return Object.freeze({ [disposeSymbol]: () => subscription.close() });
+    return Object.freeze({ [Symbol.dispose]: () => subscription.close() });
   }
 
   // Entries stay ordered by their first invalidation, including subscriptions added mid-batch.

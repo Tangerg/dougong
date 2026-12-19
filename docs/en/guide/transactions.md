@@ -56,14 +56,14 @@ A deadline only ends the wait: the real obligations stay retained and the Host i
 Application code can use a native timer or its own scheduler. A timer adapter must check the delay against the runtime's limits before starting the alarm.
 
 ```ts
-import { createHost, disposeSymbol, type ScheduleDeadline } from "dougong";
+import { createHost, type ScheduleDeadline } from "dougong";
 
 function afterMilliseconds(delay: number): ScheduleDeadline {
   if (!Number.isFinite(delay) || delay <= 0 || delay > 2 ** 31 - 1)
     throw new RangeError("Invalid timer delay");
   return (expire) => {
     const timer = setTimeout(expire, delay);
-    return { [disposeSymbol]: () => clearTimeout(timer) };
+    return { [Symbol.dispose]: () => clearTimeout(timer) };
   };
 }
 

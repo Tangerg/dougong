@@ -1,7 +1,7 @@
 import { contractId, type Event } from "../contracts/contracts.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
-import { disposeSymbol, type Publication } from "../lifetime/resource.js";
+import type { Publication } from "../lifetime/resource.js";
 
 export type EventListener<T> = (payload: T) => unknown;
 export type EventArguments<T> = [T] extends [void] ? [payload?: T] : [payload: T];
@@ -35,7 +35,7 @@ class ListenerRegistration<T> implements Publication {
   ) {
     this.#eventId = eventId;
     this.#binding = { hub, listener, owner };
-    this.handle = Object.freeze({ [disposeSymbol]: withdraw });
+    this.handle = Object.freeze({ [Symbol.dispose]: withdraw });
   }
 
   publish() {
@@ -51,7 +51,7 @@ class ListenerRegistration<T> implements Publication {
     return owner.borrow(() => listener(payload));
   }
 
-  [disposeSymbol]() {
+  [Symbol.dispose]() {
     const binding = this.#binding;
     if (!binding) return;
     this.#binding = undefined;

@@ -19,7 +19,7 @@ import {
   type OptionalService,
   type Service,
 } from "../contracts/contracts.js";
-import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
+import type { Awaitable } from "../lifetime/resource.js";
 import { Lifetime } from "../lifetime/lifetime.js";
 import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
@@ -172,7 +172,7 @@ export class Engine {
       for (const record of newInstallations) record.remove();
       throw error;
     } finally {
-      linked?.[disposeSymbol]();
+      linked?.[Symbol.dispose]();
     }
   }
 
@@ -447,7 +447,7 @@ export class Engine {
         cancelLayer(error);
         throw error;
       } finally {
-        subscription[disposeSymbol]();
+        subscription[Symbol.dispose]();
       }
     }
   }
@@ -679,7 +679,7 @@ export class Engine {
     void Promise.resolve().then(() => {
       this.#observationPhase = "closed";
       this.#contributions.sealHostViews();
-      this.#publisher[disposeSymbol]();
+      this.#publisher[Symbol.dispose]();
     });
   }
 }
