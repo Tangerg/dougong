@@ -231,10 +231,9 @@ export class PublicationRecord<Handle extends object = object> {
 }
 
 export class TaskRecord<T> {
-  readonly handle: Task<Awaited<T>>;
+  readonly result: Promise<Awaited<T>>;
   readonly settled: Promise<void>;
   #controller: CancellationSource | undefined;
-  #detach: (() => void) | undefined;
 
   // The task starts in a later microtask, after its owner has registered this record.
   constructor(
@@ -244,38 +243,33 @@ export class TaskRecord<T> {
     report: ((error: unknown) => void) | undefined,
     detach: () => void,
   ) {
-    this.#controller =
+    const controller =
       caller === undefined ? createCancellation(owner) : createCancellation(owner, caller);
-    const { signal } = this.#controller;
-    this.#detach = detach;
-    const result = runDeferred(() => task(signal));
+    this.#controller = controller;
+    const { signal } = controller;
+    const settle = () => {
+      controller[Symbol.dispose]();
+      this.#controller = undefined;
+      detach();
+    };
+    this.result = runDeferred(() => task(signal));
     this.settled = Object.freeze(
-      result.then(
-        () => this.#settle(),
-        (error: unknown) => {
-          if (report && !isCancellationReason(signal, error)) report(error);
-          this.#settle();
-        },
-      ),
+      this.result.then(settle, (error: unknown) => {
+        if (report && !isCancellationReason(signal, error)) report(error);
+        settle();
+      }),
     );
-    this.handle = Object.freeze({
-      result,
-      [Symbol.asyncDispose]: this.#dispose,
-    });
   }
 
-  #settle() {
-    this.#controller?.[Symbol.dispose]();
-    this.#controller = undefined;
-    const detach = this.#detach;
-    this.#detach = undefined;
-    detach?.();
-  }
-
-  // A field keeps the task and reporter out of the handle's closure. Native using on
-  // Node 24 can reject a bound method even when calling it directly works.
+  // Keep the task and reporter out of the retained handle's closure.
   readonly #dispose = () => {
     this.#controller?.abort(createDisposalReason());
     return this.settled;
   };
+
+  control(): Task<Awaited<T>> {
+    return markControlHandle(
+      Object.freeze({ result: this.result, [Symbol.asyncDispose]: this.#dispose }),
+    );
+  }
 }

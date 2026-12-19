@@ -3,11 +3,43 @@ import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
 import type { CancellationSignal, LifetimeContext } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin } from "../src";
+import { createCancellation, createHost, definePlugin, isRestoredCancellation } from "../src";
 import { service } from "dougong/contracts";
 import { stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
+
+it.each(["start", "change"] as const)(
+  "does not enter another setup after a peer synchronously cancels %s",
+  async (operation) => {
+    await using host = createHost();
+    if (operation === "change") await host.start();
+    using caller = createCancellation();
+    const reason = new Error("caller withdrew");
+    const opened: string[] = [];
+    const released: string[] = [];
+    const change = host.change();
+    for (const name of ["first", "second"]) {
+      stagePlugin(change, {
+        name,
+        setup({ lifetime }) {
+          opened.push(name);
+          lifetime.defer(() => released.push(name));
+          if (name === "first") caller.abort(reason);
+        },
+      });
+    }
+    const plan = await host.plan(change);
+    if (operation === "start") await host.apply(plan);
+    const execution =
+      operation === "start" ? host.start(caller.signal) : host.apply(plan, caller.signal);
+    const failure = await execution.catch((error: unknown) => error);
+    expect(opened).toEqual(["first"]);
+    expect(released).toEqual(opened);
+    expect(isRestoredCancellation(caller.signal, failure)).toBe(true);
+    expect(host.status).toBe(operation === "start" ? "stopped" : "running");
+  },
+);
 
 it("closes the entire preparation layer before a listener can start work or cancel a peer's child", async () => {
   await using host = createHost();

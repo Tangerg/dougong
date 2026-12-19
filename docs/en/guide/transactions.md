@@ -38,7 +38,7 @@ After a candidate fails, the Engine cleans up the candidates and rebuilds the pr
 
 `apply(plan, signal?)` and `start(signal?)` can be cancelled. Cancelled while queued, the Plan stays usable. Once execution begins, the abort reaches the Lifetimes being prepared and the Engine follows the failure path, ending `restored` or `quarantined`. A restored cancellation carries the original reason in `cause`. If setup also fails independently before recovery, `cause` reports that failure and the transaction counts as failed. An abort after publication starts cannot change the result. Use `isRestoredCancellation(signal, error)` to recognize a restored cancellation and `isCancellationReason(signal, error)` to recognize one before execution.
 
-When a setup fails or the caller cancels, the Engine seals the current preparation layer. Its active Lifetimes, children and linked tasks receive the same reason before any of their cancellation listeners run. Providers prepared in earlier layers remain available for consumer cleanup.
+When a setup fails or the caller cancels, the Engine seals the current preparation layer. Its active Lifetimes, children and linked tasks receive the same reason before any of their cancellation listeners run. If a setup synchronously triggers the caller's cancellation, the remaining setups in the layer do not start. The Engine joins work already underway. Providers prepared in earlier layers remain available for consumer cleanup.
 
 While a start or change is unsettled, `stop()` and `host[Symbol.asyncDispose]()` reject with `HOST_BUSY` so setup or cleanup callbacks cannot wait on themselves. Abort the execution request you hold, then await its result.
 

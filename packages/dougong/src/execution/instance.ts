@@ -7,10 +7,7 @@ import type { ContributionRegistry } from "../contributions/contribution-registr
 import { Lifetime } from "../lifetime/lifetime.js";
 import { type ReleaseFailure } from "../lifetime/release-failure.js";
 import type { InstallationSet, InstallationTable } from "../composition/installation-graph.js";
-import type {
-  InstallationRecord,
-  ResolvedInstallationDeclaration,
-} from "../composition/installation.js";
+import type { InstallationRecord } from "../composition/installation.js";
 import type { InstanceContext, PluginContractDescriptor } from "../composition/plugin.js";
 import { capturePlainRecord } from "../primitives/record.js";
 import type { Awaitable } from "../lifetime/resource.js";
@@ -65,23 +62,18 @@ export class Instance {
     });
   }
 
-  // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
+  // A peer can cancel the layer synchronously. Enter setup in the same turn
+  // as binding so it never starts with a closed Lifetime.
   prepare(scope: PreparationScope): Promise<void> {
     this.lifetime.signal.throwIfAborted();
     const declaration = scope.declarations.get(this.installation)!;
-    return this.#setup(declaration, this.#resolveDependencies(scope, declaration.plugin.contracts));
-  }
-
-  async #setup(
-    declaration: ResolvedInstallationDeclaration,
-    dependencies: Readonly<Record<string, unknown>>,
-  ) {
-    const signal = this.lifetime.signal;
+    const { contracts, setup } = declaration.plugin;
+    const dependencies = this.#resolveDependencies(scope, contracts);
     const environment = this.#environment;
     const metadata = Object.freeze({
       hostName: environment.hostName,
       installationId: this.installation.id,
-      pluginName: declaration.plugin.contracts.name,
+      pluginName: contracts.name,
       generation: this.generation,
       groupId: this.installation.groupId,
     });
@@ -93,10 +85,11 @@ export class Instance {
       metadata,
       logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });
-    const { contracts, setup } = declaration.plugin;
-    const output = await this.lifetime.run(() => setup(context, declaration.configuration));
-    signal.throwIfAborted();
-    this.#provide(output, signal, contracts.provides);
+    return this.lifetime.track(async (signal) => {
+      const output = await setup(context, declaration.configuration);
+      signal.throwIfAborted();
+      this.#provide(output, signal, contracts.provides);
+    });
   }
 
   // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.

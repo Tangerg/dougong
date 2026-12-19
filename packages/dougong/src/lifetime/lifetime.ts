@@ -303,7 +303,7 @@ export class Lifetime {
   }
 
   spawn<T>(task: BackgroundTask<T>): Task<Awaited<T>> {
-    return this.#startTask(task, (error) => this.#reportError(error)).handle;
+    return this.#startTask(task, (error) => this.#reportError(error)).control();
   }
 
   // The caller owns the operation's receipt. Shutdown owns only its settlement.
@@ -332,7 +332,7 @@ export class Lifetime {
   run<T>(task: BackgroundTask<T>, signal?: CancellationSignal): Promise<Awaited<T>> {
     try {
       if (signal !== undefined) requireCancellationSignal(signal).throwIfAborted();
-      return this.#startTask(task, undefined, signal).handle.result;
+      return this.#startTask(task, undefined, signal).result;
     } catch (error) {
       return Promise.reject(error);
     }
@@ -350,7 +350,6 @@ export class Lifetime {
       this.#changed();
     });
     this.#tasks.add(record.settled);
-    markControlHandle(record.handle);
     this.#changed();
     return record;
   }
