@@ -1,5 +1,5 @@
 import { DougongError, quarantinedHost } from "../errors/dougong-error.js";
-import { captureConfiguration, type ConfigurationValue } from "./configuration.js";
+import { captureConfiguration, type ConfigurationValue } from "../primitives/data-capture.js";
 import type { AnyPlugin } from "./plugin.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import type { ChangeSet, Group, Installation } from "./declarations.js";

@@ -12,7 +12,7 @@ import { synchronousValues } from "../primitives/synchronous-iteration.js";
 import { rejectInvalidResult, type SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
-import { copyDenseArray } from "../primitives/data-array.js";
+import { copyDenseArray } from "../primitives/data-capture.js";
 import { assertContributionEntry, type ContributionEntry } from "./contribution-entry.js";
 import type {
   ContributionLease,

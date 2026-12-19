@@ -1,7 +1,6 @@
 export { SnapshotPublisher, batchSnapshotNotifications } from "./observation/snapshot-view.js";
 export { SerialQueue } from "./primitives/serial-queue.js";
-export { capturePlainRecord, recordFields } from "./primitives/record.js";
-export { captureDataArray } from "./primitives/data-array.js";
+export { capturePlainRecord, recordFields, captureDataArray } from "./primitives/data-capture.js";
 export { isTrimmedText } from "./primitives/text.js";
 export { freezeAbortReason } from "./primitives/abort-reason.js";
 export { waitForResult } from "./primitives/wait-for-result.js";

@@ -32,7 +32,7 @@ export {
   captureConfiguration,
   type ConfigurationValue,
   type ReadonlyConfiguration,
-} from "./composition/configuration.js";
+} from "./primitives/data-capture.js";
 export {
   describePlugin,
   type PluginDescriptor,

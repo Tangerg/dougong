@@ -1,5 +1,5 @@
 import type { AnyPlugin, PluginConfigurationInput } from "./plugin.js";
-import type { ConfigurationValue } from "./configuration.js";
+import type { ConfigurationValue } from "../primitives/data-capture.js";
 
 export type InstallationOrigin = Readonly<Record<string, ConfigurationValue>>;
 export type InstallationState =

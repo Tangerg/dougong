@@ -9,7 +9,7 @@ import { type ReleaseFailure } from "../lifetime/release-failure.js";
 import type { InstallationSet, InstallationTable } from "../composition/installation-graph.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import type { InstanceContext, PluginContractDescriptor } from "../composition/plugin.js";
-import { capturePlainRecord } from "../primitives/record.js";
+import { capturePlainRecord } from "../primitives/data-capture.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
 

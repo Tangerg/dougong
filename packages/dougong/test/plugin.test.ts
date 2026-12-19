@@ -70,6 +70,28 @@ describe("Plugin declaration contracts", () => {
     ).not.toThrow();
   });
 
+  it("describes aliases in the order of the captured records", () => {
+    const aliases = (prefix: string) =>
+      new Proxy(
+        {
+          "1": service<number>(prefix + "/one"),
+          "2": service<number>(prefix + "/two"),
+          last: service<number>(prefix + "/last"),
+        },
+        { ownKeys: () => ["last", "2", "1"] },
+      );
+    const plugin = definePlugin({
+      name: "order",
+      requires: aliases("input"),
+      provides: aliases("output"),
+      setup: () => ({ "1": 1, "2": 2, last: 3 }),
+    });
+    const descriptor = describePlugin(plugin);
+    for (const role of ["requires", "provides"] as const) {
+      expect(descriptor[role].map(({ alias }) => alias)).toEqual(Object.keys(plugin[role]));
+    }
+  });
+
   it("reuses a captured configuration protocol when composing Plugin declarations", async () => {
     const validate = vi.fn<(input: unknown) => { value: unknown }>((input) => ({ value: input }));
     const original = definePlugin<unknown>({

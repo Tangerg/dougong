@@ -38,6 +38,8 @@ const editor = definePlugin({
 
 配置接受普通对象、稠密数组、字符串、有限数字、布尔值与 null。捕获时只读取对象自有的可枚举字符串字段，每个字段读取一次，省略值为 `undefined` 的字段，最后冻结结果。类实例（包括 Map、Date）、函数、symbol 值、循环引用、稀疏数组和数组中的 `undefined` 都会被拒绝。
 
+`captureConfiguration` 复用同一份 Core 已捕获的配置子树。`dougong/advanced` 的 `capturePlainRecord` 和 `captureDataArray` 产生的浅拷贝，只有在每个成员都是配置基本值或已捕获的配置时才可复用。应用自行冻结的输入仍会重新读取。
+
 资源由 Lifetime 持有。捕获安装输入和 schema 输出时，若对象或数组带有 `Symbol.dispose` 或 `Symbol.asyncDispose` 键，就会被拒绝，不会读取或调用释放方法。schema 只在规划时执行一次，启动、重启和回滚都使用已验证的输出。`setup` 拿到的是深只读视图。
 
 ## 资源、事件与贡献

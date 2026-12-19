@@ -1,6 +1,6 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
 import type { HostLogRecord, HostOptions } from "./host-api.js";
-import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import { capturePlainRecord, recordFields } from "../primitives/data-capture.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import { reportUnhandledError } from "../primitives/unhandled-error.js";
 import { assertSynchronous, onPromiseSettlement } from "../primitives/async-result.js";

@@ -5,13 +5,14 @@ import type {
   InstallationOrigin,
   InstallationState,
 } from "./declarations.js";
-import { capturePlainRecord, recordFields } from "../primitives/record.js";
 import { requireCapturedPlugin, type CapturedPlugin } from "./plugin.js";
 import {
+  capturePlainRecord,
+  recordFields,
   captureConfiguration,
   captureConfigurationRecord,
   type ConfigurationValue,
-} from "./configuration.js";
+} from "../primitives/data-capture.js";
 
 export interface PluginSource {
   readonly plugin: CapturedPlugin;

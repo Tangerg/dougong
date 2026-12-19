@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { captureDataArray, capturePlainRecord } from "dougong/advanced";
 import {
   ConfigurationValidationError,
   captureConfiguration,
@@ -348,6 +349,37 @@ describe("Plugin configuration validation", () => {
     expect(second.source.revision).toBe(2);
     expect(second.prior).toBe(first.source);
     expect(captureConfiguration(first)).toBe(first);
+  });
+
+  it("shares completed data snapshots without trusting mutable members of a shallow copy", () => {
+    const tags = captureDataArray(["stable", "public"], "tags");
+    const metadata = capturePlainRecord(
+      { tags, weight: 0, enabled: false, note: null },
+      "metadata",
+    );
+    const external = { revision: 1 };
+    const record = capturePlainRecord({ metadata, external }, "settings");
+    const items = captureDataArray([metadata, external], "items");
+    const captured = captureConfiguration({ record, items }) as {
+      readonly record: typeof record;
+      readonly items: typeof items;
+    };
+    external.revision++;
+    expect(captured.record).not.toBe(record);
+    expect(captured.record.external).toEqual({ revision: 1 });
+    expect(captured.items[1]).toBe(captured.record.external);
+    expect(captured.record.metadata).toBe(metadata);
+    expect(captured.items[0]).toBe(metadata);
+    expect(captureConfiguration(tags)).toBe(tags);
+  });
+
+  it("still applies the configuration value domain to frozen data copies", () => {
+    const record = capturePlainRecord({ absent: undefined }, "options");
+    expect(captureConfiguration(record)).not.toHaveProperty("absent");
+    expect(() => captureConfiguration(captureDataArray([undefined], "holes"))).toThrow(TypeError);
+    expect(() => captureConfiguration(capturePlainRecord({ weight: Infinity }, "options"))).toThrow(
+      TypeError,
+    );
   });
 
   it("captures deeply nested records and arrays without the JavaScript call stack", () => {

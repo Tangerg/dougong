@@ -1,8 +1,12 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
-import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import {
+  capturePlainRecord,
+  recordFields,
+  captureConfigurationRecord,
+  type ConfigurationValue,
+} from "../primitives/data-capture.js";
 import { assertSynchronous } from "../primitives/async-result.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import { captureConfigurationRecord, type ConfigurationValue } from "./configuration.js";
 import { requireCapturedPlugin, type AnyPlugin, type PluginContractDescriptor } from "./plugin.js";
 
 export interface PluginDescriptionOptions {

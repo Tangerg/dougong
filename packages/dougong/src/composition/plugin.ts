@@ -17,9 +17,13 @@ import type { LifetimeContext } from "../lifetime/lifetime.js";
 import type { Logger } from "../observation/logger.js";
 import type { EventOperations } from "../events/event-hub.js";
 import type { Awaitable } from "../lifetime/resource.js";
-import { capturePlainRecord, recordFields } from "../primitives/record.js";
+import {
+  capturePlainRecord,
+  copyPlainRecord,
+  recordFields,
+  type ReadonlyConfiguration,
+} from "../primitives/data-capture.js";
 import { assertTrimmedText } from "../primitives/text.js";
-import type { ReadonlyConfiguration } from "./configuration.js";
 
 export type Requirements = Readonly<Record<string, Requirement>>;
 
@@ -227,22 +231,23 @@ function isService(requirement: PluginContractDescriptor["requires"][number]) {
 export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
   if (capturedPlugins.has(plugin as object)) return plugin as AnyPlugin;
   const declaration = capturePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
-  const { name, configuration, setup } = declaration;
+  const {
+    name,
+    configuration,
+    setup,
+    requires: required = {},
+    provides: provided = {},
+  } = declaration;
   assertTrimmedText(name, "Plugin name");
   if (typeof setup !== "function") throw new TypeError(`Plugin '${name}' must define setup()`);
   const capturedSchema =
     configuration === undefined ? undefined : captureSchema(configuration, name);
-  const declaredRequirements =
-    declaration.requires === undefined
-      ? undefined
-      : capturePlainRecord(declaration.requires, `Plugin '${name}' requires`);
-  const declaredProvisions =
-    declaration.provides === undefined
-      ? undefined
-      : capturePlainRecord(declaration.provides, `Plugin '${name}' provides`);
+  // Snapshot both tables before reading tokens. Descriptors follow the owned records' key order.
+  const declaredRequirements = copyPlainRecord(required, `Plugin '${name}' requires`);
+  const declaredProvisions = copyPlainRecord(provided, `Plugin '${name}' provides`);
   const contracts = new PluginContracts(name);
-  const requires = contracts.captureRequirements(declaredRequirements ?? {});
-  const provides = contracts.captureProvisions(declaredProvisions ?? {});
+  const requires = contracts.captureRequirements(declaredRequirements);
+  const provides = contracts.captureProvisions(declaredProvisions);
 
   const authored = Object.freeze({
     name,
@@ -324,12 +329,11 @@ class PluginContracts {
     this.#pluginName = pluginName;
   }
 
-  captureRequirements(declarations: Readonly<Record<string, unknown>>): Requirements {
-    const requires: Record<string, Requirement> = Object.create(null);
-    for (const [alias, value] of Object.entries(declarations)) {
+  captureRequirements(requires: Record<string, unknown>): Requirements {
+    for (const alias in requires) {
       assertTrimmedText(alias, "Plugin requirement alias");
       const requirement = readRequirement(
-        value,
+        requires[alias],
         `Plugin requirement '${alias}' must be a Service or ExtensionPoint`,
       );
       const { id, kind } = requirement;
@@ -339,14 +343,13 @@ class PluginContracts {
           : ({ alias, id, kind: "service", optional: kind === "optional" } as const);
       this.#remember("requirement", alias, descriptor);
       this.requirements.push(Object.freeze(descriptor));
-      requires[alias] = Object.freeze(requirement) as Requirement;
+      requires[alias] = Object.freeze(requirement);
     }
-    return Object.freeze(requires);
+    return Object.freeze(requires) as Requirements;
   }
 
-  captureProvisions(declarations: Readonly<Record<string, unknown>>): Provisions {
-    const provides: Record<string, Provisions[string]> = Object.create(null);
-    for (const [alias, value] of Object.entries(declarations)) {
+  captureProvisions(provides: Record<string, unknown>): Provisions {
+    for (const alias in provides) {
       assertTrimmedText(alias, "Plugin provision alias");
       if (alias === reservedProvisionAlias) {
         throw new TypeError(
@@ -355,13 +358,13 @@ class PluginContracts {
       }
       const provision = Object.freeze({
         kind: "service",
-        id: contractId(value, "service", `Plugin provision '${alias}' must be a Service`),
-      } satisfies TokenAddress<"service">) as ServiceIdentity;
+        id: contractId(provides[alias], "service", `Plugin provision '${alias}' must be a Service`),
+      } satisfies TokenAddress<"service">);
       this.#remember("provision", alias, provision);
       this.provisions.push(Object.freeze({ alias, id: provision.id }));
       provides[alias] = provision;
     }
-    return Object.freeze(provides);
+    return Object.freeze(provides) as Provisions;
   }
 
   #remember(

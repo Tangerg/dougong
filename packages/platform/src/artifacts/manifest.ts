@@ -1,7 +1,6 @@
 import satisfies from "semver/functions/satisfies.js";
 import valid from "semver/functions/valid.js";
 import validRange from "semver/ranges/valid.js";
-import { captureConfiguration } from "dougong";
 import {
   captureDataArray,
   capturePlainRecord,
@@ -98,15 +97,13 @@ class VersionRange {
 }
 
 function captureDependencies(values: Readonly<Record<string, unknown>>) {
-  const dependencies: Record<string, string> = Object.create(null);
   const ranges = Object.entries(values).map(([name, value]) => {
     if (!isRegistrationIdPart(name))
       invalid("Manifest dependency must have a trimmed Unicode name");
     const range = new VersionRange(value, `dependencies[${JSON.stringify(name)}]`);
-    dependencies[name] = range.text;
     return { name, range };
   });
-  return { dependencies, ranges };
+  return { dependencies: values as Manifest["dependencies"], ranges };
 }
 
 interface ManifestRules {
@@ -196,14 +193,17 @@ export function captureManifest(input: unknown): Manifest {
   checkIdentifiers(activation, "activation");
   checkIdentifiers(permissions, "permissions");
   const { dependencies, ranges } = captureDependencies(values);
-  const captured = captureConfiguration({
-    name,
-    version,
-    apiVersion: api.text,
-    activation,
-    permissions,
-    dependencies,
-  } satisfies Manifest) as Manifest;
+  const captured = capturePlainRecord(
+    {
+      name,
+      version,
+      apiVersion: api.text,
+      activation,
+      permissions,
+      dependencies,
+    } satisfies Manifest,
+    "Manifest",
+  );
   capturedManifests.set(captured, { api, dependencies: ranges });
   return captured;
 }

@@ -38,6 +38,8 @@ A validator returns `{ value }` on success and `{ issues }` on failure. The `iss
 
 Configuration accepts plain records, dense arrays, strings, finite numbers, booleans and null. Capture reads each own enumerable string field once, omits record fields whose value is `undefined` and freezes the result. Class instances (including Map and Date), functions, symbol values, cycles, sparse arrays and `undefined` array elements are invalid.
 
+`captureConfiguration` reuses configuration subtrees captured by the same copy of Core. A shallow copy from `capturePlainRecord` or `captureDataArray` in `dougong/advanced` qualifies only when every member is a configuration primitive or an already captured configuration value. Core reads application-frozen inputs afresh.
+
 Keep resources in a Lifetime. Both input capture and schema output capture reject records or arrays that expose a `Symbol.dispose` or `Symbol.asyncDispose` key, without reading or invoking the release method. The schema runs once during planning. Start, restart and rollback all use the validated output, and `setup` receives a deeply read-only view.
 
 ## Resources, events and contributions
