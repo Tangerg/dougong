@@ -12,14 +12,12 @@ import {
   type SnapshotView,
 } from "dougong";
 import {
-  batchSnapshotNotifications,
   captureDataArray,
   capturePlainRecord,
   freezeAbortReason,
   isTrimmedText,
   recordFields,
   SerialQueue,
-  SnapshotPublisher,
 } from "dougong/advanced";
 import {
   assertCompatibleManifest,
@@ -44,7 +42,6 @@ import {
   activationStaleCode,
 } from "../errors/error-codes.js";
 import { authorizeArtifact } from "./authorization.js";
-import { HostObservation } from "./host-observation.js";
 import { type ActivationOperation, PendingActivations } from "./operation.js";
 import {
   ActivationPlan,
@@ -53,8 +50,7 @@ import {
   type ActivationPreview,
 } from "./plan.js";
 import {
-  diagnosticView,
-  projectPlatformSnapshot,
+  PlatformDiagnostics,
   type PlatformSnapshot,
   type PlatformStatus,
 } from "./platform-diagnostics.js";
@@ -124,8 +120,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #handles = new WeakMap<Registration<Reference>, RegistrationRecord<Reference>>();
   readonly #queue = new SerialQueue();
   readonly #operations = new PendingActivations<Reference>();
-  readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
-  #changedRegistrations: Set<string> | undefined;
+  readonly #diagnostics: PlatformDiagnostics<Reference>;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
     // A native Installation can reuse an ID after removal. Only the exact bound handle is ours.
@@ -137,7 +132,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       return command?.operation.statusFor(selection) ?? this.#operations.statusFor(selection);
     },
   };
-  readonly #hostObservation: HostObservation;
   readonly #placement = createCancellation();
   #executing: CoreCommand<Reference> | undefined;
   #lastValidatedCommit: number | undefined;
@@ -153,15 +147,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.apiVersion = apiVersion;
     this.#catalog = new ArtifactCatalog(id, apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
-    this.#publisher = new SnapshotPublisher<PlatformSnapshot>(
-      (previous) => this.#snapshot(previous),
-      host.reportError,
+    this.#diagnostics = new PlatformDiagnostics(this, this.#registrations, host, () =>
+      this.#placementSignal(),
     );
-    this.#hostObservation = new HostObservation(host, () => {
-      if (this.status === "disposed") return;
-      this.#publishBeforeCancellation(() => this.#placementSignal());
-    });
-    this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
+    this.diagnostics = this.#diagnostics.view;
     Object.freeze(this);
   }
 
@@ -204,7 +193,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return registration.facade;
       });
       if (retired.length || this.#registrations.size !== previousSize)
-        this.#publishBeforeCancellation(() => this.#operations.supersede(retired));
+        this.#diagnostics.publishBefore(() => this.#operations.supersede(retired), retired);
       return Object.freeze(selected) as {
         readonly [Index in keyof typeof artifacts]: Registration<Reference>;
       };
@@ -272,7 +261,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       .join()
       .then(() => this.#execute(disposalCommand, () => this.#release()));
     this.#session.state = { phase: "disposing" };
-    this.#publishBeforeCancellation(() => cancellation.abort());
+    this.#diagnostics.publishBefore(() => cancellation.abort());
     return this.#disposal;
   };
 
@@ -289,13 +278,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       plan.assertValid(this.#committedGraph());
     } catch (error) {
       const failure = Selection.recordFailure(plan.pendingSelections(), error);
-      this.#publish(plan);
+      this.#diagnostics.publish(plan.affected());
       throw failure;
     }
     const operation = this.#operations.start(plan, session, signal);
     try {
       // Disposal must own the operation before a notification can reenter it.
-      this.#publish(plan);
+      this.#diagnostics.publish(plan.affected());
       operation.signal.throwIfAborted();
       return operation;
     } catch (error) {
@@ -306,7 +295,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #finishActivation(operation: ActivationOperation<Reference>) {
     this.#operations.finish(operation);
-    this.#publish(operation.plan);
+    this.#diagnostics.publish(operation.plan.affected());
   }
 
   async #commitActivation(
@@ -403,22 +392,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     } catch (error) {
       this.#disposal = undefined;
       this.#session.state = activeSession();
-      this.#publish();
+      this.#diagnostics.publish();
       throw error;
     }
     this.#commitRemovals(selections);
     this.#catalog.clear();
     this.#session.state = { phase: "disposed" };
     this.#ports = undefined;
-    try {
-      batchSnapshotNotifications(() => {
-        // Foreign withdrawal can synchronously read both the boundary and its snapshot.
-        this.#publisher.invalidate();
-        this.#hostObservation.close();
-      });
-    } finally {
-      this.#publisher[Symbol.dispose]();
-    }
+    this.#diagnostics[Symbol.dispose]();
   }
 
   #committedGraph() {
@@ -431,7 +412,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#lastValidatedCommit = revision;
     if (plan.removals.size) {
       this.#commitRemovals(plan.removals);
-      this.#publishBeforeCancellation(() => this.#operations.supersede(plan.removals));
+      this.#diagnostics.publishBefore(() => this.#operations.supersede(plan.removals));
     }
   }
 
@@ -441,14 +422,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#members = undefined;
       registration.remove();
     }
-  }
-
-  #publishBeforeCancellation(cancel: () => void) {
-    // Abort dispatch can synchronously read both the live owner and its diagnostic projection.
-    batchSnapshotNotifications(() => {
-      this.#publish();
-      cancel();
-    });
   }
 
   // Handles are captured on submission. An event matches the selections present when planning begins.
@@ -547,40 +520,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const changesPriority = !operation || this.#operations.concurrent;
       this.#executing = command;
       try {
-        if (changesPriority) this.#publish(operation?.plan);
+        if (changesPriority) this.#diagnostics.publish(operation?.plan.affected());
         return await run();
       } finally {
         this.#executing = undefined;
-        if (changesPriority) this.#publish(operation?.plan);
+        if (changesPriority && this.status !== "disposed")
+          this.#diagnostics.publish(operation?.plan.affected());
       }
     }, operation?.signal);
-  }
-
-  #publish(plan?: ActivationPlan<Reference>) {
-    if (this.status === "disposed") return;
-    // An unread Host or registry change still requires a full projection.
-    if (!plan || plan.selections.size + plan.removals.size >= this.#registrations.size)
-      this.#changedRegistrations = undefined;
-    else if (this.#changedRegistrations) {
-      for (const { registration } of plan.affected())
-        this.#changedRegistrations.add(registration.name);
-    }
-    this.#publisher.invalidate();
-  }
-
-  #snapshot(previous?: PlatformSnapshot): PlatformSnapshot {
-    const snapshot = projectPlatformSnapshot(
-      {
-        id: this.id,
-        apiVersion: this.apiVersion,
-        status: this.status,
-        registrations: this.#registrations,
-      },
-      previous,
-      this.#changedRegistrations,
-    );
-    (this.#changedRegistrations ??= new Set()).clear();
-    return snapshot;
   }
 }
 

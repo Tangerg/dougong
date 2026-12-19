@@ -213,6 +213,33 @@ it("starts subscription comparisons at the current snapshot and ignores unrelate
   }
 });
 
+it("keeps unread Host and membership changes across narrower reselections", async () => {
+  const { host, platform } = fixture([["first", emptyPlugin("first")]]);
+  const original = add(platform, "first", "first");
+  const [first, second] = await platform.select([original, add(platform, "second", "two")]);
+  await platform.activate([first]);
+  const before = platform.diagnostics.get();
+  await host.start();
+  await platform.select([add(platform, "second", "new", "2.0.0"), add(platform, "third", "three")]);
+  const running = platform.diagnostics.get();
+  expect(running.registrations.first?.execution).toBe("running");
+  expect(running.registrations.second).toBe(second.snapshot);
+  expect(running.registrations.third?.status).toBe("selected");
+
+  await platform.activate([], { remove: [first] });
+  const [replacement] = await platform.select([original]);
+  await platform.select([add(platform, "second", "latest", "3.0.0")]);
+  const after = platform.diagnostics.get();
+  expect(Object.keys(after.registrations)).toEqual(["second", "third", "first"]);
+  expect(after.registrations.first).toBe(replacement.snapshot);
+  expect(after.registrations.second).toBe(second.snapshot);
+  expect(after.registrations.third).toBe(running.registrations.third);
+  expect(before.registrations.first?.execution).toBe("stopped");
+  expect(running.registrations.first?.execution).toBe("running");
+  await platform[Symbol.asyncDispose]();
+  await host.stop();
+});
+
 it("binds the selectable command to the Platform that issued it", async () => {
   const { platform } = fixture();
   const choose = platform.select;

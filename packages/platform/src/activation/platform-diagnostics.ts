@@ -1,6 +1,7 @@
-import type { SnapshotView } from "dougong";
-import type { RegistrationRecord, RegistrationSnapshot } from "./registration.js";
-import type { HostObservation } from "./host-observation.js";
+import type { Host, SnapshotView } from "dougong";
+import { batchSnapshotNotifications, SnapshotPublisher } from "dougong/advanced";
+import type { RegistrationRecord, RegistrationSnapshot, Selection } from "./registration.js";
+import { HostObservation } from "./host-observation.js";
 
 export type PlatformStatus = "active" | "disposing" | "disposed";
 
@@ -11,45 +12,90 @@ export interface PlatformSnapshot {
   readonly registrations: Readonly<Partial<Record<string, RegistrationSnapshot>>>;
 }
 
-export interface PlatformFacts<Reference> {
-  readonly id: string;
-  readonly apiVersion: string;
-  readonly status: PlatformStatus;
-  readonly registrations: ReadonlyMap<string, RegistrationRecord<Reference>>;
-}
+type PlatformFacts = Pick<PlatformSnapshot, "id" | "apiVersion" | "status">;
 
-// Unchanged registrations keep their snapshot identity so subscribers can compare by reference.
-export function projectPlatformSnapshot<Reference>(
-  facts: PlatformFacts<Reference>,
-  previous: PlatformSnapshot | undefined,
-  affected: ReadonlySet<string> | undefined,
-): PlatformSnapshot {
-  let changed = previous?.status !== facts.status;
-  const registrations: Record<string, RegistrationSnapshot> = Object.create(null);
-  for (const registration of facts.registrations.values()) {
-    // The registry holds selected records only. Removal deletes the entry before publication.
-    const { name } = registration;
-    const prior = previous?.registrations[name];
-    const next = prior && affected && !affected.has(name) ? prior : registration.snapshot!;
-    changed ||= prior !== next;
-    registrations[name] = next;
+export class PlatformDiagnostics<Reference> implements Disposable {
+  readonly view: SnapshotView<PlatformSnapshot>;
+  readonly #observation: HostObservation;
+  readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
+  // Working rows follow registry order. Only the frozen name index is exposed to readers.
+  readonly #rows: RegistrationSnapshot[] = [];
+  #affected: Set<string> | undefined;
+
+  constructor(
+    platform: PlatformFacts,
+    registrations: ReadonlyMap<string, RegistrationRecord<Reference>>,
+    host: Host,
+    checkPlacement: () => void,
+  ) {
+    this.#publisher = new SnapshotPublisher<PlatformSnapshot>(
+      (previous) => this.#snapshot(platform, registrations, previous),
+      host.reportError,
+    );
+    this.#observation = new HostObservation(host, () => {
+      if (platform.status !== "disposed") this.publishBefore(checkPlacement);
+    });
+    this.view = diagnosticView(this.#publisher.view, this.#observation);
   }
-  if (
-    !changed &&
-    previous &&
-    Object.keys(previous.registrations).length === facts.registrations.size
-  )
-    return previous;
-  return Object.freeze({
-    id: facts.id,
-    apiVersion: facts.apiVersion,
-    status: facts.status,
-    registrations: Object.freeze(registrations),
-  });
+
+  publishBefore(withdraw: () => void, changes?: Iterable<Selection<Reference>>) {
+    // Cancellation and withdrawal callbacks can synchronously read the new state.
+    batchSnapshotNotifications(() => {
+      this.publish(changes);
+      withdraw();
+    });
+  }
+
+  publish(changes?: Iterable<Selection<Reference>>) {
+    // A pending Host change or removal must survive a subsequent, narrower invalidation.
+    if (!changes) this.#affected = undefined;
+    else if (this.#affected) {
+      for (const { registration } of changes) this.#affected.add(registration.name);
+    }
+    this.#publisher.invalidate();
+  }
+
+  [Symbol.dispose]() {
+    try {
+      this.publishBefore(() => this.#observation.close());
+    } finally {
+      this.#publisher[Symbol.dispose]();
+    }
+  }
+
+  #snapshot(
+    platform: PlatformFacts,
+    records: ReadonlyMap<string, RegistrationRecord<Reference>>,
+    previous: PlatformSnapshot | undefined,
+  ): PlatformSnapshot {
+    let changed = previous?.status !== platform.status || this.#rows.length !== records.size;
+    let index = 0;
+    for (const registration of records.values()) {
+      const prior = this.#rows[index];
+      // New selections append. Removing a row invalidates all positions.
+      const next =
+        prior && this.#affected && !this.#affected.has(registration.name)
+          ? prior
+          : registration.snapshot!;
+      changed ||= prior !== next;
+      this.#rows[index++] = next;
+    }
+    this.#rows.length = index;
+    (this.#affected ??= new Set()).clear();
+    if (!changed && previous) return previous;
+    const registrations: Record<string, RegistrationSnapshot> = Object.create(null);
+    for (const snapshot of this.#rows) registrations[snapshot.name] = snapshot;
+    return Object.freeze({
+      id: platform.id,
+      apiVersion: platform.apiVersion,
+      status: platform.status,
+      registrations: Object.freeze(registrations),
+    });
+  }
 }
 
 // A retained view must not capture its owner's constructor scope after the binding is detached.
-export function diagnosticView<T>(
+function diagnosticView<T>(
   view: SnapshotView<T>,
   binding: Pick<HostObservation, "synchronize">,
 ): SnapshotView<T> {
