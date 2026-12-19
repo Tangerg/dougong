@@ -32,6 +32,29 @@ const valuesOf = <T>(contributions: ReadonlyArray<RetainedContribution<T>>) =>
 
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
+it("requires both selection callbacks before subscribing to the source", () => {
+  const subscribe = vi.fn<() => Disposable>(() => ({ [Symbol.dispose]() {} }));
+  const source = { get: () => [], subscribe, retain: () => undefined };
+  expect(() => retainContributions(source, null as never, () => undefined)).toThrow(TypeError);
+  expect(() => retainContributions(source, (rows) => rows, undefined as never)).toThrow(TypeError);
+  expect(subscribe).not.toHaveBeenCalled();
+});
+
+it("rejects an asynchronous selection and returns its leases without leaking a rejection", async () => {
+  await using host = await contributingHost();
+  await host.start();
+  const select = async () => {
+    throw new Error("late selection failure");
+  };
+  using selection = retainContributions(
+    host.contributions(labels),
+    select as never,
+    () => undefined,
+  );
+  expect(() => selection.get()).toThrow("Contribution selection must be synchronous");
+  await host.stop();
+});
+
 it("borrows the published object from a source indexed by entry identity", () => {
   const published = Object.freeze(entry("title"));
   const snapshot = Object.freeze([published]);

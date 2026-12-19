@@ -5,7 +5,7 @@ import {
 } from "../errors/dougong-error.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
-import type { SynchronousResult } from "../primitives/async-result.js";
+import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
 import { captureDataArray } from "../primitives/data-array.js";
@@ -76,8 +76,10 @@ class RetainedSelection<T> {
     });
 
     const { select } = current();
+    const selected = select(Object.freeze([...this.#leases.keys()]));
+    assertSynchronous(selected, "Contribution selection must be synchronous");
     const kept = new Set<RetainedContribution<T>>();
-    for (const row of select(Object.freeze([...this.#leases.keys()]))) {
+    for (const row of selected) {
       current();
       if (!this.#leases.has(row) || kept.has(row))
         throw new TypeError("Contribution selection must return distinct offered contributions");
@@ -166,6 +168,9 @@ export function retainContributions<T, Result>(
   select: ContributionSelection<T>,
   onChange: () => SynchronousResult<Result>,
 ): RetainedContributions<T> {
+  if (typeof select !== "function") throw new TypeError("Contribution selector must be a function");
+  if (typeof onChange !== "function")
+    throw new TypeError("Contribution change listener must be a function");
   const captured = captureSelectionSource(source);
   let binding: SelectionBinding<T, Result> | undefined = {
     source: captured,
@@ -186,9 +191,9 @@ export function retainContributions<T, Result>(
       } finally {
         releaseDepth--;
       }
-      if (releaseDepth) return;
-      const notify = binding?.onChange;
-      return notify?.();
+      if (releaseDepth || !binding) return;
+      const { onChange } = binding;
+      return onChange();
     });
   } catch (error) {
     binding = undefined;

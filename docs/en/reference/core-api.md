@@ -121,7 +121,7 @@ A Host is `stopped`, `starting`, `running`, `changing`, `stopping` or `quarantin
 
 During a Host transition, an unaffected owner's update becomes visible with the next contribution snapshot. Until then `use` and `retain` read the previous published value. A standalone `Contribution.update` leaves `host.stateRevision` unchanged. See [quarantine and view sealing](../guide/transactions.md#quarantine) for the distinct errors at each stage.
 
-`retainContributions(view, select, onChange)` lets readers share a set of leases. `select` receives a frozen array of `RetainedContribution` records (`entry`, `value`) and returns distinct offered records in the desired order. `RetainedContributions.get()` returns the same array until the next source notification.
+`retainContributions(view, select, onChange)` lets readers share a set of leases. Both callbacks are required and must finish synchronously. `select` receives a frozen array of `RetainedContribution` records (`entry`, `value`) and returns distinct offered records in the desired order. `RetainedContributions.get()` returns the same array until the next source notification.
 
 The source must return a stable snapshot from `get()` until it changes. The reader passes each snapshot entry directly to the source's `retain`, so a source can index values by publication identity. Each lease must expose the exact entry object for the publication it borrowed. If a borrow picks up another publication or the snapshot changes during selection, the reader releases its leases and throws `CONTRIBUTION_UNAVAILABLE`, even when notification delivery is batched.
 

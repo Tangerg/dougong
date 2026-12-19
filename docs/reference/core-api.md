@@ -121,7 +121,7 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 
 Host 变更期间，未受影响的所有者更新贡献时，新值随下一次贡献快照发布。此前 `use` 和 `retain` 读取上次发布的值。单独的 `Contribution.update` 不推进 `host.stateRevision`。Host 隔离和视图封闭有不同的错误语义，见[隔离处置](../guide/transactions.md#quarantine)。
 
-`retainContributions(view, select, onChange)` 为多个读者共享一组租约。`select` 接收冻结的 `RetainedContribution` 数组（`entry`、`value`），按所需顺序返回其中互不重复的项。`RetainedContributions.get()` 在下一次来源通知前返回同一数组。
+`retainContributions(view, select, onChange)` 让多个读者共享一组租约。两个回调都必须提供并同步完成。`select` 接收冻结的 `RetainedContribution` 数组（`entry`、`value`），按所需顺序返回其中互不重复的项。`RetainedContributions.get()` 在下一次来源通知前返回同一数组。
 
 来源的 `get()` 必须在无变更时返回同一快照。读者将快照里的条目原样传给来源的 `retain`，因此来源可以按发布对象的身份索引值。租约的 `entry` 必须与实际借用的发布条目是同一对象。构建选择期间若借到另一版条目或来源快照被替换，读者归还租约并抛出 `CONTRIBUTION_UNAVAILABLE`。批量推迟通知时也会核对快照。
 
