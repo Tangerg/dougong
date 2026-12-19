@@ -19,12 +19,8 @@ import {
   recordFields,
   SerialQueue,
 } from "dougong/advanced";
-import {
-  assertCompatibleManifest,
-  readArtifactOrigin,
-  type Artifact,
-  type ArtifactOrigin,
-} from "../artifacts/artifact.js";
+import { readArtifactOrigin, type Artifact, type ArtifactOrigin } from "../artifacts/artifact.js";
+import { assertCompatibleManifest } from "../artifacts/manifest.js";
 import { ArtifactCatalog, type Catalog } from "../catalog/catalog.js";
 import {
   RegistrationRecord,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHost, definePlugin, type ConfigurationValue } from "dougong";
-import { createPlatform, memoryLoader } from "../src";
+import { createPlatform, defineManifest, memoryLoader } from "../src";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("Catalog and selection ownership", () => {
@@ -197,8 +197,8 @@ describe("Catalog and selection ownership", () => {
     expect(list()).toBe(empty);
   });
 
-  it("keeps manifests compatible with concrete application API and prerelease versions", () => {
-    const platform = createPlatform({
+  it("checks a shared Manifest against each concrete application API and prerelease", async () => {
+    await using platform = createPlatform({
       id: "prerelease",
       host: createHost(),
       apiVersion: "1.2.3-beta.1",
@@ -207,11 +207,23 @@ describe("Catalog and selection ownership", () => {
     expect(() => add(platform, "sample", "one")).toThrow(
       expect.objectContaining({ code: "API_INCOMPATIBLE" }),
     );
-    expect(
-      add(platform, "sample", "one", "1.0.0", {
-        manifest: { name: "sample", version: "1.0.0", apiVersion: ">=1.2.3-beta.0 <2" },
-      }).origin.revision,
-    ).toBe("1.0.0");
+    const manifest = defineManifest({
+      name: "sample",
+      version: "1.0.0",
+      apiVersion: ">=1.2.3-beta.0 <2",
+    });
+    const input = { manifest, revision: "1.0.0", reference: "one" };
+    expect(platform.catalog.add(input).origin.revision).toBe("1.0.0");
+    await using incompatible = createPlatform({
+      id: "major",
+      host: createHost(),
+      apiVersion: "2.0.0",
+      load: memoryLoader([]),
+    });
+    expect(() => incompatible.catalog.add(input)).toThrow(
+      expect.objectContaining({ code: "API_INCOMPATIBLE" }),
+    );
+    expect(incompatible.catalog.list()).toEqual([]);
   });
 
   it("distinguishes stopped installations from running generations", async () => {

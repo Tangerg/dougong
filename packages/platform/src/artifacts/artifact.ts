@@ -1,9 +1,14 @@
 import { captureConfiguration, type ConfigurationValue } from "dougong";
 import { capturePlainRecord, isTrimmedText, recordFields } from "dougong/advanced";
-import satisfies from "semver/functions/satisfies.js";
 import { PlatformError } from "../errors/platform-error.js";
-import { apiIncompatibleCode, manifestInvalidCode } from "../errors/error-codes.js";
-import { captureManifest, sameManifest, type Manifest, type ManifestInput } from "./manifest.js";
+import { manifestInvalidCode } from "../errors/error-codes.js";
+import {
+  assertCompatibleManifest,
+  captureManifest,
+  sameManifest,
+  type Manifest,
+  type ManifestInput,
+} from "./manifest.js";
 
 export interface ArtifactInput<Reference> {
   readonly revision: string;
@@ -65,15 +70,6 @@ export function captureArtifact<Reference>(
     reference: declaration.reference,
     configuration: captureConfiguration(declaration.configuration),
   } satisfies Readonly<Artifact<Reference>>) as Artifact<Reference>;
-}
-
-export function assertCompatibleManifest(apiVersion: string, manifest: Manifest) {
-  if (!satisfies(apiVersion, manifest.apiVersion)) {
-    throw new PlatformError(
-      apiIncompatibleCode,
-      `Artifact '${manifest.name}' requires API ${manifest.apiVersion}, Platform provides ${apiVersion}`,
-    );
-  }
 }
 
 function artifactOrigin(platformId: string, revision: string, manifest: Manifest): ArtifactOrigin {

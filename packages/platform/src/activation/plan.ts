@@ -1,8 +1,11 @@
 import type { CancellationSignal } from "dougong";
 import { walkDependencies } from "dougong/advanced";
-import satisfies from "semver/functions/satisfies.js";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
-import { dependencyNames, sameDependencyInputs, type Manifest } from "../artifacts/manifest.js";
+import {
+  manifestDependencies,
+  sameDependencyInputs,
+  type Manifest,
+} from "../artifacts/manifest.js";
 import type { Registration, RegistrationRecord, Selection } from "./registration.js";
 import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";
 import {
@@ -84,7 +87,8 @@ export class ActivationPlan<Reference> {
     walkDependencies(
       admitted,
       function* (registration) {
-        for (const name of dependencyNames(registration.selectedArtifact.origin.manifest)) {
+        const { manifest } = registration.selectedArtifact.origin;
+        for (const { name } of manifestDependencies(manifest)) {
           const dependency = registrations.get(name);
           if (dependency && !removals.has(dependency.selection)) yield dependency;
         }
@@ -192,7 +196,7 @@ function validateDependencies(
     candidate.keys(),
     function* (name) {
       const manifest = candidate.get(name)!;
-      for (const dependencyName of dependencyNames(manifest)) {
+      for (const { name: dependencyName, range } of manifestDependencies(manifest)) {
         const dependency = candidate.get(dependencyName);
         if (!dependency) {
           blockers.push(
@@ -205,12 +209,11 @@ function validateDependencies(
             ),
           );
         } else {
-          const range = manifest.dependencies[dependencyName]!;
-          if (!satisfies(dependency.version, range))
+          if (!range.accepts(dependency.version))
             blockers.push(
               blocker(
                 registrationDependencyIncompatibleCode,
-                `Registration '${name}' requires '${dependencyName}' ${range}, candidate ${dependency.version}`,
+                `Registration '${name}' requires '${dependencyName}' ${range.text}, candidate ${dependency.version}`,
                 dependencyPath(name, dependencyName),
               ),
             );
