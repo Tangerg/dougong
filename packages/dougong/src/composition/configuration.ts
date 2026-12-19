@@ -111,12 +111,12 @@ export async function resolvePluginConfiguration(
   validity.throwIfAborted();
   if (result !== null && (typeof result === "object" || typeof result === "function")) {
     const { issues } = result;
-    if (Array.isArray(issues)) {
+    if (issues !== undefined) {
       throw new ConfigurationValidationError(issues, {
         details: { installation: installationId, phase: "configuration", outcome: "rejected" },
       });
     }
-    if (issues === undefined && "value" in result) return captureConfiguration(result.value);
+    if ("value" in result) return captureConfiguration(result.value);
   }
   throw new TypeError(
     `Configuration validator for '${installationId}' must return a value or an issues array`,

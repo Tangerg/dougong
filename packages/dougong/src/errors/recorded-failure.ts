@@ -1,5 +1,5 @@
 import { DiagnosticData } from "./diagnostic-data.js";
-import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
+import { projectValidationIssues, type ValidationIssue } from "./validation-issues.js";
 import { projectDetails, type ErrorDetails } from "./dougong-error.js";
 
 export type ErrorSnapshot = {
@@ -91,7 +91,7 @@ class FailureCapture {
         ...(details !== null && typeof details === "object"
           ? { details: projectDetails(details, data) }
           : {}),
-        ...(Array.isArray(issues) ? { issues: captureValidationIssues(issues, data) } : {}),
+        ...(Array.isArray(issues) ? { issues: projectValidationIssues(issues, data) } : {}),
       };
       const fields = projectFields(
         detached

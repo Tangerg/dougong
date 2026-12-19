@@ -7,6 +7,7 @@
 诊断用 `RecordedFailure` 保存脱离资源图的有界数据，直接调用者仍收到原始异常。`RecordedFailure.capture(error)` 产出可序列化的 `ErrorSnapshot`：
 
 - 自定义 Error 把要公开的文本放在 `[RecordedFailure.fields]` 数据属性中，捕获其中的字符串和字符串数组。
+- 构造 `ConfigurationValidationError` 时，任何格式错误的[校验问题](../guide/writing-plugins.md#configuration)都会触发 `TypeError`。记录外部异常的 `issues` 时，快照只保留格式有效的项。
 - 可以读取其他 Realm 的原生异常和抑制异常；重复出现或循环的异常只记录名称、消息、错误码与 `repeated: true`。读取属性时抛错的异常记为 `UnreadableError`。
 - 一份捕获最多 256 个条目和 65,536 个 UTF-16 码元的文本，超出时根快照带 `truncated: true`。
 - `error` 与 `suppressed` 总是同时存在或同时缺省。

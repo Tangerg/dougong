@@ -305,6 +305,19 @@ describe("structured errors", () => {
     );
   });
 
+  it("rejects malformed validation issues while keeping valid evidence from external errors", () => {
+    const valid = { message: "bad value", path: [{ key: "port" }] };
+    const malformed = [null, { message: false }, { message: "bad path", path: [undefined] }];
+    for (const issues of [{ length: 0 }, Array(1), ...malformed.map((issue) => [valid, issue])])
+      expect(() => new core.ConfigurationValidationError(issues as never)).toThrow(TypeError);
+
+    const external = Object.assign(new Error("schema failed"), { issues: [...malformed, valid] });
+    expect(core.RecordedFailure.capture(external)).toMatchObject({
+      message: "schema failed",
+      issues: [{ message: "bad value", path: ["port"] }],
+    });
+  });
+
   it("owns the exact validation issue fields that it accepted", () => {
     let messageReads = 0;
     let pathReads = 0;

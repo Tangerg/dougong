@@ -7,6 +7,7 @@
 Diagnostics store bounded data detached from the resource graph as `RecordedFailure`, while direct callers still receive the original exception. `RecordedFailure.capture(error)` produces a serializable `ErrorSnapshot`:
 
 - A custom Error places the text it wants to expose in its `[RecordedFailure.fields]` data property; capture keeps its strings and string arrays.
+- Constructing a `ConfigurationValidationError` with a malformed [validation issue](../guide/writing-plugins.md#configuration) throws a `TypeError`. When an external error exposes `issues`, the snapshot keeps only valid entries.
 - Native exceptions from other realms and suppressed exceptions are readable; a repeated or cyclic exception records only its name, message, code and `repeated: true`. An exception whose properties throw when read is recorded as `UnreadableError`.
 - One capture holds at most 256 entries and 65,536 UTF-16 code units of text; beyond that the root snapshot carries `truncated: true`.
 - `error` and `suppressed` are always present or absent together.

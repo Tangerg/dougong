@@ -412,6 +412,11 @@ describe("Plugin configuration validation", () => {
       42,
       { issues: "wrong type" },
       { issues: null, value: "unvalidated" },
+      { issues: [null] },
+      { issues: [{ message: 42 }] },
+      { issues: [{ message: "bad field", path: "field" }] },
+      { issues: [{ message: "bad field", path: [{ key: {} }] }] },
+      Promise.resolve({ issues: [{ message: "first" }, {}], value: "unvalidated" }),
     ]) {
       const change = host.change();
       change.replace(installation, {

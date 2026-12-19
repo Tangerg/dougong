@@ -32,7 +32,9 @@ Pass the value returned by `definePlugin` to `change.install` or `change.replace
 
 ## Configuration {#configuration}
 
-Without a schema, installation input reaches `setup` unchanged; declare one configuration type, such as `definePlugin<{ port: number }>(...)`. When input and output differ, for example a string converted to a number, a real Standard Schema must perform the conversion: its input type is the installation configuration and its output type is setup's second argument. A validator returns `issues` on failure and `{ value }` on success; planning rejects a malformed result with a TypeError.
+Without a schema, installation input reaches `setup` unchanged. Declare one configuration type, such as `definePlugin<{ port: number }>(...)`. When input and output differ, use a Standard Schema to perform the conversion. Its input type determines the installation configuration and its output type determines the second argument to `setup`.
+
+A validator returns `{ value }` on success and `{ issues }` on failure. The `issues` array signals failure even when empty. Each issue has a string `message` and an optional `path` array of property keys or `{ key }` objects. Planning rejects a malformed result or issue with a `TypeError`.
 
 Configuration accepts plain records, dense arrays, strings, finite numbers, booleans and null. Capture reads each own enumerable string field once, omits record fields whose value is `undefined` and freezes the result. Class instances (including Map and Date), functions, symbol values, cycles, sparse arrays and `undefined` array elements are invalid.
 
