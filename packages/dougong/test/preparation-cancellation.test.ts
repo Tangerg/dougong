@@ -1,5 +1,5 @@
 import { afterMilliseconds } from "../../../shared/test-support/deadline";
-import type { CancellationSignal } from "../src/index";
+import type { CancellationSignal, LifetimeContext } from "../src/index";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, definePlugin } from "../src";
@@ -7,6 +7,43 @@ import { service } from "dougong/contracts";
 import { stagePlugin } from "../../../shared/test-support/plugins";
 
 afterEach(() => vi.useRealTimers());
+
+it("closes the entire preparation layer before a listener can start work or cancel a peer's child", async () => {
+  await using host = createHost();
+  const failure = new Error("setup failed");
+  const ready = Promise.withResolvers<LifetimeContext>();
+  const observed: unknown[] = [];
+  let lateWork: Promise<unknown> | undefined;
+  let closing: Promise<void> | undefined;
+  const change = host.change();
+  stagePlugin(change, {
+    name: "failing",
+    async setup({ lifetime }) {
+      const peer = await ready.promise;
+      const child = peer.child("operation");
+      const signal = child.signal;
+      lifetime.signal.onAbort(() => {
+        observed.push(peer.signal.reason, signal.reason);
+        lateWork = peer.run(() => "started").catch((error: unknown) => error);
+        closing = child[Symbol.asyncDispose]();
+        observed.push(signal.reason);
+      });
+      throw failure;
+    },
+  });
+  stagePlugin(change, {
+    name: "peer",
+    setup({ lifetime }) {
+      ready.resolve(lifetime);
+    },
+  });
+  await host.apply(await host.plan(change));
+  await expect(host.start()).rejects.toMatchObject({ cause: failure });
+  await closing;
+  expect(await lateWork).toMatchObject({ code: "LIFETIME_DISPOSED" });
+  expect(observed).toHaveLength(3);
+  for (const reason of observed) expect(reason).toBe(failure);
+});
 
 it.each([
   [undefined, expect.objectContaining({ name: "AbortError", stack: undefined })],

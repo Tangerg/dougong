@@ -20,11 +20,11 @@ import {
   type Service,
 } from "../contracts/contracts.js";
 import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
+import { Lifetime } from "../lifetime/lifetime.js";
 import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { observeCompletion } from "../primitives/async-result.js";
-import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { SerialQueue } from "../primitives/serial-queue.js";
 import { ChangeSets } from "../composition/change-set.js";
@@ -433,8 +433,10 @@ export class Engine {
       const cancelLayer = (reason: unknown) => {
         if (cancelled) return;
         cancelled = true;
-        const cancellation = reason === undefined ? freezeAbortReason() : reason;
-        for (const instance of instances) instance.lifetime.cancel(cancellation);
+        Lifetime.cancelPreparation(
+          instances.map((instance) => instance.lifetime),
+          reason,
+        );
       };
       const subscription = transition.signal.onAbort(cancelLayer);
       try {

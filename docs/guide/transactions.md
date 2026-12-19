@@ -36,6 +36,8 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 
 `apply(plan, signal?)` 与 `start(signal?)` 可以取消。排队时取消，Plan 仍可再次使用。执行开始后，取消送达正在准备的 Lifetime，Engine 按失败流程清理并恢复，结果是 `restored` 或 `quarantined`，原取消原因保留在 `cause` 中。发布开始后的取消不会改写结果。用 `isRestoredCancellation(signal, error)` 识别已恢复的取消，用 `isCancellationReason(signal, error)` 识别执行前的取消。
 
+某个 setup 失败或调用方取消时，Engine 先封闭当前准备层的工作入口，并将同一取消原因传给这一层仍在准备的 Lifetime、子作用域和关联任务，再触发它们的取消回调。先前各层已准备好的提供者仍可供消费者清理时使用。
+
 启动或变更尚未结算时，`stop()` 与 `host[Symbol.asyncDispose]()` 以 `HOST_BUSY` 拒绝，以免 setup 或清理回调等待自己。应用应取消自己持有的执行请求，再等待其结果。
 
 两个选项都接受 `ScheduleDeadline`。每次调度都启动一个独立的计时任务并同步返回 `Disposable`。期限到达时调用 `expire`，对应阶段结束时库释放计时任务。省略选项表示没有期限。正常启动不受这两个选项限制。

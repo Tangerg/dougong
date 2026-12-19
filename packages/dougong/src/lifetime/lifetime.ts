@@ -1,5 +1,6 @@
 import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
 import {
+  abortCancellations,
   createCancellation,
   type CancellationSignal,
   type CancellationSource,
@@ -468,20 +469,28 @@ export class Lifetime {
     };
   }
 
-  block() {
-    for (const scope of this.#tree()) {
-      if (scope.#phase === "active") {
-        scope.#phase = "sealed";
-        scope.#invalidateSnapshot();
-      }
-    }
+  #seal() {
+    if (this.#phase !== "active") return;
+    this.#phase = "sealed";
+    this.#invalidateSnapshot();
   }
 
-  // Cancels the tree's work without beginning shutdown. Engine cancels the unpublished candidates of
-  // a failed or cancelled layer together, then stops them; published work ends only through stop().
-  cancel(reason: unknown) {
-    this.block();
-    for (const scope of this.#tree()) scope.#binding?.controller.abort(reason);
+  block() {
+    for (const scope of this.#tree()) scope.#seal();
+  }
+
+  // An abort listener can enter any peer in the same unpublished layer.
+  static cancelPreparation(roots: readonly Lifetime[], reason: unknown) {
+    const sources: CancellationSource[] = [];
+    for (const root of roots) {
+      for (const scope of root.#tree()) {
+        // An independent shutdown or quarantine may already own this subtree.
+        if (scope.#completion) continue;
+        scope.#seal();
+        sources.push(scope.#binding!.controller);
+      }
+    }
+    abortCancellations(sources, reason);
   }
 
   publish() {
@@ -511,9 +520,11 @@ export class Lifetime {
     } catch (error) {
       errors.push(error);
     }
-    const reason = createDisposalReason();
     batchSnapshotNotifications(() => {
-      for (const scope of entering) scope.#binding?.controller.abort(reason);
+      abortCancellations(
+        entering.map((scope) => scope.#binding!.controller),
+        createDisposalReason(),
+      );
     });
     return this.#completion!;
   }

@@ -18,6 +18,30 @@ const lifetime = (report: (error: unknown) => void = () => undefined) =>
   new Lifetime({ label: "test", report });
 
 describe("structured lifetime", () => {
+  it("cancels a whole subtree before a parent listener can claim a task through another caller", async () => {
+    const owner = lifetime();
+    const root = owner.signal;
+    const child = owner.child("operation");
+    const nested = child.signal;
+    const caller = createCancellation();
+    const entered = Promise.withResolvers<CancellationSignal>();
+    const running = child.run(async (signal) => {
+      entered.resolve(signal);
+      await new Promise<void>((resolve) => signal.onAbort(() => resolve()));
+    }, caller.signal);
+    const task = await entered.promise;
+    const observed: unknown[] = [];
+    root.onAbort(() => {
+      observed.push(nested.reason, task.reason);
+      caller.abort(new Error("later"));
+    });
+    await owner.stop();
+    await running;
+    expect(observed).toHaveLength(2);
+    for (const reason of [...observed, nested.reason, task.reason])
+      expect(reason).toBe(root.reason);
+  });
+
   it("classifies only canonical cancellation reasons after the signal aborts", () => {
     const controller = createCancellation();
     const reason = new Error("cancelled");
@@ -114,7 +138,7 @@ describe("structured lifetime", () => {
     const token = extensionPoint<number>("items");
     const contribution = contributions.add(token, "a", 1);
     await ready.promise;
-    owner.cancel(null);
+    Lifetime.cancelPreparation([owner], null);
     try {
       expect(() => owner.handle.defer(() => undefined)).toThrow("closed");
       expect(() => events.on(event("test"), () => undefined)).toThrow("closed");

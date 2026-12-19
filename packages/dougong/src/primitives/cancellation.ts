@@ -9,6 +9,8 @@ export interface CancellationSource extends Disposable {
   readonly abort: (reason?: unknown) => void;
 }
 
+export let abortCancellations: (sources: readonly CancellationSource[], reason: unknown) => void;
+
 type Listener = (reason: unknown) => unknown;
 
 function notify(listener: Listener, reason: unknown) {
@@ -45,6 +47,16 @@ class CancellationSignal implements SignalProtocol {
     Object.freeze(this);
   }
 
+  // The public signal exposes its constructor. Keep the authority to cancel a set of roots
+  // inside Core, where callers must hold the sources.
+  static {
+    abortCancellations = (sources, reason) =>
+      CancellationSignal.#abort(
+        sources.map((source) => source.signal),
+        reason,
+      );
+  }
+
   static create(...parents: readonly CancellationSignal[]): CancellationSource {
     const signal = new CancellationSignal();
     for (const parent of parents) {
@@ -60,7 +72,9 @@ class CancellationSignal implements SignalProtocol {
     }
     return Object.freeze({
       signal,
-      abort: (reason?: unknown) => signal.#abort(reason),
+      abort: (reason?: unknown) => {
+        if (!signal.aborted) CancellationSignal.#abort([signal], reason);
+      },
       [disposeSymbol]: () => signal.#disconnect(),
     } satisfies CancellationSource);
   }
@@ -98,11 +112,9 @@ class CancellationSignal implements SignalProtocol {
     this.#parents = undefined;
   }
 
-  #abort(reason: unknown) {
-    if (this.aborted) return;
+  static #abort(pending: CancellationSignal[], reason: unknown) {
     const cancelled = { reason: reason === undefined ? freezeAbortReason() : reason };
     // Publish the whole reachable graph before any observer can cancel a competing parent.
-    const pending: CancellationSignal[] = [this];
     const listeners: Subscription[] = [];
     for (const signal of pending) {
       const entries = signal.#state;

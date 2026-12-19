@@ -54,7 +54,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 外部操作已完成、等待它的代码尚未继续执行时，所属任务仍可能被取消。若结果只对活动任务有效，在最后一次 `await` 后、写入或发布前调用 `signal.throwIfAborted()`。`dougong/advanced` 的 `waitForResult` 可以提前结束等待。底层操作若可能迟到并产生资源，应用仍须负责回收。
 
-每次独立退出创建自己的取消原因，同一次树形取消向后代传播同一原因。操作应保存开始时得到的 signal 来判断自己是否被取消；`spawn` 和 `acquire` 已把它传给回调。成功退出后的 Lifetime 暴露一个已中止且脱离资源图的信号。
+每次独立退出创建自己的取消原因。在第一个取消回调执行前，整棵退出子树中仍在运行的 Lifetime 和关联任务都已收到同一原因。已独立取消的任务保留原原因。操作应保存开始时得到的 signal 来判断自己是否被取消。`spawn` 和 `acquire` 已把它传给回调。成功退出后的 Lifetime 暴露一个已中止且脱离资源图的信号。
 
 `isCancellationReason(signal, error)` 只在信号已取消，且错误就是 `signal.reason`，或是 `cause` 数据属性为该原因的 `AbortError` 时成立。只有名称为 `AbortError` 不足以证明因果，自定义适配器应保留真正的取消原因。
 

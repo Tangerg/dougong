@@ -54,7 +54,7 @@ A failed cleanup is never reported as a clean exit. A failed subtree cannot rele
 
 Cancellation can arrive between settlement and the continuation of an `await`. When only an active task may publish a result, call `signal.throwIfAborted()` after the last `await` and before writing or publishing. `waitForResult` from `dougong/advanced` can end the wait early. The application still owns reclamation of any resource that arrives late.
 
-Each independent shutdown creates its own cancellation reason, and one tree-wide cancellation passes the same reason to descendants. An operation should keep the signal it received at the start to decide whether it was cancelled; `spawn` and `acquire` pass that signal to their callbacks. A Lifetime that exited successfully exposes an aborted signal detached from the resource graph.
+Each independent shutdown creates its own cancellation reason. Before the first cancellation listener runs, every live Lifetime and linked task in the closing subtree has received that reason. Previously cancelled tasks keep their original reason. An operation should keep the signal it received at the start to decide whether it was cancelled. Both `spawn` and `acquire` pass that signal to their callbacks. A Lifetime that exited successfully exposes an aborted signal detached from the resource graph.
 
 `isCancellationReason(signal, error)` holds only when the signal has aborted and the error is `signal.reason`, or an `AbortError` whose `cause` data property is that reason. The name `AbortError` alone is not proof of causation; custom adapters should preserve the real cancellation reason.
 

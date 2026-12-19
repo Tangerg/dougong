@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { errorTree } from "../../../shared/test-support/error-tree";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import {
+  createCancellation,
   createHost,
   definePlugin,
   type CancellationSignal,
@@ -703,6 +704,42 @@ it("reuses the quarantine receipt when an interrupted change has no independent 
   expect(report).toHaveBeenCalledOnce();
   expect(host.status).toBe("quarantined");
   expect(host.stateRevision).toBe(revision + 1);
+});
+
+it("keeps a late caller cancellation from reclaiming peers already released by quarantine", async () => {
+  const { host, initial, report, reported, releaseFailure, releaseEarly } = quarantineFixture();
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const retired = Promise.withResolvers<void>();
+  stagePlugin(initial, {
+    name: "finished",
+    setup({ lifetime }) {
+      lifetime.defer(retired.resolve);
+    },
+  });
+  stagePlugin(initial, {
+    name: "pending",
+    async setup({ lifetime }) {
+      const signal = lifetime.signal;
+      entered.resolve();
+      await resume.promise;
+      signal.throwIfAborted();
+    },
+  });
+  await host.apply(await host.plan(initial));
+  const caller = createCancellation();
+  const starting = Promise.allSettled([host.start(caller.signal)]);
+  await entered.promise;
+  await expect(releaseEarly()).rejects.toBe(releaseFailure);
+  await retired.promise;
+  await setImmediate();
+  caller.abort();
+  resume.resolve();
+  await expect(starting).resolves.toMatchObject([
+    { status: "rejected", reason: { code: "HOST_QUARANTINED" } },
+  ]);
+  expect(errorTree(await reported)).toContain(releaseFailure);
+  expect(report).toHaveBeenCalledOnce();
 });
 
 it.each(["pending", "completed"] as const)(
