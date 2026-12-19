@@ -308,7 +308,7 @@ export class Lifetime {
 
   // The caller owns the operation's receipt. Shutdown owns only its settlement.
   track<P extends Promise<unknown>>(start: (signal: CancellationSignal) => P): P {
-    this.#requireActive();
+    const signal = this.#admitTask(start);
     const completion = Promise.withResolvers<void>();
     this.#tasks.add(completion.promise);
     const settle = () => {
@@ -318,7 +318,7 @@ export class Lifetime {
     };
     try {
       this.#changed();
-      const original = start(this.signal);
+      const original = start(signal);
       onPromiseSettlement(original, settle, settle);
       return original;
     } catch (error) {
@@ -338,14 +338,19 @@ export class Lifetime {
     }
   }
 
+  #admitTask(task: unknown) {
+    const { controller } = this.#requireActive();
+    if (typeof task !== "function") throw new TypeError("Task must be a function");
+    return controller.signal;
+  }
+
   #startTask<T>(
     task: BackgroundTask<T>,
     report: ((error: unknown) => void) | undefined,
     caller?: CancellationSignal,
   ): TaskRecord<T> {
-    this.#requireActive();
-    if (typeof task !== "function") throw new TypeError("Task must be a function");
-    const record: TaskRecord<T> = new TaskRecord(task, this.signal, caller, report, () => {
+    const owner = this.#admitTask(task);
+    const record: TaskRecord<T> = new TaskRecord(task, owner, caller, report, () => {
       this.#tasks.delete(record.settled);
       this.#changed();
     });

@@ -9,6 +9,7 @@ import {
   createHost,
   type CancellationSignal,
   type ChildLifetime,
+  type LifetimeContext,
   type Task,
 } from "../src/index";
 import { event, extensionPoint, service } from "dougong/contracts";
@@ -84,6 +85,26 @@ describe("structured lifetime", () => {
     }
     Object.defineProperty(InheritedCause.prototype, "cause", { value: reason });
     expect(isCancellationReason(controller.signal, new InheritedCause())).toBe(false);
+  });
+
+  it("rejects invalid task callbacks without publishing a pending task", async () => {
+    await using host = createHost();
+    let scope!: LifetimeContext;
+    await installPlugin(host, {
+      name: "worker",
+      setup({ lifetime }) {
+        scope = lifetime;
+      },
+    });
+    await host.start();
+    const before = host.diagnostics.get();
+    const changed = vi.fn<() => void>();
+    using _subscription = host.diagnostics.subscribe(changed);
+    expect(() => scope.track(null as never)).toThrow(TypeError);
+    expect(() => scope.spawn(null as never)).toThrow(TypeError);
+    await expect(scope.run(null as never)).rejects.toThrow(TypeError);
+    expect(changed).not.toHaveBeenCalled();
+    expect(host.diagnostics.get()).toBe(before);
   });
 
   it("reports an unreadable task failure and completes normal Host shutdown", async () => {
