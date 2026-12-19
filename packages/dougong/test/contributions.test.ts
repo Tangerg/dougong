@@ -1194,11 +1194,14 @@ it("publishes executable contribution values at the same boundary as their colle
     last[Symbol.dispose]();
     expect(retiringView.get()).toBe(retiringSnapshot);
     expect(retiringView.retain(retiringSnapshot[0]!)).toBeUndefined();
+    existing.update(() => 0);
     existing.update(next);
+    retiring.update(next);
     retiring[Symbol.dispose]();
     const transient = retainedContext.contributions.add(point, "transient", next);
     transient[Symbol.dispose]();
-    retainedContext.contributions.add(point, "new", next);
+    const added = retainedContext.contributions.add(point, "new", first);
+    added.update(next);
     retainedContext.contributions.add(point, "retiring", next);
     expect(view.get()).toBe(before);
     using previous = view.retain(before[0]!)!;

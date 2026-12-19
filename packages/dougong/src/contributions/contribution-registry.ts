@@ -4,7 +4,7 @@ import { assertTrimmedText } from "../primitives/text.js";
 import {
   ContributionStore,
   type Contribution,
-  type SnapshotBatchMember,
+  type PublicationBatchMember,
 } from "./contribution-store.js";
 import type { ContributionEntry } from "./contribution-entry.js";
 import { createContributionView, type ContributionScope } from "./contribution-view.js";
@@ -21,7 +21,7 @@ export interface ContributionOperations {
 export class ContributionRegistry {
   readonly #stores = new Map<string, ContributionStore<unknown>>();
   readonly #host: { scope: ContributionScope | undefined } = { scope: { source: this } };
-  #pending: Set<SnapshotBatchMember> | undefined;
+  #pending: Set<PublicationBatchMember> | undefined;
   readonly #report: (error: unknown) => void;
 
   constructor(report: (error: unknown) => void) {
@@ -33,7 +33,11 @@ export class ContributionRegistry {
     if (current) return current as ContributionStore<T>;
     const store = new ContributionStore<T>({
       report: this.#report,
-      invalidate: (item) => this.#invalidate(item),
+      defer: (item) => {
+        if (!this.#pending) return false;
+        this.#pending.add(item);
+        return true;
+      },
       release: (item) => {
         this.#pending?.delete(item);
         this.#stores.delete(id);
@@ -84,16 +88,11 @@ export class ContributionRegistry {
 
   deferPublication() {
     // Each Engine transition owns one set until it publishes the contribution and Host snapshots together.
-    const pending = new Set<SnapshotBatchMember>();
+    const pending = new Set<PublicationBatchMember>();
     this.#pending = pending;
     return () => {
       this.#pending = undefined;
-      for (const store of pending) store.publishSnapshot();
+      for (const store of pending) store.commitPublications();
     };
-  }
-
-  #invalidate(store: SnapshotBatchMember) {
-    if (this.#pending) this.#pending.add(store);
-    else store.publishSnapshot();
   }
 }

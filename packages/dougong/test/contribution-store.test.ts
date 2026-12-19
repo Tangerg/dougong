@@ -13,7 +13,7 @@ describe("ContributionStore invariants", () => {
     let releases = 0;
     const store = new ContributionStore<number>({
       report() {},
-      invalidate: (current) => current.publishSnapshot(),
+      defer: () => false,
       release: () => {
         releases++;
       },
@@ -58,9 +58,9 @@ describe("ContributionStore invariants", () => {
       let fail = false;
       const store = new ContributionStore<object>({
         report() {},
-        invalidate(current) {
+        defer() {
           if (fail) throw failure;
-          current.publishSnapshot();
+          return false;
         },
         release() {},
       });
@@ -83,7 +83,7 @@ describe("ContributionStore invariants", () => {
     function createRetainedStore() {
       const reporter = { report() {} };
       const store = new ContributionStore<number>({
-        invalidate: (current) => current.publishSnapshot(),
+        defer: () => false,
         release: () => undefined,
         report: reporter.report.bind(reporter),
       });
@@ -113,7 +113,7 @@ it.each(["Error", "undefined"] as const)(
       throw failure;
     });
     const store = new ContributionStore<number>({
-      invalidate: (current) => current.publishSnapshot(),
+      defer: () => false,
       release,
       report() {},
     });

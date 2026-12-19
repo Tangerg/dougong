@@ -2,37 +2,38 @@ import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { Lifetime } from "../lifetime/lifetime.js";
 import { SnapshotSubscriptions } from "../observation/snapshot-view.js";
 import { describeContribution, type ContributionEntry } from "./contribution-entry.js";
-import type { ContributionLease, RetainedContribution } from "./contribution-view.js";
+import type { ContributionLease } from "./contribution-view.js";
 
 export interface Contribution<T> extends Disposable {
   readonly update: (value: T) => void;
 }
 
 // The registry batches snapshot publication and forgets released stores; it needs nothing else.
-export interface SnapshotBatchMember {
-  publishSnapshot(): void;
+export interface PublicationBatchMember {
+  commitPublications(): void;
 }
 
 interface StoreCallbacks {
   readonly report: (error: unknown) => void;
-  readonly invalidate: (store: SnapshotBatchMember) => void;
-  readonly release: (store: SnapshotBatchMember) => void;
+  readonly defer: (store: PublicationBatchMember) => boolean;
+  readonly release: (store: PublicationBatchMember) => void;
 }
 
 interface Claim<T> {
   readonly store: ContributionStore<T>;
   readonly owner: Lifetime;
+  readonly slot: ContributionEntry;
   value: T;
-  // A live claim can change before its next publication. Borrowers use the committed value.
-  published?: RetainedContribution<T>;
 }
 
-export class ContributionStore<T> implements SnapshotBatchMember {
+type PublicationChange<T> = "add" | "remove" | { readonly previous: T };
+
+export class ContributionStore<T> implements PublicationBatchMember {
   #callbacks: StoreCallbacks | undefined;
   readonly #claims = new Map<string, Map<string, Claim<T>>>();
   // The slot keeps its order through updates. Only the published entry escapes the store.
   readonly #published = new Map<ContributionEntry, ContributionEntry>();
-  readonly #pending = new Map<ContributionEntry, Claim<T> | undefined>();
+  #pending: Map<ContributionEntry, PublicationChange<T>> | undefined;
   #snapshot: readonly ContributionEntry[] | undefined;
   #subscriptions: SnapshotSubscriptions | undefined;
 
@@ -43,15 +44,15 @@ export class ContributionStore<T> implements SnapshotBatchMember {
   stage(installation: string, key: string, value: T, owner: Lifetime): Contribution<T> {
     // A failed claim can create a zero-reference store without a cleanup to release it.
     try {
-      const slot = Object.freeze({ installation, key });
+      const slot = { installation, key };
       const claims = this.#claims.get(installation) ?? new Map<string, Claim<T>>();
       if (claims.has(key))
         throw new TypeError(`Duplicate contribution ${describeContribution(slot)}`);
       return owner.stage((withdraw) => {
-        const claim: Claim<T> = { store: this, owner, value };
+        const claim: Claim<T> = { store: this, owner, slot, value };
         claims.set(key, claim);
         this.#claims.set(installation, claims);
-        return ContributionStore.#publication(slot, withdraw, claim);
+        return ContributionStore.#publication(claim, withdraw);
       });
     } catch (error) {
       this.#releaseIfUnused();
@@ -60,7 +61,8 @@ export class ContributionStore<T> implements SnapshotBatchMember {
   }
 
   // A withdrawn handle may outlive the store. Keep only the slot once the claim is revoked.
-  static #publication<T>(slot: ContributionEntry, withdraw: () => void, claim: Claim<T>) {
+  static #publication<T>(claim: Claim<T>, withdraw: () => void) {
+    const { slot } = claim;
     let active: Claim<T> | undefined = claim;
     return {
       handle: Object.freeze({
@@ -70,27 +72,28 @@ export class ContributionStore<T> implements SnapshotBatchMember {
           if (!active.owner.acceptsWork)
             throw new DougongError(lifetimeDisposedCode, "Contribution owner is closed");
           if (Object.is(active.value, value)) return;
+          const previous = active.value;
           active.value = value;
-          if (active.published) active.store.#invalidate(slot, active);
+          if (active.store.#published.has(slot)) active.store.#change(slot, { previous });
         },
         [Symbol.dispose]: withdraw,
       }) satisfies Contribution<T>,
-      publish: () => active!.store.#invalidate(slot, active),
+      publish: () => active!.store.#change(slot, "add"),
       [Symbol.dispose]() {
         const current = active!;
         active = undefined;
-        current.store.#remove(slot, current);
+        current.store.#remove(slot);
       },
     };
   }
 
-  #remove(slot: ContributionEntry, claim: Claim<T>) {
+  #remove(slot: ContributionEntry) {
     const claims = this.#claims.get(slot.installation)!;
     claims.delete(slot.key);
     if (!claims.size) this.#claims.delete(slot.installation);
-    if (claim.published) this.#invalidate(slot, undefined);
+    if (this.#published.has(slot)) this.#change(slot, "remove");
     else {
-      this.#pending.delete(slot);
+      this.#pending?.delete(slot);
       this.#releaseIfUnused();
     }
   }
@@ -109,7 +112,12 @@ export class ContributionStore<T> implements SnapshotBatchMember {
 
   retain({ installation, key }: ContributionEntry): ContributionLease<T> | undefined {
     const claim = this.#claims.get(installation)?.get(key);
-    return claim?.published ? claim.owner.tryLease(claim.published) : undefined;
+    if (!claim) return undefined;
+    const entry = this.#published.get(claim.slot);
+    if (!entry) return undefined;
+    const pending = this.#pending?.get(claim.slot);
+    const value = typeof pending === "object" ? pending.previous : claim.value;
+    return claim.owner.tryLease({ entry, value });
   }
 
   get snapshot() {
@@ -117,21 +125,32 @@ export class ContributionStore<T> implements SnapshotBatchMember {
     return this.#snapshot;
   }
 
-  #invalidate(slot: ContributionEntry, claim: Claim<T> | undefined) {
-    this.#pending.set(slot, claim);
-    this.#callbacks!.invalidate(this);
+  #change(slot: ContributionEntry, change: PublicationChange<T>) {
+    if (this.#pending || this.#callbacks!.defer(this)) {
+      const pending = (this.#pending ??= new Map());
+      // Across several writes, borrowers still see the value before the first one.
+      // Withdrawal stops lending immediately and drops that value.
+      if (change === "remove" || !pending.has(slot)) pending.set(slot, change);
+      return;
+    }
+    this.#commit(slot, change);
+    this.#notify();
   }
 
-  publishSnapshot() {
-    if (!this.#pending.size) return;
-    for (const [slot, claim] of this.#pending) {
-      if (claim) {
-        const entry = Object.freeze({ ...slot });
-        claim.published = { entry, value: claim.value };
-        this.#published.set(slot, entry);
-      } else this.#published.delete(slot);
-    }
-    this.#pending.clear();
+  commitPublications() {
+    const pending = this.#pending!;
+    this.#pending = undefined;
+    if (!pending.size) return;
+    for (const [slot, change] of pending) this.#commit(slot, change);
+    this.#notify();
+  }
+
+  #commit(slot: ContributionEntry, change: PublicationChange<T>) {
+    if (change === "remove") this.#published.delete(slot);
+    else this.#published.set(slot, Object.freeze({ ...slot }));
+  }
+
+  #notify() {
     this.#snapshot = this.#published.size ? undefined : Object.freeze([]);
     if (this.#subscriptions) this.#subscriptions.invalidate();
     else this.#releaseIfUnused();
@@ -140,7 +159,7 @@ export class ContributionStore<T> implements SnapshotBatchMember {
   // A deferred withdrawal stays visible to every reader until the transaction commits.
   #releaseIfUnused() {
     const callbacks = this.#callbacks;
-    if (!callbacks || this.#subscriptions || this.#claims.size || this.#pending.size) return;
+    if (!callbacks || this.#subscriptions || this.#claims.size || this.#pending?.size) return;
     this.#callbacks = undefined;
     callbacks.release(this);
   }
