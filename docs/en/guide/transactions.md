@@ -23,7 +23,9 @@ A Plan can be used once, only by the Host that issued it, and only at the `state
 
 apply first checks the affected generations for foreground borrows. If any exist, it rejects with [`HOST_BUSY`](../reference/errors.md) without side effects and without consuming the Plan; once the work ends and the revision is unchanged, apply it again. Do not wait, inside a borrowed Service callback, for a change that removes that Service.
 
-Once admitted, the Engine seals the affected generations, retires them in dependency order and prepares candidate Instances layer by layer. Within a layer, setup starts in commit order and may finish in any order. When every candidate is ready, listeners, contributions, Services and origins are published together. A configuration-only change keeps the committed bindings, but a running provider and its affected consumers still restart. A stopped Host only commits declarations; setup runs on the next `start()`.
+Once admitted, the Engine seals the affected generations, retires them in dependency order and prepares candidate Instances layer by layer. Within a layer, setup starts in commit order and may finish in any order. When every candidate is ready, listeners, contributions, Services and origins are published together. A stopped Host only commits declarations and runs setup on the next `start()`.
+
+When you change configuration or replace an implementation, Core keeps the committed bindings if the list of provided Service IDs and the requirements stay the same. A provider can rename its output fields. Changing a requirement's alias, Contract kind, ID, optionality or declaration order triggers rebinding. A running provider and its affected consumers still restart even when Core keeps the bindings.
 
 | Result | What the caller observes |
 | --- | --- |

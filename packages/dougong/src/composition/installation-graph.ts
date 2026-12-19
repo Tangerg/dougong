@@ -1,6 +1,7 @@
 import { walkDependencies } from "../primitives/walk-dependencies.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { Group } from "./declarations.js";
+import type { PluginContractDescriptor } from "./plugin.js";
 import type {
   InstallationRecord,
   PluginSource,
@@ -13,6 +14,25 @@ export interface InstallationSet {
 }
 
 type Sources = ReadonlyMap<InstallationRecord, PluginSource>;
+
+// Setup maps provision aliases to IDs. Only requirement aliases enter the binding graph.
+function sameBindings(before: PluginContractDescriptor, after: PluginContractDescriptor) {
+  if (before === after) return true;
+  return (
+    before.provides.length === after.provides.length &&
+    before.requires.length === after.requires.length &&
+    before.provides.every(({ id }, index) => id === after.provides[index]!.id) &&
+    before.requires.every((requirement, index) => {
+      const next = after.requires[index]!;
+      return (
+        requirement.alias === next.alias &&
+        requirement.kind === next.kind &&
+        requirement.id === next.id &&
+        requirement.optional === next.optional
+      );
+    })
+  );
+}
 
 type ServiceBinding<Provider> = { readonly contract: string } & (
   | { readonly optional: false; readonly provider: Provider }
@@ -39,6 +59,22 @@ export class InstallationGraph {
   readonly #dependencies: ReadonlyMap<InstallationRecord, ReadonlyArray<DependencyBinding>>;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
   #positions: ReadonlyMap<InstallationRecord, number> | undefined;
+
+  static rebind(
+    { graph, declarations }: InstallationSet,
+    edits: ReadonlyMap<InstallationRecord, PluginSource | null>,
+  ) {
+    let sources: Map<InstallationRecord, PluginSource> | undefined;
+    for (const [record, edit] of edits) {
+      const previous = declarations.get(record);
+      if (previous && edit && sameBindings(previous.plugin.contracts, edit.plugin.contracts))
+        continue;
+      sources ??= new Map(declarations);
+      if (edit) sources.set(record, edit);
+      else sources.delete(record);
+    }
+    return sources ? new InstallationGraph(sources) : graph;
+  }
 
   constructor(sources: Sources) {
     const providers = collectProviders(sources);

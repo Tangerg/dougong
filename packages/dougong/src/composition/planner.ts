@@ -45,7 +45,8 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
   const draft = new CompositionDraft(current);
   const planned = operations.map((operation) => Object.freeze(draft.apply(operation)));
   draft.cascadeGroupRemovals();
-  const graph = draft.bind();
+  // Resolve conflicts, missing providers and cycles before calling application validators.
+  const graph = InstallationGraph.rebind(current, draft.edits);
   const declarations = draft.edits.size ? await draft.resolve(validity) : current.declarations;
   const affected = current.graph.affectedByTransitionTo(graph, draft.edits.keys());
   const running = current.phase === "running";
@@ -83,19 +84,6 @@ class CompositionDraft {
 
   #writableGroups() {
     return (this.#editedGroups ??= new Map(this.#committed.groups));
-  }
-
-  // Resolve conflicts, missing providers and cycles before calling application validators.
-  bind() {
-    const { graph, declarations } = this.#committed;
-    let sources: Map<InstallationRecord, PluginSource> | undefined;
-    for (const [record, edit] of this.edits) {
-      if (edit && edit.plugin === declarations.get(record)?.plugin) continue;
-      sources ??= new Map(declarations);
-      if (edit) sources.set(record, edit);
-      else sources.delete(record);
-    }
-    return sources ? new InstallationGraph(sources) : graph;
   }
 
   async resolve(validity: CancellationSignal) {

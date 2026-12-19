@@ -19,7 +19,7 @@ const provider = (number: number) =>
     }),
   });
 
-it("keeps bindings across configuration revisions while restarting the bound consumer", async () => {
+it("keeps bindings across configuration and implementation changes while restarting consumers", async () => {
   await using host = createHost();
   const initial = host.change();
   const seen: number[] = [];
@@ -52,6 +52,63 @@ it("keeps bindings across configuration revisions while restarting the bound con
   await host.apply(plan);
   expect(host.diagnostics.get().bindings).toBe(before.bindings);
   expect(seen).toEqual([1, 2]);
+
+  const replace = host.change();
+  replace.replace(host.installation("writer")!, {
+    plugin: definePlugin({
+      name: "replacement",
+      provides: { renamed: value },
+      setup: () => ({ renamed: 3 }),
+    }),
+  });
+  await host.apply(await host.plan(replace));
+  expect(host.diagnostics.get().bindings).toBe(before.bindings);
+  expect(seen).toEqual([1, 2, 3]);
+});
+
+it("rebinds a changed requirement even when it still points at the same contract ID", async () => {
+  await using host = createHost();
+  const initial = host.change();
+  initial.install("provider", { plugin: provider(7) });
+  const seen: unknown[] = [];
+  initial.install("reader", {
+    plugin: definePlugin({
+      name: "reader",
+      requires: { value },
+      setup({ dependencies }) {
+        seen.push(dependencies.value);
+      },
+    }),
+  });
+  await host.apply(await host.plan(initial));
+  await host.start();
+
+  const reader = host.installation("reader")!;
+  const rename = host.change();
+  rename.replace(reader, {
+    plugin: definePlugin({
+      name: "reader",
+      requires: { renamed: value },
+      setup({ dependencies }) {
+        seen.push(dependencies.renamed);
+      },
+    }),
+  });
+  await host.apply(await host.plan(rename));
+  const switchKind = host.change();
+  switchKind.replace(reader, {
+    plugin: definePlugin({
+      name: "reader",
+      requires: { renamed: extensionPoint<number>(value.id) },
+      setup({ dependencies }) {
+        seen.push(dependencies.renamed.get());
+      },
+    }),
+  });
+  const plan = await host.plan(switchKind);
+  expect(plan.report.bindings.after).toEqual([]);
+  await host.apply(plan);
+  expect(seen).toEqual([7, 7, []]);
 });
 
 it("validates only edited declarations in change order without reordering peers", async () => {
@@ -172,7 +229,7 @@ it("explains each change kind through origins, bindings, impact and order withou
       services: [{ contract: value.id, previousProvider: "provider", provider: "provider" }],
     },
   ]);
-  expect(updating.report.bindings.before).toEqual(updating.report.bindings.after);
+  expect(updating.report.bindings.before).toBe(updating.report.bindings.after);
   expect(updating.report.stopOrder).toEqual(["consumer", "provider"]);
   expect(updating.report.candidates).toMatchObject({
     action: "prepare",
