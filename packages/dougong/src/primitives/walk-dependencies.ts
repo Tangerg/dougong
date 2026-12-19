@@ -13,7 +13,7 @@ export function walkDependencies<T>(
   },
 ): void {
   const positions = new Map<T, number | null>();
-  const stack: Array<{ value: T; edges: Iterator<T> }> = [];
+  const stack: Array<{ value: T; edges: Iterator<T>; next: Iterator<T>["next"] }> = [];
   const enter = (value: T, parent?: T) => {
     const position = positions.get(value);
     if (position === null) return;
@@ -26,14 +26,18 @@ export function walkDependencies<T>(
     }
     assertSynchronous(events.enter?.(value, parent), synchronousVisitors);
     positions.set(value, stack.length);
-    stack.push({ value, edges: dependencies(value)[Symbol.iterator]() });
+    // A suspended for-of loop retains the original next method and its receiver.
+    const edges = dependencies(value)[Symbol.iterator]();
+    stack.push({ value, edges, next: edges.next });
   };
   for (const root of roots) {
     try {
       enter(root);
       while (stack.length) {
         const frame = stack[stack.length - 1]!;
-        const edge = frame.edges.next();
+        const edge = Reflect.apply(frame.next, frame.edges, []);
+        if (edge === null || (typeof edge !== "object" && typeof edge !== "function"))
+          throw new TypeError("Dependency iterator must return an object");
         if (!edge.done) enter(edge.value, frame.value);
         else {
           stack.pop();
