@@ -15,6 +15,8 @@ export interface ScaleBenchmark {
   readonly groupMilliseconds: number;
   readonly observedGroupMilliseconds: number;
   readonly activationMilliseconds: number;
+  readonly repeatedActivations: number;
+  readonly reuseMilliseconds: number;
 }
 
 function independentPlugins(prefix: string): ReadonlyArray<readonly [string, AnyPlugin]> {
@@ -86,7 +88,7 @@ async function measureActivation() {
     authorize: allowPermissions([]),
     load: memoryLoader(plugins),
   });
-  await platform.select(
+  const registrations = await platform.select(
     plugins.map(([reference, plugin]) =>
       platform.catalog.add({
         revision: "1",
@@ -95,14 +97,24 @@ async function measureActivation() {
       }),
     ),
   );
-  return await measure(() => platform.activate("startup"));
+  const activationMilliseconds = await measure(() => platform.activate("startup"));
+  const revision = host.stateRevision;
+  const repeatedActivations = 120;
+  const reuseMilliseconds = await measure(async () => {
+    for (let index = 0; index < repeatedActivations; index++) {
+      const registration = registrations[index % registrations.length]!;
+      assert.equal(await platform.activate([registration]), undefined);
+    }
+  });
+  assert.equal(host.stateRevision, revision);
+  return { activationMilliseconds, repeatedActivations, reuseMilliseconds };
 }
 
 export async function benchmarkScale(): Promise<ScaleBenchmark> {
   return Object.freeze({
     count,
     ...(await measureHost()),
-    activationMilliseconds: await measureActivation(),
+    ...(await measureActivation()),
   });
 }
 

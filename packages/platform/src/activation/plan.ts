@@ -47,12 +47,18 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
   readonly signal?: CancellationSignal;
 }
 
+interface CommittedGraph {
+  readonly revision: number;
+  readonly validated: boolean;
+}
+
 export class ActivationPlan<Reference> {
   readonly selections: ReadonlySet<Selection<Reference>>;
   readonly removals: ReadonlySet<Selection<Reference>>;
   readonly #registrations: ReadonlyMap<string, RegistrationRecord<Reference>>;
   readonly #parents: ReadonlyMap<string, string | undefined>;
   readonly #rootBlockers: ReadonlyArray<ActivationBlocker>;
+  #checkedAgainst: number | undefined;
 
   constructor(
     registrations: ReadonlyMap<string, RegistrationRecord<Reference>>,
@@ -110,7 +116,7 @@ export class ActivationPlan<Reference> {
     return pending;
   }
 
-  preview(): ActivationPreview {
+  preview(graph: CommittedGraph): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(
         Array.from(this.removals, ({ registration, revision }) =>
@@ -130,16 +136,19 @@ export class ActivationPlan<Reference> {
           }),
         ),
       ),
-      blockers: Object.freeze(this.#blockers()),
+      blockers: Object.freeze(this.#blockers(graph)),
     });
   }
 
-  assertValid() {
-    assertNoBlockers(this.#blockers());
+  assertValid(graph: CommittedGraph) {
+    // Captured selections cannot change. Only a Core commit can change the retained origins.
+    if (this.#checkedAgainst === graph.revision) return;
+    assertNoBlockers(this.#blockers(graph));
+    this.#checkedAgainst = graph.revision;
   }
 
-  // Selection revisions are fixed for this activation. Committed origins can change while it loads.
-  #blockers() {
+  #blockers(graph: CommittedGraph) {
+    if (graph.validated && !this.removals.size && !this.pendingSelections().length) return [];
     const candidate = new Map<string, ArtifactOrigin>();
     for (const registration of this.#registrations.values()) {
       if (this.removals.has(registration.selection)) continue;

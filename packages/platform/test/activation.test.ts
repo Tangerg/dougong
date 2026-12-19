@@ -788,6 +788,35 @@ it("does not mark an installed selected root as failed because another root fail
   await platform[Symbol.asyncDispose]();
 });
 
+it("rechecks retained dependencies on reuse after a direct Host change", async () => {
+  const { host, platform } = fixture(
+    new Map(["provider", "consumer", "other"].map((name) => [name, emptyPlugin(name)])),
+  );
+  const provider = await select(platform, "provider", "provider");
+  const consumer = await select(platform, "consumer", "consumer", {
+    dependencies: { provider: "*" },
+  });
+  const other = await select(platform, "other", "other");
+  await platform.activate([consumer, other]);
+  const revision = host.stateRevision;
+  expect(await platform.activate([other])).toBeUndefined();
+  expect(host.stateRevision).toBe(revision);
+  const change = host.change();
+  change.remove(provider.installation!);
+  await host.apply(await host.plan(change));
+  const preview = platform.preview([other]);
+  expect(preview.selections[0]?.action).toBe("reuse");
+  expect(preview.blockers).toMatchObject([
+    { code: "REGISTRATION_DEPENDENCY_INACTIVE", dependencyPath: ["consumer", "provider"] },
+  ]);
+  await expect(platform.activate([other])).rejects.toMatchObject({
+    code: "REGISTRATION_DEPENDENCY_INACTIVE",
+  });
+  await platform.activate([provider]);
+  expect(platform.preview([other]).blockers).toEqual([]);
+  await platform[Symbol.asyncDispose]();
+});
+
 it("validates cycles in retained committed origins as well as the selected closure", async () => {
   const { host, platform } = fixture([
     ["existing", emptyPlugin("existing")],

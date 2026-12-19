@@ -166,6 +166,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #hostObservation: HostObservation;
   readonly #placement = createCancellation();
   #executing: CoreCommand<Reference> | undefined;
+  #lastValidatedCommit: number | undefined;
   readonly #session: PlatformSession<Reference>;
 
   constructor(options: PlatformOptions<Reference>) {
@@ -242,7 +243,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#registrations,
       roots(),
       this.#resolveRemoval(declaration.remove),
-    ).preview();
+    ).preview(this.#committedGraph());
   };
 
   readonly activate: Platform<Reference>["activate"] = async (target, options = {}) => {
@@ -304,7 +305,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
       if (roots.length) this.#placementSignal().throwIfAborted();
-      plan.assertValid();
+      plan.assertValid(this.#committedGraph());
     } catch (error) {
       const failure = recordActivationFailure(plan, error);
       this.#publish();
@@ -334,12 +335,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const activation = operation.plan;
     if (activation.selections.size) this.#placementSignal().throwIfAborted();
     operation.signal.throwIfAborted();
-    activation.assertValid();
+    activation.assertValid(this.#committedGraph());
     const { host, group, authorize } = this.#session.ports;
     const pending = activation.pendingSelections();
     const removal = stageRemovals(host.change, activation.removals);
     if (!pending.length && !removal) {
-      this.#commitSelections(activation);
+      this.#commitSelections(activation, host.stateRevision);
       return undefined;
     }
     const change = removal ?? host.change();
@@ -352,7 +353,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         authorizeArtifact(authorize, origin, "activate", admissionSignal),
     );
     const result = await host.apply(corePlan, operation.handoff());
-    this.#commitSelections(activation);
+    this.#commitSelections(activation, result.stateRevision);
     return result;
   }
 
@@ -434,7 +435,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     }
   }
 
-  #commitSelections(plan: ActivationPlan<Reference>) {
+  #committedGraph() {
+    const revision = this.#session.ports.host.stateRevision;
+    return { revision, validated: revision === this.#lastValidatedCommit };
+  }
+
+  #commitSelections(plan: ActivationPlan<Reference>, revision: number) {
+    // The receipt identifies the graph we checked, even if another Host command has since committed.
+    this.#lastValidatedCommit = revision;
     for (const selection of plan.selections) selection.error = undefined;
     if (plan.removals.size) {
       this.#commitRemovals(plan.removals);
