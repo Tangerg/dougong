@@ -70,7 +70,7 @@ export class Engine {
   readonly #plans = new PlanAuthority();
   readonly #drafts = new ChangeSets();
   readonly #retirements: Retirements;
-  // Dropping the row changes on execution replacement releases retired Installations before the next read.
+  // Undefined requests a full projection. A graph change must release removed identities before the next read.
   #changedInstallations: Set<InstallationRecord> | undefined;
   readonly #publisher: SnapshotPublisher<HostSnapshot>;
   #state: CommittedState;
@@ -441,19 +441,13 @@ export class Engine {
         ? { phase: "stopped" as const }
         : { phase: "running" as const, instances }),
     });
-    this.#requireHealthy();
     if (instances) this.#publish(instances, prepared.candidateLayers);
     return this.#result(prepared.affected);
   }
 
-  // Publication runs application code that can quarantine the Host, so each step rechecks health.
   #publish(instances: ReadonlyMap<InstallationRecord, Instance>, layers: InstallationLayers) {
-    for (const layer of layers) {
-      for (const record of layer) {
-        instances.get(record)!.lifetime.publish();
-        this.#requireHealthy();
-      }
-    }
+    for (const layer of layers)
+      for (const record of layer) instances.get(record)!.lifetime.publish();
   }
 
   #advance(next: NextCommittedState, failure?: ErrorSnapshot) {
@@ -461,12 +455,8 @@ export class Engine {
     const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
     this.#lastTransitionFailure = failure;
-    if (
-      next.phase === "quarantined" ||
-      next.declarations !== previous.declarations ||
-      next.instances !== previous.instances
-    )
-      this.#changedInstallations = undefined;
+    // Only a different graph can invalidate the declaration positions used by diagnostics.
+    if (next.graph !== previous.graph) this.#changedInstallations = undefined;
     // Identity projections must be current before invalidation can reenter the Host.
     if (next.phase === "quarantined") {
       for (const { id, origin, status } of next.graph.installations)
@@ -658,7 +648,15 @@ export class Engine {
 
   #notify(affected?: ReadonlySet<InstallationRecord>) {
     if (this.#observationPhase === "closed") return;
-    if (affected?.size) this.#changedInstallations = undefined;
+    if (affected?.size && this.#changedInstallations) {
+      const { byId } = this.#state.graph;
+      if (affected.size >= byId.size) this.#changedInstallations = undefined;
+      else {
+        // A transition spans two graphs. Only committed identities have a snapshot position.
+        for (const record of affected)
+          if (byId.get(record.id) === record) this.#changedInstallations.add(record);
+      }
+    }
     batchSnapshotNotifications(() => {
       this.#publisher.invalidate();
       this.#plans.publish();

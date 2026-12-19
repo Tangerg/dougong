@@ -171,32 +171,40 @@ it("shares unchanged Lifetime branches across borrows and nested resource change
   expect(updated.children[0]?.children).toHaveLength(1);
 });
 
-it("projects a commit that lands between a borrow and the next read", async () => {
-  const value = service<number>("diagnostics/unread");
-  const host = createHost();
+it("accumulates Lifetime changes and independent commits until the next diagnostics read", async () => {
+  const value = service<LifetimeContext>("diagnostics/unread");
+  await using host = createHost();
   const initial = host.change();
-  stagePlugin(initial, { name: "provider", provides: { value }, setup: () => ({ value: 1 }) });
-  stagePlugin(initial, { name: "replaced", setup() {} });
+  stagePlugin(initial, {
+    name: "provider",
+    provides: { value },
+    setup: ({ lifetime }) => ({ value: lifetime }),
+  });
+  for (const name of ["first", "second", "untouched"]) stagePlugin(initial, { name, setup() {} });
   await host.apply(await host.plan(initial));
   await host.start();
   const before = host.diagnostics.get();
-  const finished = await host.use(value, async () => {
-    const change = host.change();
-    change.replace(host.installation("replaced")!, {
-      plugin: definePlugin({ name: "replaced", setup() {} }),
-      origin: { revision: "2" },
-    });
-    await host.apply(await host.plan(change));
+  const finished = await host.use(value, async (lifetime) => {
+    lifetime.defer(() => undefined);
+    for (const name of ["first", "second"]) {
+      const change = host.change();
+      change.replace(host.installation(name)!, {
+        plugin: definePlugin({ name, setup() {} }),
+        origin: { revision: "2" },
+      });
+      await host.apply(await host.plan(change));
+    }
   });
   const after = host.diagnostics.get();
   expect(finished).toBeUndefined();
-  expect(after.stateRevision).toBe(before.stateRevision + 1);
-  expect(after.installations[0]?.lifetime).toMatchObject({ foreground: 0 });
-  expect(after.installations[1]).toMatchObject({
-    origin: { revision: "2" },
-    generation: before.installations[1]!.generation! + 1,
-  });
-  await host.stop();
+  expect(after.stateRevision).toBe(before.stateRevision + 2);
+  expect(after.installations[0]?.lifetime).toMatchObject({ foreground: 0, cleanups: 1 });
+  const initialGeneration = before.installations[1]!.generation!;
+  expect(after.installations.slice(1, 3)).toMatchObject([
+    { id: "first", origin: { revision: "2" }, generation: initialGeneration + 1 },
+    { id: "second", origin: { revision: "2" }, generation: initialGeneration + 2 },
+  ]);
+  expect(after.installations[3]).toBe(before.installations[3]);
 });
 
 it("releases a removed Installation and its setup data without another diagnostics read", async () => {

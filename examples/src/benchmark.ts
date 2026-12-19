@@ -22,6 +22,9 @@ const scale = await benchmarkScale();
 console.log(`${scale.count} independent plugins`);
 console.log(`  Host start:           ${scale.startMilliseconds.toFixed(1)} ms`);
 console.log(`  Host stop:            ${scale.stopMilliseconds.toFixed(1)} ms`);
+console.log(
+  `  ${scale.replacements} single-installation replacements with diagnostics: ${scale.observedReplacementMilliseconds.toFixed(2)} ms`,
+);
 console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} ms`);
 console.log(
   `  ${scale.repeatedActivations} single-registration reactivations: ${scale.reuseMilliseconds.toFixed(2)} ms`,

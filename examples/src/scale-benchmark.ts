@@ -18,6 +18,8 @@ export interface ScaleBenchmark {
   readonly count: number;
   readonly startMilliseconds: number;
   readonly stopMilliseconds: number;
+  readonly replacements: number;
+  readonly observedReplacementMilliseconds: number;
   readonly groupPairs: number;
   readonly groupMilliseconds: number;
   readonly observedGroupMilliseconds: number;
@@ -59,12 +61,48 @@ async function measureGroupChanges(host: Host, groupPairs: number) {
   return groupMilliseconds;
 }
 
+async function measureObservedReplacements(host: Host, replacements: number) {
+  const before = host.diagnostics.get();
+  const target = host.installation(before.installations[0]!.id)!;
+  let setups = 0;
+  const plugin = definePlugin({
+    name: target.id,
+    setup() {
+      setups++;
+    },
+  });
+  let changing = before;
+  let committed = before;
+  using _subscription = host.diagnostics.subscribe(() => {
+    const snapshot = host.diagnostics.get();
+    if (snapshot.status === "changing") changing = snapshot;
+    else committed = snapshot;
+  });
+  const elapsed = await measure(async () => {
+    for (let revision = 1; revision <= replacements; revision++) {
+      const change = host.change();
+      change.replace(target, { plugin, origin: { revision } });
+      const result = await host.apply(await host.plan(change));
+      assert.deepEqual(result.affectedInstallations, [target.id]);
+      assert.equal(changing.installations[0]!.status, "changing");
+      assert.equal(changing.stateRevision, before.stateRevision + revision - 1);
+      assert.equal(committed.stateRevision, before.stateRevision + revision);
+      assert.equal(committed.installations[0]!.origin?.revision, revision);
+      assert.equal(committed.installations[1], before.installations[1]);
+    }
+  });
+  assert.equal(setups, replacements);
+  return elapsed;
+}
+
 async function measureHost() {
   await using host = createHost({ name: "benchmark-scale" });
   const change = host.change();
   for (const [id, plugin] of independentPlugins("installation")) change.install(id, { plugin });
   await host.apply(await host.plan(change));
   const startMilliseconds = await measure(() => host.start());
+  const replacements = 120;
+  const observedReplacementMilliseconds = await measureObservedReplacements(host, replacements);
   const stopMilliseconds = await measure(() => host.stop());
   const groupPairs = 120;
   const groupMilliseconds = await measureGroupChanges(host, groupPairs);
@@ -79,6 +117,8 @@ async function measureHost() {
   return {
     startMilliseconds,
     stopMilliseconds,
+    replacements,
+    observedReplacementMilliseconds,
     groupPairs,
     groupMilliseconds,
     observedGroupMilliseconds,
