@@ -7,7 +7,7 @@ import {
   type CancellationSource,
 } from "../primitives/cancellation.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
-import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
+import type { ErrorSnapshot } from "../errors/recorded-failure.js";
 import { assertTrimmedText } from "../primitives/text.js";
 import {
   assertSynchronous,
@@ -35,6 +35,7 @@ import {
   type CleanupProtocol,
   type Task,
 } from "./obligations.js";
+import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from "./release-failure.js";
 import type { Awaitable, Publication, Resource } from "./resource.js";
 
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
@@ -60,7 +61,8 @@ export interface ChildLifetime extends LifetimeContext, AsyncDisposable {
 export interface LifetimeOptions {
   readonly label: string;
   readonly report: (error: unknown) => void;
-  readonly unjoinedFailure?: ((error: unknown) => void) | undefined;
+  readonly joinedFailure?: ((failure: ReleaseFailure) => void) | undefined;
+  readonly unjoinedFailure?: ((failure: ReleaseFailure) => void) | undefined;
   readonly changed?: (() => void) | undefined;
   readonly shutdownDeadline?: ScheduleDeadline | undefined;
 }
@@ -72,6 +74,7 @@ interface LifetimeBinding {
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
+  readonly joinedFailure: LifetimeOptions["joinedFailure"];
   readonly unjoinedFailure: LifetimeOptions["unjoinedFailure"];
   readonly changed: (() => void) | undefined;
 }
@@ -94,14 +97,14 @@ export class Lifetime {
   readonly #acquisitions = new Set<Promise<void>>();
   #foreground = 0;
   #drained: (() => void) | undefined;
-  readonly #settlement = Promise.withResolvers<void>();
+  readonly #settlement = Promise.withResolvers<ReleaseOutcome>();
   #binding: LifetimeBinding | undefined;
   #revocations: Array<() => void> | undefined;
   #phase: LifetimePhase = "active";
   #sequence = 0;
-  #completion: Promise<void> | undefined;
-  #afterEarlyRelease: { joined: unknown[]; settlement?: AggregateError } | undefined;
-  #deadlineFailure: ErrorSnapshot | undefined;
+  #completion: Promise<ReleaseOutcome> | undefined;
+  #receipt: Promise<void> | undefined;
+  #deadlineFailure: ReleaseFailure | undefined;
   #handle: LifetimeContext | undefined;
 
   constructor(options: LifetimeOptions, parent?: Lifetime) {
@@ -112,13 +115,11 @@ export class Lifetime {
       root: parent ? parent.#root : this,
       parent,
       report: options.report,
+      joinedFailure: options.joinedFailure,
       unjoinedFailure: options.unjoinedFailure,
       changed: options.changed,
       shutdownDeadline: options.shutdownDeadline,
     };
-    Object.freeze(this.#settlement.promise);
-    // A deadline may end the caller's wait before the real shutdown rejects.
-    void this.#settlement.promise.catch(() => undefined);
   }
 
   get handle(): LifetimeContext {
@@ -252,8 +253,8 @@ export class Lifetime {
     for (const record of this.#interrupts) add(record.id, record.kind, record.failure?.snapshot);
     for (const record of this.#publications)
       add(record.id, "publication", record.failure?.snapshot);
-    if (this.#deadlineFailure) {
-      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#deadlineFailure }));
+    if (this.#deadlineFailure?.snapshot) {
+      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#deadlineFailure.snapshot }));
     }
     return Object.freeze(unresolved);
   }
@@ -385,7 +386,8 @@ export class Lifetime {
     const record: PublicationRecord<T["handle"]> = new PublicationRecord(++this.#sequence, create, {
       detach: () => this.#publications.delete(record),
       changed: () => this.#changed(),
-      releaseFailed: (error) => this.#releaseFailed(error),
+      releaseFailed: this.#releaseFailed,
+      failureRecorded: this.#failureRecorded,
     });
     this.#publications.add(record);
     markControlHandle(record.handle);
@@ -496,12 +498,18 @@ export class Lifetime {
     }
   }
 
-  // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.
+  // A direct caller always gets the full outcome, including failures already reported to the Host.
   stop(): Promise<void> {
+    const completion = this.retire();
+    return (this.#receipt ??= Object.freeze(completion.then(throwReleaseFailure)));
+  }
+
+  // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.
+  retire(): Promise<ReleaseOutcome> {
     if (this.#completion) return this.#completion;
     const entering: Lifetime[] = [];
     for (const scope of this.#tree()) if (!scope.#completion) entering.push(scope);
-    const errors: unknown[] = [];
+    const errors: ReleaseFailure[] = [];
     // Reserve every real join before withdrawal or cancellation can reenter a child or its parent.
     for (let index = entering.length - 1; index >= 0; index--) {
       const scope = entering[index]!;
@@ -513,8 +521,7 @@ export class Lifetime {
         this.#changed();
       });
     } catch (error) {
-      this.#root.#afterEarlyRelease?.joined.push(error);
-      errors.push(error);
+      errors.push(new ReleaseFailure(error));
     }
     batchSnapshotNotifications(() => {
       abortCancellations(
@@ -525,44 +532,39 @@ export class Lifetime {
     return this.#completion!;
   }
 
-  #beginShutdown(errors: unknown[]) {
+  #beginShutdown(errors: ReleaseFailure[]) {
     this.#phase = "disposing";
     this.#invalidateSnapshot();
     const schedule = this.#binding!.shutdownDeadline;
-    const completion = schedule && Promise.withResolvers<void>();
-    this.#completion = completion ? Object.freeze(completion.promise) : this.settled;
-    if (completion) {
-      // A child deadline can expire without a direct caller waiting on its receipt.
-      void completion.promise.catch(() => undefined);
-      void this.settled.then(completion.resolve, completion.reject);
-    }
+    const completion = schedule && Promise.withResolvers<ReleaseOutcome>();
+    this.#completion = completion?.promise ?? this.#settlement.promise;
+    if (completion) void this.#settlement.promise.then(completion.resolve);
     // All subtree joins must exist before an application scheduler can reenter shutdown.
     void Promise.resolve()
       .then(() => {
-        const disarm = schedule && completion && this.#armShutdown(schedule, completion.reject);
+        const disarm = schedule && completion && this.#armShutdown(schedule, completion.resolve);
         return this.#finishShutdown(errors, disarm);
       })
-      .then(this.#settlement.resolve, this.#settlement.reject);
+      .then(this.#settlement.resolve, (error: unknown) => {
+        this.#phase = "quarantined";
+        this.#changed();
+        this.#settlement.resolve(new ReleaseFailure(error));
+      });
   }
 
-  #armShutdown(schedule: ScheduleDeadline, reject: (error: unknown) => void) {
+  #armShutdown(schedule: ScheduleDeadline, complete: (failure: ReleaseFailure) => void) {
     const fail = (failure: unknown) => {
       this.#phase = "quarantined";
-      this.#deadlineFailure = RecordedFailure.capture(failure);
-      this.#unresolved = undefined;
       const { parent, unjoinedFailure } = this.#binding!;
-      batchSnapshotNotifications(() => {
-        this.#changed();
-        // Engine awaits the root's deadline. Parents await actual child settlement,
-        // so a child's deadline has no other route to the Engine.
-        if (parent) unjoinedFailure?.(failure);
-        else if (unjoinedFailure)
-          void this.settled.catch((error: unknown) => {
-            const late = this.takeShutdownFailure(error);
-            if (late) unjoinedFailure(late.reason);
-          });
-      });
-      reject(failure);
+      // Parents await actual child settlement. Only a root's deadline has a waiting Engine.
+      this.#deadlineFailure = new ReleaseFailure(failure, this.#failureRecorded);
+      this.#recordFailure(this.#deadlineFailure, parent && unjoinedFailure);
+      if (!parent && unjoinedFailure)
+        void this.#settlement.promise.then((outcome) => {
+          const late = outcome?.claim();
+          if (late) unjoinedFailure(late);
+        });
+      complete(this.#deadlineFailure);
     };
     try {
       return armDeadline(schedule, () =>
@@ -579,20 +581,21 @@ export class Lifetime {
     }
   }
 
-  async #finishShutdown(errors: unknown[], disarm: (() => void) | undefined) {
+  async #finishShutdown(
+    errors: ReleaseFailure[],
+    disarm: (() => void) | undefined,
+  ): Promise<ReleaseOutcome> {
     for (const record of this.#publications) {
-      if (record.failure) errors.push(record.failure.reason);
+      if (record.failure) errors.push(record.failure);
     }
     // A child's deadline ends its caller's wait, not its use of parent-owned resources.
     const children = this.#children.size
-      ? Promise.allSettled(Array.from(this.#children, (child) => child.settled))
+      ? Promise.all(Array.from(this.#children, (child) => child.#settlement.promise))
       : undefined;
     if (this.#interrupts.size) {
       // An interruption may await work unblocked by another one in the same scope.
-      const interruptions = [...this.#interrupts].reverse().map((record) => record.dispose());
-      for (const result of await Promise.allSettled(interruptions)) {
-        if (result.status === "rejected") errors.push(result.reason);
-      }
+      const interruptions = [...this.#interrupts].reverse().map((record) => record.release());
+      for (const failure of await Promise.all(interruptions)) if (failure) errors.push(failure);
     }
     if (this.#tasks.size) await Promise.all(this.#tasks);
     if (this.#acquisitions.size) await Promise.allSettled(this.#acquisitions);
@@ -602,14 +605,11 @@ export class Lifetime {
         this.#drained = resolve;
       });
     const childResults = children ? await children : [];
-    for (const result of childResults) if (result.status === "rejected") errors.push(result.reason);
-    if (childResults.every((result) => result.status === "fulfilled")) {
+    for (const failure of childResults) if (failure) errors.push(failure);
+    if (!childResults.some(Boolean)) {
       for (const record of [...this.#cleanups].reverse()) {
-        try {
-          await record.dispose();
-        } catch (error) {
-          errors.push(error);
-        }
+        const failure = await record.release();
+        if (failure) errors.push(failure);
       }
     }
     // The wait has ended. A failed alarm release is a remaining obligation of its own.
@@ -621,9 +621,9 @@ export class Lifetime {
       disarm?.();
     } catch (error) {
       this.#phase = "quarantined";
-      this.#deadlineFailure = RecordedFailure.capture(error);
-      this.#releaseFailed(error);
-      errors.push(error);
+      this.#deadlineFailure = new ReleaseFailure(error, this.#failureRecorded);
+      this.#releaseFailed(this.#deadlineFailure);
+      errors.push(this.#deadlineFailure);
     }
     // Cleanup can outlive a deadline. Revoke before observers see either terminal result.
     for (const revoke of this.#revocations ?? empty) revoke();
@@ -631,9 +631,7 @@ export class Lifetime {
     if (errors.length) {
       this.#phase = "quarantined";
       this.#changed();
-      const settlement = new AggregateError(errors, "Lifetime has unresolved cleanup obligations");
-      if (this.#afterEarlyRelease) this.#afterEarlyRelease.settlement = settlement;
-      throw settlement;
+      return ReleaseFailure.group(errors);
     }
     this.#phase = "disposed";
     const binding = this.#binding!;
@@ -658,8 +656,8 @@ export class Lifetime {
         records.delete(record);
         this.#changed();
       },
-      releaseFailed: (error) => this.#releaseFailed(error),
-      changed: () => this.#changed(),
+      releaseFailed: this.#releaseFailed,
+      failureRecorded: this.#failureRecorded,
     });
     records.add(record);
     this.#changed();
@@ -693,28 +691,22 @@ export class Lifetime {
       assertSynchronous(binding.report(error), "Lifetime error reporters must be synchronous");
   }
 
-  #releaseFailed(error: unknown) {
-    this.#unresolved = undefined;
-    this.#invalidateSnapshot();
-    const root = this.#root;
-    if (root.#completion) {
-      root.#afterEarlyRelease?.joined.push(error);
-      return;
-    }
-    const notify = this.#binding?.unjoinedFailure;
-    if (!notify) return;
-    root.#afterEarlyRelease ??= { joined: [] };
-    notify(error);
-  }
+  readonly #releaseFailed = (failure: ReleaseFailure) => {
+    this.#recordFailure(
+      failure,
+      this.#root.#completion ? undefined : this.#binding?.unjoinedFailure,
+    );
+  };
 
-  // Only our own final settlement includes early releases. A deadline has a separate receipt.
-  // Two callbacks can throw the same value, including undefined, so count each release at its source.
-  takeShutdownFailure(reason: unknown) {
-    const prior = this.#afterEarlyRelease;
-    if (!prior?.settlement || prior.settlement !== reason) return { reason };
-    this.#afterEarlyRelease = undefined;
-    if (!prior.joined.length) return undefined;
-    return { reason: new AggregateError(prior.joined, prior.settlement.message) };
+  readonly #failureRecorded = () => {
+    this.#unresolved = undefined;
+    this.#changed();
+  };
+
+  #recordFailure(failure: ReleaseFailure, notify: LifetimeOptions["unjoinedFailure"]) {
+    if (notify) notify(failure.claim()!);
+    else if (this.#binding?.joinedFailure) this.#binding.joinedFailure(failure);
+    else failure.record();
   }
 
   #requireActive(): LifetimeBinding {

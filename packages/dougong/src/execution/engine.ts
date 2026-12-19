@@ -17,6 +17,7 @@ import {
 } from "../contracts/contracts.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import { Lifetime } from "../lifetime/lifetime.js";
+import type { ReleaseFailure } from "../lifetime/release-failure.js";
 import { EventHub } from "../events/event-hub.js";
 import { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { SnapshotPublisher, batchSnapshotNotifications } from "../observation/snapshot-view.js";
@@ -89,6 +90,7 @@ export class Engine {
   #lastTransitionFailure: ErrorSnapshot | undefined;
   // Includes unpublished and restoring generations until their actual Lifetime disposal succeeds.
   readonly #owned = new Set<Instance>();
+  #pendingRecordings: ReleaseFailure[] | undefined;
   #observationPhase: "active" | "draining" | "closing" | "closed" = "active";
   #generation = 0;
 
@@ -105,8 +107,12 @@ export class Engine {
       contributions: this.#contributions,
       shutdownDeadline: captured.shutdownDeadline,
       report: this.reportError,
-      unjoinedFailure: (instance: Instance, error: unknown) =>
-        this.#reportReleaseFailure(instance, error),
+      joinedFailure: (failure: ReleaseFailure) => {
+        if (this.#isQuarantined()) failure.record();
+        else (this.#pendingRecordings ??= []).push(failure);
+      },
+      unjoinedFailure: (instance: Instance, failure: ReleaseFailure) =>
+        this.#reportReleaseFailure(instance, failure),
       changed: (instance: Instance) => this.#instanceChanged(instance),
     });
     this.#retirements = new Retirements(this.#environment.unjoinedFailure);
@@ -292,7 +298,7 @@ export class Engine {
       if (previous.phase === "running") {
         const errors = await this.#retirements.release(affectedInstances);
         if (!this.#released(affectedInstances, errors))
-          throw await this.#quarantine(errors, prepared, "stop");
+          throw await this.#quarantine([], prepared, "stop", errors);
       }
       if (prepared.intent === "stop") return this.#commit(prepared);
 
@@ -317,7 +323,7 @@ export class Engine {
         // Cancellation can enter recovery before setup rejects independently. Join its receipt first.
         const failure = failures.seal(error);
         if (!this.#released(candidates, errors))
-          throw await this.#quarantine([failure, ...errors], prepared, "prepare");
+          throw await this.#quarantine([failure], prepared, "prepare", errors);
 
         const affected = installationIds(prepared.affected);
         if (previous.phase === "stopped") {
@@ -390,7 +396,7 @@ export class Engine {
   }
 
   // A retirement receipt can settle before the real work. Only a healthy Host may proceed.
-  #released(instances: ReadonlyArray<Instance>, errors: ReadonlyArray<unknown>) {
+  #released(instances: ReadonlyArray<Instance>, errors: ReadonlyArray<ReleaseFailure>) {
     return (
       !this.#isQuarantined() &&
       !errors.length &&
@@ -497,11 +503,14 @@ export class Engine {
     errors: ReadonlyArray<unknown>,
     prepared: PreparedTransition | undefined,
     phase: FailurePhase,
+    releases: ReadonlyArray<ReleaseFailure> = [],
   ): Promise<DougongError> {
+    const causes = [...errors, ...releases.map((failure) => failure.reason)];
     const interruption = this.#transition?.interruption;
     if (interruption) {
+      if (releases.length) this.#recordQuarantine(releases);
       // Ending the wait contributes no new failure. Caller cancellation and independent failures do.
-      const independent = errors.filter((error) => error !== ExecutionTransition.quarantineSettled);
+      const independent = causes.filter((error) => error !== ExecutionTransition.quarantineSettled);
       if (!independent.length) return interruption;
       return interruption.then((quarantine) =>
         this.#transitionError(
@@ -521,12 +530,12 @@ export class Engine {
       : [...new Set(remaining.map((instance) => instance.installation.id))];
     const work = Promise.resolve().then(async () => {
       const cleanupErrors = await this.#retirements.release(remaining);
-      const cause = new AggregateError([...errors, ...cleanupErrors], quarantineFailureMessage);
+      const cause = new AggregateError(
+        [...causes, ...cleanupErrors.map((failure) => failure.reason)],
+        quarantineFailureMessage,
+      );
       // Cleanup completion refines diagnostics; it cannot grant another committed revision.
-      if (cleanupErrors.length) {
-        failures.append(cleanupErrors);
-        this.#notify();
-      }
+      if (cleanupErrors.length) this.#recordQuarantine(cleanupErrors);
       return this.#transitionError(
         "Host is quarantined after execution could not establish a healthy state",
         cause,
@@ -547,28 +556,38 @@ export class Engine {
       groups: previous.groups,
       graph: projectQuarantinedGraph(previous),
     });
-    batchSnapshotNotifications(() => {
-      // Error accessors can read the Host. Expose quarantine immediately and deliver its evidence in the same batch.
-      this.#publisher.invalidate();
-      failures.append(errors);
-      this.#notify();
-    });
+    this.#recordQuarantine(releases, errors);
     return work;
   }
 
-  #reportReleaseFailure(instance: Instance, error: unknown) {
+  #recordQuarantine(releases: readonly ReleaseFailure[], errors: readonly unknown[] = []) {
+    if (this.#state.phase !== "quarantined")
+      throw new Error("Host must be quarantined before recording failures");
+    const { failures } = this.#state;
+    batchSnapshotNotifications(() => {
+      // Error accessors can read the Host. Publish the evidence and its unresolved obligations together.
+      this.#publisher.invalidate();
+      // Other releases can still be waiting when a deadline ends the command.
+      const pending = this.#pendingRecordings;
+      this.#pendingRecordings = undefined;
+      if (pending) for (const failure of pending) failure.record();
+      failures.append([...errors, ...releases.map((failure) => failure.record())]);
+      this.#notify();
+    });
+  }
+
+  #reportReleaseFailure(instance: Instance, failure: ReleaseFailure) {
     if (this.#state.phase !== "quarantined") {
-      const receipt = this.#quarantine([error], undefined, "release");
+      const receipt = this.#quarantine([], undefined, "release", [failure]);
       this.#transition?.interrupt(receipt);
       void receipt.then(this.reportError, this.reportError);
       return;
     }
-    this.#state.failures.append([error]);
-    this.#notify();
+    this.#recordQuarantine([failure]);
     this.reportError(
       this.#transitionError(
         "Instance release failed after Host quarantine",
-        error,
+        failure.reason,
         "quarantined",
         [instance.installation.id],
         "release",

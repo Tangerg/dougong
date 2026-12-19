@@ -398,7 +398,7 @@ describe("structured work boundaries", () => {
     expect(released).toBe(false);
     pending.resolve();
     await task.result;
-    await owner.settled;
+    await expect(owner.settled).resolves.toBeUndefined();
     expect(released).toBe(true);
     expect(owner.phase).toBe("disposed");
   });
@@ -438,7 +438,7 @@ describe("structured work boundaries", () => {
     expect(owner.snapshot().unresolved[0]).not.toHaveProperty("id");
     pending.resolve();
     await task.result;
-    await owner.settled;
+    await expect(owner.settled).resolves.toBeUndefined();
     expect(owner.snapshot()).toMatchObject({ phase: "disposed", tasks: 0, unresolved: [] });
   });
 });

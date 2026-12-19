@@ -4,7 +4,14 @@ import type { Cleanup } from "../src/lifetime/obligations";
 
 function fixture() {
   const unjoinedFailure = vi.fn<(error: unknown) => void>();
-  const owner = new Lifetime({ label: "synchronous-cleanup-owner", report() {}, unjoinedFailure });
+  const owner = new Lifetime({
+    label: "synchronous-cleanup-owner",
+    report() {},
+    unjoinedFailure(failure) {
+      failure.record();
+      unjoinedFailure(failure.reason);
+    },
+  });
   return { owner, unjoinedFailure };
 }
 

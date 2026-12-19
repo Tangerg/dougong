@@ -229,6 +229,57 @@ it("returns a root deadline through its owning command without a second quaranti
   }
 });
 
+it.each(["before", "after"] as const)(
+  "shows a cleanup that failed %s the deadline while the next cleanup is still running",
+  async (order) => {
+    vi.useFakeTimers();
+    const fail = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const failed = new Error("unreleased");
+    const report = vi.fn<(error: unknown) => void>();
+    const host = createHost({
+      shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
+      onError: report,
+    });
+    await installPlugin(host, {
+      name: "owner",
+      setup({ lifetime }) {
+        lifetime.defer(() => {
+          started.resolve();
+          return finish.promise;
+        });
+        lifetime.defer(async () => {
+          await fail.promise;
+          throw failed;
+        });
+      },
+    });
+    await host.start();
+    const stopping = host.stop().catch((error: unknown) => error);
+    try {
+      if (order === "before") fail.resolve();
+      await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
+      expect(errorTree(await stopping)).toContainEqual(
+        expect.objectContaining({ code: "SHUTDOWN_TIMEOUT" }),
+      );
+      if (order === "after") fail.resolve();
+      await started.promise;
+      expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved).toMatchObject([
+        { kind: "cleanup", error: { message: "unreleased" } },
+        { kind: "shutdown" },
+      ]);
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      fail.resolve();
+      finish.resolve();
+      await vi.runAllTimersAsync();
+    }
+    expect(report).toHaveBeenCalledOnce();
+    expect(errorTree(report.mock.calls[0]![0])).toContain(failed);
+  },
+);
+
 it("reports only new failures when cleanup outlives an early failure and a deadline", async () => {
   vi.useFakeTimers();
   const early = new Error("early release");

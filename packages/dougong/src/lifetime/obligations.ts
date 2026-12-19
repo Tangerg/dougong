@@ -5,7 +5,7 @@ import {
 } from "../primitives/cancellation.js";
 import { isCancellationReason } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
-import { RecordedFailure, type ErrorSnapshot } from "../errors/recorded-failure.js";
+import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from "./release-failure.js";
 import type { Awaitable, Publication, Resource } from "./resource.js";
 import { assertSynchronous, runDeferred } from "../primitives/async-result.js";
 import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
@@ -68,8 +68,8 @@ export function createDisposalReason(): Readonly<Error> {
 }
 
 interface ReleaseObserver {
-  readonly releaseFailed: (error: unknown) => void;
-  readonly changed: () => void;
+  readonly releaseFailed: (failure: ReleaseFailure) => void;
+  readonly failureRecorded: () => void;
 }
 
 interface CleanupBinding extends ReleaseObserver {
@@ -78,25 +78,10 @@ interface CleanupBinding extends ReleaseObserver {
   readonly detach: () => void;
 }
 
-// The original reason is rethrown to callers; its recorded projection feeds diagnostics.
-interface ReleaseFailureRecord {
-  readonly reason: unknown;
-  readonly snapshot: ErrorSnapshot;
-}
-
-function recordReleaseFailure(
-  error: unknown,
-  observer: ReleaseObserver,
-  retain: (failure: ReleaseFailureRecord) => void,
-) {
-  retain(Object.freeze({ reason: error, snapshot: RecordedFailure.capture(error) }));
-  observer.releaseFailed(error);
-  observer.changed();
-}
-
 interface CleanupReceipt {
-  readonly completion: Promise<void>;
-  failure?: ReleaseFailureRecord;
+  readonly completion: Promise<ReleaseOutcome>;
+  direct?: Promise<void>;
+  failure?: ReleaseFailure;
 }
 
 export class CleanupRecord {
@@ -116,13 +101,22 @@ export class CleanupRecord {
   }
 
   dispose(): Promise<void> {
+    const receipt = this.#beginRelease();
+    if (!receipt) return Promise.resolve();
+    return (receipt.direct ??= Object.freeze(receipt.completion.then(throwReleaseFailure)));
+  }
+
+  release(): Promise<ReleaseOutcome> {
+    return this.#beginRelease()?.completion ?? Promise.resolve();
+  }
+
+  #beginRelease(): CleanupReceipt | undefined {
     const binding = this.#state;
-    if (!binding) return Promise.resolve();
-    if ("completion" in binding) return binding.completion;
+    if (!binding || "completion" in binding) return binding;
 
     // Reentrant disposal joins this receipt before user code can run.
-    const completion = Promise.withResolvers<void>();
-    const receipt: CleanupReceipt = { completion: Object.freeze(completion.promise) };
+    const completion = Promise.withResolvers<ReleaseOutcome>();
+    const receipt: CleanupReceipt = { completion: completion.promise };
     this.#state = receipt;
     const { cleanup, protocol, detach } = binding;
     const finish = () => {
@@ -130,29 +124,27 @@ export class CleanupRecord {
       completion.resolve();
     };
     const fail = (error: unknown) => {
-      recordReleaseFailure(error, binding, (failure) => {
-        receipt.failure = failure;
-      });
-      completion.reject(error);
+      const failure = new ReleaseFailure(error, binding.failureRecorded);
+      receipt.failure = failure;
+      binding.releaseFailed(failure);
+      completion.resolve(failure);
     };
     if (protocol === "synchronous") {
-      void receipt.completion.catch(() => undefined);
       try {
         assertSynchronous(cleanup(), "Synchronous cleanup must not return a Promise");
       } catch (error) {
         fail(error);
-        return receipt.completion;
+        return receipt;
       }
       finish();
     } else {
       void runDeferred(cleanup).then(finish, fail);
     }
-    return receipt.completion;
+    return receipt;
   }
 
   disposeSynchronously() {
-    void this.dispose();
-    const failure = this.failure;
+    const failure = this.#beginRelease()?.failure;
     if (failure) throw failure.reason;
   }
 
@@ -166,6 +158,7 @@ export class CleanupRecord {
 
 interface PublicationBinding extends ReleaseObserver {
   readonly detach: () => void;
+  readonly changed: () => void;
 }
 
 type PublicationState =
@@ -179,7 +172,7 @@ type PublicationState =
   | {
       readonly phase: "failed";
       readonly publication: Publication;
-      readonly failure: ReleaseFailureRecord;
+      readonly failure: ReleaseFailure;
     };
 
 export class PublicationRecord<Handle extends object = object> {
@@ -220,9 +213,9 @@ export class PublicationRecord<Handle extends object = object> {
           "Publication withdrawal must be synchronous",
         );
       } catch (error) {
-        recordReleaseFailure(error, state.binding, (failure) => {
-          this.#state = { phase: "failed", publication: state.publication, failure };
-        });
+        const failure = new ReleaseFailure(error, state.binding.failureRecorded);
+        this.#state = { phase: "failed", publication: state.publication, failure };
+        state.binding.releaseFailed(failure);
         return;
       }
       state.binding.detach();

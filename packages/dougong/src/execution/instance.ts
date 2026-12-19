@@ -5,6 +5,7 @@ import type { HostOptions } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
 import { Lifetime } from "../lifetime/lifetime.js";
+import { type ReleaseFailure } from "../lifetime/release-failure.js";
 import type { InstallationSet, InstallationTable } from "../composition/installation-graph.js";
 import type {
   InstallationRecord,
@@ -26,7 +27,8 @@ export interface InstanceEnvironment {
   readonly contributions: ContributionRegistry;
   readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly report: (error: unknown) => void;
-  readonly unjoinedFailure: (instance: Instance, error: unknown) => void;
+  readonly joinedFailure: (failure: ReleaseFailure) => void;
+  readonly unjoinedFailure: (instance: Instance, failure: ReleaseFailure) => void;
   readonly changed: (instance: Instance) => void;
 }
 
@@ -34,7 +36,6 @@ export class Instance {
   readonly installation: InstallationRecord;
   readonly generation: number;
   readonly lifetime: Lifetime;
-  readonly settled: Promise<void>;
   readonly #environment: InstanceEnvironment;
   readonly #services = new Map<string, unknown>();
   readonly #consumers = new Set<Instance>();
@@ -54,12 +55,14 @@ export class Instance {
     this.lifetime = new Lifetime({
       label: `${installation.id}@${generation}`,
       report: environment.report,
-      unjoinedFailure: (error) => environment.unjoinedFailure(this, error),
+      joinedFailure: environment.joinedFailure,
+      unjoinedFailure: (failure) => environment.unjoinedFailure(this, failure),
       changed: () => environment.changed(this),
       shutdownDeadline: environment.shutdownDeadline,
     });
-    this.settled = Object.freeze(this.lifetime.settled.then(() => this.#services.clear()));
-    void this.settled.catch(() => undefined);
+    void this.lifetime.settled.then((failure) => {
+      if (!failure) this.#services.clear();
+    });
   }
 
   // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
@@ -152,10 +155,9 @@ export class Instance {
     if (!this.#consumers.has(consumer)) {
       this.#consumers.add(consumer);
       // Only successful disposal discharges this generation's dependency on the provider.
-      void consumer.settled.then(
-        () => this.#consumers.delete(consumer),
-        () => undefined,
-      );
+      void consumer.lifetime.settled.then((failure) => {
+        if (!failure) this.#consumers.delete(consumer);
+      });
     }
     return this.#services.get(serviceId);
   }
