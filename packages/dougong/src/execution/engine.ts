@@ -644,7 +644,7 @@ export class Engine {
         status: this.status,
         state: this.#state,
         changing: this.#transition?.affected,
-        unresolved: this.#isQuarantined() ? [...this.#owned] : [],
+        owned: this.#owned,
         failure: this.#lastTransitionFailure,
       },
       previous,

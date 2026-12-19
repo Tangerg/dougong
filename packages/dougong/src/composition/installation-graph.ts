@@ -64,9 +64,8 @@ export class InstallationTable<Value> {
     this.#nodes = nodes;
   }
 
-  forEach(visit: (value: Value, record: InstallationRecord, position: number) => void) {
-    for (const { record, position } of this.#nodes.values())
-      visit(this.#values[position]!, record, position);
+  forEach(visit: (value: Value, record: InstallationRecord) => void) {
+    for (const { record, position } of this.#nodes.values()) visit(this.#values[position]!, record);
   }
 
   get(record: InstallationRecord) {

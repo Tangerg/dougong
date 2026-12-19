@@ -100,6 +100,50 @@ it("keeps the entries of Installations a borrow does not touch", async () => {
   await host.stop();
 });
 
+it("keeps surviving diagnostic rows when an earlier Group is removed", async () => {
+  await using host = createHost();
+  const plugin = definePlugin({ name: "member", setup() {} });
+  const initial = host.change();
+  const first = initial.group("first");
+  const second = initial.group("second");
+  initial.install("a", { plugin }, first);
+  initial.install("b", { plugin }, second);
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const before = host.diagnostics.get();
+  const remove = host.change();
+  remove.removeGroup(first);
+  await host.apply(await host.plan(remove));
+  const after = host.diagnostics.get();
+  expect(after.installations).toHaveLength(1);
+  expect(after.installations[0]).toBe(before.installations[1]);
+  expect(after.groups[0]).toBe(before.groups[1]);
+  expect(after.groups[0]).not.toBe(second);
+});
+
+it("does not transfer a diagnostic row to a new owner with the same id between reads", async () => {
+  await using host = createHost();
+  const plugin = definePlugin({ name: "member", setup() {} });
+  async function install() {
+    const change = host.change();
+    const group = change.group("scope");
+    change.install("member", { plugin }, group);
+    await host.apply(await host.plan(change));
+    return group;
+  }
+  const first = await install();
+  const before = host.diagnostics.get();
+  const remove = host.change();
+  remove.removeGroup(first);
+  await host.apply(await host.plan(remove));
+  await install();
+  const after = host.diagnostics.get();
+  expect(after.installations).toEqual(before.installations);
+  expect(after.groups).toEqual(before.groups);
+  expect(after.installations[0]).not.toBe(before.installations[0]);
+  expect(after.groups[0]).not.toBe(before.groups[0]);
+});
+
 it("preserves an unread Lifetime change across a Group commit and reuses its rows during removal", async () => {
   await using host = createHost();
   let scope!: LifetimeContext;

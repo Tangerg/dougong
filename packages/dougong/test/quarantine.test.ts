@@ -337,18 +337,18 @@ it("reports quarantine before a foreground borrow drains and then releases its i
   const host = createHost({ onError: report });
   const initial = host.change();
   stagePlugin(initial, {
-    name: "failed",
-    setup({ lifetime }) {
-      early = lifetime.defer(releaseFailed);
-    },
-  });
-  stagePlugin(initial, {
     name: "borrowed",
     provides: { value },
     setup({ lifetime }) {
       borrowedSignal = lifetime.signal;
       lifetime.defer(releaseBorrowed);
       return { value: 1 };
+    },
+  });
+  stagePlugin(initial, {
+    name: "failed",
+    setup({ lifetime }) {
+      early = lifetime.defer(releaseFailed);
     },
   });
   await host.apply(await host.plan(initial));
@@ -373,10 +373,12 @@ it("reports quarantine before a foreground borrow drains and then releases its i
       code: "HOST_QUARANTINED",
     });
 
+    const failed = host.diagnostics.get().unresolved[1];
     const drained = whenQuarantineRetains(host, ["failed"]);
     resume.resolve();
     await borrowing;
     await drained;
+    expect(host.diagnostics.get().unresolved[0]).toBe(failed);
     expect(releaseBorrowed).toHaveBeenCalledOnce();
     expect(releaseFailed).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();

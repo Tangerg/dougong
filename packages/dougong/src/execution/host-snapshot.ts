@@ -1,3 +1,4 @@
+import type { Group } from "../composition/declarations.js";
 import type { ErrorSnapshot } from "../errors/recorded-failure.js";
 import type {
   InstallationRecord,
@@ -19,7 +20,7 @@ export interface ExecutionFacts {
   readonly status: HostStatus;
   readonly state: CommittedState;
   readonly changing: ReadonlySet<InstallationRecord> | undefined;
-  readonly unresolved: ReadonlyArray<Instance>;
+  readonly owned: ReadonlySet<Instance>;
   readonly failure: ErrorSnapshot | undefined;
 }
 
@@ -75,14 +76,9 @@ function projectInstallations(
   if (state.phase === "quarantined") return reuse(previous, state.graph.installations);
   if (!previous || !changed) {
     const projections: InstallationSnapshot[] = [];
-    state.declarations.forEach((declaration, record, index) => {
+    state.declarations.forEach((declaration, record) => {
       projections.push(
-        projectInstallation(
-          record,
-          declaration,
-          installationExecution(record, state, changing),
-          previous?.[index],
-        ),
+        projectInstallation(record, declaration, installationExecution(record, state, changing)),
       );
     });
     return reuse(previous, projections);
@@ -95,7 +91,6 @@ function projectInstallations(
       record,
       state.declarations.get(record)!,
       installationExecution(record, state, changing),
-      prior,
     );
     if (next === prior) continue;
     installations ??= [...previous];
@@ -104,16 +99,39 @@ function projectInstallations(
   return installations ? Object.freeze(installations) : previous;
 }
 
+// A Group handle authorizes removal. A snapshot must expose only its data.
+const groupSnapshots = new WeakMap<Group, GroupSnapshot>();
+
 function projectGroups(state: CommittedState, previous: HostSnapshot | undefined) {
   if (previous?.stateRevision === state.revision) return previous.groups;
   const groups: GroupSnapshot[] = [];
-  for (const { id, parentId } of state.groups.values()) {
-    const prior = previous?.groups[groups.length];
-    groups.push(
-      prior?.id === id && prior.parentId === parentId ? prior : Object.freeze({ id, parentId }),
-    );
+  for (const group of state.groups.values()) {
+    let snapshot = groupSnapshots.get(group);
+    if (!snapshot) {
+      snapshot = Object.freeze({ id: group.id, parentId: group.parentId });
+      groupSnapshots.set(group, snapshot);
+    }
+    groups.push(snapshot);
   }
   return reuse(previous?.groups, groups);
+}
+
+type UnresolvedInstance = HostSnapshot["unresolved"][number];
+const noUnresolvedInstances = Object.freeze([]);
+const unresolvedSnapshots = new WeakMap<UnresolvedInstance["lifetime"], UnresolvedInstance>();
+
+function unresolvedSnapshot(instance: Instance) {
+  const lifetime = instance.lifetime.snapshot();
+  let snapshot = unresolvedSnapshots.get(lifetime);
+  if (!snapshot) {
+    snapshot = Object.freeze({
+      installation: instance.installation.id,
+      generation: instance.generation,
+      lifetime,
+    });
+    unresolvedSnapshots.set(lifetime, snapshot);
+  }
+  return snapshot;
 }
 
 export function projectHostSnapshot(
@@ -122,22 +140,6 @@ export function projectHostSnapshot(
   changedInstallations: ReadonlySet<InstallationRecord> | undefined,
 ): HostSnapshot {
   const { state } = facts;
-  const unresolved: Array<HostSnapshot["unresolved"][number]> = [];
-  for (const instance of facts.unresolved) {
-    const prior = previous?.unresolved[unresolved.length];
-    const lifetime = instance.lifetime.snapshot();
-    unresolved.push(
-      prior?.installation === instance.installation.id &&
-        prior.generation === instance.generation &&
-        prior.lifetime === lifetime
-        ? prior
-        : Object.freeze({
-            installation: instance.installation.id,
-            generation: instance.generation,
-            lifetime,
-          }),
-    );
-  }
   const next: HostSnapshot = {
     name: facts.name,
     status: facts.status,
@@ -150,7 +152,10 @@ export function projectHostSnapshot(
     ),
     groups: projectGroups(state, previous),
     bindings: state.graph.bindings,
-    unresolved: reuse(previous?.unresolved, unresolved),
+    unresolved:
+      state.phase === "quarantined"
+        ? reuse(previous?.unresolved, Array.from(facts.owned, unresolvedSnapshot))
+        : noUnresolvedInstances,
     error: state.phase === "quarantined" ? state.failures.snapshot : facts.failure,
   };
   if (
@@ -167,19 +172,19 @@ export function projectHostSnapshot(
   return Object.freeze(next);
 }
 
+// Each resolved declaration belongs to one Installation. Removed handles must
+// not retain its origin, and a later Installation can reuse the same public id.
+const installationSnapshots = new WeakMap<ResolvedInstallationDeclaration, InstallationSnapshot>();
+
 function projectInstallation(
   record: InstallationRecord,
   declaration: ResolvedInstallationDeclaration,
   { status, instance }: InstallationExecution,
-  prior?: InstallationSnapshot,
 ): InstallationSnapshot {
+  const prior = installationSnapshots.get(declaration);
   const lifetime = instance?.lifetime.snapshot();
   if (
-    prior?.id === record.id &&
-    prior.groupId === record.groupId &&
-    prior.plugin === declaration.plugin.contracts &&
-    prior.origin === declaration.origin &&
-    prior.status === status &&
+    prior?.status === status &&
     prior.generation === instance?.generation &&
     prior.lifetime === lifetime
   )
@@ -190,11 +195,13 @@ function projectInstallation(
     plugin: declaration.plugin.contracts,
     origin: declaration.origin,
   };
-  return Object.freeze(
+  const next: InstallationSnapshot = Object.freeze(
     instance
       ? { ...description, status, generation: instance.generation, lifetime: lifetime! }
       : { ...description, status, generation: undefined, lifetime: undefined },
   );
+  installationSnapshots.set(declaration, next);
+  return next;
 }
 
 function reuse<T>(

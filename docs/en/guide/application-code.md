@@ -59,7 +59,7 @@ Use `setup` to read dependencies and register contributions. Publish external ap
 
 ## Diagnostics
 
-`host.diagnostics.get()` is the only way to read a Host snapshot. Subscriptions do not replay and notifications carry no payload, so call `get()` in the callback. An Installation's row is replaced only when that Installation changes, so rows can be compared by reference. To unsubscribe, call `subscription[Symbol.dispose]()`. Errors appear as bounded `RecordedFailure` data that keeps no resources from plugin exceptions.
+`host.diagnostics.get()` is the only way to read a Host snapshot. Subscriptions do not replay and notifications carry no payload, so call `get()` in the callback. Compare rows by reference. Unchanged Installations, Groups and unresolved obligations keep their rows when an earlier row disappears. A new Installation or Group gets a new row even if it reuses the same ID. To unsubscribe, call `subscription[Symbol.dispose]()`. Errors appear as bounded `RecordedFailure` data that keeps no resources from plugin exceptions.
 
 Check `host.status` when dispatching work. On `quarantined`, stop new work and keep the diagnostics your application needs. Existing views can still show release progress. See [handling after quarantine](./transactions.md#quarantine).
 
