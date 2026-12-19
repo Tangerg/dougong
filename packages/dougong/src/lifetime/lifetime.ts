@@ -103,7 +103,7 @@ export class Lifetime {
   #drained: (() => void) | undefined;
   #settlement: PromiseWithResolvers<ReleaseOutcome> | undefined;
   #binding: LifetimeBinding | undefined;
-  #revocations: Array<() => void> | undefined;
+  #operations: { targets: WeakMap<() => object, object> | undefined } | undefined;
   #phase: LifetimePhase = "active";
   #sequence = 0;
   #completion: Promise<ReleaseOutcome> | undefined;
@@ -153,17 +153,18 @@ export class Lifetime {
     return markControlHandle(handle);
   }
 
-  // Internal references have no release protocol and must not count as resource obligations.
+  // Only live methods need their targets. They share a revocation point, never a reference
+  // back to the Lifetime after shutdown, even if cleanup failed and the Host is quarantined.
   bind<T extends object>(target: T): () => T {
     this.#requireActive();
-    let binding: T | undefined = target;
-    (this.#revocations ??= []).push(() => {
-      binding = undefined;
-    });
-    return () => {
-      if (!binding) throw new DougongError(lifetimeDisposedCode, "Lifetime is closed");
-      return binding;
+    const operations = (this.#operations ??= { targets: new WeakMap() });
+    const read = (): T => {
+      const current = operations.targets?.get(read);
+      if (!current) throw new DougongError(lifetimeDisposedCode, "Lifetime is closed");
+      return current as T;
     };
+    operations.targets!.set(read, target);
+    return read;
   }
 
   resolveOwner(context?: LifetimeContext): Lifetime {
@@ -640,8 +641,7 @@ export class Lifetime {
       errors.push(this.#deadlineFailure);
     }
     // Cleanup can outlive a deadline. Revoke before observers see either terminal result.
-    for (const revoke of this.#revocations ?? empty) revoke();
-    this.#revocations = undefined;
+    if (this.#operations) this.#operations.targets = undefined;
     if (errors.length) {
       this.#phase = "quarantined";
       this.#changed();

@@ -9,7 +9,7 @@ import { EventHub } from "../src/events/event-hub";
 import type { ContributionView } from "../src/contributions/contribution-view";
 import { ContributionRegistry } from "../src/contributions/contribution-registry";
 import { createHost } from "../src/execution/host";
-import { definePlugin } from "../src/composition/plugin";
+import { definePlugin, type InstanceMetadata } from "../src/composition/plugin";
 import type { Host } from "../src/execution/host-api";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 
@@ -34,8 +34,13 @@ async function release(resource: Resource) {
 }
 
 describe("lifetime retention", () => {
-  it("releases unused handles while their active scopes still own listeners and cleanup", async () => {
-    await using host = createHost();
+  it("releases unused handles and logging metadata while active scopes still own listeners and cleanup", async () => {
+    let loggedInstance!: WeakRef<InstanceMetadata>;
+    await using host = createHost({
+      log({ instance }) {
+        if (instance) loggedInstance = new WeakRef(instance);
+      },
+    });
     const notice = event<void>("retention/active-scopes");
     const calls: string[] = [];
     let root!: WeakRef<LifetimeContext>;
@@ -43,7 +48,8 @@ describe("lifetime retention", () => {
     let emit!: () => Promise<void>;
     await installPlugin(host, {
       name: "scopes",
-      setup({ lifetime, events }) {
+      setup({ lifetime, events, logger }) {
+        logger.info("ready");
         const scope = lifetime.child("request");
         root = new WeakRef(lifetime);
         child = new WeakRef(scope);
@@ -54,7 +60,7 @@ describe("lifetime retention", () => {
       },
     });
     await host.start();
-    await expectCollected({ root, child });
+    await expectCollected({ root, child, loggedInstance });
     await emit();
     expect(calls).toEqual(["listener"]);
     await host.stop();
