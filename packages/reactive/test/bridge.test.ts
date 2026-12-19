@@ -22,6 +22,48 @@ class Owner implements BridgeOwner, AsyncDisposable {
 }
 
 describe("Readable bridge", () => {
+  it.each(["defer", "subscribe"])(
+    "rejects an asynchronous %s handle without leaking its rejection",
+    async (operation) => {
+      await using owner = new Owner();
+      const late = () => Promise.reject(new Error("late registration failure")) as never;
+      const get = vi.fn<() => number>();
+      const subscribe = vi.fn<Readable<number>["subscribe"]>(late);
+      expect(() =>
+        bridge(operation === "defer" ? { defer: late } : owner, { get, subscribe }),
+      ).toThrow(
+        operation === "defer"
+          ? "BridgeOwner.defer() must return an AsyncDisposable"
+          : "Readable.subscribe() must return a Disposable",
+      );
+      expect(subscribe).toHaveBeenCalledTimes(operation === "defer" ? 0 : 1);
+      expect(get).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["defer", "subscribe"])(
+    "releases a late %s handle using the protocol of the failed registration",
+    async (operation) => {
+      await using owner = new Owner();
+      const pending = Promise.withResolvers<Disposable & AsyncDisposable>();
+      const late = () => pending.promise as never;
+      const released: string[] = [];
+      expect(() =>
+        bridge(operation === "defer" ? { defer: late } : owner, { get: () => 1, subscribe: late }),
+      ).toThrow(TypeError);
+      pending.resolve({
+        [Symbol.dispose]() {
+          released.push("subscribe");
+        },
+        async [Symbol.asyncDispose]() {
+          released.push("defer");
+        },
+      });
+      await pending.promise;
+      expect(released).toEqual([operation]);
+    },
+  );
+
   it("reports a subscription whose synchronous disposer returns a Promise", async () => {
     const owner = new Owner();
     bridge(owner, {
@@ -48,7 +90,7 @@ describe("Readable bridge", () => {
     expect(() => derived.get()).toThrow("disposed");
   });
 
-  it("owns one standard subscription, releases once and rejects terminal access", async () => {
+  it("uses only the subscription's disposal protocol and rejects terminal access", async () => {
     const [signalSource, setSignalSource] = signal({ id: "a" });
     const disposed = vi.fn<() => void>();
     let sourceSubscription!: Disposable;
@@ -56,13 +98,13 @@ describe("Readable bridge", () => {
       get: signalSource.get,
       subscribe(listener) {
         const inner = signalSource.subscribe(listener);
-        sourceSubscription = {
+        sourceSubscription = Object.assign(Promise.resolve(), {
           [Symbol.dispose]() {
             expect(this).toBe(sourceSubscription);
             disposed();
             inner[Symbol.dispose]();
           },
-        };
+        });
         return sourceSubscription;
       },
     };

@@ -6,6 +6,15 @@ import { installPlugin } from "../../../shared/test-support/plugins";
 
 const lifetime = () => new Lifetime({ label: "resource-owner", report: () => undefined });
 
+it("does not take ownership of a resource inside a Promise passed directly to use", async () => {
+  const owner = lifetime();
+  const dispose = vi.fn<() => void>();
+  const pending = Promise.resolve({ [Symbol.dispose]: dispose });
+  expect(() => owner.use(pending as never)).toThrow("Resource must implement");
+  await owner.stop();
+  expect(dispose).not.toHaveBeenCalled();
+});
+
 it.each(["use", "acquire"] as const)(
   "rejects primitive resource identities at the %s boundary without recording an obligation",
   async (operation) => {

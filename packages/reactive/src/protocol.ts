@@ -1,4 +1,5 @@
 import { onPromiseSettlement } from "./async-result.js";
+import { rejectRegistration } from "./disposal-runtime.js";
 import { combineFailures } from "./failures.js";
 
 // A synchronous factory can report immediate rollback failures. The owner still joins
@@ -20,7 +21,7 @@ export function failAttachment(
 
 export function asyncDisposerOf(handle: AsyncDisposable, message: string): () => PromiseLike<void> {
   const dispose = handle?.[Symbol.asyncDispose];
-  if (typeof dispose !== "function") throw new TypeError(message);
+  if (typeof dispose !== "function") rejectRegistration(handle, Symbol.asyncDispose, message);
   return () => Reflect.apply(dispose, handle, []);
 }
 

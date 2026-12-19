@@ -55,4 +55,6 @@ The returned `AsyncDisposable` ends observation early: it cancels the subscripti
 
 Observations and bridges capture the source's and owner's methods when they connect. To switch implementations, close the connection and connect again. A custom signal's `onAbort` must return a synchronous `Disposable`. The task captures its release method at registration and reports a release failure alongside any read or cleanup failure.
 
+Registration methods must return their handles immediately, even when disposal is asynchronous. If a method returns a Promise in place of a handle, the registration fails immediately. A handle that arrives later is released once. A failure of that late release reaches the runtime as a separate rejection.
+
 `bridge` and `observe` connect synchronously. If connection fails and rollback succeeds, the caller gets the original error. If local cleanup or owner unregistration also throws synchronously, the caller gets an `AggregateError` listing the connection, cleanup and unregistration failures in that order. Custom owners must await the cleanup registered through `defer` and report later asynchronous failures. Closing an observation counts a cleanup failure forwarded by the owner once. If the owner fails without calling the cleanup, both failures count even when they share the same error object.

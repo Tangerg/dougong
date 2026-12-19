@@ -38,7 +38,7 @@ function mayHaveThen(value: object) {
 
 export function observeCompletion(
   value: unknown,
-  fulfilled: () => void,
+  fulfilled: (value: unknown) => void,
   rejected: (reason: unknown) => void = fulfilled,
 ): boolean {
   if (value === null || (typeof value !== "object" && typeof value !== "function")) return false;

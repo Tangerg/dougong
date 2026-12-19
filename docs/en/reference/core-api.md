@@ -164,7 +164,7 @@ Every linked signal receives the reason before the first listener runs. A listen
 | `SerialQueue` | Runs operations in order. `run(operation, signal)` returns `Promise<Awaited<T>>` and the signal withdraws a still-queued operation; `settled()` waits for earlier operations |
 | `capturePlainRecord` | Captures a plain record's own data fields |
 | `recordFields<T>()(...keys)` | Builds an exhaustive field set from a declared type for `capturePlainRecord`; missing or extra fields fail to compile |
-| `captureSynchronousDisposer(resource, missing)` | Saves a resource's synchronous disposal method on acquisition and returns a parameterless release |
+| `captureSynchronousDisposer(handle, missing)` | Captures a registration's synchronous release method and returns a parameterless release. A Promise in place of a handle causes a synchronous error. If the registration later succeeds, its handle is released automatically |
 | `assertSynchronous(value, message)` | Rejects an asynchronous result and observes it to avoid unhandled rejections |
 | `walkDependencies(roots, dependencies, events)` | Depth-first traversal of synchronous iterables. Calls `enter` and `leave`, and `cycle(path)` on a back edge. Each iterator retains its original `next` method. A non-object result throws `TypeError` before visiting that dependency |
 | `captureDataArray(input, label)` | Freezes a shallow copy of a dense array; a hole throws a TypeError naming its index |

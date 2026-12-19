@@ -164,7 +164,7 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 | `SerialQueue` | 顺序执行操作。`run(operation, signal)` 返回 `Promise<Awaited<T>>`，信号可撤回仍在排队的操作；`settled()` 等待此前提交的操作 |
 | `capturePlainRecord` | 捕获普通记录的自有数据字段 |
 | `recordFields<T>()(...keys)` | 从声明类型建立穷尽的字段集合，供 `capturePlainRecord` 使用；遗漏或多余字段在编译期报错 |
-| `captureSynchronousDisposer(resource, missing)` | 取得资源时保存其同步释放方法，返回无参数释放函数 |
+| `captureSynchronousDisposer(handle, missing)` | 捕获登记句柄的同步释放方法，返回无参数释放函数。用 Promise 代替句柄会同步报错。登记若在稍后成功，框架会自动释放迟到的句柄 |
 | `assertSynchronous(value, message)` | 拒绝异步返回值并观察其结果，避免未处理拒绝 |
 | `walkDependencies(roots, dependencies, events)` | 对同步可迭代对象做深度优先遍历，调用 `enter`、`leave`，回边调用 `cycle(path)`。每个迭代器只取一次 `next` 方法。若返回值不是对象，在访问该依赖前抛出 `TypeError` |
 | `captureDataArray(input, label)` | 冻结稠密数组的浅拷贝，空位抛出带下标的 TypeError |

@@ -8,7 +8,7 @@ import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from "./release-failure.js";
 import type { Awaitable, Publication, Resource } from "./resource.js";
 import { assertSynchronous, runDeferred } from "../primitives/async-result.js";
-import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
+import { bindSynchronousDisposer } from "../primitives/disposal-runtime.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import type { ObligationKind } from "./lifetime-diagnostics.js";
 
@@ -49,7 +49,13 @@ function captureDisposer(resource: Resource): () => Awaitable<void> {
       throw new TypeError("Symbol.asyncDispose must be a function");
     return () => Reflect.apply(asynchronous, resource, []);
   }
-  return captureSynchronousDisposer(resource, invalidResourceMessage);
+  // Direct adoption never owns a resource hidden inside a caller's Promise.
+  const synchronous = (resource as Partial<Disposable>)[Symbol.dispose];
+  if (typeof synchronous !== "function") {
+    assertSynchronous(resource, invalidResourceMessage);
+    throw new TypeError(invalidResourceMessage);
+  }
+  return bindSynchronousDisposer(resource, synchronous);
 }
 
 export type Cleanup = () => Awaitable<unknown>;

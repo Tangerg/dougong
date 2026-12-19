@@ -163,6 +163,31 @@ it("returns a real lease even when the source fails while exposing its value", a
   await expect(host.stop()).resolves.toMatchObject({ affectedInstallations: ["producer"] });
 });
 
+it("returns a late lease after rejecting its asynchronous source", async () => {
+  await using host = await contributingHost();
+  await host.start();
+  const view = host.contributions(labels);
+  const late = Promise.withResolvers<Disposable>();
+  using reader = retainContributions(
+    {
+      ...view,
+      retain(entry) {
+        late.resolve(view.retain(entry)!);
+        return late.promise as never;
+      },
+    },
+    (values) => values,
+    () => undefined,
+  );
+  expect(() => reader.get()).toThrow("ContributionView.retain() must return a disposable lease");
+  const lease = await late.promise;
+  try {
+    await expect(host.stop()).resolves.toMatchObject({ affectedInstallations: ["producer"] });
+  } finally {
+    lease[Symbol.dispose]();
+  }
+});
+
 it("retires a callback retained by a source that fails to supply a subscription", () => {
   let notify: (() => unknown) | undefined;
   const onChange = vi.fn<() => void>();

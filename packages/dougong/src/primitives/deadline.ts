@@ -1,4 +1,3 @@
-import { assertSynchronous } from "./async-result.js";
 import { captureSynchronousDisposer } from "./disposal-runtime.js";
 
 export type ScheduleDeadline = (expire: () => void) => Disposable;
@@ -13,7 +12,6 @@ export function armDeadline(schedule: ScheduleDeadline, expire: () => void): () 
       pending = undefined;
       if (typeof notify === "function") notify();
     });
-    assertSynchronous(alarm, "Deadline scheduling must be synchronous");
     const dispose = captureSynchronousDisposer(
       alarm,
       "Deadline scheduler must return a Disposable",
