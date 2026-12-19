@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "vite";
 import manifest from "../../package.json" with { type: "json" };
 import { publishedDirectories } from "../packages.mjs";
 
@@ -81,7 +82,16 @@ try {
     "--types",
     "node",
   );
-  for (const missing of ["es2022", "dispose", "asyncDispose"])
+  // A small re-export can bypass the runtime checks if the package claims to be side-effect free.
+  const entry = join(workspace, "advanced.mjs");
+  writeFileSync(entry, 'export { isTrimmedText } from "dougong/advanced";\n');
+  await build({
+    root: workspace,
+    configFile: false,
+    logLevel: "warn",
+    build: { lib: { entry, formats: ["es"], fileName: () => "advanced.mjs" } },
+  });
+  for (const missing of ["es2022", "dispose", "asyncDispose", "isError"])
     run(process.execPath, "isolated-contracts.mjs", missing);
   run(process.execPath, "native/application.mjs");
   run(

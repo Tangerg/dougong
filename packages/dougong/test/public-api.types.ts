@@ -22,7 +22,6 @@ expectTypeOf<core.ConfigurationValidationError["code"]>().toEqualTypeOf<"CONFIGU
 expectTypeOf<ConstructorParameters<typeof core.RecordedFailure>>().toEqualTypeOf<
   [error: unknown]
 >();
-expectTypeOf<typeof core.isError>().toEqualTypeOf<(value: unknown) => value is Error>();
 expectTypeOf(new SerialQueue().run<Promise<number>>(() => Promise.resolve(42))).toEqualTypeOf<
   Promise<number>
 >();

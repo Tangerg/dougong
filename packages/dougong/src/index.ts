@@ -78,7 +78,6 @@ export type { Logger } from "./observation/logger.js";
 export {
   DougongError,
   ConfigurationValidationError,
-  isError,
   isCancellationReason,
   isRestoredCancellation,
   type ErrorDetails,

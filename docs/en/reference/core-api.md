@@ -14,7 +14,7 @@ Import the contracts from the subpath indicated in the table. All other rows use
 | Execution | `createHost`, `Host`, `HostOptions`, `HostLogRecord`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable` |
 | Events and contributions | `Contribution`, `ContributionEntry`, `ContributionLease`, `ContributionView`, `retainContributions`, `RetainedContributions`, `RetainedContribution`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 ## Contracts
 
@@ -149,7 +149,7 @@ Every linked signal receives the reason before the first listener runs. A listen
 
 `signal.aborted` and `signal.reason` reflect the same request. `signal.throwIfAborted()` throws that reason. `signal.onAbort(listener)` returns a `Disposable` and calls the listener synchronously once with the reason. Late registration runs immediately and propagates exceptions to the caller. During dispatch, one failing listener cannot block others or interrupt cleanup. Its failure surfaces as a separate rejected Promise. Listeners must finish synchronously. See [native I/O](../guide/lifetime.md#native-io).
 
-[Error codes](./errors.md) covers `DougongError` and its codes. `ErrorDetails` reports the outcome, phase and stateRevision, plus optional installations, contracts, dependency path and impact. `isError(value)` recognizes native Errors, including those from other realms.
+[Error codes](./errors.md) covers `DougongError` and its codes. `ErrorDetails` reports the outcome, phase and stateRevision, plus optional installations, contracts, dependency path and impact. Use the standard `Error.isError(value)` to recognize native errors, including those from other realms. With TypeScript 5.9, add `ESNext.Error` to `lib` if you call that method directly.
 
 `isCancellationReason(signal, error)` tests whether that signal cancelled the error, following [Cancellation reasons](../guide/lifetime.md#cancellation). `isRestoredCancellation(signal, error)` tests whether a transaction cancelled by that signal restored its previous state; see [Execution and results](../guide/transactions.md#execution).
 

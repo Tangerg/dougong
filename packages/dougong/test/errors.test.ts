@@ -47,18 +47,21 @@ describe("structured errors", () => {
   });
   it("retains the identity and diagnostic fields of native errors from another realm", () => {
     const reason: unknown = runInNewContext(
-      'new RangeError("outside range", { cause: new Error("outside cause") })',
+      'Object.assign(new RangeError("outside range", { cause: new Error("outside cause") }), { [Symbol.toStringTag]: "custom" })',
     );
-    expect(core.isError(reason)).toBe(true);
     expect(new core.RecordedFailure(reason).snapshot).toMatchObject({
       name: "RangeError",
       message: "outside range",
       cause: { name: "Error", message: "outside cause" },
     });
-    expect(core.isError({ [Symbol.toStringTag]: "Error" })).toBe(false);
     const opaque = Proxy.revocable({}, {});
     opaque.revoke();
-    expect(core.isError(opaque.proxy)).toBe(false);
+    for (const value of [
+      { [Symbol.toStringTag]: "Error" },
+      Object.create(Error.prototype),
+      opaque.proxy,
+    ])
+      expect(core.RecordedFailure.capture(value).name).toBe("NonError");
   });
 
   it("records suppression only from a complete error and suppressed pair", () => {

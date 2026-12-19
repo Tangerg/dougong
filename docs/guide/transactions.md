@@ -36,7 +36,7 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 
 候选失败时，Engine 清理候选，并用已验证的配置重建旧声明。重建产生新的 Instance，不会复活已释放的对象。原子性只针对框架发布的状态，插件已经发出的网络请求或文件写入不会回滚。
 
-`apply(plan, signal?)` 与 `start(signal?)` 可以取消。排队时取消，Plan 仍可再次使用。执行开始后，取消送达正在准备的 Lifetime，Engine 按失败流程清理并恢复，结果是 `restored` 或 `quarantined`，原取消原因保留在 `cause` 中。发布开始后的取消不会改写结果。用 `isRestoredCancellation(signal, error)` 识别已恢复的取消，用 `isCancellationReason(signal, error)` 识别执行前的取消。
+`apply(plan, signal?)` 与 `start(signal?)` 可以取消。排队时取消，Plan 仍可再次使用。执行开始后，取消送达正在准备的 Lifetime，Engine 按失败流程清理并恢复，结果是 `restored` 或 `quarantined`。因取消而恢复时，`cause` 保留原取消原因。如果 setup 在恢复前还独立失败，`cause` 会报告该失败，事务按失败处理。发布开始后的取消不会改写结果。用 `isRestoredCancellation(signal, error)` 识别已恢复的取消，用 `isCancellationReason(signal, error)` 识别执行前的取消。
 
 某个 setup 失败或调用方取消时，Engine 先封闭当前准备层的工作入口，并将同一取消原因传给这一层仍在准备的 Lifetime、子作用域和关联任务，再触发它们的取消回调。先前各层已准备好的提供者仍可供消费者清理时使用。
 

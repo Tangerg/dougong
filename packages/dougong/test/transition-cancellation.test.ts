@@ -35,6 +35,8 @@ it("classifies only a restored transition caused by this caller's cancellation",
 
   for (const failure of [
     reason,
+    Object.create(DougongError.prototype, Object.getOwnPropertyDescriptors(restored)),
+    new Proxy(restored, {}),
     { code: "TRANSITION_FAILED", cause: reason, details: { outcome: "restored" } },
     new DougongError("HOST_QUARANTINED", "cleanup failed", {
       cause: reason,

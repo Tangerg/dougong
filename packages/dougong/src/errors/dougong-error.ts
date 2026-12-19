@@ -4,6 +4,9 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
 import { assertTrimmedText } from "../primitives/text.js";
 
+if (typeof Error.isError !== "function")
+  throw new Error("Unsupported JavaScript runtime: Error.isError is required");
+
 const configurationInvalidCode = "CONFIGURATION_INVALID";
 export const contributionUnavailableCode = "CONTRIBUTION_UNAVAILABLE";
 export const hostQuarantinedCode = "HOST_QUARANTINED";
@@ -114,20 +117,6 @@ export function quarantinedHost(revision: number) {
   });
 }
 
-export function isError(value: unknown): value is Error {
-  if (value === null || typeof value !== "object") return false;
-  // An Error from another realm carries the native brand without this realm's prototype.
-  if ("isError" in Error && typeof Error.isError === "function") return Error.isError(value);
-  try {
-    return (
-      value instanceof Error ||
-      (!(Symbol.toStringTag in value) && Object.prototype.toString.call(value) === "[object Error]")
-    );
-  } catch {
-    return false;
-  }
-}
-
 // Only an own data property records the cause supplied when the Error was created.
 function ownCause(error: Error): unknown {
   return Object.getOwnPropertyDescriptor(error, "cause")?.value;
@@ -138,7 +127,9 @@ export function isCancellationReason(signal: CancellationSignal, error: unknown)
   const reason: unknown = signal.reason;
   if (Object.is(error, reason)) return true;
   try {
-    return isError(error) && Object.is(ownCause(error), reason) && error.name === "AbortError";
+    return (
+      Error.isError(error) && Object.is(ownCause(error), reason) && error.name === "AbortError"
+    );
   } catch {
     // An unreadable rejection still belongs to the failing operation.
     return false;
@@ -151,6 +142,7 @@ export function isRestoredCancellation(signal: CancellationSignal, error: unknow
   if (!signal.aborted) return false;
   try {
     return (
+      Error.isError(error) &&
       error instanceof DougongError &&
       error.code === transitionFailedCode &&
       error.details.outcome === "restored" &&

@@ -22,7 +22,9 @@ npm install dougong
 
 五个入口都支持 `lib: ["ES2024", "ESNext.Disposable"]`、`types: []`、`skipLibCheck: false`，执行时无需 DOM 或 Node 全局对象。Dougong 提供取消信号，应用按需接入[原生 I/O](./lifetime.md#native-io)、[期限调度](./transactions.md#execution)和[日志](../reference/core-api.md#errors)。
 
-除 `dougong/contracts` 外，导入前运行环境必须提供 `Promise.withResolvers`、`Symbol.dispose` 和 `Symbol.asyncDispose`。部分目标浏览器缺少内建释放符号，应用需在加载任何执行包前统一提供这些标准 API。缺少任一能力时导入失败。释放资源时直接用标准键，例如 `await host[Symbol.asyncDispose]()`。
+除 `dougong/contracts` 外，所有入口都需要 `Promise.withResolvers`、`Symbol.dispose` 和 `Symbol.asyncDispose`。Core、`dougong/advanced` 和 Platform 还需要原生 `Error.isError`，用于区分真实错误与普通对象。Reactive 可以独立运行。
+
+浏览器编译目标只规定生成代码的语法。请在导入前确认运行环境具备所需的标准 API，缺少任一项时对应入口会拒绝加载。释放资源时直接使用标准键，例如 `await host[Symbol.asyncDispose]()`。
 
 在仓库根目录运行示例。
 

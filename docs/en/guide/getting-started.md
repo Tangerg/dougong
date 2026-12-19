@@ -22,7 +22,9 @@ The packages ship as ESM and support Bundler and NodeNext module resolution. The
 
 All five entry points work with `lib: ["ES2024", "ESNext.Disposable"]`, `types: []` and `skipLibCheck: false`. Execution needs neither DOM nor Node globals. Dougong owns cancellation. Applications connect [native I/O](./lifetime.md#native-io), [deadlines](./transactions.md#execution) and [logging](../reference/core-api.md#errors) when needed.
 
-All entry points except `dougong/contracts` require `Promise.withResolvers`, `Symbol.dispose` and `Symbol.asyncDispose` at import time. Some target browsers lack built-in disposal symbols. In those environments the application must provide the standard APIs before loading any execution package. Imports fail if any capability is missing. Dispose with the standard keys, for example `await host[Symbol.asyncDispose]()`.
+All entry points except `dougong/contracts` require `Promise.withResolvers`, `Symbol.dispose` and `Symbol.asyncDispose`. Core, `dougong/advanced` and Platform also require native `Error.isError` to distinguish real errors from plain objects. Reactive runs independently.
+
+Browser build targets specify the syntax of the generated code. Check that the runtime provides the required standard APIs before importing a package. An entry point fails to load if a required API is missing. Dispose with the standard keys, for example `await host[Symbol.asyncDispose]()`.
 
 Run the examples from the repository root.
 

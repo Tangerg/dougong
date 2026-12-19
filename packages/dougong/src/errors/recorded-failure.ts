@@ -1,6 +1,6 @@
 import { DiagnosticData } from "./diagnostic-data.js";
 import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
-import { isError, projectDetails, type ErrorDetails } from "./dougong-error.js";
+import { projectDetails, type ErrorDetails } from "./dougong-error.js";
 
 export type ErrorSnapshot = {
   readonly name: string;
@@ -61,7 +61,7 @@ class FailureCapture {
         value = recorded;
         detached = true;
       }
-      if (!detached && !isError(value)) {
+      if (!detached && !Error.isError(value)) {
         const primitive =
           value === null || (typeof value !== "object" && typeof value !== "function");
         return Object.freeze({

@@ -1,5 +1,4 @@
 import {
-  isError,
   RecordedFailure,
   type ErrorSnapshot,
   type Installation,
@@ -91,7 +90,7 @@ export class Selection<Reference> {
 
   // Only the selections still awaiting a change share the failure of this attempt.
   static recordFailure<Reference>(pending: readonly Selection<Reference>[], error: unknown) {
-    const failure = isError(error)
+    const failure = Error.isError(error)
       ? error
       : new PlatformError(activationFailedCode, "Activation failed with a non-Error value", {
           cause: error,

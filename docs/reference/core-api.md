@@ -14,7 +14,7 @@
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `HostLogRecord`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionEntry`, `ContributionLease`, `ContributionView`, `retainContributions`, `RetainedContributions`, `RetainedContribution`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isError`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 ## 契约
 
@@ -149,7 +149,7 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 `signal.aborted` 和 `signal.reason` 来自同一次取消。`signal.throwIfAborted()` 抛出原始原因。`signal.onAbort(listener)` 返回 `Disposable`，同步传递一次原因。已取消时注册会立即调用，异常直接传给注册方。分发期间，单个监听器抛错不会阻断其他监听器或清理流程，异常由独立的拒绝态 Promise 报告。监听器必须同步完成。参见[原生 I/O](../guide/lifetime.md#native-io)。
 
-`DougongError` 与错误码见[错误码](./errors.md)。`ErrorDetails` 给出 outcome、phase、stateRevision，以及可选的安装、契约、依赖路径和影响范围。`isError(value)` 识别包括其他 Realm 在内的原生 Error。
+`DougongError` 与错误码见[错误码](./errors.md)。`ErrorDetails` 给出 outcome、phase、stateRevision，以及可选的安装、契约、依赖路径和影响范围。使用标准 `Error.isError(value)` 识别原生错误，包括其他 Realm 中的错误。需要在应用源码中直接调用时，TypeScript 5.9 可在 `lib` 中加入 `ESNext.Error`。
 
 `isCancellationReason(signal, error)` 判断错误是否由该信号取消，规则见[取消原因](../guide/lifetime.md#cancellation)。`isRestoredCancellation(signal, error)` 判断该信号取消的事务是否已恢复旧状态，见[执行和结果](../guide/transactions.md#execution)。
 
