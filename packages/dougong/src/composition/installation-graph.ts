@@ -55,7 +55,7 @@ interface InstallationNode {
   readonly position: number;
   dependencies: readonly DependencyBinding[];
   depth: number;
-  dependents: Set<InstallationRecord> | undefined;
+  dependents: Set<InstallationNode> | undefined;
 }
 
 type Nodes = ReadonlyMap<InstallationRecord, InstallationNode>;
@@ -130,10 +130,11 @@ export class InstallationGraph {
   }
 
   constructor(sources: Sources) {
-    const providers = collectProviders(sources);
+    const providers = new Map<string, InstallationRecord>();
     const nodes = new Map<InstallationRecord, InstallationNode>();
     const byId = new Map<string, InstallationRecord>();
-    for (const record of sources.keys()) {
+    for (const [record, { plugin }] of sources) {
+      registerServices(record, plugin.contracts, providers);
       byId.set(record.id, record);
       nodes.set(record, {
         record,
@@ -144,8 +145,8 @@ export class InstallationGraph {
       });
       if (record.group) this.#groupsWithMembers.add(record.group);
     }
-    bindRequirements(sources, providers, nodes);
-    assignDepths(nodes);
+    const consumers = bindRequirements(sources, providers, nodes);
+    assignDepths(consumers, nodes);
     this.#nodes = nodes;
     this.byId = byId;
     this.layers = Object.freeze(groupLayers(nodes.values()).map((layer) => Object.freeze(layer)));
@@ -188,22 +189,24 @@ export class InstallationGraph {
   }
 
   get bindings(): ReadonlyArray<BindingReport> {
-    return (this.#bindingReport ??= Object.freeze(
-      this.order.flatMap((installation) =>
-        this.dependenciesFor(installation).flatMap((binding): BindingReport[] => {
-          if ("point" in binding) return [];
-          return [
-            Object.freeze({
-              installation: installation.id,
-              contract: binding.contract,
-              ...(binding.optional
-                ? { optional: true as const, provider: binding.provider?.id }
-                : { optional: false as const, provider: binding.provider.id }),
-            }),
-          ];
-        }),
-      ),
-    ));
+    if (this.#bindingReport) return this.#bindingReport;
+    const report: BindingReport[] = [];
+    for (const record of this.order) {
+      for (const binding of this.dependenciesFor(record)) {
+        if ("point" in binding) continue;
+        const installation = record.id;
+        const { contract, provider, optional } = binding;
+        report.push(
+          Object.freeze(
+            optional
+              ? { installation, contract, optional: true, provider: provider?.id }
+              : { installation, contract, optional: false, provider: provider.id },
+          ),
+        );
+      }
+    }
+    this.#bindingReport = Object.freeze(report);
+    return this.#bindingReport;
   }
 
   // Use both graphs because replacing a Service affects both its old consumers and its new consumers.
@@ -220,33 +223,34 @@ export class InstallationGraph {
 
   #includeDependents(affected: Set<InstallationRecord>) {
     for (const record of affected) {
-      for (const dependent of this.#nodes.get(record)?.dependents ?? []) affected.add(dependent);
+      for (const dependent of this.#nodes.get(record)?.dependents ?? [])
+        affected.add(dependent.record);
     }
   }
 }
 
-function collectProviders(sources: Sources) {
-  const providers = new Map<string, InstallationRecord>();
-  for (const [installation, { plugin }] of sources) {
-    for (const { id } of plugin.contracts.provides) {
-      const previous = providers.get(id);
-      if (previous) {
-        throw new DougongError(
-          "SERVICE_CONFLICT",
-          `Service '${id}' is provided by both '${previous.id}' and '${installation.id}'`,
-          {
-            details: {
-              outcome: "rejected",
-              contract: id,
-              affectedInstallations: [previous.id, installation.id],
-            },
+function registerServices(
+  installation: InstallationRecord,
+  { provides }: PluginContractDescriptor,
+  providers: Map<string, InstallationRecord>,
+) {
+  for (const { id } of provides) {
+    const previous = providers.get(id);
+    if (previous) {
+      throw new DougongError(
+        "SERVICE_CONFLICT",
+        `Service '${id}' is provided by both '${previous.id}' and '${installation.id}'`,
+        {
+          details: {
+            outcome: "rejected",
+            contract: id,
+            affectedInstallations: [previous.id, installation.id],
           },
-        );
-      }
-      providers.set(id, installation);
+        },
+      );
     }
+    providers.set(id, installation);
   }
-  return providers;
 }
 
 function bindRequirements(
@@ -254,15 +258,18 @@ function bindRequirements(
   providers: ReadonlyMap<string, InstallationRecord>,
   nodes: Nodes,
 ) {
+  const consumers: InstallationNode[] = [];
   for (const [installation, { plugin }] of sources) {
     const { requires } = plugin.contracts;
     if (!requires.length) continue;
-    nodes.get(installation)!.dependencies = requires.map((requirement): DependencyBinding => {
+    const node = nodes.get(installation)!;
+    consumers.push(node);
+    node.dependencies = requires.map((requirement): DependencyBinding => {
       const { alias, id: contract } = requirement;
       if (requirement.kind === "extensionPoint") return { alias, point: contract };
 
       const provider = providers.get(contract);
-      if (provider) (nodes.get(provider)!.dependents ??= new Set()).add(installation);
+      if (provider) (nodes.get(provider)!.dependents ??= new Set()).add(node);
       if (requirement.optional) return { alias, contract, optional: true, provider };
       if (!provider) {
         throw new DougongError(
@@ -274,25 +281,26 @@ function bindRequirements(
       return { alias, contract, optional: false, provider };
     });
   }
+  return consumers;
 }
 
-function assignDepths(nodes: Nodes) {
-  function* providersOf(record: InstallationRecord) {
-    for (const binding of nodes.get(record)!.dependencies) {
-      if ("provider" in binding && binding.provider) yield binding.provider;
+function assignDepths(consumers: readonly InstallationNode[], nodes: Nodes) {
+  function* providersOf(node: InstallationNode) {
+    for (const binding of node.dependencies) {
+      if ("provider" in binding && binding.provider) yield nodes.get(binding.provider)!;
     }
   }
 
-  walkDependencies(nodes.keys(), providersOf, {
-    leave(record) {
-      let depth = 0;
-      for (const provider of providersOf(record))
-        depth = Math.max(depth, nodes.get(provider)!.depth + 1);
-      nodes.get(record)!.depth = depth;
+  walkDependencies(consumers, providersOf, {
+    leave(node) {
+      // Each provider reaches its final depth before any of its consumers leaves.
+      if (!node.dependents) return;
+      for (const dependent of node.dependents)
+        dependent.depth = Math.max(dependent.depth, node.depth + 1);
     },
-    cycle(records) {
+    cycle(pathNodes) {
       // Bindings walk consumer to provider. Diagnostics trace provider to consumer.
-      const path = records.map((record) => record.id).reverse();
+      const path = pathNodes.map(({ record }) => record.id).reverse();
       throw new DougongError(
         "SERVICE_CYCLE",
         `Installation dependency cycle: ${path.join(" -> ")}`,

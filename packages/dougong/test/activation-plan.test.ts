@@ -139,6 +139,39 @@ it("validates only edited declarations in change order without reordering peers"
   ]);
 });
 
+it("waits for the deepest provider when a shallower dependency is visited last", async () => {
+  await using host = createHost();
+  await host.start();
+  const forwarded = service<number>("plan/forwarded");
+  const peer = service<number>("plan/peer");
+  const seen: Array<number | undefined> = [];
+  const change = host.change();
+  stagePlugin(change, {
+    name: "consumer",
+    requires: { forwarded, peer: optional(peer) },
+    setup({ dependencies }) {
+      seen.push(dependencies.forwarded, dependencies.peer);
+    },
+  });
+  change.install("source", { plugin: provider(7) });
+  stagePlugin(change, { name: "peer", provides: { peer }, setup: () => ({ peer: 5 }) });
+  stagePlugin(change, {
+    name: "middle",
+    requires: { value },
+    provides: { forwarded },
+    setup: ({ dependencies }) => ({ forwarded: dependencies.value }),
+  });
+  const plan = await host.plan(change);
+  expect(plan.report.candidates.installations.map(({ id }) => id)).toEqual([
+    "source",
+    "peer",
+    "middle",
+    "consumer",
+  ]);
+  await host.apply(plan);
+  expect(seen).toEqual([7, 5]);
+});
+
 it("skips untouched layers and orders affected peers by their own graph", async () => {
   const forwarded = service<number>("plan/forwarded");
   const starts: string[] = [];
