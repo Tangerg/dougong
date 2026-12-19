@@ -9,7 +9,7 @@ const sourceRoot = fileURLToPath(new URL("./", import.meta.url));
 const aliases = Object.entries(typeScriptConfiguration.compilerOptions.paths).map(
   ([specifier, [target]]) => ({
     find: new RegExp(`^${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
-    replacement: resolve(sourceRoot, typeScriptConfiguration.compilerOptions.baseUrl, target!),
+    replacement: resolve(sourceRoot, target!),
   }),
 );
 

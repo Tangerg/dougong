@@ -16,7 +16,9 @@ npm install dougong
 
 只声明契约的模块从 `dougong/contracts` 导入，TypeScript 使用 `lib: ["ES2022"]`、`types: []` 即可。该入口不初始化执行系统。
 
-运行插件需要支持 `Promise.withResolvers` 的环境。支持 Node.js `^24.22.0 || >=26.10.0`、Chrome ≥ 119、Edge ≥ 119、Firefox ≥ 124、Safari ≥ 17.4。发行物使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。
+运行插件需要 `Promise.withResolvers`。发行包使用 ESM，类型支持 Bundler 与 NodeNext 模块解析。[支持的运行环境](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md)如下。
+
+<!--@include: ../../engineering/runtimes.md-->
 
 五个入口都支持 `lib: ["ES2024", "ESNext.Disposable"]`、`types: []`、`skipLibCheck: false`，执行时无需 DOM 或 Node 全局对象。Dougong 提供取消信号，应用按需接入[原生 I/O](./lifetime.md#native-io)、[期限调度](./transactions.md#execution)和[日志](../reference/core-api.md#errors)。
 

@@ -16,7 +16,9 @@ Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive`
 
 A module that only declares contracts can import `dougong/contracts` with `lib: ["ES2022"]` and `types: []`. This entry loads no execution runtime.
 
-Plugin execution requires `Promise.withResolvers`. Supported runtimes include Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124 and Safari ≥ 17.4. The distribution uses ESM and supports Bundler and NodeNext module resolution.
+Plugin execution requires `Promise.withResolvers`. The packages ship as ESM and support Bundler and NodeNext module resolution. These are the [supported runtimes](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md).
+
+<!--@include: ../../../engineering/runtimes.md-->
 
 All five entry points work with `lib: ["ES2024", "ESNext.Disposable"]`, `types: []` and `skipLibCheck: false`. Execution needs neither DOM nor Node globals. Dougong owns cancellation. Applications connect [native I/O](./lifetime.md#native-io), [deadlines](./transactions.md#execution) and [logging](../reference/core-api.md#errors) when needed.
 

@@ -37,6 +37,4 @@ Import `service`, `optional`, `extensionPoint`, `event` and their contract types
 
 `dougong/advanced` exports snapshot publishing, serial queues and record normalization for adapters. Optional delivery and reactivity live in `@dougongjs/platform` and `@dougongjs/reactive`.
 
-ESM; Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4.
-
 [API documentation](https://tangerg.github.io/dougong/en/reference/core-api) · [Architecture](https://tangerg.github.io/dougong/en/reference/architecture)

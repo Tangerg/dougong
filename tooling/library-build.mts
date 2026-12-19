@@ -1,13 +1,10 @@
 import { defineConfig } from "vite";
 import generateDeclarations from "unplugin-dts/vite";
-import workspace from "../package.json" with { type: "json" };
-import { sourceEntrypoints } from "./packages.mjs";
+import { sourceEntrypoints, supportedBrowsers } from "./packages.mjs";
 
-// The workspace browserslist is the browser baseline; "Chrome >= 119" becomes "chrome119".
-const browserTargets = workspace.browserslist.map((query) => {
-  const [browser, version] = query.split(" >= ");
-  return browser!.toLowerCase() + version;
-});
+const browserTargets = supportedBrowsers().map(
+  ({ browser, minimum }) => browser.toLowerCase() + minimum,
+);
 
 export function libraryBuild(manifest: {
   readonly name: string;

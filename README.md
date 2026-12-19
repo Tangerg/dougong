@@ -29,7 +29,7 @@ pnpm docs:dev
 
 五个公开入口都可在纯 ES2024 环境运行。类型检查使用 `ES2024` 和 `ESNext.Disposable`，无需 DOM 或 Node 类型。取消由库提供，原生 I/O、计时与日志由应用接入。
 
-支持的运行与开发环境包括 Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4。使用仓库固定的 pnpm。发行包为 ESM。
+请使用[支持的 Node.js 版本](./engineering/runtimes.md)和仓库固定的 pnpm。发行包采用 ESM，同一份清单列出了浏览器最低版本。
 
 [文档](https://tangerg.github.io/dougong/) · [架构](./docs/reference/architecture.md) · [示例](./docs/examples.md) · [协作约束](./AGENTS.md) · [工程架构地图](./engineering/architecture-map.md)
 

@@ -20,6 +20,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      versions: ${{ steps.baseline.outputs.versions }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.0
@@ -28,14 +30,24 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - id: baseline
+        run: |
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
+          import { minVersion } from "semver";
+          import workspace from "./package.json" with { type: "json" };
+          const versions = workspace.engines.node.split("||").map(range => minVersion(range).version);
+          console.log("versions=" + JSON.stringify(versions));
+          JS
       - run: pnpm check
 
   # Retention tests depend on the garbage collection of the oldest supported release of each line.
   test:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.versions != '' }}
     strategy:
       fail-fast: false
       matrix:
-        node: ["24.22.0", "26.10.0"]
+        node: ${{ fromJSON(needs.check.outputs.versions) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

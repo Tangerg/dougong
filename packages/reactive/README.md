@@ -26,6 +26,4 @@ Keep `computed` pure. Establish subscriptions, bridges and observations outside 
 
 Callbacks passed to `batch`, `computed`, `subscribe` and `observe` must complete synchronously; types and runtime checks both reject asynchronous results. Use `generation.spawn` for asynchronous observer work.
 
-ESM; Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4.
-
-[Guide](https://tangerg.github.io/dougong/en/guide/reactive)
+[Guide](https://tangerg.github.io/dougong/en/guide/reactive) · [ESM runtime requirements](https://tangerg.github.io/dougong/en/guide/getting-started#runtime-requirements)

@@ -27,7 +27,7 @@ pnpm examples
 pnpm docs:dev
 ```
 
-Runtime and development: Node.js `^24.22.0 || >=26.10.0`, Chrome ≥ 119, Edge ≥ 119, Firefox ≥ 124, Safari ≥ 17.4. Use the pinned pnpm version. Published packages are ESM.
+Use a [supported Node.js version](./engineering/runtimes.md) and the pinned pnpm version. Packages ship as ESM. The same list gives the minimum browser versions.
 
 [Documentation](https://tangerg.github.io/dougong/en/) · [Architecture](./docs/en/reference/architecture.md) · [Examples](./docs/en/examples.md) · [Contributing rules](./AGENTS.md) · [Engineering map](./engineering/architecture-map.md)
 
