@@ -66,6 +66,62 @@ it("keeps bindings across configuration and implementation changes while restart
   expect(seen).toEqual([1, 2, 3]);
 });
 
+it("keeps the exact unaffected bindings across membership and layer changes", async () => {
+  await using host = createHost();
+  const other = service<number>("plan/optional");
+  const initial = host.change();
+  initial.install("writer", { plugin: provider(1) });
+  stagePlugin(initial, { name: "reader", requires: { value }, setup() {} });
+  const seen: Array<number | undefined> = [];
+  stagePlugin(initial, {
+    name: "optional",
+    requires: { other: optional(other) },
+    setup({ dependencies }) {
+      seen.push(dependencies.other);
+    },
+  });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  const before = host.diagnostics.get().bindings;
+  const unrelated = host.change();
+  stagePlugin(unrelated, { name: "unrelated", setup() {} });
+  const plan = await host.plan(unrelated);
+  expect(plan.report.bindings.after).toBe(before);
+  await host.apply(plan);
+  expect(host.diagnostics.get().bindings).toBe(before);
+
+  const provide = host.change();
+  stagePlugin(provide, {
+    name: "forwarder",
+    requires: { value },
+    provides: { other },
+    setup: ({ dependencies }) => ({ other: dependencies.value + 1 }),
+  });
+  const replacement = await host.plan(provide);
+  const { after } = replacement.report.bindings;
+  expect(after.map((row) => row.installation)).toEqual(["reader", "forwarder", "optional"]);
+  expect(after[0]).toBe(before[1]);
+  expect(after[2]).not.toBe(before[0]);
+  expect(after[2]?.provider).toBe("forwarder");
+  expect(before[0]?.provider).toBeUndefined();
+  await host.apply(replacement);
+  expect(host.diagnostics.get().bindings).toBe(after);
+  expect(seen).toEqual([undefined, 2]);
+
+  const reorder = host.change();
+  reorder.replace(host.installation("reader")!, {
+    plugin: definePlugin({ name: "reader", requires: { other, value }, setup() {} }),
+  });
+  const reordered = await host.plan(reorder);
+  const rows = reordered.report.bindings.after;
+  expect(rows.map((row) => row.contract)).toEqual([value.id, other.id, value.id, other.id]);
+  expect(rows[0]).toBe(after[1]);
+  expect(rows[2]).toBe(after[0]);
+  expect(rows[3]).toBe(after[2]);
+  await host.apply(reordered);
+  expect(host.diagnostics.get().bindings).toBe(rows);
+});
+
 it("uses the new alias without rebinding until a Service changes to an ExtensionPoint", async () => {
   await using host = createHost();
   const initial = host.change();

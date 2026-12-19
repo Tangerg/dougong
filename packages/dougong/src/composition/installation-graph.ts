@@ -42,9 +42,14 @@ export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>
 interface InstallationNode {
   readonly record: InstallationRecord;
   readonly position: number;
-  readonly serviceRequirements: CapturedPlugin["serviceRequirements"];
+  bindings: readonly BindingReport[];
   depth: number;
   dependents: Set<InstallationNode> | undefined;
+}
+
+interface Consumer {
+  readonly node: InstallationNode;
+  readonly requirements: CapturedPlugin["serviceRequirements"];
 }
 
 type Nodes = ReadonlyMap<InstallationRecord, InstallationNode>;
@@ -99,7 +104,7 @@ export class InstallationGraph {
   readonly layers: InstallationLayers;
   readonly #providers: ReadonlyMap<string, InstallationNode>;
   readonly #nodes: Nodes;
-  #bindingReport: ReadonlyArray<BindingReport> | undefined;
+  readonly bindings: readonly BindingReport[];
 
   static rebind(current: InstallationSet, edits: Edits) {
     for (const [record, edit] of edits) {
@@ -114,20 +119,21 @@ export class InstallationGraph {
     const providers = new Map<string, InstallationNode>();
     const nodes = new Map<InstallationRecord, InstallationNode>();
     const byId = new Map<string, InstallationRecord>();
-    const consumers: InstallationNode[] = [];
+    const consumers: Consumer[] = [];
     const add = (record: InstallationRecord, { plugin }: PluginSource) => {
       byId.set(record.id, record);
       const node: InstallationNode = {
         record,
         position: nodes.size,
-        serviceRequirements: plugin.serviceRequirements,
+        bindings: noBindings,
         depth: 0,
         dependents: undefined,
       };
       registerServices(node, plugin.contracts, providers);
       nodes.set(record, node);
       if (record.group) this.#groupsWithMembers.add(record.group);
-      if (node.serviceRequirements.length) consumers.push(node);
+      if (plugin.serviceRequirements.length)
+        consumers.push({ node, requirements: plugin.serviceRequirements });
     };
     if (change) {
       const { current, edits } = change;
@@ -140,13 +146,15 @@ export class InstallationGraph {
         if (edit && !current.graph.has(record)) add(record, edit);
       }
     }
-    bindRequirements(consumers, providers);
-    assignDepths(consumers, providers);
+    const previous = change?.current.graph;
+    bindRequirements(consumers, providers, previous && previous.#nodes);
     this.#nodes = nodes;
     this.byId = byId;
-    this.layers = Object.freeze(groupLayers(nodes.values()).map((layer) => Object.freeze(layer)));
+    const layers = groupLayers(nodes.values());
+    this.layers = Object.freeze(layers.map((layer) => Object.freeze(recordsIn(layer))));
     this.order = Object.freeze(this.layers.flat());
     this.#providers = providers;
+    this.bindings = consumers.length ? orderedBindings(layers, previous?.bindings) : noBindings;
   }
 
   table<Value>() {
@@ -180,27 +188,7 @@ export class InstallationGraph {
       const node = this.#nodes.get(record);
       if (node) selected.push(node);
     }
-    return groupLayers(selected.sort((a, b) => a.position - b.position));
-  }
-
-  get bindings(): ReadonlyArray<BindingReport> {
-    if (this.#bindingReport) return this.#bindingReport;
-    const report: BindingReport[] = [];
-    for (const record of this.order) {
-      for (const { id: contract, optional } of this.#nodes.get(record)!.serviceRequirements) {
-        const installation = record.id;
-        const provider = this.providerOf(contract);
-        report.push(
-          Object.freeze(
-            optional
-              ? { installation, contract, optional: true, provider: provider?.id }
-              : { installation, contract, optional: false, provider: provider!.id },
-          ),
-        );
-      }
-    }
-    this.#bindingReport = Object.freeze(report);
-    return this.#bindingReport;
+    return groupLayers(selected.sort((a, b) => a.position - b.position)).map(recordsIn);
   }
 
   // Use both graphs because replacing a Service affects both its old consumers and its new consumers.
@@ -248,47 +236,78 @@ function registerServices(
   }
 }
 
+const noBindings: readonly BindingReport[] = Object.freeze([]);
+
 function bindRequirements(
-  consumers: readonly InstallationNode[],
+  consumers: readonly Consumer[],
   providers: ReadonlyMap<string, InstallationNode>,
+  previous: Nodes | undefined,
 ) {
-  for (const node of consumers) {
-    for (const { id: contract, optional } of node.serviceRequirements) {
+  const boundProviders: InstallationNode[] = [];
+  for (const { node, requirements } of consumers) {
+    const installation = node.record.id;
+    const before = previous?.get(node.record)?.bindings ?? noBindings;
+    let byContract: Map<string, BindingReport> | undefined;
+    node.bindings = requirements.map(({ id: contract, optional }, index) => {
       const provider = providers.get(contract);
-      if (provider) (provider.dependents ??= new Set()).add(node);
-      else if (!optional) {
-        const installation = node.record.id;
+      if (provider) {
+        if (!provider.dependents) {
+          provider.dependents = new Set();
+          boundProviders.push(provider);
+        }
+        provider.dependents.add(node);
+      } else if (!optional) {
         throw new DougongError(
           "SERVICE_MISSING",
           `Installation '${installation}' requires missing Service '${contract}'`,
           { details: { outcome: "rejected", installation, contract } },
         );
       }
-    }
+      // Most declarations keep their order. Index a consumer only when its Services move.
+      let prior = before[index];
+      if (before.length && prior?.contract !== contract) {
+        byContract ??= new Map(before.map((row) => [row.contract, row]));
+        prior = byContract.get(contract);
+      }
+      const id = provider?.record.id;
+      if (prior?.optional === optional && prior.provider === id) return prior;
+      return Object.freeze(
+        optional
+          ? { installation, contract, optional: true, provider: id }
+          : { installation, contract, optional: false, provider: id! },
+      );
+    });
   }
+  assignDepths(boundProviders);
 }
 
-function assignDepths(
-  consumers: readonly InstallationNode[],
-  providers: ReadonlyMap<string, InstallationNode>,
+function orderedBindings(
+  layers: readonly (readonly InstallationNode[])[],
+  before: readonly BindingReport[] = noBindings,
 ) {
-  function* providersOf(node: InstallationNode) {
-    for (const { id } of node.serviceRequirements) {
-      const provider = providers.get(id);
-      if (provider) yield provider;
+  let bindings: BindingReport[] | undefined;
+  let index = 0;
+  for (const layer of layers) {
+    for (const node of layer) {
+      for (const binding of node.bindings) {
+        if (binding !== before[index]) bindings ??= before.slice(0, index);
+        bindings?.push(binding);
+        index++;
+      }
     }
   }
+  if (!bindings && before.length === index) return before;
+  return Object.freeze(bindings ?? before.slice(0, index));
+}
 
-  walkDependencies(consumers, providersOf, {
+function assignDepths(providers: Iterable<InstallationNode>) {
+  const order: InstallationNode[] = [];
+  walkDependencies(providers, (node) => node.dependents ?? [], {
     leave(node) {
-      // Each provider reaches its final depth before any of its consumers leaves.
-      if (!node.dependents) return;
-      for (const dependent of node.dependents)
-        dependent.depth = Math.max(dependent.depth, node.depth + 1);
+      if (node.dependents) order.push(node);
     },
     cycle(pathNodes) {
-      // Bindings walk consumer to provider. Diagnostics trace provider to consumer.
-      const path = pathNodes.map(({ record }) => record.id).reverse();
+      const path = pathNodes.map(({ record }) => record.id);
       throw new DougongError(
         "SERVICE_CYCLE",
         `Installation dependency cycle: ${path.join(" -> ")}`,
@@ -298,6 +317,11 @@ function assignDepths(
       );
     },
   });
+  // Reverse postorder visits every provider before any of its consumers.
+  for (const node of order.reverse()) {
+    for (const dependent of node.dependents!)
+      dependent.depth = Math.max(dependent.depth, node.depth + 1);
+  }
 }
 
 // Preserve declaration order within each depth. A local change can skip whole layers.
@@ -305,5 +329,9 @@ function groupLayers(nodes: Iterable<InstallationNode>) {
   const layers = Map.groupBy(nodes, (node) => node.depth);
   return Array.from(layers)
     .sort(([left], [right]) => left - right)
-    .map(([, layer]) => layer.map((node) => node.record));
+    .map(([, layer]) => layer);
+}
+
+function recordsIn(layer: readonly InstallationNode[]) {
+  return layer.map((node) => node.record);
 }

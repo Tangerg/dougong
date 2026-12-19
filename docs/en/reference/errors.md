@@ -55,7 +55,7 @@ Failures reported while a Host is quarantined are appended to `host.diagnostics.
 | `REGISTRATION_UNAVAILABLE` | The Registration is no longer selected in this Platform. |
 | `SELECTION_SUPERSEDED` | Selection changed while awaiting work; old results cannot overwrite it. |
 | `SERVICE_CONFLICT` | The assembly contains conflicting providers for a Service. |
-| `SERVICE_CYCLE` | Required Service bindings form a cycle. |
+| `SERVICE_CYCLE` | Service bindings form a cycle, including optional requirements with a provider. `details.dependencyPath` follows one closed path from providers to consumers. Don't rely on a particular cycle or starting point. |
 | `SERVICE_MISSING` | A required Service provider is missing. |
 | `SERVICE_UNAVAILABLE` | No committed Service generation is available for borrowing. |
 | `SHUTDOWN_TIMEOUT` | Shutdown waiting timed out; underlying obligations may still exist. |

@@ -773,7 +773,7 @@ describe("Host execution", () => {
   });
 });
 
-it("excludes an acyclic consumer and its other provider from a cycle witness", async () => {
+it("reports only the cycle through a bound optional Service, excluding adjacent nodes", async () => {
   const left = service<number>("cycle/left");
   const right = service<number>("cycle/right");
   const ready = service<number>("cycle/ready");
@@ -783,7 +783,7 @@ it("excludes an acyclic consumer and its other provider from a cycle witness", a
   stagePlugin(change, { name: "ready", provides: { ready }, setup: () => ({ ready: 1 }) });
   stagePlugin(change, {
     name: "left",
-    requires: { right },
+    requires: { right: optional(right) },
     provides: { left },
     setup: () => ({ left: 1 }),
   });

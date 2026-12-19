@@ -101,12 +101,14 @@ Host 状态为 `stopped`、`starting`、`running`、`changing`、`stopping`、`q
 | 字段 | 内容 |
 | --- | --- |
 | `operations` | 每项 `PlanOperation`；安装类操作带前后 `DeclarationSnapshot`，`configure` 与 `replace` 分开表示 |
-| `bindings.before/after` | 绑定前后差异，每项是 `BindingReport` |
+| `bindings.before/after` | 变更前后各自完整且有序的 `BindingReport` 列表 |
 | `impact` | 每个受影响安装一项 `InstallationImpact`：`installed`、`updated`、`removed`，或带 `services` 的间接重启 `providerChanged` |
 | `candidates` | `action` 为 `prepare`（运行中，按依赖层列出）或 `declare`（停止态，按操作顺序列出），附安装 ID 与来源 |
 | `stopOrder` | 原有安装的停止顺序 |
 
 `DeclarationSnapshot.plugin` 是冻结的 `PluginContractDescriptor`（`name`、`requires`、`provides`），Host 快照使用同一份描述。`BindingReport` 中 `optional: false` 的 `provider` 必为字符串，只有可选依赖可能缺少提供者。
+
+列表按 setup 顺序排列，同一安装内按服务需求的声明顺序排列。同一安装的服务 ID、可选性和提供者都未变时，绑定行即使换了位置也保留对象身份。所有绑定及顺序都未变时，复用整个列表。提交后，`host.diagnostics.get().bindings` 与 Plan 的 `bindings.after` 是同一对象。
 
 `plan.revisionSignal` 在下一次提交时以 `PLAN_STALE` 中止，Host 隔离时以 `HOST_QUARANTINED` 中止，供依赖该基线的工作观察。只改变 Group 的 Plan 复用已提交的安装图，推进修订而不重启 Instance。
 

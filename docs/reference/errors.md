@@ -55,7 +55,7 @@ Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().er
 | `REGISTRATION_UNAVAILABLE` | Registration 已不再被此 Platform 选择。 |
 | `SELECTION_SUPERSEDED` | 等待期间用户选择已更新；旧结果不能覆盖它。 |
 | `SERVICE_CONFLICT` | 同一装配域存在重复 Service 提供者。 |
-| `SERVICE_CYCLE` | 必需 Service 绑定形成循环。 |
+| `SERVICE_CYCLE` | 服务绑定形成环。已有提供者的可选依赖也参与检查。`details.dependencyPath` 按提供者到消费者的方向给出一条闭合路径。请勿依赖特定的环或起点。 |
 | `SERVICE_MISSING` | 缺少必需 Service 的提供者。 |
 | `SERVICE_UNAVAILABLE` | 当前没有可借用的已提交 Service 代次。 |
 | `SHUTDOWN_TIMEOUT` | 退出等待超时，底层义务仍可继续存在。 |
