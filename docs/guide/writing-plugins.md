@@ -34,7 +34,9 @@ const editor = definePlugin({
 
 没有 schema 时，安装输入原样传给 `setup`，只声明一个配置类型，例如 `definePlugin<{ port: number }>(...)`。输入与输出不同（例如字符串转数字）时，必须由真实的 Standard Schema 完成转换：输入类型决定安装时的配置，输出类型决定 `setup` 的第二个参数。验证器失败时返回 `issues`，成功时返回 `{ value }`；结果格式不对时规划以 TypeError 拒绝。
 
-配置是数据：普通对象、稠密数组、字符串、有限数字、布尔值与 null。捕获只复制可枚举的自有字符串键，拒绝类实例（包括 Map、Date）、函数、symbol、循环和稀疏数组，并冻结结果。schema 只在规划时执行一次，启动、重启和回滚都使用已验证的输出；`setup` 拿到的是深只读视图。
+配置接受普通对象、稠密数组、字符串、有限数字、布尔值与 null。捕获时只读取对象自有的可枚举字符串字段，每个字段读取一次，省略值为 `undefined` 的字段，最后冻结结果。类实例（包括 Map、Date）、函数、symbol 值、循环引用、稀疏数组和数组中的 `undefined` 都会被拒绝。
+
+资源由 Lifetime 持有。捕获安装输入和 schema 输出时，若对象或数组带有 `Symbol.dispose` 或 `Symbol.asyncDispose` 键，就会被拒绝，不会读取或调用释放方法。schema 只在规划时执行一次，启动、重启和回滚都使用已验证的输出。`setup` 拿到的是深只读视图。
 
 ## 资源、事件与贡献
 

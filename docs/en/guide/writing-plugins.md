@@ -34,7 +34,9 @@ Pass the value returned by `definePlugin` to `change.install` or `change.replace
 
 Without a schema, installation input reaches `setup` unchanged; declare one configuration type, such as `definePlugin<{ port: number }>(...)`. When input and output differ, for example a string converted to a number, a real Standard Schema must perform the conversion: its input type is the installation configuration and its output type is setup's second argument. A validator returns `issues` on failure and `{ value }` on success; planning rejects a malformed result with a TypeError.
 
-Configuration is data: plain objects, dense arrays, strings, finite numbers, booleans and null. Capture copies only enumerable own string keys, rejects class instances (including Map and Date), functions, symbols, cycles and sparse arrays, and freezes the result. The schema runs once during planning; start, restart and rollback all use the validated output, and `setup` receives a deeply read-only view.
+Configuration accepts plain records, dense arrays, strings, finite numbers, booleans and null. Capture reads each own enumerable string field once, omits record fields whose value is `undefined` and freezes the result. Class instances (including Map and Date), functions, symbol values, cycles, sparse arrays and `undefined` array elements are invalid.
+
+Keep resources in a Lifetime. Both input capture and schema output capture reject records or arrays that expose a `Symbol.dispose` or `Symbol.asyncDispose` key, without reading or invoking the release method. The schema runs once during planning. Start, restart and rollback all use the validated output, and `setup` receives a deeply read-only view.
 
 ## Resources, events and contributions
 

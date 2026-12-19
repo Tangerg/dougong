@@ -2,7 +2,8 @@ import type { CancellationSignal } from "../primitives/cancellation.js";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { waitForResult } from "../primitives/wait-for-result.js";
 import { plainRecordEntries } from "../primitives/record.js";
-import { captureDataArray } from "../primitives/data-array.js";
+import { copyDenseArray } from "../primitives/data-array.js";
+import { asyncDisposeSymbol, disposeSymbol } from "../primitives/disposal-runtime.js";
 import { ConfigurationValidationError } from "../errors/dougong-error.js";
 
 export type ConfigurationValue =
@@ -20,53 +21,72 @@ export type ReadonlyConfiguration<Value> =
       ? { readonly [Key in keyof Value]: ReadonlyConfiguration<Value[Key]> }
       : Value;
 
-type ConfigurationContainer = ConfigurationValue[] | Record<string, ConfigurationValue>;
-interface CaptureFrame {
-  readonly target: ConfigurationContainer;
-  readonly fields: Iterator<readonly [string | number, unknown]>;
+type CaptureFrame = {
   readonly path: string;
-}
+  next: number;
+} & (
+  | { readonly target: unknown[]; readonly fields: undefined }
+  | { readonly target: Record<string, unknown>; readonly fields: [string, unknown][] }
+);
 
 // Trust only completed copies from this Core. A frozen application object can still contain getters.
 const capturedContainers = new WeakSet<object>();
 
+function isCapturedValue(value: unknown): value is ConfigurationValue {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value)) ||
+    (typeof value === "object" && capturedContainers.has(value))
+  );
+}
+
 export function captureConfiguration(input: unknown): ConfigurationValue | undefined {
-  if (input === undefined) return undefined;
-  const copies = new Map<object, ConfigurationContainer>();
+  if (input === undefined || isCapturedValue(input)) return input;
+  const copies = new Map<object, object>();
   const stack: CaptureFrame[] = [];
-  const capture = (value: unknown, path: string): ConfigurationValue => {
-    if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value !== "object")
+  const captureContainer = (value: unknown, path: string) => {
+    if (value === null || typeof value !== "object")
       throw new TypeError(`Unsupported configuration value at ${path}`);
-    if (capturedContainers.has(value)) return value as ConfigurationValue;
     const previous = copies.get(value);
     if (previous) {
       if (!capturedContainers.has(previous))
         throw new TypeError(`Circular configuration at ${path}`);
       return previous;
     }
+    if (disposeSymbol in value || asyncDisposeSymbol in value)
+      throw new TypeError(`Resource at ${path} cannot be used as configuration`);
+    // Snapshot all sibling getters before descending. The private array copy becomes the result.
     const frame: CaptureFrame = Array.isArray(value)
-      ? { target: [], fields: captureDataArray(value, path).entries(), path }
-      : { target: Object.create(null), fields: plainRecordEntries(value, path).values(), path };
+      ? { target: copyDenseArray(value, path), fields: undefined, path, next: 0 }
+      : { target: Object.create(null), fields: plainRecordEntries(value, path), path, next: 0 };
     copies.set(value, frame.target);
     stack.push(frame);
     return frame.target;
   };
-  const root = capture(input, "configuration");
+  const root = captureContainer(input, "configuration");
   while (stack.length) {
     const frame = stack[stack.length - 1]!;
-    const field = frame.fields.next();
-    if (field.done) {
+    const index = frame.next++;
+    if (index === (frame.fields ?? frame.target).length) {
       capturedContainers.add(Object.freeze(frame.target));
       stack.pop();
       continue;
     }
-    const [key, value] = field.value;
-    if (Array.isArray(frame.target)) frame.target.push(capture(value, `${frame.path}[${key}]`));
-    else if (value !== undefined) frame.target[key] = capture(value, `${frame.path}.${key}`);
+    if (frame.fields) {
+      const [key, value] = frame.fields[index]!;
+      if (value === undefined) continue;
+      frame.target[key] = isCapturedValue(value)
+        ? value
+        : captureContainer(value, `${frame.path}.${key}`);
+    } else {
+      const value = frame.target[index];
+      if (!isCapturedValue(value))
+        frame.target[index] = captureContainer(value, `${frame.path}[${index}]`);
+    }
   }
-  return root;
+  return root as ConfigurationValue;
 }
 
 export function captureConfigurationRecord(

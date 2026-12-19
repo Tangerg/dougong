@@ -1,5 +1,6 @@
 import {
   benchmarkBatchedWrites,
+  benchmarkConfiguration,
   benchmarkContributionUpdates,
   benchmarkConvergingBranches,
   benchmarkLifetimeDiagnostics,
@@ -29,6 +30,13 @@ console.log(
 );
 console.log(
   `  ${scale.groupPairs} empty Group create/remove pairs with diagnostics: ${scale.observedGroupMilliseconds.toFixed(2)} ms`,
+);
+
+const settings = 10000;
+const snapshots = 50;
+const capture = benchmarkConfiguration(settings, snapshots);
+console.log(
+  `${snapshots} configuration snapshots of ${settings} numbers: ${capture.toFixed(2)} ms`,
 );
 
 const scopes = 4000;

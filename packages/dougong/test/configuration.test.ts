@@ -192,6 +192,55 @@ describe("Plugin configuration validation", () => {
     expect(() => captureConfiguration(value)).toThrow(TypeError);
   });
 
+  it("rejects a live subscription instead of storing an empty configuration record", () => {
+    const host = createHost();
+    using subscription = host.diagnostics.subscribe(() => undefined);
+    const plugin = definePlugin<unknown>({ name: "resource", setup() {} });
+    expect(() =>
+      host.change().install("resource", { plugin, configuration: { inputs: [subscription] } }),
+    ).toThrow("Resource at configuration.inputs[0]");
+    expect(host.installation("resource")).toBeUndefined();
+  });
+
+  it("rejects a resource returned by a schema without reading its disposal method", async () => {
+    const read = vi.fn<() => AsyncDisposable[typeof Symbol.asyncDispose]>(() => async () => {});
+    const resource = Object.defineProperty(["connected"], Symbol.asyncDispose, { get: read });
+    await expect(configurationSeenBySetup({ value: { connections: resource } })).rejects.toThrow(
+      "Resource at configuration.connections",
+    );
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("captures array positions before reading nested records and preserves indexed error paths", () => {
+    const reads: string[] = [];
+    const input = [
+      {
+        get label() {
+          reads.push("label");
+          return "one";
+        },
+      },
+      "two",
+    ];
+    Object.defineProperty(input, 1, {
+      get() {
+        reads.push("second");
+        return "two";
+      },
+    });
+    const captured = captureConfiguration(input);
+    expect(reads).toEqual(["second", "label"]);
+    expect(captured).toEqual([{ label: "one" }, "two"]);
+    expect(() => captureConfiguration({ slots: [1, [false, Infinity]] })).toThrow(
+      "Unsupported configuration value at configuration.slots[1][1]",
+    );
+    const cycle: unknown[] = [];
+    cycle.push({ back: cycle });
+    expect(() => captureConfiguration(cycle)).toThrow(
+      "Circular configuration at configuration[0].back",
+    );
+  });
+
   it("copies records and dense arrays without retaining caller mutation", () => {
     const input = { values: [1, { enabled: true }], optional: undefined };
     const reversed = input.values.toReversed();

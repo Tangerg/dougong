@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { createHost, definePlugin, type AnyPlugin, type Host, type LifetimeContext } from "dougong";
+import {
+  captureConfiguration,
+  createHost,
+  definePlugin,
+  type AnyPlugin,
+  type Host,
+  type LifetimeContext,
+} from "dougong";
 import { event, extensionPoint, service } from "dougong/contracts";
 import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
 import { batch, computed, signal } from "@dougongjs/reactive";
@@ -116,6 +123,21 @@ export async function benchmarkScale(): Promise<ScaleBenchmark> {
     ...(await measureHost()),
     ...(await measureActivation()),
   });
+}
+
+export function benchmarkConfiguration(items: number, snapshots: number) {
+  const values = Array.from({ length: items }, (_, index) => index);
+  const started = performance.now();
+  for (let index = 0; index < snapshots; index++) {
+    values[0] = index;
+    const snapshot = captureConfiguration(values);
+    assert.ok(Array.isArray(snapshot));
+    assert.equal(snapshot.length, items);
+    assert.equal(snapshot[0], index);
+    assert.equal(snapshot.at(-1), items - 1);
+    assert.ok(Object.isFrozen(snapshot));
+  }
+  return performance.now() - started;
 }
 
 export async function benchmarkScopedListeners(scopeCount: number, shape: "siblings" | "chain") {
