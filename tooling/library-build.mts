@@ -1,5 +1,4 @@
 import { defineConfig } from "vite";
-import generateDeclarations from "unplugin-dts/vite";
 import { sourceEntrypoints, supportedBrowsers } from "./packages.mjs";
 
 const browserTargets = supportedBrowsers().map(
@@ -16,14 +15,6 @@ export function libraryBuild(manifest: {
   );
   const dependencies = Object.keys(manifest.dependencies ?? {});
   return defineConfig({
-    plugins: [
-      generateDeclarations({
-        tsconfigPath: "./tsconfig.json",
-        entryRoot: "src",
-        include: ["src"],
-        pathsToAliases: false,
-      }),
-    ],
     build: {
       target: browserTargets,
       lib: {

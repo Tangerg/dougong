@@ -17,7 +17,7 @@
     }
   },
   "scripts": {
-    "build": "vite build"
+    "build": "vite build && tsc"
   },
   "description": "Zero-dependency signal, computed, batch and observe primitives.",
   "license": "MIT",
