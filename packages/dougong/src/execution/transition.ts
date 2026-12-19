@@ -42,6 +42,12 @@ export class ExecutionTransition {
     this.signal.throwIfAborted();
   }
 
+  // Stop taking cancellation before publication can reenter the caller's controller.
+  finishPreparation() {
+    this.checkpoint();
+    this.close();
+  }
+
   // Reconstructing the old execution must not inherit the request that already cancelled its replacement.
   beginRestoration(schedule: ScheduleDeadline | undefined) {
     if (this.#cancellation.phase !== "request")
@@ -60,7 +66,6 @@ export class ExecutionTransition {
     this.#cancellation = { phase: "restoration", controller, disarm };
   }
 
-  // Commit closes cancellation before publishing callbacks can reenter the caller's controller.
   close() {
     const source = this.#cancellation;
     this.#cancellation = { phase: "closed" };

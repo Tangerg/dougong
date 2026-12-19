@@ -16,6 +16,42 @@ import { service } from "dougong/contracts";
 
 afterEach(() => vi.useRealTimers());
 
+it("makes quarantine visible to error accessors before delivering the recorded failure", async () => {
+  const host = createHost();
+  const reads: HostSnapshot[] = [];
+  const failure = Object.defineProperty(new Error(), "message", {
+    get() {
+      if (host.status === "quarantined") reads.push(host.diagnostics.get());
+      return "release failed";
+    },
+  });
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      lifetime.defer(() => {
+        throw failure;
+      });
+    },
+  });
+  await host.start();
+  const delivered: HostSnapshot[] = [];
+  using _subscription = host.diagnostics.subscribe(() => {
+    const snapshot = host.diagnostics.get();
+    if (snapshot.status === "quarantined") delivered.push(snapshot);
+  });
+
+  await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
+  expect(reads.length).toBeGreaterThan(0);
+  for (const snapshot of reads) {
+    expect(snapshot.stateRevision).toBe(host.stateRevision);
+    expect(snapshot.status).toBe("quarantined");
+    expect(snapshot.installations[0]?.status).toBe("quarantined");
+  }
+  expect(delivered[0]?.error).toMatchObject({
+    errors: [{ errors: [{ message: "release failed" }] }],
+  });
+});
+
 it("keeps quarantine terminal after its last pending release finishes", async () => {
   vi.useFakeTimers();
   const release = Promise.withResolvers<void>();

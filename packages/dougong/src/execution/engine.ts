@@ -40,12 +40,7 @@ import {
 import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
 import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
 import type { ApplyResult, HostOptions } from "./host-api.js";
-import type {
-  CommittedState,
-  HealthyState,
-  NextCommittedState,
-  RunningState,
-} from "./committed-state.js";
+import type { CommittedState, HealthyState, NextCommittedState } from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
 import {
   installationExecution,
@@ -277,16 +272,75 @@ export class Engine {
         prepared.intent === "change" &&
         (previous.phase === "stopped" || !prepared.affected.size)
       ) {
-        transition.checkpoint();
-        transition.close();
-        return this.#commitWithoutPreparation(
-          prepared,
-          previous.phase === "running" ? previous.instances : undefined,
+        transition.finishPreparation();
+        return this.#commit(prepared, previous.instances);
+      }
+
+      if (previous.phase === "running") {
+        const errors = await this.#retirements.release(affectedInstances);
+        if (!this.#released(affectedInstances, errors))
+          throw await this.#quarantine(errors, prepared, "stop");
+      }
+      if (prepared.intent === "stop") return this.#commit(prepared);
+
+      // Commit and release the transition in one turn. A yield would expose the revision before its snapshots.
+      const instances = new Map(previous.instances);
+      for (const record of prepared.affected) instances.delete(record);
+      const scope = { graph: prepared.graph, declarations: prepared.declarations, instances };
+      const failures = new PreparationFailures(this.reportError);
+      try {
+        await this.#prepare(scope, prepared.candidateLayers, failures, transition);
+        transition.finishPreparation();
+      } catch (error) {
+        if (this.#isQuarantined())
+          throw await this.#quarantine([failures.seal(error)], prepared, "prepare");
+        const candidates = [...instances.values()].filter((instance) =>
+          prepared.affected.has(instance.installation),
+        );
+        const errors = await this.#retirements.release(candidates);
+        // Cancellation can enter recovery before setup rejects independently. Join its receipt first.
+        const failure = failures.seal(error);
+        if (!this.#released(candidates, errors))
+          throw await this.#quarantine([failure, ...errors], prepared, "prepare");
+
+        const affected = installationIds(prepared.affected);
+        if (previous.phase === "stopped") {
+          // The committed graph is unchanged, so a failed start records diagnostics without a revision.
+          this.#lastTransitionFailure = RecordedFailure.capture(failure);
+          throw this.#transitionError("Startup failed", failure, "restored", affected, "prepare");
+        }
+
+        for (const candidate of candidates) instances.delete(candidate.installation);
+        const restoration = { ...previous, instances };
+        const restoreFailures = new PreparationFailures(this.reportError);
+        try {
+          transition.beginRestoration(this.#restorationDeadline);
+          await this.#prepare(restoration, prepared.previousLayers, restoreFailures, transition);
+          transition.finishPreparation();
+          this.#advance(restoration, RecordedFailure.capture(failure));
+          this.#publish(instances, prepared.previousLayers);
+        } catch (restoreError) {
+          const causes = [failure, restoreFailures.seal(restoreError)];
+          try {
+            transition.close();
+          } catch (closeError) {
+            causes.push(closeError);
+          }
+          throw await this.#quarantine(causes, prepared, "restore");
+        }
+        throw this.#transitionError(
+          "Change failed; previous declarations were restored",
+          failure,
+          "restored",
+          affected,
+          "prepare",
         );
       }
-      await this.#stopAffected(previous, affectedInstances, prepared);
-      if (prepared.intent === "stop") return this.#commitWithoutPreparation(prepared);
-      return await this.#startCandidate(prepared, previous, transition);
+      try {
+        return this.#commit(prepared, instances);
+      } catch (error) {
+        throw await this.#quarantine([error], prepared, "publish");
+      }
     } finally {
       transition.close();
       this.#transition = undefined;
@@ -317,97 +371,12 @@ export class Engine {
     return instances;
   }
 
-  #commitWithoutPreparation(
-    prepared: PreparedTransition,
-    instances?: ReadonlyMap<InstallationRecord, Instance>,
-  ) {
-    this.#commit(prepared, instances);
-    return this.#result(prepared.affected);
-  }
-
-  async #stopAffected(
-    previous: HealthyState,
-    affectedInstances: ReadonlyArray<Instance>,
-    prepared: PreparedTransition,
-  ) {
-    if (previous.phase !== "running") return;
-    const stopErrors = await this.#retirements.release(affectedInstances);
-    if (
-      this.#isQuarantined() ||
-      stopErrors.length ||
-      affectedInstances.some((instance) => instance.lifetime.phase !== "disposed")
-    )
-      throw await this.#quarantine(stopErrors, prepared, "stop");
-  }
-
-  async #startCandidate(
-    prepared: PreparedTransition,
-    previous: HealthyState,
-    transition: ExecutionTransition,
-  ): Promise<ApplyResult> {
-    const instances = new Map(previous.instances);
-    for (const record of prepared.affected) instances.delete(record);
-    const scope = { graph: prepared.graph, declarations: prepared.declarations, instances };
-    const failures = new PreparationFailures(this.reportError);
-    try {
-      await this.#prepare(scope, prepared.candidateLayers, failures, transition);
-      transition.checkpoint();
-      transition.close();
-    } catch (error) {
-      throw await this.#recoverPreparation(
-        previous,
-        prepared,
-        instances,
-        error,
-        failures,
-        transition,
-      );
-    }
-    try {
-      this.#commit(prepared, instances);
-    } catch (error) {
-      throw await this.#quarantine([error], prepared, "publish");
-    }
-    return this.#result(prepared.affected);
-  }
-
-  // Resolves to the rejection for the failed operation; it is "restored" only when the previous
-  // declarations run again, and otherwise the Host is quarantined.
-  async #recoverPreparation(
-    previous: HealthyState,
-    prepared: PreparedTransition,
-    instances: Map<InstallationRecord, Instance>,
-    cause: unknown,
-    failures: PreparationFailures,
-    transition: ExecutionTransition,
-  ): Promise<DougongError> {
-    if (this.#isQuarantined()) return this.#quarantine([failures.seal(cause)], prepared, "prepare");
-    const candidates = [...instances.values()].filter((instance) =>
-      prepared.affected.has(instance.installation),
-    );
-    const cleanupErrors = await this.#retirements.release(candidates);
-    // Cancellation can enter recovery before setup rejects independently; join its receipt first.
-    const failure = failures.seal(cause);
-    if (
-      this.#isQuarantined() ||
-      cleanupErrors.length ||
-      candidates.some((instance) => instance.lifetime.phase !== "disposed")
-    )
-      return this.#quarantine([failure, ...cleanupErrors], prepared, "prepare");
-    const affected = installationIds(prepared.affected);
-    if (previous.phase === "stopped") {
-      // The committed graph is unchanged, so a failed start records diagnostics without a revision.
-      this.#lastTransitionFailure = RecordedFailure.capture(failure);
-      return this.#transitionError("Startup failed", failure, "restored", affected, "prepare");
-    }
-    for (const candidate of candidates) instances.delete(candidate.installation);
-    await this.#restore(previous, instances, prepared, failure, transition);
-    return this.#transitionError(
-      "Change failed; previous declarations were restored",
-      failure,
-      "restored",
-      affected,
-      "prepare",
+  // A retirement receipt can settle before the real work. Only a healthy Host may proceed.
+  #released(instances: ReadonlyArray<Instance>, errors: ReadonlyArray<unknown>) {
+    return (
+      !this.#isQuarantined() &&
+      !errors.length &&
+      instances.every((instance) => instance.lifetime.phase === "disposed")
     );
   }
 
@@ -463,36 +432,6 @@ export class Engine {
     }
   }
 
-  async #restore(
-    previous: RunningState,
-    instances: Map<InstallationRecord, Instance>,
-    failed: PreparedTransition,
-    error: unknown,
-    transition: ExecutionTransition,
-  ) {
-    this.#requireHealthy();
-    const scope = { graph: previous.graph, declarations: previous.declarations, instances };
-    const failures = new PreparationFailures(this.reportError);
-    try {
-      transition.beginRestoration(this.#restorationDeadline);
-      await this.#prepare(scope, failed.previousLayers, failures, transition);
-      transition.checkpoint();
-      transition.close();
-      const recorded = RecordedFailure.capture(error);
-      this.#advance({ ...previous, instances });
-      this.#lastTransitionFailure = recorded;
-      this.#publish(instances, failed.previousLayers);
-    } catch (restoreError) {
-      const causes = [error, failures.seal(restoreError)];
-      try {
-        transition.close();
-      } catch (closeError) {
-        causes.push(closeError);
-      }
-      throw await this.#quarantine(causes, failed, "restore");
-    }
-  }
-
   #commit(prepared: PreparedTransition, instances?: ReadonlyMap<InstallationRecord, Instance>) {
     this.#advance({
       groups: prepared.groups,
@@ -502,9 +441,9 @@ export class Engine {
         ? { phase: "stopped" as const }
         : { phase: "running" as const, instances }),
     });
-    this.#lastTransitionFailure = undefined;
     this.#requireHealthy();
     if (instances) this.#publish(instances, prepared.candidateLayers);
+    return this.#result(prepared.affected);
   }
 
   // Publication runs application code that can quarantine the Host, so each step rechecks health.
@@ -517,10 +456,11 @@ export class Engine {
     }
   }
 
-  #advance(next: NextCommittedState) {
+  #advance(next: NextCommittedState, failure?: ErrorSnapshot) {
     const previous = this.#requireHealthy();
     const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
+    this.#lastTransitionFailure = failure;
     if (
       next.phase === "quarantined" ||
       next.declarations !== previous.declarations ||
@@ -598,9 +538,12 @@ export class Engine {
       groups: previous.groups,
       graph: projectQuarantinedGraph(previous),
     });
-    this.#lastTransitionFailure = undefined;
-    failures.append(errors);
-    this.#notify();
+    batchSnapshotNotifications(() => {
+      // Error accessors can read the Host. Expose quarantine immediately and deliver its evidence in the same batch.
+      this.#publisher.invalidate();
+      failures.append(errors);
+      this.#notify();
+    });
     return work;
   }
 

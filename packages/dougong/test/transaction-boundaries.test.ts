@@ -7,6 +7,63 @@ import { event, extensionPoint, optional, service } from "dougong/contracts";
 import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
 import { errorTree } from "../../../shared/test-support/error-tree";
 
+it.each(["replace", "restore"] as const)(
+  "publishes the entire %s before exposing the next Host revision",
+  async (mode) => {
+    await using host = createHost();
+    const value = service<string>("transaction/value");
+    const items = extensionPoint<string>("transaction/items");
+    const provider = (name: string) => ({
+      origin: { name },
+      plugin: definePlugin({
+        name,
+        provides: { value },
+        setup({ contributions }) {
+          contributions.add(items, "item", name);
+          if (name === "broken") throw new Error("failed candidate");
+          return { value: name };
+        },
+      }),
+    });
+    const initial = host.change();
+    const writer = initial.install("writer", provider("old"));
+    await host.apply(await host.plan(initial));
+    await host.start();
+    const view = host.contributions(items);
+    const before = view.get();
+    const change = host.change();
+    change.replace(writer, provider(mode === "replace" ? "new" : "broken"));
+    const plan = await host.plan(change);
+    let pending = true;
+    const receipt = host
+      .apply(plan)
+      .catch((error: unknown) => error)
+      .finally(() => {
+        pending = false;
+      });
+
+    // Read at every yield, including any gap between writing the revision and notifying subscribers.
+    while (pending && host.stateRevision === plan.report.baseStateRevision) {
+      host.diagnostics.get();
+      await Promise.resolve();
+    }
+    const expected = mode === "replace" ? "new" : "old";
+    expect(host.diagnostics.get().stateRevision).toBe(host.stateRevision);
+    expect(host.status).toBe("running");
+    expect(plan.revisionSignal.aborted).toBe(true);
+    expect(writer.origin).toEqual({ name: expected });
+    expect(host.useSync(value, (current) => current)).toBe(expected);
+    expect(view.get()).not.toBe(before);
+    using contribution = view.retain(before[0]!)!;
+    expect(contribution.value).toBe(expected);
+    await expect(receipt).resolves.toMatchObject(
+      mode === "replace"
+        ? { stateRevision: host.stateRevision }
+        : { details: { outcome: "restored" } },
+    );
+  },
+);
+
 it.each([false, true])(
   "preserves cleanup integrity across sibling failures (unclean: %s)",
   async (unclean) => {

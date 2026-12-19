@@ -24,4 +24,3 @@ type Execution =
 export type NextCommittedState = Pick<CompositionState, "groups"> & Execution;
 export type CommittedState = Pick<CompositionState, "revision"> & NextCommittedState;
 export type HealthyState = Exclude<CommittedState, { readonly phase: "quarantined" }>;
-export type RunningState = Extract<CommittedState, { readonly phase: "running" }>;
