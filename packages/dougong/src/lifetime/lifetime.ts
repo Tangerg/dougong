@@ -81,6 +81,11 @@ interface LifetimeBinding {
 
 const empty = Object.freeze([]);
 
+// Releasing an entry can remove other entries. Visit the original registrations in reverse order.
+function reverseSnapshot<T>(entries: ReadonlySet<T> | undefined): readonly T[] {
+  return entries?.size ? [...entries].reverse() : empty;
+}
+
 export class Lifetime {
   // A scope can outlive every public handle while its work is still active.
   static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
@@ -88,14 +93,14 @@ export class Lifetime {
   #retiredSignal: CancellationSignal | undefined;
   #published = false;
   #cachedSnapshot: LifetimeSnapshot | undefined;
-  #childSnapshots: LifetimeSnapshot["children"] | undefined = empty;
+  #childSnapshots: LifetimeSnapshot["children"] | undefined;
   #unresolved: LifetimeSnapshot["unresolved"] | undefined = empty;
-  readonly #children = new Set<Lifetime>();
-  readonly #cleanups = new Set<CleanupRecord>();
-  readonly #interrupts = new Set<CleanupRecord>();
-  readonly #publications = new Set<PublicationRecord>();
-  readonly #tasks = new Set<Promise<void>>();
-  readonly #acquisitions = new Set<Promise<void>>();
+  #children: Set<Lifetime> | undefined;
+  #cleanups: Set<CleanupRecord> | undefined;
+  #interrupts: Set<CleanupRecord> | undefined;
+  #publications: Set<PublicationRecord> | undefined;
+  #tasks: Set<Promise<void>> | undefined;
+  #acquisitions: Set<Promise<void>> | undefined;
   #foreground = 0;
   #drained: (() => void) | undefined;
   readonly #settlement = Promise.withResolvers<ReleaseOutcome>();
@@ -180,8 +185,7 @@ export class Lifetime {
     while (stack.length) {
       const scope = stack.pop()!;
       yield scope;
-      if (scope.#children.size)
-        for (const child of [...scope.#children].reverse()) stack.push(child);
+      for (const child of reverseSnapshot(scope.#children)) stack.push(child);
     }
   }
 
@@ -215,21 +219,21 @@ export class Lifetime {
     if (this.#cachedSnapshot) return this.#cachedSnapshot;
     const pending: Lifetime[] = [this];
     for (const scope of pending) {
-      if (scope.#childSnapshots) continue;
+      if (scope.#childSnapshots || !scope.#children) continue;
       for (const child of scope.#children) if (!child.#cachedSnapshot) pending.push(child);
     }
     for (const scope of pending.reverse()) {
-      const children = (scope.#childSnapshots ??= Object.freeze(
-        Array.from(scope.#children, (child) => child.#cachedSnapshot!),
-      ));
+      const children = (scope.#childSnapshots ??= scope.#children?.size
+        ? Object.freeze(Array.from(scope.#children, (child) => child.#cachedSnapshot!))
+        : empty);
       scope.#cachedSnapshot = Object.freeze({
         label: scope.#label,
         phase: scope.#phase,
-        cleanups: scope.#cleanups.size,
-        interrupts: scope.#interrupts.size,
-        tasks: scope.#tasks.size,
-        acquisitions: scope.#acquisitions.size,
-        publications: scope.#publications.size,
+        cleanups: scope.#cleanups?.size ?? 0,
+        interrupts: scope.#interrupts?.size ?? 0,
+        tasks: scope.#tasks?.size ?? 0,
+        acquisitions: scope.#acquisitions?.size ?? 0,
+        publications: scope.#publications?.size ?? 0,
         foreground: scope.#foreground,
         unresolved: (scope.#unresolved ??= scope.#projectUnresolved()),
         children,
@@ -247,9 +251,11 @@ export class Lifetime {
     ) => {
       if (error) unresolved.push(Object.freeze({ id, kind, error }));
     };
-    for (const record of this.#cleanups) add(record.id, record.kind, record.failure?.snapshot);
-    for (const record of this.#interrupts) add(record.id, record.kind, record.failure?.snapshot);
-    for (const record of this.#publications)
+    for (const record of this.#cleanups ?? empty)
+      add(record.id, record.kind, record.failure?.snapshot);
+    for (const record of this.#interrupts ?? empty)
+      add(record.id, record.kind, record.failure?.snapshot);
+    for (const record of this.#publications ?? empty)
       add(record.id, "publication", record.failure?.snapshot);
     if (this.#deadlineFailure?.snapshot) {
       unresolved.push(Object.freeze({ kind: "shutdown", error: this.#deadlineFailure.snapshot }));
@@ -293,7 +299,7 @@ export class Lifetime {
   child(label: string): ChildLifetime {
     const binding = this.#requireActive();
     const child = new Lifetime({ label, ...binding }, this);
-    this.#children.add(child);
+    (this.#children ??= new Set()).add(child);
     this.#childrenChanged();
     // Native await using on Node 24.22.2 rejects a bound disposal method.
     const handle = child.#context({ [Symbol.asyncDispose]: () => child.stop() });
@@ -306,11 +312,12 @@ export class Lifetime {
 
   // The caller owns the operation's receipt. Shutdown owns only its settlement.
   track<P extends Promise<unknown>>(start: (signal: CancellationSignal) => P): P {
-    const signal = this.#admitTask(start);
+    const tasks = this.#admitTask(start);
+    const signal = this.signal;
     const completion = Promise.withResolvers<void>();
-    this.#tasks.add(completion.promise);
+    tasks.add(completion.promise);
     const settle = () => {
-      this.#tasks.delete(completion.promise);
+      tasks.delete(completion.promise);
       completion.resolve();
       this.#changed();
     };
@@ -337,9 +344,9 @@ export class Lifetime {
   }
 
   #admitTask(task: unknown) {
-    const { controller } = this.#requireActive();
+    this.#requireActive();
     if (typeof task !== "function") throw new TypeError("Task must be a function");
-    return controller.signal;
+    return (this.#tasks ??= new Set());
   }
 
   #startTask<T>(
@@ -347,12 +354,12 @@ export class Lifetime {
     report: ((error: unknown) => void) | undefined,
     caller?: CancellationSignal,
   ): TaskRecord<T> {
-    const owner = this.#admitTask(task);
-    const record: TaskRecord<T> = new TaskRecord(task, owner, caller, report, () => {
-      this.#tasks.delete(record.settled);
+    const tasks = this.#admitTask(task);
+    const record: TaskRecord<T> = new TaskRecord(task, this.signal, caller, report, () => {
+      tasks.delete(record.settled);
       this.#changed();
     });
-    this.#tasks.add(record.settled);
+    tasks.add(record.settled);
     this.#changed();
     return record;
   }
@@ -360,6 +367,7 @@ export class Lifetime {
   acquire<T>(factory: (signal: CancellationSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
     this.#requireActive();
     if (typeof factory !== "function") throw new TypeError("Acquisition must be a function");
+    const acquisitions = (this.#acquisitions ??= new Set());
     const completion = runDeferred<T>(() => factory(this.signal)).then(
       async (resource): Promise<Awaited<T>> => {
         const record = this.#adopt(resource as Resource);
@@ -373,25 +381,26 @@ export class Lifetime {
       },
     );
     const detach = () => {
-      this.#acquisitions.delete(join);
+      acquisitions.delete(join);
       this.#changed();
     };
     // Shutdown joins its own settlement reaction, never an application-overridable result.
     const join = completion.then(detach, detach);
-    this.#acquisitions.add(join);
+    acquisitions.add(join);
     this.#changed();
     return completion;
   }
 
   stage<T extends Publication>(create: (withdraw: () => void) => T): T["handle"] {
     this.#requireActive();
+    const publications = (this.#publications ??= new Set());
     const record: PublicationRecord<T["handle"]> = new PublicationRecord(++this.#sequence, create, {
-      detach: () => this.#publications.delete(record),
+      detach: () => publications.delete(record),
       changed: () => this.#changed(),
       releaseFailed: this.#releaseFailed,
       failureRecorded: this.#failureRecorded,
     });
-    this.#publications.add(record);
+    publications.add(record);
     markControlHandle(record.handle);
     batchSnapshotNotifications(() => {
       this.#changed();
@@ -496,7 +505,7 @@ export class Lifetime {
     this.#requireActive();
     this.#published = true;
     for (const scope of this.#tree()) {
-      for (const record of scope.#publications) record.publish();
+      for (const record of scope.#publications ?? empty) record.publish();
     }
   }
 
@@ -587,29 +596,29 @@ export class Lifetime {
     errors: ReleaseFailure[],
     disarm: (() => void) | undefined,
   ): Promise<ReleaseOutcome> {
-    for (const record of this.#publications) {
+    for (const record of this.#publications ?? empty) {
       if (record.failure) errors.push(record.failure);
     }
     // A child's deadline ends its caller's wait, not its use of parent-owned resources.
-    const children = this.#children.size
+    const children = this.#children?.size
       ? Promise.all(Array.from(this.#children, (child) => child.#settlement.promise))
       : undefined;
-    if (this.#interrupts.size) {
+    if (this.#interrupts?.size) {
       // An interruption may await work unblocked by another one in the same scope.
-      const interruptions = [...this.#interrupts].reverse().map((record) => record.release());
+      const interruptions = reverseSnapshot(this.#interrupts).map((record) => record.release());
       for (const failure of await Promise.all(interruptions)) if (failure) errors.push(failure);
     }
-    if (this.#tasks.size) await Promise.all(this.#tasks);
-    if (this.#acquisitions.size) await Promise.allSettled(this.#acquisitions);
+    if (this.#tasks?.size) await Promise.all(this.#tasks);
+    if (this.#acquisitions?.size) await Promise.allSettled(this.#acquisitions);
     // Ingress is sealed. Only this shutdown can wait, and only the final release can wake it.
     if (this.#foreground)
       await new Promise<void>((resolve) => {
         this.#drained = resolve;
       });
-    const childResults = children ? await children : [];
+    const childResults = children ? await children : empty;
     for (const failure of childResults) if (failure) errors.push(failure);
     if (!childResults.some(Boolean)) {
-      for (const record of [...this.#cleanups].reverse()) {
+      for (const record of reverseSnapshot(this.#cleanups)) {
         const failure = await record.release();
         if (failure) errors.push(failure);
       }
@@ -640,17 +649,18 @@ export class Lifetime {
     this.#binding = undefined;
     this.#cachedSnapshot = undefined;
     if (binding.parent) {
-      binding.parent.#children.delete(this);
+      binding.parent.#children!.delete(this);
       binding.parent.#childrenChanged();
     } else binding.changed?.();
   }
 
   #withdraw() {
-    for (const record of [...this.#publications].reverse()) record.withdraw();
+    for (const record of reverseSnapshot(this.#publications)) record.withdraw();
   }
 
   #own(cleanup: Cleanup, kind: CleanupKind, protocol: CleanupProtocol = "asynchronous") {
-    const records = kind === "cleanup" ? this.#cleanups : this.#interrupts;
+    const records =
+      kind === "cleanup" ? (this.#cleanups ??= new Set()) : (this.#interrupts ??= new Set());
     const record: CleanupRecord = new CleanupRecord(++this.#sequence, kind, {
       cleanup,
       protocol,
