@@ -1,9 +1,5 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
-import {
-  createCancellation,
-  type CancellationSignal,
-  type CancellationSource,
-} from "../primitives/cancellation.js";
+import { createCancellation, type CancellationSignal } from "../primitives/cancellation.js";
 import {
   DougongError,
   isCancellationReason,
@@ -155,14 +151,17 @@ export class Engine {
 
   async plan(change: ChangeSet, signal?: CancellationSignal): Promise<Plan> {
     const current = this.#requireHealthy();
-    const operations = this.#drafts.take(change);
-    const newInstallations = operations.flatMap((operation) =>
-      operation.kind === "install" ? [operation.installation] : [],
-    );
-    let linked: CancellationSource | undefined;
+    const revision = this.#plans.begin();
+    // Invalid signals leave the draft intact. A valid cancellation belongs to the planning attempt.
+    const linked = signal === undefined ? undefined : createCancellation(revision.signal, signal);
+    const newInstallations: InstallationRecord[] = [];
     try {
-      const revision = this.#plans.begin(newInstallations);
-      if (signal !== undefined) linked = createCancellation(revision.signal, signal);
+      const operations = this.#drafts.take(change);
+      for (const operation of operations) {
+        if (operation.kind !== "install") continue;
+        operation.installation.projectFrom(revision.pending);
+        newInstallations.push(operation.installation);
+      }
       const validity = linked?.signal ?? revision.signal;
       validity.throwIfAborted();
       const compiled = await compileChange({ current, operations, validity });

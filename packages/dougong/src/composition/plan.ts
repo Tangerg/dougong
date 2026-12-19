@@ -111,10 +111,8 @@ export class PlanAuthority {
   #current: PlanRevision | undefined;
   readonly #unpublished = new Set<() => void>();
 
-  begin(installations: ReadonlyArray<InstallationRecord>) {
-    const revision = (this.#current ??= new PlanRevision());
-    for (const record of installations) record.projectFrom(revision.pending);
-    return revision;
+  begin() {
+    return (this.#current ??= new PlanRevision());
   }
 
   issue({ report, transition }: CompiledChange, revision: PlanRevision): Plan {

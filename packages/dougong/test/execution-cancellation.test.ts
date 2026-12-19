@@ -82,21 +82,30 @@ describe("execution cancellation", () => {
     expect(candidate.status).toBe("removed");
   });
 
-  it("rejects a forwarded signal before consuming the Plan or trusting its reason", async () => {
+  it("rejects a forwarded signal before consuming a ChangeSet or Plan", async () => {
     await using host = createHost();
     const change = host.change();
-    stagePlugin(change, { name: "sample", setup() {} });
-    const plan = await host.plan(change);
+    const plugin = definePlugin({ name: "sample", setup() {} });
+    const installation = change.install("sample", { plugin });
     const source = createCancellation();
     const forwarded = new Proxy(source.signal, {
       get: (target, key) => Reflect.get(target, key),
     });
+    await expect(host.plan(change, forwarded)).rejects.toThrow(TypeError);
+    expect(installation.status).toBe("pending");
+    const plan = await host.plan(change);
     expect(() => host.apply(plan, forwarded)).toThrow(TypeError);
     source.abort(new Error("external cancellation"));
     expect(() => host.apply(plan, forwarded)).toThrow(TypeError);
     expect(host.stateRevision).toBe(0);
+    const cancelled = host.change();
+    const other = cancelled.install("other", { plugin });
+    await expect(host.plan(cancelled, source.signal)).rejects.toBe(source.signal.reason);
+    expect(other.status).toBe("removed");
+    await expect(host.plan(cancelled)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
     await host.apply(plan);
-    expect(host.installation("sample")?.status).toBe("stopped");
+    expect(host.installation("sample")).toBe(installation);
+    expect(installation.status).toBe("stopped");
   });
 
   it("cancels initial planning and rejects its late result without running setup", async () => {
