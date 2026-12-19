@@ -25,7 +25,7 @@ apply first checks the affected generations for foreground borrows. If any exist
 
 Once admitted, the Engine seals the affected generations, retires them in dependency order and prepares candidate Instances layer by layer. Within a layer, setup starts in commit order and may finish in any order. When every candidate is ready, listeners, contributions, Services and origins are published together. Once you can read a new `stateRevision` after a successful commit or restoration, diagnostics reflect that revision, running Services are available and the previous Plan's `revisionSignal` has aborted. A stopped Host only commits declarations and runs setup on the next `start()`.
 
-When you change configuration or replace an implementation, Core keeps the committed bindings if the list of provided Service IDs and the requirements stay the same. A provider can rename its output fields. Changing a requirement's alias, Contract kind, ID, optionality or declaration order triggers rebinding. A running provider and its affected consumers still restart even when Core keeps the bindings.
+When you change configuration or replace an implementation, Core keeps the committed bindings if the ordered lists of provided and required Service IDs stay the same and each requirement keeps its optionality. Plugins can rename input and output fields or change ExtensionPoints. Each setup receives dependencies under the names in its own declaration. Affected running plugins still restart.
 
 | Result | What the caller observes |
 | --- | --- |

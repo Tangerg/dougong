@@ -42,9 +42,12 @@ export function projectQuarantinedGraph({
   graph,
   declarations,
 }: InstallationSet): QuarantinedGraph {
-  const installations = Array.from(declarations, ([record, declaration]) =>
-    projectInstallation(record, declaration, { status: "quarantined", instance: undefined }),
-  );
+  const installations: InstallationSnapshot[] = [];
+  declarations.forEach((declaration, record) => {
+    installations.push(
+      projectInstallation(record, declaration, { status: "quarantined", instance: undefined }),
+    );
+  });
   return Object.freeze({
     byId: graph.byId,
     bindings: graph.bindings,
@@ -59,18 +62,20 @@ function projectInstallations(
   changed: ReadonlySet<InstallationRecord> | undefined,
 ): ReadonlyArray<InstallationSnapshot> {
   if (state.phase === "quarantined") return reuse(previous, state.graph.installations);
-  if (!previous || !changed)
-    return reuse(
-      previous,
-      Array.from(state.declarations, ([record, declaration], index) =>
+  if (!previous || !changed) {
+    const projections: InstallationSnapshot[] = [];
+    state.declarations.forEach((declaration, record, index) => {
+      projections.push(
         projectInstallation(
           record,
           declaration,
           installationExecution(record, state, changing),
           previous?.[index],
         ),
-      ),
-    );
+      );
+    });
+    return reuse(previous, projections);
+  }
   let installations: InstallationSnapshot[] | undefined;
   for (const record of changed) {
     const position = state.graph.positionOf(record);

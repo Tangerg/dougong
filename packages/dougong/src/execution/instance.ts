@@ -68,10 +68,8 @@ export class Instance {
   // Binding throws synchronously so a failed binding cancels its layer peers before they bind.
   prepare(scope: PreparationScope): Promise<void> {
     this.lifetime.signal.throwIfAborted();
-    return this.#setup(
-      scope.declarations.get(this.installation)!,
-      this.#resolveDependencies(scope),
-    );
+    const declaration = scope.declarations.get(this.installation)!;
+    return this.#setup(declaration, this.#resolveDependencies(scope, declaration.plugin.contracts));
   }
 
   async #setup(
@@ -102,16 +100,16 @@ export class Instance {
   }
 
   // Services bind to the providers of this generation; each ExtensionPoint view is leased by this Lifetime.
-  #resolveDependencies({ graph, instances }: PreparationScope) {
+  #resolveDependencies(
+    { graph, instances }: PreparationScope,
+    { requires }: PluginContractDescriptor,
+  ) {
     const dependencies: Record<string, unknown> = Object.create(null);
-    for (const binding of graph.dependenciesFor(this.installation)) {
-      const { alias } = binding;
-      if ("point" in binding) {
-        dependencies[alias] = this.#environment.contributions
-          .store(binding.point)
-          .view(this.lifetime);
+    for (const { alias, id: contract, kind } of requires) {
+      if (kind === "extensionPoint") {
+        dependencies[alias] = this.#environment.contributions.store(contract).view(this.lifetime);
       } else {
-        const { contract, provider } = binding;
+        const provider = graph.providerOf(contract);
         dependencies[alias] = provider
           ? instances.get(provider)!.#bindService(contract, this)
           : undefined;

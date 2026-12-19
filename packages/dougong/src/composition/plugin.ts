@@ -171,6 +171,9 @@ export interface PluginContractDescriptor {
 
 export interface CapturedPlugin {
   readonly contracts: PluginContractDescriptor;
+  readonly serviceRequirements: ReadonlyArray<
+    Pick<PluginContractDescriptor["requires"][number], "id" | "optional">
+  >;
   readonly configuration: PluginSchema<unknown, unknown>["~standard"] | undefined;
   readonly setup: (
     context: InstanceContext,
@@ -217,6 +220,10 @@ export function requireCapturedPlugin(plugin: unknown): CapturedPlugin {
   throw new TypeError("Expected a Plugin captured by definePlugin or capturePluginDeclaration");
 }
 
+function isService(requirement: PluginContractDescriptor["requires"][number]) {
+  return requirement.kind === "service";
+}
+
 export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
   if (capturedPlugins.has(plugin as object)) return plugin as AnyPlugin;
   const declaration = capturePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
@@ -244,12 +251,16 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
     provides,
     setup,
   });
+  const requirements = Object.freeze(contracts.requirements);
   capturedPlugins.set(authored, {
     contracts: Object.freeze({
       name,
-      requires: Object.freeze(contracts.requirements),
+      requires: requirements,
       provides: Object.freeze(contracts.provisions),
     }),
+    serviceRequirements: requirements.every(isService)
+      ? requirements
+      : Object.freeze(requirements.filter(isService)),
     configuration: capturedSchema?.["~standard"],
     setup: setup as CapturedPlugin["setup"],
   });

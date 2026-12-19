@@ -1,7 +1,7 @@
 import { walkDependencies } from "../primitives/walk-dependencies.js";
 import { DougongError } from "../errors/dougong-error.js";
 import type { Group } from "./declarations.js";
-import type { PluginContractDescriptor } from "./plugin.js";
+import type { CapturedPlugin, PluginContractDescriptor } from "./plugin.js";
 import type {
   InstallationRecord,
   PluginSource,
@@ -13,39 +13,28 @@ export interface InstallationSet {
   readonly declarations: InstallationValues<ResolvedInstallationDeclaration>;
 }
 
-type Sources = ReadonlyMap<InstallationRecord, PluginSource>;
+type Edits = ReadonlyMap<InstallationRecord, PluginSource | null>;
 
-// Setup maps provision aliases to IDs. Only requirement aliases enter the binding graph.
-function sameBindings(before: PluginContractDescriptor, after: PluginContractDescriptor) {
+// Names in the setup context belong to the edited declaration. Only Services bind Installations.
+function sameBindings(before: CapturedPlugin, after: CapturedPlugin) {
   if (before === after) return true;
+  const previous = before.contracts.provides;
+  const next = after.contracts.provides;
   return (
-    before.provides.length === after.provides.length &&
-    before.requires.length === after.requires.length &&
-    before.provides.every(({ id }, index) => id === after.provides[index]!.id) &&
-    before.requires.every((requirement, index) => {
-      const next = after.requires[index]!;
-      return (
-        requirement.alias === next.alias &&
-        requirement.kind === next.kind &&
-        requirement.id === next.id &&
-        requirement.optional === next.optional
-      );
+    previous.length === next.length &&
+    before.serviceRequirements.length === after.serviceRequirements.length &&
+    previous.every(({ id }, index) => id === next[index]!.id) &&
+    before.serviceRequirements.every(({ id, optional }, index) => {
+      const requirement = after.serviceRequirements[index]!;
+      return id === requirement.id && optional === requirement.optional;
     })
   );
 }
 
-type ServiceBinding<Provider> = { readonly contract: string } & (
-  | { readonly optional: false; readonly provider: Provider }
-  | { readonly optional: true; readonly provider: Provider | undefined }
+export type BindingReport = { readonly installation: string; readonly contract: string } & (
+  | { readonly optional: false; readonly provider: string }
+  | { readonly optional: true; readonly provider: string | undefined }
 );
-
-type DependencyBinding = { readonly alias: string } & (
-  { readonly point: string } | ServiceBinding<InstallationRecord>
-);
-
-const noDependencies: readonly DependencyBinding[] = Object.freeze([]);
-
-export type BindingReport = { readonly installation: string } & ServiceBinding<string>;
 
 export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>>;
 
@@ -53,7 +42,7 @@ export type InstallationLayers = ReadonlyArray<ReadonlyArray<InstallationRecord>
 interface InstallationNode {
   readonly record: InstallationRecord;
   readonly position: number;
-  dependencies: readonly DependencyBinding[];
+  readonly serviceRequirements: CapturedPlugin["serviceRequirements"];
   depth: number;
   dependents: Set<InstallationNode> | undefined;
 }
@@ -62,7 +51,7 @@ type Nodes = ReadonlyMap<InstallationRecord, InstallationNode>;
 
 export type InstallationValues<Value> = Pick<
   InstallationTable<Value>,
-  "get" | "copyFor" | typeof Symbol.iterator
+  "get" | "copyFor" | "forEach"
 >;
 
 // Declarations and Instances share their graph's index. A draft owns its rows, so
@@ -75,9 +64,9 @@ export class InstallationTable<Value> {
     this.#nodes = nodes;
   }
 
-  *[Symbol.iterator](): IterableIterator<[InstallationRecord, Value]> {
+  forEach(visit: (value: Value, record: InstallationRecord, position: number) => void) {
     for (const { record, position } of this.#nodes.values())
-      yield [record, this.#values[position]!];
+      visit(this.#values[position]!, record, position);
   }
 
   get(record: InstallationRecord) {
@@ -109,49 +98,56 @@ export class InstallationGraph {
   readonly byId: ReadonlyMap<string, InstallationRecord>;
   readonly order: ReadonlyArray<InstallationRecord>;
   readonly layers: InstallationLayers;
-  readonly providers: ReadonlyMap<string, InstallationRecord>;
+  readonly #providers: ReadonlyMap<string, InstallationNode>;
   readonly #nodes: Nodes;
   #bindingReport: ReadonlyArray<BindingReport> | undefined;
 
-  static rebind(
-    { graph, declarations }: InstallationSet,
-    edits: ReadonlyMap<InstallationRecord, PluginSource | null>,
-  ) {
-    let sources: Map<InstallationRecord, PluginSource> | undefined;
+  static rebind(current: InstallationSet, edits: Edits) {
     for (const [record, edit] of edits) {
-      const previous = declarations.get(record);
-      if (previous && edit && sameBindings(previous.plugin.contracts, edit.plugin.contracts))
-        continue;
-      sources ??= new Map(declarations);
-      if (edit) sources.set(record, edit);
-      else sources.delete(record);
+      const previous = current.declarations.get(record);
+      if (!previous || !edit || !sameBindings(previous.plugin, edit.plugin))
+        return new InstallationGraph({ current, edits });
     }
-    return sources ? new InstallationGraph(sources) : graph;
+    return current.graph;
   }
 
-  constructor(sources: Sources) {
-    const providers = new Map<string, InstallationRecord>();
+  constructor(change?: { current: InstallationSet; edits: Edits }) {
+    const providers = new Map<string, InstallationNode>();
     const nodes = new Map<InstallationRecord, InstallationNode>();
     const byId = new Map<string, InstallationRecord>();
-    for (const [record, { plugin }] of sources) {
-      registerServices(record, plugin.contracts, providers);
+    const consumers: InstallationNode[] = [];
+    const add = (record: InstallationRecord, { plugin }: PluginSource) => {
       byId.set(record.id, record);
-      nodes.set(record, {
+      const node: InstallationNode = {
         record,
         position: nodes.size,
-        dependencies: noDependencies,
+        serviceRequirements: plugin.serviceRequirements,
         depth: 0,
         dependents: undefined,
-      });
+      };
+      registerServices(node, plugin.contracts, providers);
+      nodes.set(record, node);
       if (record.group) this.#groupsWithMembers.add(record.group);
+      if (node.serviceRequirements.length) consumers.push(node);
+    };
+    if (change) {
+      const { current, edits } = change;
+      // Replacements keep their position. New identities follow the surviving declarations.
+      current.declarations.forEach((declaration, record) => {
+        const edit = edits.get(record);
+        if (edit !== null) add(record, edit ?? declaration);
+      });
+      for (const [record, edit] of edits) {
+        if (edit && !current.graph.has(record)) add(record, edit);
+      }
     }
-    const consumers = bindRequirements(sources, providers, nodes);
-    assignDepths(consumers, nodes);
+    bindRequirements(consumers, providers);
+    assignDepths(consumers, providers);
     this.#nodes = nodes;
     this.byId = byId;
     this.layers = Object.freeze(groupLayers(nodes.values()).map((layer) => Object.freeze(layer)));
     this.order = Object.freeze(this.layers.flat());
-    this.providers = providers;
+    this.#providers = providers;
   }
 
   table<Value>() {
@@ -175,8 +171,8 @@ export class InstallationGraph {
     return this.#nodes.get(installation)!.position;
   }
 
-  dependenciesFor(installation: InstallationRecord): ReadonlyArray<DependencyBinding> {
-    return this.#nodes.get(installation)!.dependencies;
+  providerOf(contract: string) {
+    return this.#providers.get(contract)?.record;
   }
 
   layersFor(affected: ReadonlySet<InstallationRecord>): InstallationLayers {
@@ -192,15 +188,14 @@ export class InstallationGraph {
     if (this.#bindingReport) return this.#bindingReport;
     const report: BindingReport[] = [];
     for (const record of this.order) {
-      for (const binding of this.dependenciesFor(record)) {
-        if ("point" in binding) continue;
+      for (const { id: contract, optional } of this.#nodes.get(record)!.serviceRequirements) {
         const installation = record.id;
-        const { contract, provider, optional } = binding;
+        const provider = this.providerOf(contract);
         report.push(
           Object.freeze(
             optional
               ? { installation, contract, optional: true, provider: provider?.id }
-              : { installation, contract, optional: false, provider: provider.id },
+              : { installation, contract, optional: false, provider: provider!.id },
           ),
         );
       }
@@ -230,13 +225,14 @@ export class InstallationGraph {
 }
 
 function registerServices(
-  installation: InstallationRecord,
+  node: InstallationNode,
   { provides }: PluginContractDescriptor,
-  providers: Map<string, InstallationRecord>,
+  providers: Map<string, InstallationNode>,
 ) {
   for (const { id } of provides) {
-    const previous = providers.get(id);
+    const previous = providers.get(id)?.record;
     if (previous) {
+      const installation = node.record;
       throw new DougongError(
         "SERVICE_CONFLICT",
         `Service '${id}' is provided by both '${previous.id}' and '${installation.id}'`,
@@ -249,45 +245,38 @@ function registerServices(
         },
       );
     }
-    providers.set(id, installation);
+    providers.set(id, node);
   }
 }
 
 function bindRequirements(
-  sources: Sources,
-  providers: ReadonlyMap<string, InstallationRecord>,
-  nodes: Nodes,
+  consumers: readonly InstallationNode[],
+  providers: ReadonlyMap<string, InstallationNode>,
 ) {
-  const consumers: InstallationNode[] = [];
-  for (const [installation, { plugin }] of sources) {
-    const { requires } = plugin.contracts;
-    if (!requires.length) continue;
-    const node = nodes.get(installation)!;
-    consumers.push(node);
-    node.dependencies = requires.map((requirement): DependencyBinding => {
-      const { alias, id: contract } = requirement;
-      if (requirement.kind === "extensionPoint") return { alias, point: contract };
-
+  for (const node of consumers) {
+    for (const { id: contract, optional } of node.serviceRequirements) {
       const provider = providers.get(contract);
-      if (provider) (nodes.get(provider)!.dependents ??= new Set()).add(node);
-      if (requirement.optional) return { alias, contract, optional: true, provider };
-      if (!provider) {
+      if (provider) (provider.dependents ??= new Set()).add(node);
+      else if (!optional) {
+        const installation = node.record.id;
         throw new DougongError(
           "SERVICE_MISSING",
-          `Installation '${installation.id}' requires missing Service '${contract}'`,
-          { details: { outcome: "rejected", installation: installation.id, contract } },
+          `Installation '${installation}' requires missing Service '${contract}'`,
+          { details: { outcome: "rejected", installation, contract } },
         );
       }
-      return { alias, contract, optional: false, provider };
-    });
+    }
   }
-  return consumers;
 }
 
-function assignDepths(consumers: readonly InstallationNode[], nodes: Nodes) {
+function assignDepths(
+  consumers: readonly InstallationNode[],
+  providers: ReadonlyMap<string, InstallationNode>,
+) {
   function* providersOf(node: InstallationNode) {
-    for (const binding of node.dependencies) {
-      if ("provider" in binding && binding.provider) yield nodes.get(binding.provider)!;
+    for (const { id } of node.serviceRequirements) {
+      const provider = providers.get(id);
+      if (provider) yield provider;
     }
   }
 

@@ -116,7 +116,7 @@ export class Engine {
       changed: (instance: Instance) => this.#instanceChanged(instance),
     });
     this.#retirements = new Retirements(this.#environment.unjoinedFailure);
-    const graph = new InstallationGraph(new Map());
+    const graph = new InstallationGraph();
     this.#state = Object.freeze({
       revision: 0,
       groups: new Map(),
@@ -225,7 +225,7 @@ export class Engine {
     this.#requireHealthy();
     if (this.#state.phase !== "running")
       throw new DougongError(serviceUnavailableCode, "Host is not running");
-    const provider = this.#state.graph.providers.get(id);
+    const provider = this.#state.graph.providerOf(id);
     if (!provider) {
       if (kind === "optional") return undefined;
       throw new DougongError(serviceUnavailableCode, "No provider for " + id);

@@ -178,10 +178,9 @@ export function describeImpact(
 
       // An indirect restart keeps its declaration but can cross several changed Service bindings.
       const services: ServiceProviderChange[] = [];
-      for (const binding of candidate.graph.dependenciesFor(record)) {
-        if ("point" in binding) continue;
-        const { contract, provider } = binding;
-        const previousProvider = previous.graph.providers.get(contract);
+      for (const { id: contract } of after.plugin.serviceRequirements) {
+        const provider = candidate.graph.providerOf(contract);
+        const previousProvider = previous.graph.providerOf(contract);
         if (provider && affected.has(provider)) {
           services.push(
             Object.freeze({

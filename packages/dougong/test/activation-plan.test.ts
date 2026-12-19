@@ -66,7 +66,7 @@ it("keeps bindings across configuration and implementation changes while restart
   expect(seen).toEqual([1, 2, 3]);
 });
 
-it("rebinds a changed requirement even when it still points at the same contract ID", async () => {
+it("uses the new alias without rebinding until a Service changes to an ExtensionPoint", async () => {
   await using host = createHost();
   const initial = host.change();
   initial.install("provider", { plugin: provider(7) });
@@ -94,7 +94,9 @@ it("rebinds a changed requirement even when it still points at the same contract
       },
     }),
   });
-  await host.apply(await host.plan(rename));
+  const renamed = await host.plan(rename);
+  expect(renamed.report.bindings.after).toBe(renamed.report.bindings.before);
+  await host.apply(renamed);
   const switchKind = host.change();
   switchKind.replace(reader, {
     plugin: definePlugin({
@@ -109,6 +111,49 @@ it("rebinds a changed requirement even when it still points at the same contract
   expect(plan.report.bindings.after).toEqual([]);
   await host.apply(plan);
   expect(seen).toEqual([7, 7, []]);
+});
+
+it("keeps Service bindings while a failed change restores the former ExtensionPoint", async () => {
+  await using host = createHost();
+  const first = extensionPoint<number>("first");
+  const second = extensionPoint<number>("second");
+  await installPlugin(host, {
+    name: "writer",
+    provides: { value },
+    setup({ contributions }) {
+      contributions.add(first, "old", 1);
+      contributions.add(second, "new", 2);
+      return { value: 7 };
+    },
+  });
+  await host.start();
+  const seen: unknown[] = [];
+  await installPlugin(host, {
+    name: "reader",
+    requires: { first, value },
+    setup({ dependencies }) {
+      seen.push([dependencies.first.get()[0]?.key, dependencies.value]);
+    },
+  });
+  const change = host.change();
+  change.replace(host.installation("reader")!, {
+    plugin: definePlugin({
+      name: "candidate",
+      requires: { value, second },
+      setup({ dependencies }) {
+        seen.push([dependencies.second.get()[0]?.key, dependencies.value]);
+        throw new Error("candidate failed");
+      },
+    }),
+  });
+  const plan = await host.plan(change);
+  expect(plan.report.bindings.after).toBe(plan.report.bindings.before);
+  await expect(host.apply(plan)).rejects.toMatchObject({ details: { outcome: "restored" } });
+  expect(seen).toEqual([
+    ["old", 7],
+    ["new", 7],
+    ["old", 7],
+  ]);
 });
 
 it("validates only edited declarations in change order without reordering peers", async () => {
