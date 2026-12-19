@@ -3,7 +3,7 @@ import { createCancellation } from "dougong";
 import { expect, it, vi } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { computed, observe, signal, type ObservationOwner, type Readable } from "../src";
+import { bridge, computed, observe, signal, type ObservationOwner, type Readable } from "../src";
 
 function disposable(dispose: () => void): Disposable {
   return { [Symbol.dispose]: dispose };
@@ -456,6 +456,35 @@ it("retains independent child and registration failures on one close receipt", a
   });
 });
 
+it.each([true, false])(
+  "only coalesces the owner's failure when it joins cleanup (joined %s)",
+  async (joined) => {
+    const failure = new Error("same failure");
+    const handle = observe(
+      {
+        ...manualOwner(() => {
+          throw failure;
+        }),
+        defer(cleanup) {
+          return asyncDisposable(async () => {
+            if (joined) await cleanup();
+            else throw failure;
+          });
+        },
+      },
+      signal(1)[0],
+      () => undefined,
+    );
+    const closing = handle[Symbol.asyncDispose]();
+    const result = await Promise.resolve(closing).catch((error: unknown) => error);
+    expect(result instanceof AggregateError).toBe(!joined);
+    const errors = result instanceof AggregateError ? result.errors : [result];
+    expect(errors).toHaveLength(joined ? 1 : 2);
+    for (const error of errors) expect(error).toBe(failure);
+    expect(handle[Symbol.asyncDispose]()).toBe(closing);
+  },
+);
+
 it("unwinds the initial child and subscription if owner rollback throws", async () => {
   const source = new ControlledReadable(1);
   const failure = new Error("observer failed");
@@ -476,6 +505,46 @@ it("unwinds the initial child and subscription if owner rollback throws", async 
   expect(source.subscriptionsDisposed).toBe(1);
   await released.promise;
 });
+
+it.each(["bridge", "observe"] as const)(
+  "reports every synchronous failure while rolling back %s attachment",
+  async (connect) => {
+    const readFailure = new Error("read failed");
+    const unsubscribeFailure = new Error("unsubscribe failed");
+    const registrationFailure = new Error("unregister failed");
+    const released = Promise.withResolvers<void>();
+    const unsubscribe = vi.fn<() => void>(() => {
+      throw unsubscribeFailure;
+    });
+    const source = {
+      get() {
+        throw readFailure;
+      },
+      subscribe: () => disposable(unsubscribe),
+    };
+    let cleanup!: () => unknown;
+    const unregister = vi.fn<() => Promise<never>>(() => {
+      throw registrationFailure;
+    });
+    const owner: ObservationOwner = {
+      ...manualOwner(released.resolve),
+      defer(dispose) {
+        cleanup = dispose;
+        return asyncDisposable(unregister);
+      },
+    };
+
+    expect(() =>
+      connect === "bridge" ? bridge(owner, source) : observe(owner, source, () => {}),
+    ).toThrow(
+      expect.objectContaining({ errors: [readFailure, unsubscribeFailure, registrationFailure] }),
+    );
+    expect(unregister).toHaveBeenCalledOnce();
+    if (connect === "observe") await released.promise;
+    await expect(Promise.resolve().then(cleanup)).rejects.toBe(unsubscribeFailure);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  },
+);
 
 it("reports both registration and synchronous rollback failures on observation construction", () => {
   const sourceFailure = new Error("subscribe failed");

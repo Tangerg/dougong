@@ -1,7 +1,6 @@
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
-import { asyncDisposerOf, assertListener } from "./protocol.js";
+import { asyncDisposerOf, assertListener, failAttachment } from "./protocol.js";
 import { disposeSymbol } from "./disposal-runtime.js";
-import { runDeferred } from "./async-result.js";
 import {
   batch,
   signalView,
@@ -19,7 +18,7 @@ export interface BridgeOwner {
 
 const disposedBridgeMessage = "Readable bridge has been disposed";
 
-class ReadableBridge<T> implements Disposable {
+class ReadableBridge<T> {
   #binding:
     | {
         readonly source: CapturedReadable<T>;
@@ -49,9 +48,11 @@ class ReadableBridge<T> implements Disposable {
     let releaseRegistration: (() => PromiseLike<void>) | undefined;
     try {
       const cleanup = defer(() => {
-        this[disposeSymbol]();
+        this.#revoke();
         // A synchronously revoked attachment may still return a subscription whose release fails.
-        return attaching ? Promise.resolve().then(() => this.#checkRelease()) : undefined;
+        return attaching
+          ? Promise.resolve().then(() => this.#checkRelease())
+          : this.#checkRelease();
       });
       releaseRegistration = asyncDisposerOf(
         cleanup,
@@ -73,10 +74,13 @@ class ReadableBridge<T> implements Disposable {
       this.#refresh();
       this.view.get();
     } catch (error) {
-      // The synchronous factory unwinds the bridge; the owner's registration joins that same outcome.
-      const release = releaseRegistration;
-      if (release) void runDeferred(release).catch(() => undefined);
-      throw error;
+      this.#revoke();
+      failAttachment(
+        "Readable bridge construction failed",
+        error,
+        this.#failure ? [this.#failure.value] : [],
+        releaseRegistration,
+      );
     } finally {
       attaching = false;
     }
@@ -113,9 +117,9 @@ class ReadableBridge<T> implements Disposable {
     return subscription;
   }
 
-  [disposeSymbol]() {
+  #revoke() {
     const binding = this.#binding;
-    if (!binding) return this.#checkRelease();
+    if (!binding) return;
     assertEffectAllowed("dispose a bridge");
     // Revoke before notifying so reentrant cleanup cannot release the source twice.
     this.#binding = undefined;
@@ -132,11 +136,8 @@ class ReadableBridge<T> implements Disposable {
     } catch (error) {
       errors.push(error);
     }
-    if (errors.length) {
-      const failure = combineFailures(errors, "Readable bridge cleanup failed");
-      this.#failure = { value: failure };
-      throw failure;
-    }
+    if (errors.length)
+      this.#failure = { value: combineFailures(errors, "Readable bridge cleanup failed") };
   }
 }
 
@@ -145,15 +146,6 @@ export function bridge<T>(owner: BridgeOwner, source: Readable<T>): Signal<T> {
   const defer = owner?.defer;
   if (typeof defer !== "function") throw new TypeError("bridge() expects a resource owner");
   const instance = new ReadableBridge(captureReadable(source, "bridge()"));
-  try {
-    instance.start((cleanup) => Reflect.apply(defer, owner, [cleanup]));
-    return instance.view;
-  } catch (error) {
-    try {
-      instance[disposeSymbol]();
-    } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], "Readable bridge construction failed");
-    }
-    throw error;
-  }
+  instance.start((cleanup) => Reflect.apply(defer, owner, [cleanup]));
+  return instance.view;
 }

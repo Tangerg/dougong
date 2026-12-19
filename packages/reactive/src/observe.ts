@@ -3,11 +3,10 @@ import type { CancellationSignal } from "./cancellation-signal.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { SourceReader } from "./source-reader.js";
 import { assertEffectAllowed } from "./signals.js";
-import { asyncDisposerOf } from "./protocol.js";
+import { asyncDisposerOf, failAttachment } from "./protocol.js";
 import {
   assertSynchronous,
   observeCompletion,
-  onPromiseSettlement,
   runDeferred,
   type SynchronousResult,
 } from "./async-result.js";
@@ -32,6 +31,11 @@ export type Observer<T, Child extends AsyncDisposable, Result = void> = (
 
 type Release = () => PromiseLike<void>;
 
+interface ClosingRegistration {
+  readonly receipt: Promise<void>;
+  joinedCleanup: boolean;
+}
+
 interface ObservationGeneration<T> {
   disposal: Release | Promise<void>;
   observed: { readonly value: T } | undefined;
@@ -51,7 +55,7 @@ class Observation<T, Child extends AsyncDisposable> {
   #starting = false;
   readonly #reader = new SourceReader();
   #drainTask: Release | undefined;
-  #registration: Release | Promise<void> | undefined;
+  #registration: Release | ClosingRegistration | undefined;
   #wakeDrain: (() => void) | undefined;
   #disposePromise: Promise<void> | undefined;
 
@@ -94,19 +98,23 @@ class Observation<T, Child extends AsyncDisposable> {
 
   #closeRegistration() {
     const registration = this.#registration;
-    if (!registration) return this.dispose();
-    if (typeof registration !== "function") return registration;
+    if (!registration) return this.#dispose();
+    if (typeof registration !== "function") return registration.receipt;
     // The owner may reject without invoking the cleanup or reenter while closing it.
     const completion = Promise.withResolvers<void>();
-    this.#registration = completion.promise;
-    const resources = this.dispose();
+    const closing = { receipt: completion.promise, joinedCleanup: false };
+    this.#registration = closing;
+    const resources = this.#dispose();
     void Promise.allSettled([resources, runDeferred(registration)]).then(([local, owner]) => {
-      // An owner can forward the failure of the very cleanup it registered.
+      // Equal reasons can come from independent failures. Only a cleanup the owner
+      // actually joined can be forwarded through its unregistration receipt.
       const errors: unknown[] = [];
       if (local.status === "rejected") errors.push(local.reason);
       if (
         owner.status === "rejected" &&
-        (local.status === "fulfilled" || !Object.is(local.reason, owner.reason))
+        (!closing.joinedCleanup ||
+          local.status === "fulfilled" ||
+          !Object.is(local.reason, owner.reason))
       )
         errors.push(owner.reason);
       if (errors.length) completion.reject(combineFailures(errors, "Observation shutdown failed"));
@@ -115,7 +123,18 @@ class Observation<T, Child extends AsyncDisposable> {
     return completion.promise;
   }
 
-  dispose() {
+  readonly ownerCleanup = () => {
+    if (typeof this.#registration === "object") this.#registration.joinedCleanup = true;
+    return this.#dispose();
+  };
+
+  failConstruction(cause: unknown, unregister: Release | undefined): never {
+    const failures: unknown[] = [];
+    void this.#dispose(failures).catch(() => undefined);
+    failAttachment("Observation construction failed", cause, failures, unregister);
+  }
+
+  #dispose(errors: unknown[] = []) {
     if (this.#disposePromise) return this.#disposePromise;
     const completion = Promise.withResolvers<void>();
     this.#disposePromise = completion.promise;
@@ -125,14 +144,13 @@ class Observation<T, Child extends AsyncDisposable> {
     this.#wakeDrain?.();
     // A reentrant close must also join resources the active factory has not returned yet.
     const work = this.#starting
-      ? Promise.resolve().then(() => this.#disposeResources())
-      : this.#disposeResources();
+      ? Promise.resolve().then(() => this.#disposeResources(errors))
+      : this.#disposeResources(errors);
     void work.then(completion.resolve, completion.reject);
     return completion.promise;
   }
 
-  async #disposeResources() {
-    const errors: unknown[] = [];
+  async #disposeResources(errors: unknown[]) {
     const unsubscribe = this.#unsubscribe;
     this.#unsubscribe = undefined;
     try {
@@ -289,7 +307,7 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
   let unregister: Release | undefined;
   try {
     unregister = asyncDisposerOf(
-      Reflect.apply(defer, owner, [observation.dispose.bind(observation)]),
+      Reflect.apply(defer, owner, [observation.ownerCleanup]),
       "ObservationOwner.defer() must return an AsyncDisposable",
     );
     observation.start(unregister, readable.subscribe, (task) =>
@@ -297,14 +315,6 @@ export function observe<T, Child extends AsyncDisposable, Result = void>(
     );
     return observation.handle;
   } catch (error) {
-    // A failed registration release must not leave the subscription or initial child live.
-    void observation.dispose().catch(() => undefined);
-    try {
-      if (unregister)
-        onPromiseSettlement(Promise.resolve(unregister()), undefined, () => undefined);
-    } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], "Observation construction failed");
-    }
-    throw error;
+    return observation.failConstruction(error, unregister);
   }
 }
