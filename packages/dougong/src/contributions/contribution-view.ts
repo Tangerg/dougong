@@ -7,7 +7,7 @@ import type { Lifetime } from "../lifetime/lifetime.js";
 import { disposeSymbol, type Awaitable } from "../lifetime/resource.js";
 import type { SnapshotView } from "../observation/snapshot-view.js";
 import {
-  captureContributionEntry,
+  captureContributionAddress,
   describeContribution,
   type ContributionEntry,
 } from "./contribution-entry.js";
@@ -67,12 +67,12 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
     ): Promise<Awaited<Result>> => {
       if (typeof callback !== "function")
         throw new TypeError("Contribution callback must be a function");
-      const entry = captureContributionEntry(input);
-      const lease = this.#requireBinding().source.retain(entry);
+      const address = captureContributionAddress(input);
+      const lease = this.#requireBinding().source.retain(address);
       if (!lease)
         throw new DougongError(
           contributionUnavailableCode,
-          `Contribution ${describeContribution(entry)} is not available`,
+          `Contribution ${describeContribution(address)} is not available`,
         );
       try {
         return await callback(lease.value);
@@ -81,8 +81,8 @@ export class ContributionViewHandle<T> implements ContributionView<T> {
       }
     };
     this.retain = (input) => {
-      const entry = captureContributionEntry(input);
-      return this.#requireBinding().source.retain(entry);
+      const address = captureContributionAddress(input);
+      return this.#requireBinding().source.retain(address);
     };
     Object.freeze(this);
   }

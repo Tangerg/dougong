@@ -4,14 +4,22 @@ export interface ContributionEntry {
   readonly key: string;
 }
 
-// Borrow by address even when the caller supplies a copy or a previous publication.
-export function captureContributionEntry(input: ContributionEntry): ContributionEntry {
+export function assertContributionEntry(entry: ContributionEntry) {
+  if (
+    typeof entry !== "object" ||
+    typeof entry?.installation !== "string" ||
+    typeof entry.key !== "string"
+  )
+    throw new TypeError("Contribution entry installation and key must be strings");
+}
+
+// A caller may supply an address with getters. Read them once before checking the view's binding.
+export function captureContributionAddress(input: ContributionEntry): ContributionEntry {
   if (!input || typeof input !== "object")
     throw new TypeError("Contribution entry must be an object with installation and key");
-  const { installation, key } = input;
-  if (typeof installation !== "string" || typeof key !== "string")
-    throw new TypeError("Contribution entry installation and key must be strings");
-  return Object.freeze({ installation, key });
+  const address = { installation: input.installation, key: input.key };
+  assertContributionEntry(address);
+  return address;
 }
 
 export function describeContribution({ installation, key }: ContributionEntry) {

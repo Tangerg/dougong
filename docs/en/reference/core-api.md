@@ -121,7 +121,7 @@ During a Host transition, an unaffected owner's update becomes visible with the 
 
 `retainContributions(view, select, onChange)` lets readers share a set of leases. `select` receives a frozen array of `RetainedContribution` records (`entry`, `value`) and returns distinct offered records in the desired order. `RetainedContributions.get()` returns the same array until the next source notification.
 
-The source must return a stable snapshot from `get()` until it changes. Each lease must expose the exact entry object for the publication it borrowed. If a borrow picks up another publication or the snapshot changes during selection, the reader releases its leases and throws `CONTRIBUTION_UNAVAILABLE`, even when notification delivery is batched.
+The source must return a stable snapshot from `get()` until it changes. The reader passes each snapshot entry directly to the source's `retain`, so a source can index values by publication identity. Each lease must expose the exact entry object for the publication it borrowed. If a borrow picks up another publication or the snapshot changes during selection, the reader releases its leases and throws `CONTRIBUTION_UNAVAILABLE`, even when notification delivery is batched.
 
 Rejected rows expire after selection. A source notification or reader disposal revokes all previous rows, including those being read by `select`, before returning the first lease. The `entry`, including `entry.installation` and `entry.key`, remains readable. Reading `value` on an expired row throws `LIFETIME_DISPOSED`. Selection failure also returns all leases. Multiple release errors form an `AggregateError`. On a source notification, `onChange` runs synchronously after successful release. Dispose the old handle before switching sources.
 

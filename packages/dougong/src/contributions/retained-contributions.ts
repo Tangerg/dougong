@@ -9,7 +9,7 @@ import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
 import { captureDataArray } from "../primitives/data-array.js";
-import { captureContributionEntry, type ContributionEntry } from "./contribution-entry.js";
+import { assertContributionEntry, type ContributionEntry } from "./contribution-entry.js";
 import type {
   ContributionLease,
   ContributionView,
@@ -68,10 +68,10 @@ class RetainedSelection<T> {
     const entries = captureDataArray(snapshot, "Contribution source entries");
     // Host diagnostics can trigger a publication. Expose the complete set of borrows.
     batchSnapshotNotifications(() => {
-      for (const candidate of entries) {
-        const entry = captureContributionEntry(candidate);
+      for (const entry of entries) {
+        assertContributionEntry(entry);
         const lease = current().source.retain(entry);
-        if (lease !== undefined) this.#add(candidate, lease);
+        if (lease !== undefined) this.#add(entry, lease);
       }
     });
 
@@ -91,15 +91,15 @@ class RetainedSelection<T> {
     return (this.values = Object.freeze([...kept]));
   }
 
-  #add(candidate: ContributionEntry, lease: ContributionLease<T>) {
+  #add(entry: ContributionEntry, lease: ContributionLease<T>) {
     const release = captureSynchronousDisposer(
       lease,
       "ContributionView.retain() must return a disposable lease",
     );
     // Own the lease before either getter can run application code.
     const borrowed: BorrowedValue<T> = Object.create(null);
-    this.#leases.set(projectContribution(candidate, borrowed), { borrowed, release });
-    if (lease.entry !== candidate) throw supersededSelection();
+    this.#leases.set(projectContribution(entry, borrowed), { borrowed, release });
+    if (lease.entry !== entry) throw supersededSelection();
     borrowed.value = lease.value;
   }
 

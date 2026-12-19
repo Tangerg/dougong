@@ -32,6 +32,50 @@ const valuesOf = <T>(contributions: ReadonlyArray<RetainedContribution<T>>) =>
 
 const labels = extensionPoint<{ readonly title: string }>("lease/labels");
 
+it("borrows the published object from a source indexed by entry identity", () => {
+  const published = Object.freeze(entry("title"));
+  const snapshot = Object.freeze([published]);
+  const values = new Map([[published, 42]]);
+  const release = vi.fn<() => void>();
+  const reader = retainContributions(
+    {
+      get: () => snapshot,
+      subscribe: () => ({ [Symbol.dispose]() {} }),
+      retain(candidate) {
+        const value = values.get(candidate);
+        if (value === undefined) return undefined;
+        return { entry: candidate, value, [Symbol.dispose]: release };
+      },
+    },
+    (rows) => rows,
+    () => undefined,
+  );
+  const [row] = reader.get();
+  expect(row?.entry).toBe(published);
+  expect(row?.value).toBe(42);
+  reader[Symbol.dispose]();
+  expect(release).toHaveBeenCalledOnce();
+  expect(() => row!.value).toThrow(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
+});
+
+it("returns earlier leases before exposing an invalid publication to a selector", () => {
+  const snapshot = [entry("title"), { installation: "producer", key: 1 } as never];
+  const release = vi.fn<() => void>();
+  const retain = vi.fn<ContributionView<number>["retain"]>((entry) => ({
+    entry,
+    value: 42,
+    [Symbol.dispose]: release,
+  }));
+  using reader = retainContributions(
+    { get: () => snapshot, subscribe: () => ({ [Symbol.dispose]() {} }), retain },
+    (rows) => rows,
+    () => undefined,
+  );
+  expect(() => reader.get()).toThrow(TypeError);
+  expect(retain).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledOnce();
+});
+
 it.each(["publish", "close"] as const)(
   "finishes returning held leases before delivering a reentrant %s",
   (action) => {
