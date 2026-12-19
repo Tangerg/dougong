@@ -13,6 +13,7 @@ All examples live in root-level `examples/src` and consume public package entryp
 - Register one listener in each child Lifetime, emit an event and check the delivery count.
 - Borrow a Service with Host diagnostics subscribed. Compare an idle provider with one holding 10,000 cleanups or 1,600 child scopes, and check both notifications for each borrow.
 - Read a computed value with many inputs after each unrelated write, then change one input and check the subscriber result.
+- Switch between two computed branches that share 2,000 inputs, checking every delivered value.
 - Batch repeated writes to a shared input and check every derived subscriber’s delivery count and result.
 - Repeatedly update one contribution in a large extension point and check the notification count, final value and snapshot ID order.
 

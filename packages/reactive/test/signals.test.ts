@@ -929,6 +929,33 @@ it("never exposes an intermediate result to a computed subscription joining a ba
   late[Symbol.dispose]();
 });
 
+it("settles shared inputs when branches switch in a batch and after the last observer leaves", () => {
+  const [input, write] = signal(1);
+  const [useRight, select] = signal(false);
+  const [offset, adjust] = signal(1);
+  const total = computed(() => input.get() * 2);
+  const left = computed(() => total.get() + offset.get());
+  const right = computed(() => total.get() - 1);
+  const selected = computed(() => (useRight.get() ? right : left).get());
+  const seen: number[] = [];
+  const subscription = selected.subscribe(() => seen.push(selected.get()));
+  batch(() => {
+    select(true);
+    write(5);
+  });
+  adjust(7);
+  write(6);
+  select(false);
+  expect(seen).toEqual([9, 11, 19]);
+  subscription[Symbol.dispose]();
+  write(8);
+  select(true);
+  expect(selected.get()).toBe(15);
+  using _again = selected.subscribe(() => seen.push(selected.get()));
+  write(9);
+  expect(seen).toEqual([9, 11, 19, 17]);
+});
+
 it("tracks a new branch even if switching to it preserves the result", () => {
   const [useRight, setUseRight] = signal(false);
   const [left, setLeft] = signal(1);

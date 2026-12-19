@@ -1,5 +1,6 @@
 import {
   benchmarkBatchedWrites,
+  benchmarkBranchSwitches,
   benchmarkConfiguration,
   benchmarkContributionUpdates,
   benchmarkConvergingBranches,
@@ -68,6 +69,12 @@ const recalculations = 100;
 const repeatedReads = benchmarkRepeatedReads(inputs, recalculations);
 console.log(
   `${recalculations} recalculations with repeated reads of ${inputs} inputs: ${repeatedReads.toFixed(2)} ms`,
+);
+
+const switches = 1000;
+const switching = benchmarkBranchSwitches(inputs, switches);
+console.log(
+  `${switches} switches between branches sharing ${inputs} inputs: ${switching.toFixed(2)} ms`,
 );
 
 const branches = 200;

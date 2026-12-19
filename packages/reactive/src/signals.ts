@@ -239,6 +239,8 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   #nextInput(): ComputedNode<unknown> | undefined {
+    // All writable inputs have already notified their observed consumers before settlement.
+    if (!this.#hasComputedInput && this.#observed) return undefined;
     // At the root, visit cached children bottom-up even if an early input
     // changed. Inside user code, only follow the still-valid prefix: an
     // abandoned branch may now depend on the running caller.
@@ -415,18 +417,18 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   #finishCollection(previousCount: number) {
-    // Reverse edges change only after the read has settled. Link new inputs
-    // after detaching the old ones so nested calculations see a complete graph.
-    const added = this.#dependencies.length > previousCount;
+    // Link the settled prefix first. Switching branches must not tear down and
+    // rebuild every upstream subscription that both branches still share.
+    if (this.#dependencies.length > previousCount && this.#observed) {
+      for (let index = 0; index < this.#collecting; index++) {
+        const { source } = this.#dependencies[index]!;
+        if (!source.dependents?.has(this)) this.#observeSources(true, source);
+      }
+    }
     while (this.#dependencies.length > this.#collecting) {
       const { source } = this.#dependencies.pop()!;
       this.#positions?.delete(source);
       if (this.#observed) this.#observeSources(false, source);
-    }
-    if (added && this.#observed) {
-      for (const { source } of this.#dependencies) {
-        if (!source.dependents?.has(this)) this.#observeSources(true, source);
-      }
     }
     this.#collecting = -1;
     if (!this.#result) {

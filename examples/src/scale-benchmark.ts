@@ -269,6 +269,25 @@ export function benchmarkRepeatedReads(width: number, writes: number) {
   return elapsed;
 }
 
+export function benchmarkBranchSwitches(width: number, switches: number) {
+  const inputs = Array.from({ length: width }, () => signal(1));
+  const total = computed(() => inputs.reduce((sum, [input]) => sum + input.get(), 0));
+  const left = computed(() => total.get() + 1);
+  const right = computed(() => total.get() + 2);
+  const [useRight, select] = signal(false);
+  const selected = computed(() => (useRight.get() ? right : left).get());
+  let deliveries = 0;
+  using _subscription = selected.subscribe(() => {
+    deliveries++;
+    assert.equal(selected.get(), width + 1 + (deliveries % 2));
+  });
+  const started = performance.now();
+  for (let index = 0; index < switches; index++) select(index % 2 === 0);
+  const elapsed = performance.now() - started;
+  assert.equal(deliveries, switches);
+  return elapsed;
+}
+
 export function benchmarkConvergingBranches(width: number, writes: number) {
   const [input, setInput] = signal(0);
   const branches = Array.from({ length: width }, (_, index) => computed(() => input.get() + index));
