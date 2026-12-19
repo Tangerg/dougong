@@ -6,6 +6,7 @@ import {
   disposeSymbol,
   type AnyPlugin,
 } from "dougong";
+import { service } from "dougong/contracts";
 import type { Loader } from "@dougongjs/platform";
 import { DeploymentController } from "../src/deployment-controller";
 
@@ -18,11 +19,15 @@ async function createFixture(load: Loader<AnyPlugin> = (reference) => reference)
     apiVersion: "1.0.0",
     load,
   });
-  const artifact = (name: string, revision: string) =>
+  const artifact = (
+    name: string,
+    revision: string,
+    reference: AnyPlugin = definePlugin({ name, setup() {} }),
+  ) =>
     deployment.catalog.add({
       revision,
       manifest: { name, version: "1.0.0" },
-      reference: definePlugin({ name, setup() {} }),
+      reference,
     });
   const commits: Array<{ stateRevision: number; artifacts: string[] }> = [];
   let observedRevision = host.stateRevision;
@@ -196,14 +201,18 @@ describe("deployment requests", () => {
     const { deployment, artifact, commits } = fixture;
     const first = artifact("first", "one");
     const second = artifact("second", "one");
-    const outcomes = Promise.allSettled([deployment.deploy([first]), deployment.deploy([second])]);
+    let finished = 0;
+    const outcomes = Promise.allSettled(
+      [first, second].map((item) => deployment.deploy([item]).finally(() => finished++)),
+    );
     try {
       await loading.promise;
       await deployment[asyncDisposeSymbol]();
 
+      expect(finished).toBe(2);
       expect(await outcomes).toMatchObject([
         { status: "rejected", reason: { name: "AbortError" } },
-        { status: "rejected", reason: { code: "PLATFORM_UNAVAILABLE" } },
+        { status: "rejected", reason: { name: "AbortError" } },
       ]);
       expect(loadedNames).toEqual([first.origin.manifest.name]);
       expect(commits).toEqual([]);
@@ -215,5 +224,66 @@ describe("deployment requests", () => {
     } finally {
       resume.resolve();
     }
+  });
+
+  it("never admits old deployments into the session reopened after failed removal", async () => {
+    const value = service<number>("deployment/value");
+    const loading = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const loaded: string[] = [];
+    await using fixture = await createFixture(async (reference) => {
+      loaded.push(reference.name);
+      if (reference.name === "blocked") {
+        loading.resolve();
+        await resume.promise;
+      }
+      return reference;
+    });
+    const { deployment, artifact, host } = fixture;
+    const provider = artifact(
+      "provider",
+      "one",
+      definePlugin({
+        name: "provider",
+        provides: { value },
+        setup: () => ({ value: 1 }),
+      }),
+    );
+    const blocked = artifact("blocked", "one");
+    const queued = artifact("queued", "one");
+    await deployment.deploy([provider]);
+    const outcomes = Promise.allSettled([
+      deployment.deploy([provider, blocked]),
+      ...Array.from({ length: 8 }, () => deployment.deploy([provider, queued])),
+    ]);
+    try {
+      await loading.promise;
+      await host.use(value, async () => {
+        await expect(deployment[asyncDisposeSymbol]()).rejects.toMatchObject({ code: "HOST_BUSY" });
+      });
+      const results = await outcomes;
+      expect(loaded).toEqual(["provider", "blocked"]);
+      for (const result of results)
+        expect(result).toMatchObject({ status: "rejected", reason: { name: "AbortError" } });
+      await deployment.deploy([provider, queued]);
+      expect(loaded).toEqual(["provider", "blocked", "queued"]);
+    } finally {
+      resume.resolve();
+    }
+  });
+
+  it("rejects disposal from setup without waiting on its own deployment", async () => {
+    await using fixture = await createFixture();
+    const { deployment } = fixture;
+    const plugin = definePlugin({
+      name: "reentrant",
+      async setup() {
+        await expect(deployment[asyncDisposeSymbol]()).rejects.toMatchObject({
+          code: "PLATFORM_BUSY",
+        });
+      },
+    });
+    await deployment.deploy([fixture.artifact(plugin.name, "one", plugin)]);
+    expect(deployment.diagnostics.get().registrations.reentrant?.status).toBe("installed");
   });
 });

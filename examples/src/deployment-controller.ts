@@ -24,20 +24,27 @@ export class DeploymentController<Reference> implements AsyncDisposable {
 
   // Callbacks inside a request cannot await a later deployment that is queued behind themselves.
   async deploy(desired: ReadonlyArray<Artifact<Reference>>): Promise<ApplyResult | undefined> {
+    const session = this.#platform.sessionSignal();
     const artifacts = captureDataArray(desired, "Desired deployment artifacts");
-    const value = await this.#requests.run(async () => {
+    return this.#requests.run(async () => {
       const targets = await this.#platform.select(artifacts);
       const retained = new Set(targets);
       const remove = this.#platform
         .registrations()
         .filter((registration) => !retained.has(registration));
       return this.#platform.activate(targets, { remove });
-    });
-    return value;
+    }, session);
   }
 
-  [asyncDisposeSymbol](): Promise<void> {
-    // Disposal must reach Platform immediately so blocked loading cannot hold shutdown behind it.
-    return this.#platform[asyncDisposeSymbol]();
+  async [asyncDisposeSymbol](): Promise<void> {
+    const disposal = this.#platform[asyncDisposeSymbol]();
+    // A refusal inside setup leaves this session active. Joining that request would deadlock.
+    if (this.#platform.status === "active") return disposal;
+    const drained = this.#requests.settled();
+    try {
+      await disposal;
+    } finally {
+      await drained;
+    }
   }
 }

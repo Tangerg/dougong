@@ -28,6 +28,7 @@ Platform 在创建时捕获 `load` 与 `authorize`；依赖 `this` 的适配器�
 | `catalog.add(input)` | 捕获不可变的 `ArtifactInput`，返回 `Artifact` |
 | `catalog.get(name, revision)`、`catalog.list()` | 按名称与修订查找；按添加顺序列出可用 Artifact |
 | `catalog.remove(artifact)` | 撤回发现记录 |
+| `sessionSignal()` | 返回当前活动会话的只读取消信号，供应用排队时使用 |
 | `registrations()` | 当前 Registration 句柄 |
 | `select(artifacts)` | 整组接纳选择，按输入顺序返回 Registration |
 | `preview(target, { remove })` | 只检查声明数据，返回 `ActivationPreview` |
@@ -64,7 +65,9 @@ Core 规划、最终准入、apply 或释放期间，新的选择与激活以 [`
 
 调用 `[Symbol.asyncDispose]()` 开始释放时，Platform 从 `active` 进入 `disposing`。只有 `active` 允许写入 Catalog，其他状态下写入同步抛出 `PLATFORM_UNAVAILABLE`。
 
-- Core 拒绝移除时，Platform 恢复 `active` 并保留原有选择。解决阻塞原因后可以重新释放，例如等待 Service 借用结束。
+应用可在提交工作时调用 `platform.sessionSignal()`，把信号传给 `SerialQueue.run`。同一活动会话中的调用返回同一信号。开始释放时信号以 `AbortError` 取消，已排队的工作随之撤回。会话结束后获取信号同步抛出 `PLATFORM_UNAVAILABLE`。若释放在入口被 `PLATFORM_BUSY` 拒绝，当前会话继续有效。
+
+- Core 拒绝移除时，Platform 在新会话中恢复 `active` 并保留原有选择。旧信号保持取消。解决阻塞原因后可以重新释放，例如等待 Service 借用结束。
 - 移除提交后，Platform 进入 `disposed` 并退订 Host 诊断。即使退订抛错，也会保留 `disposed` 状态。后续释放返回同一个 Promise，包括退订失败时的拒绝结果。
 
 如果包装了 Host，`host.diagnostics.subscribe()` 必须返回带同步 `[Symbol.dispose]()` 的订阅。Platform 在建立订阅时捕获一次释放方法。

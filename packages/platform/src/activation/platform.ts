@@ -69,6 +69,7 @@ export interface Platform<Reference> extends AsyncDisposable {
   readonly status: PlatformStatus;
   readonly catalog: Catalog<Reference>;
   readonly diagnostics: SnapshotView<PlatformSnapshot>;
+  readonly sessionSignal: () => CancellationSignal;
   readonly registrations: () => ReadonlyArray<Registration<Reference>>;
   readonly select: <const Artifacts extends ReadonlyArray<Artifact<Reference>>>(
     artifacts: Artifacts,
@@ -173,6 +174,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   // Every operation is a standalone function, like the Host facade, so callers may pass it around.
+  readonly sessionSignal = () => this.#session.requireActive().cancellation.signal;
+
   readonly registrations: Platform<Reference>["registrations"] = () =>
     (this.#members ??= Object.freeze(
       Array.from(this.#registrations.values(), (record) => record.facade),
@@ -277,7 +280,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     removing: ReadonlyArray<RegistrationRecord<Reference>>,
     signal: CancellationSignal | undefined,
   ) {
-    const session = this.#session.requireActive();
+    const session = this.sessionSignal();
     for (const root of [...roots, ...removing]) this.#assertRegistration(root);
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
@@ -288,7 +291,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#publish(plan);
       throw failure;
     }
-    const operation = this.#operations.start(plan, session.cancellation.signal, signal);
+    const operation = this.#operations.start(plan, session, signal);
     try {
       // Disposal must own the operation before a notification can reenter it.
       this.#publish(plan);

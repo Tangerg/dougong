@@ -41,3 +41,5 @@ All examples live in root-level `examples/src` and consume public package entryp
 - [12 · Module-graph invalidation](https://github.com/Tangerg/dougong/blob/main/examples/src/12-hot-module-replacement.ts)
 
 Declarative deployment processes complete requests in submission order. Each request selects a set of Artifacts and uses one activation for installations and removals. A loader, authorizer or setup callback must avoid waiting for a later request in the same queue. [Deployment controller source](https://github.com/Tangerg/dougong/blob/main/examples/src/deployment-controller.ts)
+
+Disposing the controller withdraws deployments still queued in the current session with an `AbortError`. Disposal waits for submitted requests to settle. If removal fails, submit fresh requests in the reopened session. See [Platform sessions and disposal](reference/platform.md).

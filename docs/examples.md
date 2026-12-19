@@ -41,3 +41,5 @@ pnpm examples:benchmark
 - [12 · 模块图失效](https://github.com/Tangerg/dougong/blob/main/examples/src/12-hot-module-replacement.ts)
 
 声明式部署按提交顺序执行请求。每次请求把整组 Artifact 交给 Platform 选择，再用一次激活提交需要安装和移除的项目。插件的加载、授权或 setup 回调应避免等待同一队列中的后续请求。[部署控制器源码](https://github.com/Tangerg/dougong/blob/main/examples/src/deployment-controller.ts)
+
+控制器开始释放时会撤回当前会话中仍在排队的部署，这些请求以 `AbortError` 结束。释放回执会等待本批请求结束。若移除受阻，恢复后的新会话只接受重新提交的请求。[Platform 会话与释放](reference/platform.md)

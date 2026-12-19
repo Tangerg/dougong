@@ -7,7 +7,14 @@ import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixture
 describe("Platform lifecycle", () => {
   it("exposes every operation as a standalone function", async () => {
     const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
-    const { registrations, preview, activate, [Symbol.asyncDispose]: dispose } = platform;
+    const {
+      registrations,
+      sessionSignal,
+      preview,
+      activate,
+      [Symbol.asyncDispose]: dispose,
+    } = platform;
+    const session = sessionSignal();
     const registration = await select(platform, "sample", "sample");
     await host.start();
     expect(registrations()).toEqual([registration]);
@@ -16,7 +23,10 @@ describe("Platform lifecycle", () => {
     expect(registration.snapshot?.status).toBe("installed");
     await activate([], { remove: [registration] });
     expect(registration.snapshot).toBeUndefined();
+    expect(sessionSignal()).toBe(session);
     await dispose();
+    expect(session.aborted).toBe(true);
+    expect(sessionSignal).toThrow(expect.objectContaining({ code: "PLATFORM_UNAVAILABLE" }));
     expect(platform.status).toBe("disposed");
   });
 
@@ -71,13 +81,19 @@ describe("Platform lifecycle", () => {
     await host.start();
     const activation = platform.activate([registration]);
     await entered.promise;
+    const session = platform.sessionSignal();
     await expect(platform[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "PLATFORM_BUSY" });
     expect(platform.status).toBe("active");
+    expect(session.aborted).toBe(false);
     release.resolve();
     await activation;
     const first = platform[Symbol.asyncDispose]();
     expect(platform[Symbol.asyncDispose]()).toBe(first);
     expect(platform.status).toBe("disposing");
+    expect(session.aborted).toBe(true);
+    expect(platform.sessionSignal).toThrow(
+      expect.objectContaining({ code: "PLATFORM_UNAVAILABLE" }),
+    );
     await expect(platform.select([registration.selectedArtifact])).rejects.toThrow(
       expect.objectContaining({ code: "PLATFORM_UNAVAILABLE" }),
     );
@@ -152,8 +168,11 @@ describe("Platform lifecycle", () => {
       await platform.activate([registration]);
       await host.start();
       await host.use(VALUE, async () => {
+        const previous = platform.sessionSignal();
         await expect(platform[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "HOST_BUSY" });
         expect(platform.status).toBe("active");
+        expect(previous.aborted).toBe(true);
+        expect(platform.sessionSignal().aborted).toBe(false);
       });
       await platform.select([add(platform, "sample", "two", "2.0.0")]);
       await platform.activate([registration]);

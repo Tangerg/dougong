@@ -28,6 +28,7 @@ Platform captures `load` and `authorize` when it is created; pass bound methods 
 | `catalog.add(input)` | Captures an immutable `ArtifactInput` and returns an `Artifact` |
 | `catalog.get(name, revision)`, `catalog.list()` | Find by name and revision; list available Artifacts in insertion order |
 | `catalog.remove(artifact)` | Withdraws the discovery record |
+| `sessionSignal()` | Returns the current active session's read-only cancellation signal for application queues |
 | `registrations()` | The current Registration handles |
 | `select(artifacts)` | Accepts a selection as a whole and returns Registrations in input order |
 | `preview(target, { remove })` | Checks declaration data only and returns an `ActivationPreview` |
@@ -64,7 +65,9 @@ Registrations affected by one failed activation share one error snapshot detache
 
 When `[Symbol.asyncDispose]()` starts disposal, the Platform moves from `active` to `disposing`. Catalog writes throw `PLATFORM_UNAVAILABLE` synchronously unless the Platform is `active`.
 
-- If Core refuses removal, the Platform returns to `active` with its selections intact. You can retry disposal once the obstruction clears, for example after a Service borrow ends.
+Call `platform.sessionSignal()` when submitting work and pass the signal to `SerialQueue.run`. Calls in the same active session return the same signal. Starting disposal aborts that signal with an `AbortError` and withdraws queued work. Requesting a signal outside an active session throws `PLATFORM_UNAVAILABLE` synchronously. If disposal is refused at entry with `PLATFORM_BUSY`, the active session continues.
+
+- If Core refuses removal, the Platform returns to `active` in a new session with its selections intact. The earlier signal stays cancelled. You can retry disposal once the obstruction clears, for example after a Service borrow ends.
 - Once removal commits, the Platform becomes `disposed` and unsubscribes from Host diagnostics. It stays `disposed` even if unsubscribing throws. Further disposal calls return the same Promise, including any rejection from unsubscribing.
 
 If you wrap a Host, `host.diagnostics.subscribe()` must return a subscription with a synchronous `[Symbol.dispose]()`. The Platform captures that method once when subscribing.

@@ -130,6 +130,7 @@ const artifact = {
   reference: "module",
 };
 const [selected] = await platform.select([platform.catalog.add(artifact)]);
+const delivery = createCancellation(platform.sessionSignal());
 await platform.activate([selected]);
 assert(
   (await host.use(REMOTE, (value) => value.value)) === "Hello, remote",
@@ -147,6 +148,7 @@ assert(
 );
 
 await platform[Symbol.asyncDispose]();
+assert(delivery.signal.aborted, "Packed Platform disposal did not cancel queued work");
 await host[Symbol.asyncDispose]();
 assert(released === 1, "Packed resource protocol failed to release exactly once");
 assert(owner.signal.aborted, "The retired Lifetime lost its cancellation signal");
