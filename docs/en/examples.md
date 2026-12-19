@@ -8,6 +8,7 @@ pnpm examples:benchmark
 All examples live in root-level `examples/src` and consume public package entrypoints. Use `pnpm examples:benchmark` to compare revisions. The command prints the size and elapsed time for each workload.
 
 - Compare startup for independent plugins and a dependency chain, then measure bulk start, stop, initial Platform activation and repeated activation of individual installed Registrations. Repeat with a diagnostics subscriber that checks both status notifications and snapshot identity for each reuse.
+- Plan repeated replacements at the end of a running dependency chain. Check that only the leaf appears in the stop order and candidate list, with the requested origin revision on each plan.
 - Subscribe to diagnostics on a Host with 2,000 installations. Replace one running installation at a time, checking committed origins, revisions and snapshot identity for an unaffected installation.
 - Create and remove an empty Group repeatedly on the same Host. Check revisions and affected installations, then repeat with a diagnostics subscriber that checks delivery and installation snapshot identity.
 - Repeatedly capture a configuration array with 10,000 numbers, checking the latest value and the frozen snapshot.

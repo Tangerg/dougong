@@ -306,7 +306,8 @@ function assignDepths(nodes: Nodes) {
 
 // Preserve declaration order within each depth. A local change can skip whole layers.
 function groupLayers(nodes: Iterable<InstallationNode>) {
-  const layers: InstallationRecord[][] = [];
-  for (const { record, depth } of nodes) (layers[depth] ??= []).push(record);
-  return layers.filter(Boolean);
+  const layers = Map.groupBy(nodes, (node) => node.depth);
+  return Array.from(layers)
+    .sort(([left], [right]) => left - right)
+    .map(([, layer]) => layer.map((node) => node.record));
 }
