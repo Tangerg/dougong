@@ -1,5 +1,5 @@
 import { disposeSymbol } from "./disposal-runtime.js";
-import type { CancellationSignal } from "./cancellation.js";
+import { requireCancellationSignal, type CancellationSignal } from "./cancellation.js";
 import { onPromiseSettlement } from "./async-result.js";
 
 export class SerialQueue {
@@ -15,6 +15,8 @@ export class SerialQueue {
     if (typeof operation !== "function") {
       throw new TypeError("SerialQueue operation must be a function");
     }
+    if (signal !== undefined && requireCancellationSignal(signal).aborted)
+      return Promise.reject(signal.reason);
     const result = Promise.withResolvers<Awaited<T>>();
     const settled = result.promise.then(
       () => undefined,
@@ -29,14 +31,10 @@ export class SerialQueue {
       }
       return settled;
     };
-    const subscription =
-      signal === undefined
-        ? undefined
-        : signal.onAbort((reason) => {
-            this.#pending.delete(start);
-            result.reject(reason);
-          });
-    if (signal?.aborted) return result.promise;
+    const subscription = signal?.onAbort((reason) => {
+      this.#pending.delete(start);
+      result.reject(reason);
+    });
     this.#pending.add(start);
     if (!this.#draining) {
       this.#draining = true;

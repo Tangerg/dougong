@@ -57,11 +57,15 @@ class CancellationSignal implements SignalProtocol {
       );
   }
 
+  static require(signal: CancellationSignal) {
+    if (typeof signal !== "object" || signal === null || !(#state in signal))
+      throw new TypeError("Expected a Dougong cancellation signal");
+    return signal;
+  }
+
   static create(...parents: readonly CancellationSignal[]): CancellationSource {
+    for (const parent of parents) requireCancellationSignal(parent);
     const signal = new CancellationSignal();
-    for (const parent of parents) {
-      if (!(#state in parent)) throw new TypeError("Expected a Dougong cancellation signal");
-    }
     const cancelled = parents.find((parent) => parent.aborted);
     if (cancelled) signal.#state = cancelled.#state;
     else if (parents.length) {
@@ -139,3 +143,4 @@ class CancellationSignal implements SignalProtocol {
 Object.freeze(CancellationSignal.prototype);
 export type { CancellationSignal };
 export const createCancellation = CancellationSignal.create;
+export const requireCancellationSignal = CancellationSignal.require;

@@ -7,6 +7,17 @@ import { expectCollected } from "../../../shared/test-support/garbage";
 import { waitForResult } from "../src/advanced";
 
 describe("waiting for an external result", () => {
+  it("rejects a foreign signal before subscribing to it or starting external work", async () => {
+    const start = vi.fn<() => void>();
+    const read = vi.fn<() => never>(() => {
+      throw new Error("foreign signal read");
+    });
+    const signal = new Proxy(createCancellation().signal, { get: read });
+    expect(() => waitForResult(signal, start)).toThrow(TypeError);
+    expect(read).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it.each(["fulfilled", "rejected", "thrown"] as const)(
     "returns a %s outcome unchanged and removes only its own listener",
     async (outcome) => {

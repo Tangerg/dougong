@@ -54,7 +54,7 @@ Artifact 的配置是安装或更新该修订时的输入，不是持续覆盖 C
 
 `ActivationBlocker["code"]` 只包含发行依赖规划的四种错误：`REGISTRATION_DEPENDENCY_MISSING`、`REGISTRATION_DEPENDENCY_INCOMPATIBLE`、`REGISTRATION_DEPENDENCY_INACTIVE`、`REGISTRATION_CYCLE`。加载、权限和 Core 执行错误在各自的执行边界报告。
 
-Core 规划、最终准入、apply 或释放期间，新的选择与激活以 [`PLATFORM_BUSY`](errors.md) 拒绝；Plan 交给 Core 之后，释放 Platform 同样以 `PLATFORM_BUSY` 拒绝，避免回调等待自己。排队中的激活可以通过 `signal` 撤回。
+Core 规划、最终准入、apply 或释放期间，新的选择与激活以 [`PLATFORM_BUSY`](errors.md) 拒绝。Plan 交给 Core 之后，释放 Platform 同样以 `PLATFORM_BUSY` 拒绝，避免回调等待自己。排队中的激活可以通过[同一份 Core 创建的信号](core-api.md#errors)撤回。无效信号会使 `activate` 在入队前以 `TypeError` 拒绝。
 
 最终准入跟随 Core Plan 的 `revisionSignal`：并发提交以 `PLAN_STALE` 中断授权等待，Host 隔离以 `HOST_QUARANTINED` 中断。加载与加载授权阶段在目标 Group 被删除或 Host 隔离时立即以 [`PLATFORM_UNAVAILABLE`](errors.md) 结束，无关的 Host 提交不影响加载。取消回调可以立即读取 `platform.diagnostics.get()`，其中的 Registration 已反映触发取消的 Host 提交。交给 `host.apply(plan, signal)` 后，Platform 返回 Core 的真实结果，不用取消原因覆盖恢复失败或隔离。
 

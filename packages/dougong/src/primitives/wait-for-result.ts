@@ -1,6 +1,7 @@
 import { disposeSymbol } from "./disposal-runtime.js";
 import {
   createCancellation,
+  requireCancellationSignal,
   type CancellationSignal,
   type CancellationSource,
 } from "./cancellation.js";
@@ -11,7 +12,7 @@ export function waitForResult<T>(
   signal: CancellationSignal,
   start: (signal: CancellationSignal) => T,
 ): Promise<Awaited<T>> {
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (requireCancellationSignal(signal).aborted) return Promise.reject(signal.reason);
   const completion = Promise.withResolvers<Awaited<T>>();
   const controller = createCancellation();
   let waiting:

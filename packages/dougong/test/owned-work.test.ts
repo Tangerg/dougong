@@ -96,6 +96,7 @@ it("rejects instead of starting work for an aborted caller or a closed owner", a
   const { host, lifetime } = await startedLifetime();
   const task = vi.fn<() => void>();
   const reason = new Error("already cancelled");
+  await expect(lifetime.run(task, AbortSignal.abort(reason) as never)).rejects.toThrow(TypeError);
   await expect(lifetime.run(task, cancelledSignal(reason))).rejects.toBe(reason);
   await expect(lifetime.run(task, new AbortController().signal as never)).rejects.toThrow(
     TypeError,

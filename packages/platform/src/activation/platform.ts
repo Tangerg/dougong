@@ -228,7 +228,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     });
     const signal = declaration.signal;
     const removing = this.#resolveRemoval(declaration.remove);
-    signal?.throwIfAborted();
     const operation = await this.#admit(
       () => this.#beginActivation(roots(), removing, signal),
       signal,

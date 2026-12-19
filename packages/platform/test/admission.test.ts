@@ -5,6 +5,25 @@ import { installPlugin } from "../../../shared/test-support/plugins";
 import { type Authorizer, createPlatform, type Loader } from "../src/index";
 import { emptyPlugin, select } from "./fixtures";
 
+it("rejects foreign cancellation before admission, even when already cancelled", async () => {
+  await using host = createHost();
+  const authorize = vi.fn<() => void>();
+  const load = vi.fn<() => unknown>(() => emptyPlugin("sample"));
+  await using platform = createPlatform({
+    id: "signals",
+    host,
+    apiVersion: "1.0.0",
+    load,
+    authorize,
+  });
+  const registration = await select(platform, "sample", "one");
+  const signal = AbortSignal.abort(new Error("external cancellation")) as never;
+  await expect(platform.activate([registration], { signal })).rejects.toThrow(TypeError);
+  expect(authorize).not.toHaveBeenCalled();
+  expect(load).not.toHaveBeenCalled();
+  expect(registration.installation).toBeUndefined();
+});
+
 it.each(["load", "activate"] as const)(
   "fails closed when a JavaScript policy returns a decision value during %s admission",
   async (phase) => {

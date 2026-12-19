@@ -51,6 +51,23 @@ describe("execution cancellation", () => {
     expect(host.installation("sample")?.status).toBe("stopped");
   });
 
+  it("rejects a forwarded signal before consuming the Plan or trusting its reason", async () => {
+    await using host = createHost();
+    const change = host.change();
+    stagePlugin(change, { name: "sample", setup() {} });
+    const plan = await host.plan(change);
+    const source = createCancellation();
+    const forwarded = new Proxy(source.signal, {
+      get: (target, key) => Reflect.get(target, key),
+    });
+    expect(() => host.apply(plan, forwarded)).toThrow(TypeError);
+    source.abort(new Error("external cancellation"));
+    expect(() => host.apply(plan, forwarded)).toThrow(TypeError);
+    expect(host.stateRevision).toBe(0);
+    await host.apply(plan);
+    expect(host.installation("sample")?.status).toBe("stopped");
+  });
+
   it("cancels initial planning and rejects its late result without running setup", async () => {
     const entered = Promise.withResolvers<void>();
     const validation = Promise.withResolvers<{ value: undefined }>();

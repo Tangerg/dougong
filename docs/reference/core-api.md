@@ -141,7 +141,9 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 `createCancellation(...parents)` 创建冻结的 `CancellationSource`。所有者保留 `abort(reason?)`，只向操作传递只读的 `signal`（`CancellationSignal`）。首次取消生效，创建时已经取消的父信号也参与这一规则。省略原因或传入 `undefined` 时，库创建名为 `AbortError` 的冻结 `Error`。取消会解除全部父订阅。工作正常完成时释放取消源即可断开父订阅，操作本身不会因此取消。
 
-组合信号时使用同一份 Core 创建的信号。所有可达信号都先收到同一原因，再开始通知监听器。即使多条路径通向同一信号，回调中取消另一个父信号也不会改写结果。独立的 Reactive 包只依赖只读观察协议。
+组合信号、向 Host 提交命令、启动 Lifetime 任务或调用 `SerialQueue.run`、`waitForResult` 时，请使用同一份 Core 创建的信号。原生 `AbortSignal`、代理和其他 Core 副本创建的信号都无效。`createCancellation`、`SerialQueue.run` 和 `waitForResult` 同步抛出 `TypeError`。Host 在命令入队前同步检查信号，因信号无效而失败的 `apply` 不消耗 Plan。异步规划和 `lifetime.run` 以 `TypeError` 拒绝。独立的 Reactive 包只依赖只读观察协议。
+
+所有可达信号都先收到同一原因，再开始通知监听器。即使多条路径通向同一信号，回调中取消另一个父信号也不会改写结果。
 
 `signal.aborted` 和 `signal.reason` 来自同一次取消。`signal.throwIfAborted()` 抛出原始原因。`signal.onAbort(listener)` 返回 `Disposable`，同步传递一次原因。已取消时注册会立即调用，异常直接传给注册方。分发期间，单个监听器抛错不会阻断其他监听器或清理流程，异常由独立的拒绝态 Promise 报告。监听器必须同步完成。参见[原生 I/O](../guide/lifetime.md#native-io)。
 

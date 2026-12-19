@@ -141,7 +141,9 @@ Plugin logs have no output unless you supply a synchronous `log`. Route backgrou
 
 `createCancellation(...parents)` returns a frozen `CancellationSource`. Keep `abort(reason?)` with the owner and pass its read-only `signal` (`CancellationSignal`) to the operation. The first request wins, including a parent already cancelled at creation. An omitted or undefined reason creates a frozen `Error` named `AbortError`. Cancellation detaches all parents. Dispose the source to end propagation on normal completion without cancelling the work.
 
-Composition accepts signals issued by the same Core. Every linked signal receives the reason before the first listener runs. A listener that cancels another parent cannot replace that reason, even when several paths lead to the same signal. The independent Reactive package needs only the read-only observation protocol.
+Use signals from the same Core for composition, Host commands, Lifetime tasks, `SerialQueue.run` and `waitForResult`. Native `AbortSignal` objects, proxies and signals from a second copy of Core are invalid. For these inputs `createCancellation`, `SerialQueue.run` and `waitForResult` throw a synchronous `TypeError`. The Host checks the signal synchronously before queuing a command. An invalid signal leaves the Plan available for another `apply`. Asynchronous planning and `lifetime.run` reject with `TypeError`. The independent Reactive package needs only the read-only observation protocol.
+
+Every linked signal receives the reason before the first listener runs. A listener that cancels another parent cannot replace that reason, even when several paths lead to the same signal.
 
 `signal.aborted` and `signal.reason` reflect the same request. `signal.throwIfAborted()` throws that reason. `signal.onAbort(listener)` returns a `Disposable` and calls the listener synchronously once with the reason. Late registration runs immediately and propagates exceptions to the caller. During dispatch, one failing listener cannot block others or interrupt cleanup. Its failure surfaces as a separate rejected Promise. Listeners must finish synchronously. See [native I/O](../guide/lifetime.md#native-io).
 

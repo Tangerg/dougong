@@ -2,6 +2,7 @@ import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
 import {
   abortCancellations,
   createCancellation,
+  requireCancellationSignal,
   type CancellationSignal,
   type CancellationSource,
 } from "../primitives/cancellation.js";
@@ -334,7 +335,7 @@ export class Lifetime {
   // cancels only this work; shutdown still cancels and joins it.
   run<T>(task: BackgroundTask<T>, signal?: CancellationSignal): Promise<Awaited<T>> {
     try {
-      if (signal !== undefined) signal.throwIfAborted();
+      if (signal !== undefined) requireCancellationSignal(signal).throwIfAborted();
       return this.#startTask(task, undefined, signal).handle.result;
     } catch (error) {
       return Promise.reject(error);
