@@ -46,7 +46,7 @@ Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().er
 | `PLAN_STALE` | 计划的基线版本已过期；重新规划。 |
 | `PLATFORM_BUSY` | 最终激活转换或释放正在执行；待返回后再发起新的 Platform 变更。 |
 | `PLATFORM_UNAVAILABLE` | Platform 或 Catalog 已不可用，或目标已失效：Host 已被隔离，或 Platform 的 Group 已被移除。 |
-| `PROVIDES_INVALID` | setup 返回值无法读取、结构不合法，或返回的服务别名与 provides 声明不一致。读取该错误的 `details.installation` 可定位出错的安装；捕获输出时抛出的原始错误保留在 `cause`。 |
+| `PROVIDES_INVALID` | 通过 `details.installation` 定位出错的安装。服务与声明不符时，错误消息先指出首个未声明的输出别名，没有多余别名时指出首个缺失的别名。返回值无法读取或结构不合法时，`cause` 保留捕获输出时的原始错误。若读取期间发生取消，getter 抛出的本次取消原因仍按取消处理，独立的输出错误仍会导致准备失败。 |
 | `REGISTRATION_CYCLE` | 选择的发行依赖图包含循环。 |
 | `REGISTRATION_DEPENDENCY_INACTIVE` | 所需发行依赖没有可激活的选择。 |
 | `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | 依赖选择的版本不满足 Manifest 范围。 |

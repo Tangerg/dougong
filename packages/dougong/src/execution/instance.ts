@@ -1,6 +1,6 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
 import type { CancellationSignal } from "../primitives/cancellation.js";
-import { DougongError } from "../errors/dougong-error.js";
+import { DougongError, isCancellationReason } from "../errors/dougong-error.js";
 import type { HostOptions } from "./host-api.js";
 import type { EventHub } from "../events/event-hub.js";
 import type { ContributionRegistry } from "../contributions/contribution-registry.js";
@@ -9,7 +9,7 @@ import { type ReleaseFailure } from "../lifetime/release-failure.js";
 import type { InstallationSet, InstallationTable } from "../composition/installation-graph.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import type { InstanceContext, PluginContractDescriptor } from "../composition/plugin.js";
-import { capturePlainRecord } from "../primitives/data-capture.js";
+import { plainRecordEntries } from "../primitives/data-capture.js";
 import type { Awaitable } from "../lifetime/resource.js";
 import { createScopedLogger } from "./scoped-logger.js";
 
@@ -126,20 +126,25 @@ export class Instance {
         throw invalidOutput("Plugin without provisions must return undefined");
       return;
     }
-    let values: Readonly<Record<string, unknown>>;
+    let unclaimed: Map<string, unknown>;
     try {
-      values = capturePlainRecord(output, "Provided Services", {
-        fields: new Set(provides.map(({ alias }) => alias)),
-      });
+      unclaimed = new Map(plainRecordEntries(output, "Provided Services"));
     } catch (cause) {
+      if (isCancellationReason(signal, cause)) throw signal.reason;
       throw invalidOutput("Plugin returned invalid or unreadable provided Services", { cause });
     }
-    signal.throwIfAborted();
+    let missing: string | undefined;
     const services = new Map<string, unknown>();
     for (const { alias, id } of provides) {
-      if (!Object.hasOwn(values, alias)) throw invalidOutput("Plugin did not provide " + alias);
-      services.set(id, values[alias]);
+      const value = unclaimed.get(alias);
+      if (unclaimed.delete(alias)) services.set(id, value);
+      else missing ??= alias;
     }
+    if (unclaimed.size)
+      throw invalidOutput(`Plugin provided undeclared Service '${unclaimed.keys().next().value}'`);
+    if (missing !== undefined) throw invalidOutput("Plugin did not provide " + missing);
+    // A getter may cancel the attempt. Finish validating its result before deciding to publish.
+    signal.throwIfAborted();
     this.#services = { values: services };
     void this.lifetime.settled.then((failure) => {
       if (!failure) this.#services = undefined;

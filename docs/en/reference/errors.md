@@ -46,7 +46,7 @@ Failures reported while a Host is quarantined are appended to `host.diagnostics.
 | `PLAN_STALE` | The Plan baseline is stale; plan again. |
 | `PLATFORM_BUSY` | A final activation or release is executing; request a new Platform mutation after it returns. |
 | `PLATFORM_UNAVAILABLE` | Platform or Catalog is unavailable, or its destination is lost: the Host is quarantined or the Platform Group was removed. |
-| `PROVIDES_INVALID` | The setup result is unreadable, has an invalid shape or differs from the declared Service aliases. Read `details.installation` to identify the failing Installation; `cause` preserves the original error thrown while capturing the output. |
+| `PROVIDES_INVALID` | Check `details.installation` for the failing Installation. A Service mismatch names the first undeclared output alias, otherwise the first missing alias. An unreadable or malformed output preserves the capture error in `cause`. If a getter cancels the operation, its cancellation reason still counts as cancellation. An independent output error still fails preparation. |
 | `REGISTRATION_CYCLE` | Selected delivery dependencies contain a cycle. |
 | `REGISTRATION_DEPENDENCY_INACTIVE` | A required delivery dependency has no activatable selection. |
 | `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | A selected dependency version does not satisfy its Manifest range. |

@@ -67,7 +67,11 @@ function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
-function plainRecordEntries(value: unknown, label: string, options: PlainRecordOptions = {}) {
+export function plainRecordEntries(
+  value: unknown,
+  label: string,
+  options: PlainRecordOptions = {},
+) {
   if (!isPlainRecord(value)) throw recordError(options, `${label} must be a plain record`);
   const entries = Object.entries(value);
   if (options.fields) {

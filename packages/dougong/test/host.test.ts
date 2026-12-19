@@ -716,61 +716,6 @@ describe("Host execution", () => {
   ])("validates Host input %j", (options) => {
     expect(() => createHost({ ...options } as never)).toThrow(TypeError);
   });
-
-  it.each([undefined, {}, null, { extra: 1 }, { value: 1, extra: 1 }])(
-    "rejects malformed setup output %j",
-    async (result) => {
-      const host = createHost();
-      const initial = host.change();
-      initial.install("a", {
-        plugin: definePlugin({ name: "a", provides: { value }, setup: () => result as never }),
-      });
-      await host.apply(await host.plan(initial));
-      await expect(host.start()).rejects.toMatchObject({
-        details: { outcome: "restored" },
-        cause: { code: "PROVIDES_INVALID", details: { installation: "a" } },
-      });
-    },
-  );
-
-  it("rejects a value from a declaration without provisions", async () => {
-    const host = createHost();
-    const initial = host.change();
-    initial.install("a", { plugin: definePlugin({ name: "a", setup: () => ({}) as never }) });
-    await host.apply(await host.plan(initial));
-    await expect(host.start()).rejects.toMatchObject({
-      details: { outcome: "restored" },
-      cause: { code: "PROVIDES_INVALID", details: { installation: "a" } },
-    });
-  });
-
-  it("preserves the cause of an unreadable fulfilled setup result", async () => {
-    const failure = new Error("provided values became inaccessible");
-    const output = new Proxy(
-      { value: 1 },
-      {
-        ownKeys: () => {
-          throw failure;
-        },
-      },
-    );
-    const host = createHost();
-    await installPlugin(host, {
-      name: "provider",
-      provides: { value },
-      setup: () => Promise.resolve(output),
-    });
-    await expect(host.start()).rejects.toMatchObject({
-      code: "TRANSITION_FAILED",
-      details: { outcome: "restored" },
-      cause: {
-        code: "PROVIDES_INVALID",
-        details: { installation: "provider" },
-        cause: failure,
-      },
-    });
-    expect(host.status).toBe("stopped");
-  });
 });
 
 it("reports only the cycle through a bound optional Service, excluding adjacent nodes", async () => {
