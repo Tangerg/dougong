@@ -125,6 +125,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #queue = new SerialQueue();
   readonly #operations = new PendingActivations<Reference>();
   readonly #publisher: SnapshotPublisher<PlatformSnapshot>;
+  #changedRegistrations: Set<string> | undefined;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
     operation: (selection) => {
@@ -285,13 +286,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       plan.assertValid(this.#committedGraph());
     } catch (error) {
       const failure = Selection.recordFailure(plan.pendingSelections(), error);
-      this.#publish();
+      this.#publish(plan);
       throw failure;
     }
     const operation = this.#operations.start(plan, session.cancellation.signal, signal);
     try {
       // Disposal must own the operation before a notification can reenter it.
-      this.#publish();
+      this.#publish(plan);
       operation.signal.throwIfAborted();
       return operation;
     } catch (error) {
@@ -302,7 +303,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #finishActivation(operation: ActivationOperation<Reference>) {
     this.#operations.finish(operation);
-    this.#publish();
+    this.#publish(operation.plan);
   }
 
   async #commitActivation(
@@ -533,31 +534,36 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #execute<T>(command: CoreCommand<Reference>, run: () => Promise<T>) {
-    return this.#queue.run(
-      async () => {
-        // A sole activation already owns the visible progress of every selection it affects.
-        // The queue admits no other operations while this command runs.
-        const changesPriority = command.kind === "disposal" || this.#operations.concurrent;
-        this.#executing = command;
-        try {
-          if (changesPriority) this.#publish();
-          return await run();
-        } finally {
-          this.#executing = undefined;
-          if (changesPriority) this.#publish();
-        }
-      },
-      command.kind === "activation" ? command.operation.signal : undefined,
-    );
+    const operation = command.kind === "activation" ? command.operation : undefined;
+    return this.#queue.run(async () => {
+      // A sole activation already owns the visible progress of every selection it affects.
+      // The queue admits no other operations while this command runs.
+      const changesPriority = !operation || this.#operations.concurrent;
+      this.#executing = command;
+      try {
+        if (changesPriority) this.#publish(operation?.plan);
+        return await run();
+      } finally {
+        this.#executing = undefined;
+        if (changesPriority) this.#publish(operation?.plan);
+      }
+    }, operation?.signal);
   }
 
-  #publish() {
+  #publish(plan?: ActivationPlan<Reference>) {
     if (this.status === "disposed") return;
+    // An unread Host or registry change still requires a full projection.
+    if (!plan || plan.selections.size + plan.removals.size >= this.#registrations.size)
+      this.#changedRegistrations = undefined;
+    else if (this.#changedRegistrations) {
+      for (const { registration } of plan.affected())
+        this.#changedRegistrations.add(registration.name);
+    }
     this.#publisher.invalidate();
   }
 
   #snapshot(previous?: PlatformSnapshot): PlatformSnapshot {
-    return projectPlatformSnapshot(
+    const snapshot = projectPlatformSnapshot(
       {
         id: this.id,
         apiVersion: this.apiVersion,
@@ -565,7 +571,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         registrations: this.#registrations,
       },
       previous,
+      this.#changedRegistrations,
     );
+    (this.#changedRegistrations ??= new Set()).clear();
+    return snapshot;
   }
 }
 

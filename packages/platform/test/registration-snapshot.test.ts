@@ -80,6 +80,38 @@ it("pairs installed origins with stopped, changing and running execution", async
   }
 });
 
+it("keeps unread activations, Core changes and reused names in one current snapshot", async () => {
+  const { host, platform } = fixture([["stable", emptyPlugin("stable")]]);
+  await using _host = host;
+  await using _platform = platform;
+  const stable = await select(platform, "stable", "stable");
+  const first = await select(platform, "first", "missing");
+  const second = await select(platform, "second", "missing");
+  await platform.activate([stable]);
+  const before = platform.diagnostics.get();
+
+  for (const registration of [first, second])
+    await expect(platform.activate([registration])).rejects.toMatchObject({
+      code: "MODULE_LOAD_FAILED",
+    });
+  const failed = platform.diagnostics.get();
+  expect(failed.registrations.first).toBe(first.snapshot);
+  expect(failed.registrations.second).toBe(second.snapshot);
+  expect(failed.registrations.stable).toBe(before.registrations.stable);
+
+  await host.start();
+  await expect(platform.activate([second])).rejects.toMatchObject({ code: "MODULE_LOAD_FAILED" });
+  expect(platform.diagnostics.get().registrations.stable?.execution).toBe("running");
+
+  await platform.activate([], { remove: [first] });
+  const replacement = await select(platform, "first", "replacement", { version: "2.0.0" });
+  await platform.activate([stable]);
+  const current = platform.diagnostics.get();
+  expect(current.registrations.first).toBe(replacement.snapshot);
+  expect(current.registrations.first?.status).toBe("selected");
+  expect(failed.registrations.first?.status).toBe("failed");
+});
+
 it("retains a failed selection's diagnostic while removing its metadata", async () => {
   const { platform } = fixture();
   const registration = await select(platform, "sample", "missing");

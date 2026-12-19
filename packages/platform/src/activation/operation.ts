@@ -73,11 +73,6 @@ class ActivationOperation<Reference> {
       ),
     );
   }
-
-  *affected() {
-    yield* this.plan.selections;
-    yield* this.plan.removals;
-  }
 }
 
 // Admission order determines the visible request until a command takes over Core.
@@ -97,7 +92,7 @@ export class PendingActivations<Reference> {
   ) {
     const operation = new ActivationOperation(plan, session, caller);
     this.#completions.set(operation, Promise.withResolvers<void>());
-    for (const selection of operation.affected()) {
+    for (const selection of plan.affected()) {
       const pending = this.#bySelection.get(selection);
       if (pending) pending.add(operation);
       else this.#bySelection.set(selection, new Set([operation]));
@@ -106,7 +101,7 @@ export class PendingActivations<Reference> {
   }
 
   finish(operation: ActivationOperation<Reference>) {
-    for (const selection of operation.affected()) {
+    for (const selection of operation.plan.affected()) {
       const pending = this.#bySelection.get(selection)!;
       pending.delete(operation);
       if (!pending.size) this.#bySelection.delete(selection);

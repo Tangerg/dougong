@@ -21,15 +21,18 @@ export interface PlatformFacts<Reference> {
 // Unchanged registrations keep their snapshot identity so subscribers can compare by reference.
 export function projectPlatformSnapshot<Reference>(
   facts: PlatformFacts<Reference>,
-  previous?: PlatformSnapshot,
+  previous: PlatformSnapshot | undefined,
+  affected: ReadonlySet<string> | undefined,
 ): PlatformSnapshot {
   let changed = previous?.status !== facts.status;
   const registrations: Record<string, RegistrationSnapshot> = Object.create(null);
   for (const registration of facts.registrations.values()) {
     // The registry holds selected records only. Removal deletes the entry before publication.
-    const next = registration.snapshot!;
-    changed ||= previous?.registrations[next.name] !== next;
-    registrations[next.name] = next;
+    const { name } = registration;
+    const prior = previous?.registrations[name];
+    const next = prior && affected && !affected.has(name) ? prior : registration.snapshot!;
+    changed ||= prior !== next;
+    registrations[name] = next;
   }
   if (
     !changed &&

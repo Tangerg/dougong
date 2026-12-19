@@ -107,6 +107,11 @@ export class ActivationPlan<Reference> {
     Object.freeze(this);
   }
 
+  *affected() {
+    yield* this.selections;
+    yield* this.removals;
+  }
+
   // A different Core commit can change which selections need work while modules load.
   pendingSelections() {
     const pending: Selection<Reference>[] = [];
