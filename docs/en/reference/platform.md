@@ -62,7 +62,12 @@ Registrations affected by one failed activation share one error snapshot detache
 
 ## Status and diagnostics
 
-A Platform is `active`, `disposing` or `disposed`. From `disposing` on, Catalog writes throw `PLATFORM_UNAVAILABLE` synchronously. The Promise returned by `[Symbol.asyncDispose]()` carries the disposal result; if Core refuses the removal, the Platform stays `active` with its selections, and repeated disposal keeps the original failure.
+When `[Symbol.asyncDispose]()` starts disposal, the Platform moves from `active` to `disposing`. Catalog writes throw `PLATFORM_UNAVAILABLE` synchronously unless the Platform is `active`.
+
+- If Core refuses removal, the Platform returns to `active` with its selections intact. You can retry disposal once the obstruction clears, for example after a Service borrow ends.
+- Once removal commits, the Platform becomes `disposed` and unsubscribes from Host diagnostics. It stays `disposed` even if unsubscribing throws. Further disposal calls return the same Promise, including any rejection from unsubscribing.
+
+If you wrap a Host, `host.diagnostics.subscribe()` must return a subscription with a synchronous `[Symbol.dispose]()`. The Platform captures that method once when subscribing.
 
 A Registration is `selected`, `activating`, `removing`, `installed`, `failed` or `quarantined`. `registration.snapshot` and `platform.diagnostics.get().registrations[name]` are the same frozen snapshot, and both are `undefined` after removal. `registrations` is a prototype-free record keyed by name; enumerate it with `Object.values`.
 

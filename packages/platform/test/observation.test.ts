@@ -5,7 +5,81 @@ import { SnapshotPublisher } from "dougong/advanced";
 import { expect, it, vi } from "vitest";
 import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
 import { createPlatform, memoryLoader } from "../src/index";
-import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
+import {
+  add,
+  emptyPlugin,
+  fixture,
+  hostWithSubscription,
+  select,
+  VALUE,
+  valuePlugin,
+} from "./fixtures";
+
+it("rejects an invalid Host subscription without leaving a live observer", async () => {
+  await using host = createHost();
+  const read = vi.fn<() => number>(() => host.stateRevision);
+  let notify!: () => void;
+  expect(() =>
+    createPlatform({
+      id: "invalid",
+      apiVersion: "1.0.0",
+      load: memoryLoader([]),
+      host: {
+        ...hostWithSubscription(host, (listener) => {
+          notify = listener;
+          return {} as Disposable;
+        }),
+        get stateRevision() {
+          return read();
+        },
+      },
+    }),
+  ).toThrow("Host diagnostics subscription must return a Disposable");
+  read.mockClear();
+  notify();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("withdraws the original Host subscription even when an adapter replaces its disposer", async () => {
+  await using host = createHost();
+  const notified = vi.fn<() => void>();
+  const replaced = vi.fn<() => void>();
+  let handle!: Disposable;
+  const platform = createPlatform({
+    id: "observer",
+    apiVersion: "1.0.0",
+    load: memoryLoader([]),
+    host: hostWithSubscription(host, (listener) => {
+      const subscription = host.diagnostics.subscribe(() => {
+        notified();
+        listener();
+      });
+      handle = { [Symbol.dispose]: () => subscription[Symbol.dispose]() };
+      return handle;
+    }),
+  });
+  handle[Symbol.dispose] = replaced;
+  await platform[Symbol.asyncDispose]();
+  await host.start();
+  expect(notified).not.toHaveBeenCalled();
+  expect(replaced).not.toHaveBeenCalled();
+});
+
+it("keeps the failed disposal receipt after an asynchronous Host withdrawal", async () => {
+  await using host = createHost();
+  const withdrawal = vi.fn<() => Promise<void>>(async () => {});
+  const platform = createPlatform({
+    id: "withdrawal",
+    apiVersion: "1.0.0",
+    load: memoryLoader([]),
+    host: hostWithSubscription(host, () => ({ [Symbol.dispose]: withdrawal })),
+  });
+  const closing = platform[Symbol.asyncDispose]();
+  await expect(closing).rejects.toThrow("Symbol.dispose must be synchronous");
+  expect(platform[Symbol.asyncDispose]()).toBe(closing);
+  expect(platform.diagnostics.get().status).toBe("disposed");
+  expect(withdrawal).toHaveBeenCalledOnce();
+});
 
 it("uses the Host log when no onError callback is configured", async () => {
   const observerFailure = new Error("Platform observer failed");

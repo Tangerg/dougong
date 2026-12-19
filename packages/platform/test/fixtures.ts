@@ -1,4 +1,4 @@
-import { createHost, definePlugin, type AnyPlugin } from "dougong";
+import { createHost, definePlugin, type AnyPlugin, type Host } from "dougong";
 import { service } from "dougong/contracts";
 import {
   createPlatform,
@@ -16,6 +16,22 @@ export function valuePlugin(name: string, value: number) {
 
 export function emptyPlugin(name: string) {
   return definePlugin({ name, setup() {} });
+}
+
+export function hostWithSubscription(
+  host: Host,
+  subscribe: Host["diagnostics"]["subscribe"],
+): Host {
+  return {
+    ...host,
+    get status() {
+      return host.status;
+    },
+    get stateRevision() {
+      return host.stateRevision;
+    },
+    diagnostics: { get: host.diagnostics.get, subscribe },
+  };
 }
 
 export function fixture(declarations: Iterable<readonly [string, AnyPlugin]> = []) {

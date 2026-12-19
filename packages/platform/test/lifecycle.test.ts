@@ -153,6 +153,7 @@ describe("Platform lifecycle", () => {
       await host.start();
       await host.use(VALUE, async () => {
         await expect(platform[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "HOST_BUSY" });
+        expect(platform.status).toBe("active");
       });
       await platform.select([add(platform, "sample", "two", "2.0.0")]);
       await platform.activate([registration]);
@@ -162,6 +163,7 @@ describe("Platform lifecycle", () => {
       await platform[Symbol.asyncDispose]();
       await host.stop();
     }
+    expect(platform.status).toBe("disposed");
   });
 
   it("retains ownership when Core rejects removal", async () => {

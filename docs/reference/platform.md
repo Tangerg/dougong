@@ -62,7 +62,12 @@ Core 规划、最终准入、apply 或释放期间，新的选择与激活以 [`
 
 ## 状态与诊断
 
-Platform 状态为 `active`、`disposing`、`disposed`。`disposing` 起 Catalog 写入同步抛出 `PLATFORM_UNAVAILABLE`。释放的结果由 `[Symbol.asyncDispose]()` 返回的 Promise 表达；Core 拒绝移除时 Platform 保持 `active` 与原有选择，重复释放保留原失败。
+调用 `[Symbol.asyncDispose]()` 开始释放时，Platform 从 `active` 进入 `disposing`。只有 `active` 允许写入 Catalog，其他状态下写入同步抛出 `PLATFORM_UNAVAILABLE`。
+
+- Core 拒绝移除时，Platform 恢复 `active` 并保留原有选择。解决阻塞原因后可以重新释放，例如等待 Service 借用结束。
+- 移除提交后，Platform 进入 `disposed` 并退订 Host 诊断。即使退订抛错，也会保留 `disposed` 状态。后续释放返回同一个 Promise，包括退订失败时的拒绝结果。
+
+如果包装了 Host，`host.diagnostics.subscribe()` 必须返回带同步 `[Symbol.dispose]()` 的订阅。Platform 在建立订阅时捕获一次释放方法。
 
 Registration 状态为 `selected`、`activating`、`removing`、`installed`、`failed`、`quarantined`。`registration.snapshot` 与 `platform.diagnostics.get().registrations[name]` 是同一份冻结快照，移除后两者为 `undefined`。`registrations` 是按名称索引、没有原型的记录，用 `Object.values` 枚举。
 

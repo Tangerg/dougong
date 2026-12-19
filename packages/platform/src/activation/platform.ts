@@ -22,7 +22,6 @@ import {
   SerialQueue,
   SnapshotPublisher,
 } from "dougong/advanced";
-import type { Authorizer } from "../admission/permissions.js";
 import {
   assertCompatibleManifest,
   readArtifactOrigin,
@@ -46,7 +45,6 @@ import {
   activationStaleCode,
 } from "../errors/error-codes.js";
 import { authorizeArtifact } from "./authorization.js";
-import type { Loader } from "../loaders/loader.js";
 import { HostObservation } from "./host-observation.js";
 import { type ActivationOperation, PendingActivations } from "./operation.js";
 import {
@@ -86,49 +84,23 @@ export interface Platform<Reference> extends AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void>;
 }
 
-interface PlatformPorts<Reference> {
-  readonly load: Loader<Reference>;
-  readonly host: Host;
-  readonly authorize: Authorizer;
-  readonly group: Group | undefined;
+type PlatformState =
+  | { readonly phase: "active"; readonly cancellation: CancellationSource }
+  | { readonly phase: "disposing" | "disposed" };
+
+function activeSession() {
+  return { phase: "active" as const, cancellation: createCancellation() };
 }
 
-type PlatformState<Reference> =
-  | {
-      readonly phase: "active";
-      readonly ports: PlatformPorts<Reference>;
-      readonly cancellation: CancellationSource;
-    }
-  | {
-      readonly phase: "disposing";
-      readonly ports: PlatformPorts<Reference>;
-      readonly completion: Promise<void>;
-    }
-  | { readonly phase: "disposed"; readonly completion: Promise<void> };
-
-function activeSession<Reference>(ports: PlatformPorts<Reference>) {
-  return { phase: "active" as const, ports, cancellation: createCancellation() };
-}
-
-// Catalog commands share the admission state without retaining the Platform and its observers.
-class PlatformSession<Reference> {
-  state: PlatformState<Reference>;
-
-  constructor(ports: PlatformPorts<Reference>) {
-    this.state = activeSession(ports);
-  }
+// The Catalog shares admission with the Platform. Retaining it must not retain the Host or loader.
+class PlatformSession {
+  state: PlatformState = activeSession();
 
   readonly requireActive = () => {
     if (this.state.phase !== "active")
       throw new PlatformError(platformUnavailableCode, `Platform is ${this.state.phase}`);
     return this.state;
   };
-
-  get ports() {
-    if (this.state.phase === "disposed")
-      throw new PlatformError(platformUnavailableCode, "Platform is disposed");
-    return this.state.ports;
-  }
 }
 
 // The one command driving Core; callbacks inside it cannot queue another command behind it.
@@ -166,19 +138,16 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly #placement = createCancellation();
   #executing: CoreCommand<Reference> | undefined;
   #lastValidatedCommit: number | undefined;
-  readonly #session: PlatformSession<Reference>;
+  readonly #session = new PlatformSession();
+  #ports: ReturnType<typeof capturePlatformOptions<Reference>> | undefined;
+  // A rejected receipt can carry arbitrary application objects, including the Host.
+  #disposal: Promise<void> | undefined;
 
   constructor(options: PlatformOptions<Reference>) {
-    const { id, apiVersion, host, group, load, authorize } = capturePlatformOptions(options);
+    this.#ports = capturePlatformOptions(options);
+    const { id, apiVersion, host } = this.#ports;
     this.id = id;
     this.apiVersion = apiVersion;
-    const ports = Object.freeze({
-      host,
-      group,
-      authorize,
-      load,
-    });
-    this.#session = new PlatformSession(ports);
     this.#catalog = new ArtifactCatalog(id, apiVersion, this.#session.requireActive);
     this.catalog = this.#catalog.facade;
     this.#publisher = new SnapshotPublisher<PlatformSnapshot>(
@@ -186,11 +155,16 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       host.reportError,
     );
     this.#hostObservation = new HostObservation(host, () => {
-      if (this.#session.state.phase === "disposed") return;
+      if (this.status === "disposed") return;
       this.#publishBeforeCancellation(() => this.#placementSignal());
     });
     this.diagnostics = diagnosticView(this.#publisher.view, this.#hostObservation);
     Object.freeze(this);
+  }
+
+  get #delivery() {
+    if (!this.#ports) throw new PlatformError(platformUnavailableCode, "Platform is disposed");
+    return this.#ports;
   }
 
   get status() {
@@ -259,7 +233,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       signal,
     );
     try {
-      const { load, authorize } = this.#session.ports;
+      const { load, authorize } = this.#delivery;
       const loaded = new Map(
         await waitForAll(
           operation.plan.pendingSelections(),
@@ -282,18 +256,20 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
 
   readonly [asyncDisposeSymbol] = (): Promise<void> => {
-    const state = this.#session.state;
-    if (state.phase === "disposed") return state.completion;
     const command = this.#executing;
-    if (command?.kind === "disposal" || command?.operation.handedOff)
+    if (
+      this.status !== "disposed" &&
+      (command?.kind === "disposal" || command?.operation.handedOff)
+    )
       return Promise.reject(this.#busy());
-    if (state.phase === "disposing") return state.completion;
-    const completion: Promise<void> = this.#operations
+    if (this.#disposal) return this.#disposal;
+    const { cancellation } = this.#session.requireActive();
+    this.#disposal = this.#operations
       .join()
-      .then(() => this.#execute(disposalCommand, () => this.#release(completion)));
-    this.#session.state = { phase: "disposing", ports: state.ports, completion };
-    this.#publishBeforeCancellation(() => state.cancellation.abort());
-    return completion;
+      .then(() => this.#execute(disposalCommand, () => this.#release()));
+    this.#session.state = { phase: "disposing" };
+    this.#publishBeforeCancellation(() => cancellation.abort());
+    return this.#disposal;
   };
 
   #beginActivation(
@@ -337,7 +313,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (activation.selections.size) this.#placementSignal().throwIfAborted();
     operation.signal.throwIfAborted();
     activation.assertValid(this.#committedGraph());
-    const { host, group, authorize } = this.#session.ports;
+    const { host, group, authorize } = this.#delivery;
     const pending = activation.pendingSelections();
     const removal = stageRemovals(host.change, activation.removals);
     if (!pending.length && !removal) {
@@ -411,20 +387,22 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     return origins;
   }
 
-  async #release(completion: Promise<void>) {
-    const ports = this.#session.ports;
+  async #release() {
+    const ports = this.#delivery;
     const selections = Array.from(this.#registrations.values(), (record) => record.selection);
     try {
       const change = stageRemovals(ports.host.change, selections);
       if (change) await ports.host.apply(await ports.host.plan(change));
     } catch (error) {
-      this.#session.state = activeSession(ports);
+      this.#disposal = undefined;
+      this.#session.state = activeSession();
       this.#publish();
       throw error;
     }
     this.#commitRemovals(selections);
     this.#catalog.clear();
-    this.#session.state = { phase: "disposed", completion };
+    this.#session.state = { phase: "disposed" };
+    this.#ports = undefined;
     try {
       batchSnapshotNotifications(() => {
         // Foreign withdrawal can synchronously read both the boundary and its snapshot.
@@ -437,7 +415,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #committedGraph() {
-    const revision = this.#session.ports.host.stateRevision;
+    const revision = this.#delivery.host.stateRevision;
     return { revision, validated: revision === this.#lastValidatedCommit };
   }
 
@@ -526,7 +504,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #placementSignal(): CancellationSignal {
     const { signal } = this.#placement;
     if (signal.aborted) return signal;
-    const { host, group } = this.#session.ports;
+    const { host, group } = this.#delivery;
     // Quarantine and removal of this exact Group are permanent for this destination.
     let failure: PlatformError | undefined;
     if (host.status === "quarantined")
@@ -574,7 +552,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #publish() {
-    if (this.#session.state.phase === "disposed") return;
+    if (this.status === "disposed") return;
     this.#publisher.invalidate();
   }
 

@@ -1,8 +1,10 @@
-import { disposeSymbol, type Host, type HostStatus } from "dougong";
+import type { Host, HostStatus } from "dougong";
+import { captureSynchronousDisposer } from "dougong/advanced";
 
 interface ObservationBinding {
   readonly host: Pick<Host, "stateRevision" | "status">;
   readonly changed: () => void;
+  readonly unsubscribe: () => void;
   stateRevision: number;
   status: HostStatus;
 }
@@ -13,11 +15,19 @@ interface ObservationBinding {
 // Closing drops the callback first, so a notification already queued for the subscription is inert.
 export class HostObservation {
   #binding: ObservationBinding | undefined;
-  readonly #subscription: Disposable;
 
   constructor(host: Host, changed: () => void) {
-    this.#binding = { host, changed, stateRevision: host.stateRevision, status: host.status };
-    this.#subscription = host.diagnostics.subscribe(this.synchronize);
+    // A failed subscription can leave a callback behind. It gains access only with a valid disposer.
+    this.#binding = {
+      host,
+      changed,
+      stateRevision: host.stateRevision,
+      status: host.status,
+      unsubscribe: captureSynchronousDisposer(
+        host.diagnostics.subscribe(this.synchronize),
+        "Host diagnostics subscription must return a Disposable",
+      ),
+    };
     Object.freeze(this);
   }
 
@@ -32,7 +42,8 @@ export class HostObservation {
   };
 
   close() {
+    const binding = this.#binding;
     this.#binding = undefined;
-    this.#subscription[disposeSymbol]();
+    binding?.unsubscribe();
   }
 }

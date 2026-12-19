@@ -9,7 +9,7 @@ import {
 import { expect, it } from "vitest";
 import { expectCollected } from "../../../shared/test-support/garbage";
 import { createPlatform } from "../src/index";
-import { add, emptyPlugin, select } from "./fixtures";
+import { add, emptyPlugin, hostWithSubscription, select } from "./fixtures";
 
 it("detaches terminal handles, diagnostic views and historical failures from live capabilities", async () => {
   const fixture = await createDetachedViews();
@@ -25,7 +25,15 @@ async function createDetachedViews() {
   const load = () => {
     throw new Error("historical failure", { cause: host });
   };
-  const platform = createPlatform({ id: "retention", host, apiVersion: "1.0.0", load });
+  const platform = createPlatform({
+    id: "retention",
+    apiVersion: "1.0.0",
+    load,
+    host: hostWithSubscription(host, (listener) => {
+      const subscription = host.diagnostics.subscribe(listener);
+      return { host, [Symbol.dispose]: () => subscription[Symbol.dispose]() };
+    }),
+  });
   const registration = await select(platform, "sample", "unused");
   await platform.activate([registration]).catch(() => undefined);
   const diagnostics = platform.diagnostics;
@@ -165,30 +173,78 @@ it.each(["reselection", "disposal"] as const)(
   },
 );
 
-it("a retained Catalog releases its Platform and delivery ports after disposal", async () => {
-  async function dispose() {
+it("keeps a Catalog usable without retaining the active delivery ports", async () => {
+  function catalogOnly() {
     const host = createHost();
     const load = () => {};
     const platform = createPlatform({ id: "catalog", apiVersion: "1.0.0", host, load });
-    const { catalog } = platform;
-    const reference = { module: "released" };
-    add(platform, "sample", reference);
-    expect(catalog.list()[0]?.reference).toBe(reference);
-    await platform[Symbol.asyncDispose]();
     return {
-      catalog,
+      catalog: platform.catalog,
       references: {
-        reference: new WeakRef(reference),
-        platform: new WeakRef(platform),
         host: new WeakRef(host),
         load: new WeakRef(load),
+        platform: new WeakRef(platform),
       },
     };
   }
-  const { catalog, references } = await dispose();
+  const { catalog, references } = catalogOnly();
   await expectCollected(references);
-  expect(catalog.list()).toEqual([]);
+  const artifact = catalog.add({
+    manifest: { name: "tool", version: "1.0.0" },
+    revision: "1",
+    reference: "tool",
+  });
+  expect(catalog.list()).toEqual([artifact]);
 });
+
+it.each(["success", "failure"])(
+  "a retained Catalog releases delivery ports after withdrawal %s",
+  async (outcome) => {
+    async function dispose() {
+      const host = createHost();
+      const load = () => {};
+      const failure =
+        outcome === "failure" ? new Error("Withdrawal failed", { cause: host }) : undefined;
+      const platform = createPlatform({
+        id: "catalog",
+        apiVersion: "1.0.0",
+        load,
+        host: hostWithSubscription(host, (listener) => {
+          const subscription = host.diagnostics.subscribe(listener);
+          return {
+            [Symbol.dispose]() {
+              subscription[Symbol.dispose]();
+              if (failure) throw failure;
+            },
+          };
+        }),
+      });
+      const { catalog } = platform;
+      const reference = { module: "released" };
+      add(platform, "sample", reference);
+      expect(catalog.list()[0]?.reference).toBe(reference);
+      const closing = platform[Symbol.asyncDispose]();
+      const result = await closing.then(
+        () => "success",
+        (reason: unknown) => reason,
+      );
+      expect(result).toBe(failure ?? "success");
+      expect(platform[Symbol.asyncDispose]()).toBe(closing);
+      return {
+        catalog,
+        references: {
+          reference: new WeakRef(reference),
+          platform: new WeakRef(platform),
+          host: new WeakRef(host),
+          load: new WeakRef(load),
+        },
+      };
+    }
+    const { catalog, references } = await dispose();
+    await expectCollected(references);
+    expect(catalog.list()).toEqual([]);
+  },
+);
 
 it("releases loading, admission and error reporting callbacks while application code retains the disposed Platform", async () => {
   async function dispose() {
