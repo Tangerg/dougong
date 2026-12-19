@@ -40,7 +40,7 @@ Foreground borrows (`host.use`, `host.useSync`, contribution `use` and leases) k
 
 A lease keeps the original reference across updates. New borrows can see a replacement while the old lease still points to its original value. Closures, mutable objects and external resources can change. The framework revokes reads through its handles on release. Application code must stop using any raw JavaScript references it already extracted.
 
-Event, contribution and logging methods are revoked by the Lifetime that created them and are not counted in a snapshot's `cleanups`. Logging still works while cleanup callbacks run; after shutdown finishes, a retained logging method throws `LIFETIME_DISPOSED`.
+The Lifetime that created event, contribution and logging methods revokes them. They do not count toward a snapshot's `cleanups`. Cleanup callbacks can still log after a deadline expires. When cleanup finishes, the Lifetime revokes these methods before notifying observers of the outcome. Calling a retained logging method then throws `LIFETIME_DISPOSED`.
 
 ## Failure and deadlines
 

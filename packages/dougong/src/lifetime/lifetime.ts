@@ -101,6 +101,7 @@ export class Lifetime {
   #drained: (() => void) | undefined;
   readonly #settlement = Promise.withResolvers<void>();
   #binding: LifetimeBinding | undefined;
+  #revocations: Array<() => void> | undefined;
   #phase: LifetimePhase = "active";
   #sequence = 0;
   #completion: Promise<void> | undefined;
@@ -154,15 +155,13 @@ export class Lifetime {
     return markControlHandle(handle);
   }
 
-  // Detached operations keep their target through cleanup, including after a timeout.
-  // An internal reference has no release protocol of its own and cannot fail shutdown.
+  // Internal references have no release protocol and must not count as resource obligations.
   bind<T extends object>(target: T): () => T {
     this.#requireActive();
     let binding: T | undefined = target;
-    const revoke = () => {
+    (this.#revocations ??= []).push(() => {
       binding = undefined;
-    };
-    void this.settled.then(revoke, revoke);
+    });
     return () => {
       if (!binding) throw new DougongError(lifetimeDisposedCode, "Lifetime is closed");
       return binding;
@@ -625,6 +624,9 @@ export class Lifetime {
       this.#releaseFailed(error);
       errors.push(error);
     }
+    // Cleanup can outlive a deadline. Revoke before observers see either terminal result.
+    for (const revoke of this.#revocations ?? empty) revoke();
+    this.#revocations = undefined;
     if (errors.length) {
       this.#phase = "quarantined";
       this.#changed();

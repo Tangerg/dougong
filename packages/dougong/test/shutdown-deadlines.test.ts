@@ -419,8 +419,13 @@ it("rejects an invalid alarm even when the scheduler has already called expire",
 it("accepts a manual deadline only once and keeps joining until real cleanup settles", async () => {
   const armed = Promise.withResolvers<() => void>();
   const release = Promise.withResolvers<void>();
+  const drained = Promise.withResolvers<void>();
   const dispose = vi.fn<() => void>();
+  const messages: unknown[] = [];
   const host = createHost({
+    log({ message }) {
+      messages.push(message);
+    },
     shutdownDeadline(expire) {
       armed.resolve(expire);
       return { [Symbol.dispose]: dispose };
@@ -428,11 +433,18 @@ it("accepts a manual deadline only once and keeps joining until real cleanup set
   });
   await installPlugin(host, {
     name: "manual",
-    setup({ lifetime }) {
-      lifetime.defer(() => release.promise);
+    setup({ lifetime, logger }) {
+      lifetime.defer(async () => {
+        await release.promise;
+        logger.info("finished after deadline");
+      });
     },
   });
   await host.start();
+  using _subscription = host.diagnostics.subscribe(() => {
+    const snapshot = host.diagnostics.get();
+    if (snapshot.status === "quarantined" && snapshot.unresolved.length === 0) drained.resolve();
+  });
   const closing = host.stop();
   const expire = await armed.promise;
   try {
@@ -446,7 +458,9 @@ it("accepts a manual deadline only once and keeps joining until real cleanup set
   } finally {
     release.resolve();
   }
-  await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce());
+  await drained.promise;
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(messages).toEqual(["finished after deadline"]);
   expect(host.diagnostics.get().unresolved).toEqual([]);
   expect(host.status).toBe("quarantined");
 });

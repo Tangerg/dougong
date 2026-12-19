@@ -631,7 +631,8 @@ describe("Host execution", () => {
 
   it("revokes detached logging when a failed child prevents parent cleanup", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
-    const host = createHost({ log });
+    const onError = vi.fn<(error: unknown) => void>();
+    const host = createHost({ log, onError });
     const release = vi.fn<() => void>();
     let write!: PluginContext<{}>["logger"]["info"];
     await installPlugin(host, {
@@ -645,8 +646,13 @@ describe("Host execution", () => {
       },
     });
     await host.start();
+    using _subscription = host.diagnostics.subscribe(() => {
+      if (host.diagnostics.get().installations[0]?.lifetime?.phase === "quarantined")
+        write("during failure notification");
+    });
     await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
     expect(release).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
     expect(() => write("late")).toThrowError(
       expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
     );
@@ -655,8 +661,9 @@ describe("Host execution", () => {
 
   it("adds immutable instance identity to log records and revokes a retained logger", async () => {
     const log = vi.fn<(record: HostLogRecord) => void>();
+    const onError = vi.fn<(error: unknown) => void>();
     let retainedContext!: PluginContext<{}>;
-    const host = createHost({ name: "demo", log });
+    const host = createHost({ name: "demo", log, onError });
     await installPlugin(host, {
       name: "a",
       setup(context) {
@@ -683,7 +690,12 @@ describe("Host execution", () => {
     });
     expect(Object.isFrozen(retainedContext.metadata)).toBe(true);
     expect(Symbol.dispose in retainedContext.logger).toBe(false);
+    using _subscription = host.diagnostics.subscribe(() => {
+      if (host.diagnostics.get().installations[0]?.lifetime?.phase === "disposed")
+        retainedContext.logger.info("during disposal notification");
+    });
     await host.stop();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "LIFETIME_DISPOSED" }));
     expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ message: "closing" }));
     expect(() => retainedContext.logger.info("late")).toThrowError(
       expect.objectContaining({ code: "LIFETIME_DISPOSED" }),

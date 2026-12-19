@@ -40,7 +40,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 租约保留取得时的引用。贡献更新后，新借用可以读到新值，旧租约仍指向原值。闭包、可变对象和外部资源仍能变化。归还后，框架可以撤销句柄的读取权限，已经取出的 JavaScript 引用仍由应用负责停止使用。
 
-事件、贡献与日志方法由创建它们的 Lifetime 撤销，不计入快照的 `cleanups`。清理回调执行期间仍可写日志，关闭结束后调用保留的日志方法会抛出 `LIFETIME_DISPOSED`。
+事件、贡献与日志方法由创建它们的 Lifetime 撤销，不计入快照的 `cleanups`。清理回调即使在等待超时后仍可写日志。实际清理结束时，Lifetime 先撤销这些方法，再通知观察者退出结果。此时调用保留的日志方法会抛出 `LIFETIME_DISPOSED`。
 
 ## 失败与超时
 
