@@ -6,6 +6,8 @@
 npm install dougong
 ```
 
+本站跟随 `main`。使用 npm 发行版时，请先查看[升级指南](./upgrading.md)中的版本差异。
+
 下面的示例启动提供问候服务的插件，同步借用服务得到 `Hello, Dougong`，然后停止 Host。[示例源码](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
 
 <!--@include: ../../packages/dougong/README.md#quickstart-->

@@ -6,6 +6,8 @@ Install Dougong in your application.
 npm install dougong
 ```
 
+This site tracks `main`. If you installed a release from npm, check the [upgrade guide](./upgrading.md) for version differences.
+
 This example starts a plugin, borrows its greeting Service synchronously to get `Hello, Dougong`, then stops the Host. [Example source](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
 
 <!--@include: ../../../packages/dougong/README.md#quickstart-->
