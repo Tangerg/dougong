@@ -92,27 +92,50 @@ function checkDependencies(
   }
 }
 
-// Only validated Core data enters this table. Its comparison key is needed for imported origins.
-const capturedManifests = new WeakMap<object, { key?: string }>();
+// Only validated, immutable manifests enter this table. Imported origins can be compared repeatedly.
+const capturedManifests = new WeakMap<
+  object,
+  { names?: readonly string[]; dependencies?: string; membership?: string }
+>();
 
-function manifestKey(manifest: Manifest): string {
+export function dependencyNames(manifest: Manifest): readonly string[] {
   const captured = capturedManifests.get(manifest)!;
-  if (captured.key !== undefined) return captured.key;
-  // Permissions and activation events express membership; dependency keys express named ranges.
-  const key = JSON.stringify({
-    ...manifest,
-    permissions: [...manifest.permissions].sort(),
-    activation: [...manifest.activation].sort(),
-    dependencies: Object.keys(manifest.dependencies)
-      .sort()
-      .map((name) => [name, manifest.dependencies[name]]),
-  });
-  captured.key = key;
-  return key;
+  return (captured.names ??= Object.keys(manifest.dependencies));
+}
+
+// Compare by name without changing the declaration order used for traversal and errors.
+function dependencyKey(manifest: Manifest) {
+  const captured = capturedManifests.get(manifest)!;
+  return (captured.dependencies ??= JSON.stringify(
+    [...dependencyNames(manifest)].sort().map((name) => [name, manifest.dependencies[name]]),
+  ));
+}
+
+export function sameDependencyInputs(left: Manifest, right: Manifest) {
+  return (
+    left === right ||
+    (left.name === right.name &&
+      left.version === right.version &&
+      dependencyKey(left) === dependencyKey(right))
+  );
+}
+
+// Permissions and activation events are duplicate-free sets at capture.
+function membershipKey(manifest: Manifest) {
+  const captured = capturedManifests.get(manifest)!;
+  return (captured.membership ??= JSON.stringify([
+    [...manifest.permissions].sort(),
+    [...manifest.activation].sort(),
+  ]));
 }
 
 export function sameManifest(left: Manifest, right: Manifest) {
-  return left === right || manifestKey(left) === manifestKey(right);
+  return (
+    left === right ||
+    (sameDependencyInputs(left, right) &&
+      left.apiVersion === right.apiVersion &&
+      membershipKey(left) === membershipKey(right))
+  );
 }
 
 // semver's valid() trims its input, so a concrete version must already be trimmed text.

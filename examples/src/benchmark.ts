@@ -36,6 +36,9 @@ console.log(
 );
 console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} ms`);
 console.log(
+  `  ${scale.repeatedActivations} single-registration updates at the same version: ${scale.updateMilliseconds.toFixed(2)} ms`,
+);
+console.log(
   `  ${scale.repeatedActivations} single-registration reactivations: ${scale.reuseMilliseconds.toFixed(2)} ms`,
 );
 console.log(

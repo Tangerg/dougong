@@ -251,6 +251,37 @@ describe("activation compilation", () => {
     await host.stop();
   });
 
+  it.each([
+    { dependencies: { provider: "^2" }, code: "REGISTRATION_DEPENDENCY_INCOMPATIBLE" },
+    { dependencies: { provider: "*", extra: "*" }, code: "REGISTRATION_DEPENDENCY_MISSING" },
+  ])(
+    "checks changed dependencies even at the same version ($code)",
+    async ({ dependencies, code }) => {
+      const { host, platform } = fixture([
+        ["provider", emptyPlugin("provider")],
+        ["consumer", emptyPlugin("consumer")],
+      ]);
+      await select(platform, "provider", "provider");
+      const consumer = await select(platform, "consumer", "consumer", {
+        dependencies: { provider: "*" },
+      });
+      await platform.activate([consumer]);
+      const original = consumer.selectedArtifact.origin;
+      const revision = host.stateRevision;
+      const next = platform.catalog.add({
+        revision: "rebuilt",
+        reference: "unloadable",
+        manifest: { ...original.manifest, dependencies },
+      });
+      await platform.select([next]);
+      expect(platform.preview([consumer]).blockers).toMatchObject([{ code }]);
+      await expect(platform.activate([consumer])).rejects.toMatchObject({ code });
+      expect(host.stateRevision).toBe(revision);
+      expect(consumer.snapshot?.activeOrigin).toBe(original);
+      await platform[Symbol.asyncDispose]();
+    },
+  );
+
   it("compiles removals and new providers into one valid Core plan", async () => {
     const { host, platform } = fixture([
       ["old", valuePlugin("old", 1)],

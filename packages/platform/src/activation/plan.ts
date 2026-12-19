@@ -2,6 +2,7 @@ import type { CancellationSignal } from "dougong";
 import { walkDependencies } from "dougong/advanced";
 import satisfies from "semver/functions/satisfies.js";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
+import { dependencyNames, sameDependencyInputs, type Manifest } from "../artifacts/manifest.js";
 import type { Registration, RegistrationRecord, Selection } from "./registration.js";
 import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";
 import {
@@ -83,9 +84,7 @@ export class ActivationPlan<Reference> {
     walkDependencies(
       admitted,
       function* (registration) {
-        for (const name of Object.keys(
-          registration.selectedArtifact.origin.manifest.dependencies,
-        )) {
+        for (const name of dependencyNames(registration.selectedArtifact.origin.manifest)) {
           const dependency = registrations.get(name);
           if (dependency && !removals.has(dependency.selection)) yield dependency;
         }
@@ -152,24 +151,34 @@ export class ActivationPlan<Reference> {
     this.#checkedAgainst = graph.revision;
   }
 
+  // A new Artifact revision can require loading and admission without changing any dependency.
+  #preservesDependencies() {
+    if (this.removals.size) return false;
+    for (const { registration, artifact } of this.selections) {
+      const active = registration.activeOrigin;
+      if (!active || !sameDependencyInputs(active.manifest, artifact.origin.manifest)) return false;
+    }
+    return true;
+  }
+
   #blockers(graph: CommittedGraph) {
-    if (graph.validated && !this.removals.size && !this.pendingSelections().length) return [];
-    const candidate = new Map<string, ArtifactOrigin>();
+    if (graph.validated && this.#preservesDependencies()) return [];
+    const candidate = new Map<string, Manifest>();
     for (const registration of this.#registrations.values()) {
       if (this.removals.has(registration.selection)) continue;
       const origin = registration.activeOrigin;
-      if (origin) candidate.set(registration.name, origin);
+      if (origin) candidate.set(registration.name, origin.manifest);
     }
     for (const selection of this.selections)
-      candidate.set(selection.registration.name, selection.artifact.origin);
+      candidate.set(selection.registration.name, selection.artifact.origin.manifest);
     const blockers = [...this.#rootBlockers];
-    validateArtifacts(candidate, this.#parents, blockers);
+    validateDependencies(candidate, this.#parents, blockers);
     return blockers;
   }
 }
 
-function validateArtifacts(
-  candidate: ReadonlyMap<string, ArtifactOrigin>,
+function validateDependencies(
+  candidate: ReadonlyMap<string, Manifest>,
   parents: ReadonlyMap<string, string | undefined>,
   blockers: ActivationBlocker[],
 ) {
@@ -182,8 +191,8 @@ function validateArtifacts(
   walkDependencies(
     candidate.keys(),
     function* (name) {
-      const artifact = candidate.get(name)!;
-      for (const [dependencyName, range] of Object.entries(artifact.manifest.dependencies)) {
+      const manifest = candidate.get(name)!;
+      for (const dependencyName of dependencyNames(manifest)) {
         const dependency = candidate.get(dependencyName);
         if (!dependency) {
           blockers.push(
@@ -196,11 +205,12 @@ function validateArtifacts(
             ),
           );
         } else {
-          if (!satisfies(dependency.manifest.version, range))
+          const range = manifest.dependencies[dependencyName]!;
+          if (!satisfies(dependency.version, range))
             blockers.push(
               blocker(
                 registrationDependencyIncompatibleCode,
-                `Registration '${name}' requires '${dependencyName}' ${range}, candidate ${dependency.manifest.version}`,
+                `Registration '${name}' requires '${dependencyName}' ${range}, candidate ${dependency.version}`,
                 dependencyPath(name, dependencyName),
               ),
             );
