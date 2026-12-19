@@ -64,7 +64,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 ## 不可取消的外部操作
 
-示例的 [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) 用 `spawn`、`defer` 和 `CancellationSignal` 组合出等待与回收分离的策略：长寿命的操作所有者在启动前登记回收义务；代次接受资源后由代次释放，代次提前退出时由操作所有者回收迟到的资源。回收失败是未完成的清理义务，Host 不能报告已正常停止。
+示例的 [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) 用 `spawn`、`defer` 和 `CancellationSignal` 分离等待与回收。先检查释放回调可调用，再由长寿命的操作所有者登记回收义务，最后才启动资源获取。代次接受资源后由代次释放，代次提前退出时由操作所有者回收迟到的资源。回收失败是未完成的清理义务，Host 不能报告已正常停止。
 
 ## 原生 I/O {#native-io}
 

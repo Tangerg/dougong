@@ -15,6 +15,7 @@ async function handoff<T>(
 ): Promise<AcquisitionResult<Awaited<T>>> {
   const retired = () => signal.aborted || generation.signal.aborted;
   if (retired()) return { status: "retired" };
+  if (typeof dispose !== "function") throw new TypeError("Resource disposal must be a function");
 
   // Reserve before starting: shutdown may seal both owners before a non-cooperative factory returns.
   let reclaim: (() => unknown) | undefined;
@@ -23,7 +24,8 @@ async function handoff<T>(
   try {
     if (!retired()) {
       const value = await start();
-      reclaim = dispose.bind(undefined, value);
+      // Reading callback properties after acquisition could fail before reclamation is armed.
+      reclaim = () => dispose(value);
       if (!retired()) {
         generation.defer(reclaim);
         reclaim = undefined;

@@ -157,6 +157,7 @@ describe("resource acquisition with explicit waiter retirement", () => {
     const resource = { id: "accepted" };
     const start = vi.fn<() => Promise<object>>(() => Promise.resolve(resource));
     const dispose = vi.fn<(value: object) => void>();
+    Object.defineProperty(dispose, "bind", { value: undefined });
     const result = await acquireForLifetime(generation, operations, start, dispose);
     expect(result).toEqual({ status: "acquired", value: resource });
     expect(dispose).not.toHaveBeenCalled();
@@ -172,6 +173,17 @@ describe("resource acquisition with explicit waiter retirement", () => {
 });
 
 describe("acquisition failure ownership", () => {
+  it("refuses to open a resource without a callable release operation", async () => {
+    await using fixture = await createFixture();
+    const { generation, operations, report } = fixture;
+    const start = vi.fn<() => Promise<object>>(() => Promise.resolve({}));
+    const result = await acquireForLifetime(generation, operations, start, undefined as never);
+
+    expect(start).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: "failed", error: expect.any(TypeError) });
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(TypeError));
+  });
+
   it.each(["synchronous", "asynchronous"])(
     "projects a %s start failure without reporting it twice",
     async (mode) => {

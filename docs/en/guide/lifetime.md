@@ -64,7 +64,7 @@ Each independent shutdown creates its own cancellation reason. Before the first 
 
 ## Uncancellable external operations
 
-The example's [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) composes `spawn`, `defer` and `CancellationSignal` to separate waiting from reclamation: a longer-lived operation owner registers reclamation before starting; once a generation accepts the resource the generation releases it, and if the generation exits first the operation owner reclaims the late resource. A failed reclamation is an outstanding cleanup obligation, so the Host cannot report a normal stop.
+The example's [`acquireForLifetime`](https://github.com/Tangerg/dougong/blob/main/examples/src/retired-acquisition.ts) composes `spawn`, `defer` and `CancellationSignal` to separate waiting from reclamation. Before opening a resource, it checks that the release callback is callable and registers reclamation with the longer-lived operation owner. Once a generation accepts the resource, that generation releases it. If the generation exits first, the operation owner reclaims the late resource. A failed reclamation is an outstanding cleanup obligation, so the Host cannot report a normal stop.
 
 ## Native I/O {#native-io}
 
