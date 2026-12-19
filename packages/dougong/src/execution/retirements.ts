@@ -26,7 +26,7 @@ export class Retirements {
         continue;
       }
       if (instance.lifetime.phase === "disposed") continue;
-      const retirement = this.#retire(instance, [...instance.consumers]);
+      const retirement = this.#retire(instance);
       this.#retirements.set(instance, retirement);
       pending.push(retirement.receipt);
     }
@@ -35,7 +35,8 @@ export class Retirements {
   }
 
   // The receipt may settle before the actual work: a busy or blocked release reports later failures.
-  #retire(instance: Instance, consumers: ReadonlyArray<Instance>): Retirement {
+  #retire(instance: Instance): Retirement {
+    const consumers = instance.captureConsumers();
     const completion = Promise.withResolvers<ReleaseOutcome>();
     let deferred = false;
     const deferReceipt = () => {

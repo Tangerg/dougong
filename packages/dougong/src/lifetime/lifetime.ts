@@ -101,7 +101,7 @@ export class Lifetime {
   #acquisitions: Set<Promise<void>> | undefined;
   #foreground = 0;
   #drained: (() => void) | undefined;
-  readonly #settlement = Promise.withResolvers<ReleaseOutcome>();
+  #settlement: PromiseWithResolvers<ReleaseOutcome> | undefined;
   #binding: LifetimeBinding | undefined;
   #revocations: Array<() => void> | undefined;
   #phase: LifetimePhase = "active";
@@ -199,8 +199,12 @@ export class Lifetime {
   get phase() {
     return this.#phase;
   }
+  // Dependents can join before shutdown starts. A deadline only ends the caller's wait.
+  get #join() {
+    return (this.#settlement ??= Promise.withResolvers<ReleaseOutcome>());
+  }
   get settled() {
-    return this.#settlement.promise;
+    return this.#join.promise;
   }
   get acceptsWork() {
     return this.#phase === "active";
@@ -546,18 +550,19 @@ export class Lifetime {
     this.#invalidateSnapshot();
     const schedule = this.#binding!.shutdownDeadline;
     const completion = schedule && Promise.withResolvers<ReleaseOutcome>();
-    this.#completion = completion?.promise ?? this.#settlement.promise;
-    if (completion) void this.#settlement.promise.then(completion.resolve);
+    const settlement = this.#join;
+    this.#completion = completion?.promise ?? settlement.promise;
+    if (completion) void settlement.promise.then(completion.resolve);
     // All subtree joins must exist before an application scheduler can reenter shutdown.
     void Promise.resolve()
       .then(() => {
         const disarm = schedule && completion && this.#armShutdown(schedule, completion.resolve);
         return this.#finishShutdown(errors, disarm);
       })
-      .then(this.#settlement.resolve, (error: unknown) => {
+      .then(settlement.resolve, (error: unknown) => {
         this.#phase = "quarantined";
         this.#changed();
-        this.#settlement.resolve(new ReleaseFailure(error));
+        settlement.resolve(new ReleaseFailure(error));
       });
   }
 
@@ -569,7 +574,7 @@ export class Lifetime {
       this.#deadlineFailure = new ReleaseFailure(failure, this.#failureRecorded);
       this.#recordFailure(this.#deadlineFailure, parent && unjoinedFailure);
       if (!parent && unjoinedFailure)
-        void this.#settlement.promise.then((outcome) => {
+        void this.settled.then((outcome) => {
           const late = outcome?.claim();
           if (late) unjoinedFailure(late);
         });
@@ -599,7 +604,7 @@ export class Lifetime {
     }
     // A child's deadline ends its caller's wait, not its use of parent-owned resources.
     const children = this.#children?.size
-      ? Promise.all(Array.from(this.#children, (child) => child.#settlement.promise))
+      ? Promise.all(Array.from(this.#children, (child) => child.settled))
       : undefined;
     if (this.#interrupts?.size) {
       // An interruption may await work unblocked by another one in the same scope.

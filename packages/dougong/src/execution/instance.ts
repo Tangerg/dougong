@@ -29,17 +29,19 @@ export interface InstanceEnvironment {
   readonly changed: (instance: Instance) => void;
 }
 
+interface ServiceBindings {
+  readonly values: ReadonlyMap<string, unknown>;
+  consumers?: Set<Instance>;
+}
+
+const noConsumers = Object.freeze([]);
+
 export class Instance {
   readonly installation: InstallationRecord;
   readonly generation: number;
   readonly lifetime: Lifetime;
   readonly #environment: InstanceEnvironment;
-  readonly #services = new Map<string, unknown>();
-  readonly #consumers = new Set<Instance>();
-
-  get consumers(): ReadonlySet<Instance> {
-    return this.#consumers;
-  }
+  #services: ServiceBindings | undefined;
 
   constructor(
     installation: InstallationRecord,
@@ -56,9 +58,6 @@ export class Instance {
       unjoinedFailure: (failure) => environment.unjoinedFailure(this, failure),
       changed: () => environment.changed(this),
       shutdownDeadline: environment.shutdownDeadline,
-    });
-    void this.lifetime.settled.then((failure) => {
-      if (!failure) this.#services.clear();
     });
   }
 
@@ -136,28 +135,40 @@ export class Instance {
       throw invalidOutput("Plugin returned invalid or unreadable provided Services", { cause });
     }
     signal.throwIfAborted();
-    for (const { alias } of provides) {
+    const services = new Map<string, unknown>();
+    for (const { alias, id } of provides) {
       if (!Object.hasOwn(values, alias)) throw invalidOutput("Plugin did not provide " + alias);
+      services.set(id, values[alias]);
     }
-    for (const { alias, id } of provides) this.#services.set(id, values[alias]);
+    this.#services = { values: services };
+    void this.lifetime.settled.then((failure) => {
+      if (!failure) this.#services = undefined;
+    });
+  }
+
+  captureConsumers(): readonly Instance[] {
+    const consumers = this.#services?.consumers;
+    return consumers?.size ? [...consumers] : noConsumers;
   }
 
   #bindService(serviceId: string, consumer: Instance) {
-    if (!this.#consumers.has(consumer)) {
-      this.#consumers.add(consumer);
+    const services = this.#services!;
+    const consumers = (services.consumers ??= new Set<Instance>());
+    if (!consumers.has(consumer)) {
+      consumers.add(consumer);
       // Only successful disposal discharges this generation's dependency on the provider.
       void consumer.lifetime.settled.then((failure) => {
-        if (!failure) this.#consumers.delete(consumer);
+        if (!failure) consumers.delete(consumer);
       });
     }
-    return this.#services.get(serviceId);
+    return services.values.get(serviceId);
   }
 
   use<T, Result>(serviceId: string, callback: (value: T) => Awaitable<Result>) {
-    return this.lifetime.borrow(() => callback(this.#services.get(serviceId) as T));
+    return this.lifetime.borrow(() => callback(this.#services!.values.get(serviceId) as T));
   }
 
   useSync<T, Result>(serviceId: string, callback: (value: T) => Result) {
-    return this.lifetime.borrowSync(() => callback(this.#services.get(serviceId) as T));
+    return this.lifetime.borrowSync(() => callback(this.#services!.values.get(serviceId) as T));
   }
 }
