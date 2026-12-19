@@ -239,7 +239,9 @@ it("reports quarantine before a foreground borrow drains and then releases its i
   });
   try {
     await expect(early[Symbol.asyncDispose]()).rejects.toBe(failure);
-    await expect(reported.promise).resolves.toMatchObject({ code: "HOST_QUARANTINED" });
+    const quarantine = await reported.promise;
+    expect(quarantine).toMatchObject({ code: "HOST_QUARANTINED" });
+    expect(errorTree(quarantine).filter((cause) => cause === failure)).toHaveLength(1);
     expect(borrowedSignal.aborted).toBe(true);
     expect(releaseBorrowed).not.toHaveBeenCalled();
     expect(
@@ -937,6 +939,31 @@ it.each(["child", "cleanup"] as const)(
     expect(releaseFailed).toHaveBeenCalledOnce();
   },
 );
+
+it("counts independent cleanup failures even when both resources throw the same object", async () => {
+  const reported = Promise.withResolvers<unknown>();
+  const report = vi.fn<(error: unknown) => void>(reported.resolve);
+  const host = createHost({ onError: report });
+  const failure = new Error("shared cause");
+  const release = vi.fn<() => never>(() => {
+    throw failure;
+  });
+  let early!: AsyncDisposable;
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      const child = lifetime.child("nested");
+      early = child.defer(release);
+      child.defer(release);
+    },
+  });
+  await host.start();
+  await expect(early[Symbol.asyncDispose]()).rejects.toBe(failure);
+  const quarantine = await reported.promise;
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(errorTree(quarantine).filter((cause) => cause === failure)).toHaveLength(2);
+  expect(report).toHaveBeenCalledOnce();
+});
 
 it("does not commit a candidate after its early child release fails during preparation", async () => {
   const failure = new Error("candidate child release failed");

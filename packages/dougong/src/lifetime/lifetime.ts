@@ -100,6 +100,7 @@ export class Lifetime {
   #phase: LifetimePhase = "active";
   #sequence = 0;
   #completion: Promise<void> | undefined;
+  #afterEarlyRelease: { joined: unknown[]; settlement?: AggregateError } | undefined;
   #deadlineFailure: ErrorSnapshot | undefined;
   #handle: LifetimeContext | undefined;
 
@@ -512,6 +513,7 @@ export class Lifetime {
         this.#changed();
       });
     } catch (error) {
+      this.#root.#afterEarlyRelease?.joined.push(error);
       errors.push(error);
     }
     batchSnapshotNotifications(() => {
@@ -554,7 +556,11 @@ export class Lifetime {
         // Engine awaits the root's deadline. Parents await actual child settlement,
         // so a child's deadline has no other route to the Engine.
         if (parent) unjoinedFailure?.(failure);
-        else if (unjoinedFailure) void this.settled.catch(unjoinedFailure);
+        else if (unjoinedFailure)
+          void this.settled.catch((error: unknown) => {
+            const late = this.takeShutdownFailure(error);
+            if (late) unjoinedFailure(late.reason);
+          });
       });
       reject(failure);
     };
@@ -625,7 +631,9 @@ export class Lifetime {
     if (errors.length) {
       this.#phase = "quarantined";
       this.#changed();
-      throw new AggregateError(errors, "Lifetime has unresolved cleanup obligations");
+      const settlement = new AggregateError(errors, "Lifetime has unresolved cleanup obligations");
+      if (this.#afterEarlyRelease) this.#afterEarlyRelease.settlement = settlement;
+      throw settlement;
     }
     this.#phase = "disposed";
     const binding = this.#binding!;
@@ -688,8 +696,25 @@ export class Lifetime {
   #releaseFailed(error: unknown) {
     this.#unresolved = undefined;
     this.#invalidateSnapshot();
-    // Once the root starts shutdown its settlement owns all release failures in this tree.
-    if (!this.#root.#completion) this.#binding?.unjoinedFailure?.(error);
+    const root = this.#root;
+    if (root.#completion) {
+      root.#afterEarlyRelease?.joined.push(error);
+      return;
+    }
+    const notify = this.#binding?.unjoinedFailure;
+    if (!notify) return;
+    root.#afterEarlyRelease ??= { joined: [] };
+    notify(error);
+  }
+
+  // Only our own final settlement includes early releases. A deadline has a separate receipt.
+  // Two callbacks can throw the same value, including undefined, so count each release at its source.
+  takeShutdownFailure(reason: unknown) {
+    const prior = this.#afterEarlyRelease;
+    if (!prior?.settlement || prior.settlement !== reason) return { reason };
+    this.#afterEarlyRelease = undefined;
+    if (!prior.joined.length) return undefined;
+    return { reason: new AggregateError(prior.joined, prior.settlement.message) };
   }
 
   #requireActive(): LifetimeBinding {

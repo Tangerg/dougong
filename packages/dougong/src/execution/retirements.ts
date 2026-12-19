@@ -63,8 +63,10 @@ export class Retirements {
       try {
         await release;
       } catch (error) {
-        if (deferred) this.#reportReleaseFailure(instance, error);
-        else completion.reject(error);
+        const failure = instance.lifetime.takeShutdownFailure(error);
+        if (!failure) completion.resolve();
+        else if (deferred) this.#reportReleaseFailure(instance, failure.reason);
+        else completion.reject(failure.reason);
       }
       return instance.settled;
     });

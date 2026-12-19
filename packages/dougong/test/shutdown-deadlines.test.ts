@@ -229,6 +229,49 @@ it("returns a root deadline through its owning command without a second quaranti
   }
 });
 
+it("reports only new failures when cleanup outlives an early failure and a deadline", async () => {
+  vi.useFakeTimers();
+  const early = new Error("early release");
+  const late = new Error("late release");
+  const release = Promise.withResolvers<void>();
+  const report = vi.fn<(error: unknown) => void>();
+  let handle!: AsyncDisposable;
+  const host = createHost({
+    shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
+    onError: report,
+  });
+  await installPlugin(host, {
+    name: "owner",
+    setup({ lifetime }) {
+      handle = lifetime.defer(() => {
+        throw early;
+      });
+      lifetime.defer(async () => {
+        await release.promise;
+        throw late;
+      });
+    },
+  });
+  await host.start();
+  try {
+    await expect(handle[Symbol.asyncDispose]()).rejects.toBe(early);
+    await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
+    expect(report).toHaveBeenCalledOnce();
+    const first = errorTree(report.mock.calls[0]![0]);
+    expect(first).toContain(early);
+    expect(first).toContainEqual(expect.objectContaining({ code: "SHUTDOWN_TIMEOUT" }));
+  } finally {
+    release.resolve();
+    await vi.runAllTimersAsync();
+  }
+  expect(report).toHaveBeenCalledTimes(2);
+  const second = errorTree(report.mock.calls[1]![0]);
+  expect(second).toContain(late);
+  expect(second).not.toContain(early);
+  await expect(handle[Symbol.asyncDispose]()).rejects.toBe(early);
+  expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved).toHaveLength(2);
+});
+
 it("keeps a later child timeout after the root has already timed out", async () => {
   const alarms: Array<() => void> = [];
   const armed = Promise.withResolvers<void>();
