@@ -139,6 +139,52 @@ it("validates only edited declarations in change order without reordering peers"
   ]);
 });
 
+it("skips untouched layers and orders affected peers by their own graph", async () => {
+  const forwarded = service<number>("plan/forwarded");
+  const starts: string[] = [];
+  const reader = definePlugin({
+    name: "reader",
+    requires: { forwarded },
+    setup({ metadata, dependencies }) {
+      starts.push(`${metadata.installationId}=${dependencies.forwarded}`);
+    },
+  });
+  const independent = definePlugin({
+    name: "independent",
+    setup() {
+      starts.push("independent");
+    },
+  });
+  await using host = createHost();
+  const initial = host.change();
+  const first = initial.install("first", { plugin: reader });
+  initial.install("source", { plugin: provider(7) });
+  stagePlugin(initial, {
+    name: "middle",
+    requires: { value },
+    provides: { forwarded },
+    setup: ({ dependencies }) => ({ forwarded: dependencies.value }),
+  });
+  const other = initial.install("other", { plugin: independent });
+  const second = initial.install("second", { plugin: reader });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  starts.length = 0;
+
+  const competing = host.change();
+  competing.remove(first);
+  const removal = await host.plan(competing);
+  const update = host.change();
+  update.replace(second, { plugin: reader });
+  update.replace(other, { plugin: independent });
+  update.replace(first, { plugin: reader });
+  const plan = await host.plan(update);
+  expect(plan.report.stopOrder).toEqual(["second", "first", "other"]);
+  await host.apply(plan);
+  expect(starts).toEqual(["independent", "first=7", "second=7"]);
+  await expect(host.apply(removal)).rejects.toMatchObject({ code: "PLAN_STALE" });
+});
+
 it("reports both changed Services on the one Installation that restarts", async () => {
   const other = service<number>("plan/other");
   const observed: Array<[number | undefined, number | undefined]> = [];
