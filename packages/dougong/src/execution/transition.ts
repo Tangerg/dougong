@@ -5,6 +5,7 @@ import {
   type CancellationSource,
 } from "../primitives/cancellation.js";
 import type { InstallationRecord } from "../composition/installation.js";
+import type { DougongError } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 
 type TransitionState =
@@ -17,9 +18,11 @@ type TransitionState =
   | { readonly phase: "closed" };
 
 export class ExecutionTransition {
+  static readonly quarantineSettled = Symbol("quarantine settled");
   readonly phase: "starting" | "changing" | "stopping";
   readonly affected: ReadonlySet<InstallationRecord>;
   #cancellation: TransitionState;
+  #interruption: Promise<DougongError> | undefined;
 
   constructor(
     phase: ExecutionTransition["phase"],
@@ -39,6 +42,20 @@ export class ExecutionTransition {
 
   checkpoint() {
     this.signal.throwIfAborted();
+  }
+
+  get interruption() {
+    return this.#interruption;
+  }
+
+  // The command keeps its own join. A shutdown deadline can end that wait before setup settles.
+  interrupt(receipt: Promise<DougongError>) {
+    this.#interruption = receipt;
+    const finish = () => {
+      const source = this.#cancellation;
+      if (source.phase !== "closed") source.controller.abort(ExecutionTransition.quarantineSettled);
+    };
+    void receipt.then(finish, finish);
   }
 
   // Stop taking cancellation before publication can reenter the caller's controller.

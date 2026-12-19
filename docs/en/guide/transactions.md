@@ -53,6 +53,8 @@ A scheduler may call `expire` before it returns. That expiry takes effect only a
 
 A deadline only ends the wait: the real obligations stay retained and the Host is quarantined. For an uncooperative restoration setup to end in a failure receipt, set both budgets.
 
+If an independent release failure triggers quarantine during preparation, the active start, change or restoration joins the same quarantine receipt. Once the shutdown wait expires, the command rejects even if setup is still pending. Independent preparation failures already observed are included in the command error. Later independent failures go to the Host error reporter.
+
 Application code can use a native timer or its own scheduler. A timer adapter must check the delay against the runtime's limits before starting the alarm.
 
 ```ts

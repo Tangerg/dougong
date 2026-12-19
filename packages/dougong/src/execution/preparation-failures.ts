@@ -14,10 +14,9 @@ export class PreparationFailures {
     else this.#report(error);
   }
 
-  seal(fallback?: unknown): unknown {
-    const failures = this.#pending;
+  seal(cause: unknown): unknown {
+    const failures = this.#pending!;
     this.#pending = undefined;
-    if (!failures?.length) return fallback;
-    return combineFailures(failures, "Plugin preparation failed");
+    return failures.length ? combineFailures(failures, "Plugin preparation failed") : cause;
   }
 }

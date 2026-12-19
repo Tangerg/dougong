@@ -89,8 +89,7 @@ export class Engine {
   #lastTransitionFailure: ErrorSnapshot | undefined;
   // Includes unpublished and restoring generations until their actual Lifetime disposal succeeds.
   readonly #owned = new Set<Instance>();
-  #quarantineWork: Promise<DougongError> | undefined;
-  #observationPhase: "active" | "closing" | "closed" = "active";
+  #observationPhase: "active" | "draining" | "closing" | "closed" = "active";
   #generation = 0;
 
   constructor(options: HostOptions) {
@@ -308,7 +307,7 @@ export class Engine {
         await this.#prepare(scope, prepared.candidateLayers, failures, transition);
         transition.finishPreparation();
       } catch (error) {
-        if (this.#isQuarantined())
+        if (transition.interruption)
           throw await this.#quarantine([failures.seal(error)], prepared, "prepare");
         // Retirement has released every affected predecessor. Any affected Instance still owned is new.
         const candidates = [...this.#owned].filter((instance) =>
@@ -499,21 +498,22 @@ export class Engine {
     prepared: PreparedTransition | undefined,
     phase: FailurePhase,
   ): Promise<DougongError> {
-    const previous = this.#state;
-    if (previous.phase === "quarantined") {
-      const work = this.#quarantineWork ?? Promise.resolve(quarantinedHost(previous.revision));
-      if (!errors.length) return work;
-      // A concurrent operation owns its failure receipt, not another Host health transition.
-      return work.then((quarantine) =>
+    const interruption = this.#transition?.interruption;
+    if (interruption) {
+      // Ending the wait contributes no new failure. Caller cancellation and independent failures do.
+      const independent = errors.filter((error) => error !== ExecutionTransition.quarantineSettled);
+      if (!independent.length) return interruption;
+      return interruption.then((quarantine) =>
         this.#transitionError(
           "Operation failed while Host was quarantined",
-          new AggregateError([...errors, quarantine], "Execution failed during quarantine"),
+          new AggregateError([...independent, quarantine], "Execution failed during quarantine"),
           "quarantined",
           prepared ? installationIds(prepared.affected) : [],
           phase,
         ),
       );
     }
+    const previous = this.#requireHealthy();
     const failures = new FailureGroup(quarantineFailureMessage);
     const remaining = [...this.#owned];
     const affectedInstallations = prepared
@@ -535,13 +535,11 @@ export class Engine {
         phase,
       );
     });
-    // Reserve the single join before invalidation or notification can reenter the Engine.
-    this.#quarantineWork = work;
-    const forget = () => {
-      this.#quarantineWork = undefined;
+    const finish = () => {
+      this.#observationPhase = "draining";
       this.#sealObservationsWhenComplete();
     };
-    void work.then(forget, forget);
+    void work.then(finish, finish);
     for (const instance of remaining) instance.lifetime.block();
     this.#advance({
       phase: "quarantined",
@@ -560,7 +558,9 @@ export class Engine {
 
   #reportReleaseFailure(instance: Instance, error: unknown) {
     if (this.#state.phase !== "quarantined") {
-      void this.#quarantine([error], undefined, "release").then(this.reportError, this.reportError);
+      const receipt = this.#quarantine([error], undefined, "release");
+      this.#transition?.interrupt(receipt);
+      void receipt.then(this.reportError, this.reportError);
       return;
     }
     this.#state.failures.append([error]);
@@ -665,14 +665,7 @@ export class Engine {
   }
 
   #sealObservationsWhenComplete() {
-    if (
-      this.#observationPhase !== "active" ||
-      !this.#isQuarantined() ||
-      this.#transition ||
-      this.#quarantineWork ||
-      this.#owned.size
-    )
-      return;
+    if (this.#observationPhase !== "draining" || this.#transition || this.#owned.size) return;
     this.#observationPhase = "closing";
     // The enclosing notification batch must deliver its final snapshot before subscriptions detach.
     void Promise.resolve().then(() => {
