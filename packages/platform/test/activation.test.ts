@@ -1,4 +1,10 @@
-import { createHost, definePlugin, type AnyPlugin, type CancellationSignal } from "dougong";
+import {
+  createCancellation,
+  createHost,
+  definePlugin,
+  type AnyPlugin,
+  type CancellationSignal,
+} from "dougong";
 import { optional, service } from "dougong/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createPlatform, memoryLoader, type Platform } from "../src/index";
@@ -575,6 +581,7 @@ describe("activation compilation", () => {
         apiVersion: "1.0.0",
         load: memoryLoader([
           ["reader", reader],
+          ["retired", emptyPlugin("retired")],
           ["writer", valuePlugin("writer", 2)],
         ]),
         authorize({ operation, origin }) {
@@ -582,23 +589,33 @@ describe("activation compilation", () => {
         },
       });
       const unowned = await select(platform, "native", "unused");
+      const retired = await select(platform, "retired", "retired");
+      await platform.activate([retired]);
+      const remove = host.change();
+      remove.remove(retired.installation!);
+      await host.apply(await host.plan(remove));
       const native = host.change();
       native.install(unowned.id, { plugin: reader });
+      native.install(retired.id, { plugin: reader, origin: retired.selectedArtifact.origin });
       await host.apply(await host.plan(native));
       if (running) await host.start();
+      admitted.length = 0;
 
       const consumer = await select(platform, "reader", "reader");
       const writer = await select(platform, "writer", "writer");
       await platform.activate([consumer, writer]);
       expect(admitted).toEqual(running ? ["writer", "reader"] : ["reader", "writer"]);
       expect(unowned.installation).toBeUndefined();
+      expect(retired.installation).toBeUndefined();
       if (!running) await host.start();
       expect(await host.use(VALUE, (value) => value.value)).toBe(2);
     },
   );
 
-  it("rejects an already retired plan before reading a later committed origin", async () => {
+  it.each([false, true])("rejects stale plans (cancelled=%s)", async (withdraw) => {
     await using host = createHost();
+    using caller = createCancellation();
+    const cancellation = new Error("caller withdrew");
     const consumer = definePlugin({
       name: "consumer",
       requires: { value: optional(VALUE) },
@@ -607,10 +624,12 @@ describe("activation compilation", () => {
     let beforeDelivery: (() => Promise<void>) | undefined;
     let stale: unknown;
     const authorize = vi.fn<() => void>();
+    const installation = vi.fn<typeof host.installation>(host.installation);
     await using platform = createPlatform({
       id: "retired",
       host: {
         ...host,
+        installation,
         get status() {
           return host.status;
         },
@@ -640,15 +659,21 @@ describe("activation compilation", () => {
     await host.start();
     await platform.activate([reader]);
     beforeDelivery = async () => {
+      if (withdraw) caller.abort(cancellation);
       const change = host.change();
       change.replace(reader.installation!, { plugin: consumer });
       await host.apply(await host.plan(change));
       authorize.mockClear();
+      installation.mockClear();
     };
-    const rejection = platform.activate([writer]);
-    await expect(rejection).rejects.toMatchObject({ code: "PLAN_STALE" });
-    await expect(rejection).rejects.toBe(stale);
+    const failure = await platform
+      .activate([writer], { signal: caller.signal })
+      .catch((error: unknown) => error);
+    expect(stale).toMatchObject({ code: "PLAN_STALE" });
+    expect(failure).toBe(withdraw ? cancellation : stale);
+    expect(writer.snapshot?.status).toBe(withdraw ? "selected" : "failed");
     expect(authorize).not.toHaveBeenCalled();
+    expect(installation).not.toHaveBeenCalled();
     expect(writer.installation).toBeUndefined();
   });
 

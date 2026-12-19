@@ -7,6 +7,7 @@ import {
   type ChangeSet,
   type Group,
   type Host,
+  type Installation,
   type PlanReport,
   type SnapshotView,
 } from "dougong";
@@ -127,6 +128,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #changedRegistrations: Set<string> | undefined;
   // Registration callbacks outlive disposal and must not share the constructor's loader and policy bindings.
   readonly #registrationPort: RegistrationPort<Reference> = {
+    // A native Installation can reuse an ID after removal. Only the exact bound handle is ours.
+    boundNames: new WeakMap(),
     operation: (selection) => {
       const command = this.#executing;
       if (command?.kind === "disposal") return "removing";
@@ -322,11 +325,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       return undefined;
     }
     const change = removal ?? host.change();
-    this.#stageSelections(change, pending, loaded, group);
+    const additions = this.#stageSelections(change, pending, loaded, group);
     const corePlan = await host.plan(change, operation.signal);
+    const validity = [operation.signal, corePlan.revisionSignal];
+    // Resolve committed handles only while the Plan still describes the Host.
+    for (const signal of validity) signal.throwIfAborted();
     await waitForAll(
-      this.#admission(pending, corePlan.report.candidates),
-      [operation.signal, corePlan.revisionSignal],
+      this.#admission(additions, corePlan.report.candidates.installations),
+      validity,
       (origin, admissionSignal) =>
         authorizeArtifact(authorize, origin, "activate", admissionSignal),
     );
@@ -341,6 +347,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     loaded: ReadonlyMap<Selection<Reference>, AnyPlugin>,
     group: Group | undefined,
   ) {
+    const additions = new Map<string, Installation>();
     for (const selection of pending) {
       const plugin = loaded.get(selection);
       if (!plugin)
@@ -353,28 +360,27 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         configuration: selection.artifact.configuration,
         origin: selection.artifact.origin,
       };
-      const installation = selection.registration.installation;
+      const { registration } = selection;
+      const installation = registration.installation;
       if (installation) change.replace(installation, declaration);
-      else
-        selection.registration.bindInstallation(
-          change.install(selection.registration.id, declaration, group),
-        );
+      else {
+        const added = change.install(registration.id, declaration, group);
+        registration.bindInstallation(added);
+        additions.set(added.id, added);
+      }
     }
+    return additions;
   }
 
   #admission(
-    pending: ReadonlyArray<Selection<Reference>>,
-    candidates: PlanReport["candidates"],
+    additions: ReadonlyMap<string, Installation>,
+    candidates: PlanReport["candidates"]["installations"],
   ): ArtifactOrigin[] {
-    if (!candidates.installations.length) return [];
-    const owned = new Map(pending.map(({ registration }) => [registration.id, registration.name]));
-    if (candidates.action === "prepare") {
-      for (const registration of this.#registrations.values())
-        if (registration.installation) owned.set(registration.id, registration.name);
-    }
+    const { host } = this.#delivery;
     const origins: ArtifactOrigin[] = [];
-    for (const candidate of candidates.installations) {
-      const name = owned.get(candidate.id);
+    for (const candidate of candidates) {
+      const installation = additions.get(candidate.id) ?? host.installation(candidate.id);
+      const name = installation && this.#registrationPort.boundNames.get(installation);
       if (name === undefined) continue;
       const origin = readArtifactOrigin(candidate.origin, this.id, name);
       if (!origin)

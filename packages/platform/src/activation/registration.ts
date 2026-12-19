@@ -57,6 +57,7 @@ export type RegistrationSnapshot = {
 } & RegistrationStateSnapshot;
 
 export interface RegistrationPort<Reference> {
+  readonly boundNames: WeakMap<Installation, string>;
   readonly operation: (selection: Selection<Reference>) => "activating" | "removing" | undefined;
 }
 
@@ -178,7 +179,9 @@ export class RegistrationRecord<Reference> {
   }
 
   bindInstallation(installation: Installation) {
-    this.#requireSelected().installation = installation;
+    const state = this.#requireSelected();
+    state.installation = installation;
+    state.port.boundNames.set(installation, this.name);
   }
 
   get activeOrigin() {
