@@ -1,10 +1,8 @@
 import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
 import {
-  abortCancellations,
-  createCancellation,
+  Cancellation,
   requireCancellationSignal,
   type CancellationSignal,
-  type CancellationSource,
 } from "../primitives/cancellation.js";
 import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
 import type { ErrorSnapshot } from "../errors/recorded-failure.js";
@@ -69,7 +67,7 @@ export interface LifetimeOptions {
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
-  readonly controller: CancellationSource;
+  readonly controller: Cancellation;
   readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
@@ -116,7 +114,7 @@ export class Lifetime {
     assertTrimmedText(options.label, "Lifetime label");
     this.#label = options.label;
     this.#binding = {
-      controller: createCancellation(),
+      controller: new Cancellation(),
       root: parent ? parent.#root : this,
       parent,
       report: options.report,
@@ -192,7 +190,7 @@ export class Lifetime {
   get signal() {
     if (this.#binding) return this.#binding.controller.signal;
     if (!this.#retiredSignal) {
-      const retired = createCancellation();
+      const retired = new Cancellation();
       retired.abort(createDisposalReason());
       this.#retiredSignal = retired.signal;
     }
@@ -489,7 +487,7 @@ export class Lifetime {
 
   // An abort listener can enter any peer in the same unpublished layer.
   static cancelPreparation(roots: readonly Lifetime[], reason: unknown) {
-    const sources: CancellationSource[] = [];
+    const sources: Cancellation[] = [];
     for (const root of roots) {
       for (const scope of root.#tree()) {
         // An independent shutdown or quarantine may already own this subtree.
@@ -498,7 +496,7 @@ export class Lifetime {
         sources.push(scope.#binding!.controller);
       }
     }
-    abortCancellations(sources, reason);
+    Cancellation.abortAll(sources, reason);
   }
 
   publish() {
@@ -535,7 +533,7 @@ export class Lifetime {
       errors.push(new ReleaseFailure(error));
     }
     batchSnapshotNotifications(() => {
-      abortCancellations(
+      Cancellation.abortAll(
         entering.map((scope) => scope.#binding!.controller),
         createDisposalReason(),
       );

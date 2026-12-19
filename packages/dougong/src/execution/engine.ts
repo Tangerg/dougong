@@ -1,5 +1,5 @@
 import type { ScheduleDeadline } from "../primitives/deadline.js";
-import { createCancellation, type CancellationSignal } from "../primitives/cancellation.js";
+import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
 import {
   DougongError,
   isCancellationReason,
@@ -158,7 +158,7 @@ export class Engine {
     const current = this.#requireHealthy();
     const revision = this.#plans.begin();
     // Invalid signals leave the draft intact. A valid cancellation belongs to the planning attempt.
-    const linked = signal === undefined ? undefined : createCancellation(revision.signal, signal);
+    const linked = signal === undefined ? undefined : new Cancellation([revision.signal, signal]);
     const newInstallations: InstallationRecord[] = [];
     try {
       const operations = this.#drafts.take(change);

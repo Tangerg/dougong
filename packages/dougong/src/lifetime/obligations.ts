@@ -1,8 +1,4 @@
-import {
-  createCancellation,
-  type CancellationSignal,
-  type CancellationSource,
-} from "../primitives/cancellation.js";
+import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
 import { isCancellationReason } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from "./release-failure.js";
@@ -236,7 +232,7 @@ export class PublicationRecord<Handle extends object = object> {
 export class TaskRecord<T> {
   readonly result: Promise<Awaited<T>>;
   readonly settled: Promise<void>;
-  #controller: CancellationSource | undefined;
+  #controller: Cancellation | undefined;
 
   // The task starts in a later microtask, after its owner has registered this record.
   constructor(
@@ -246,8 +242,7 @@ export class TaskRecord<T> {
     report: ((error: unknown) => void) | undefined,
     detach: () => void,
   ) {
-    const controller =
-      caller === undefined ? createCancellation(owner) : createCancellation(owner, caller);
+    const controller = new Cancellation(caller === undefined ? [owner] : [owner, caller]);
     this.#controller = controller;
     const { signal } = controller;
     const settle = () => {

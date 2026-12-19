@@ -1,8 +1,7 @@
 import {
-  createCancellation,
+  Cancellation,
   requireCancellationSignal,
   type CancellationSignal,
-  type CancellationSource,
 } from "./cancellation.js";
 import { onPromiseSettlement } from "./async-result.js";
 
@@ -13,9 +12,9 @@ export function waitForResult<T>(
 ): Promise<Awaited<T>> {
   if (requireCancellationSignal(signal).aborted) return Promise.reject(signal.reason);
   const completion = Promise.withResolvers<Awaited<T>>();
-  const controller = createCancellation();
+  const controller = new Cancellation();
   let waiting:
-    | { completion: typeof completion; controller: CancellationSource; subscription?: Disposable }
+    | { completion: typeof completion; controller: Cancellation; subscription?: Disposable }
     | undefined = { completion, controller };
   const finish = () => {
     const current = waiting;

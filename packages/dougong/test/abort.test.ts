@@ -158,6 +158,7 @@ it("disconnects every parent on completion, cancellation and failed registration
   other.abort(null);
   expect(linked.signal.aborted).toBe(true);
   expect(linked.signal.reason).toBeNull();
+  expect(() => createCancellation(other.signal, null as never)).toThrow(TypeError);
   parent.abort();
   expect(completed.signal.aborted).toBe(false);
   expect(linked.signal.reason).toBeNull();

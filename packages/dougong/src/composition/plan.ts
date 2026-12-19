@@ -1,4 +1,4 @@
-import { createCancellation, type CancellationSignal } from "../primitives/cancellation.js";
+import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
 import { DougongError } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 import type { BindingReport, InstallationSet, InstallationLayers } from "./installation-graph.js";
@@ -86,7 +86,7 @@ export function stalePlan(expectedRevision: number, stateRevision: number) {
 
 class PlanRevision {
   readonly pending = new PendingInstallations();
-  readonly #controller = createCancellation();
+  readonly #controller = new Cancellation();
   #entries: WeakMap<Plan, PreparedTransition | null> | DougongError = new WeakMap();
 
   get signal() {

@@ -55,8 +55,9 @@ it("closes the entire preparation layer before a listener can start work or canc
       const peer = await ready.promise;
       const child = peer.child("operation");
       const signal = child.signal;
+      const unread = child.child("unobserved");
       lifetime.signal.onAbort(() => {
-        observed.push(peer.signal.reason, signal.reason);
+        observed.push(peer.signal.reason, signal.reason, unread.signal.reason);
         lateWork = peer.run(() => "started").catch((error: unknown) => error);
         closing = child[Symbol.asyncDispose]();
         observed.push(signal.reason);
@@ -74,7 +75,7 @@ it("closes the entire preparation layer before a listener can start work or canc
   await expect(host.start()).rejects.toMatchObject({ cause: failure });
   await closing;
   expect(await lateWork).toMatchObject({ code: "LIFETIME_DISPOSED" });
-  expect(observed).toHaveLength(3);
+  expect(observed).toHaveLength(4);
   for (const reason of observed) expect(reason).toBe(failure);
 });
 

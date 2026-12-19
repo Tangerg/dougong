@@ -8,25 +8,20 @@ export interface CancellationSource extends Disposable {
   readonly abort: (reason?: unknown) => void;
 }
 
-export let abortCancellations: (sources: readonly CancellationSource[], reason: unknown) => void;
-
 type Listener = (reason: unknown) => unknown;
-
-function notify(listener: Listener, reason: unknown) {
-  assertSynchronous(listener(reason), "Abort listeners must be synchronous");
-}
+type Observer = Subscription | Cancellation;
 
 // A retained subscription holds its source only until delivery or explicit disposal.
 class Subscription {
-  #binding: { listener: Listener; remove: (entry: Subscription) => void } | undefined;
+  #binding: { listener: Listener; owner: Cancellation } | undefined;
 
-  constructor(listener: Listener, remove: (entry: Subscription) => void) {
-    this.#binding = { listener, remove };
+  constructor(listener: Listener, owner: Cancellation) {
+    this.#binding = { listener, owner };
   }
 
   readonly handle = Object.freeze({
     [Symbol.dispose]: () => {
-      this.#binding?.remove(this);
+      this.#binding?.owner.remove(this);
       this.#binding = undefined;
     },
   });
@@ -34,100 +29,101 @@ class Subscription {
   deliver(reason: unknown) {
     const binding = this.#binding;
     this.#binding = undefined;
-    if (binding) notify(binding.listener, reason);
+    if (binding) {
+      const { listener } = binding;
+      assertSynchronous(listener(reason), "Abort listeners must be synchronous");
+    }
   }
 }
 
-class CancellationSignal implements SignalProtocol {
-  #state: Set<Subscription | CancellationSignal> | { reason: unknown } = new Set();
-  #parents: readonly CancellationSignal[] | undefined;
+class Cancelled {
+  readonly reason: unknown;
 
-  private constructor() {
-    Object.freeze(this);
+  constructor(reason: unknown = freezeAbortReason()) {
+    this.reason = reason;
   }
+}
 
-  // The public signal exposes its constructor. Keep the authority to cancel a set of roots
-  // inside Core, where callers must hold the sources.
-  static {
-    abortCancellations = (sources, reason) =>
-      CancellationSignal.#abort(
-        sources.map((source) => source.signal),
-        reason,
-      );
-  }
+// The graph owns cancellation even when no observer has asked for a signal.
+export class Cancellation implements Disposable {
+  #state: Observer | Set<Observer> | Cancelled | undefined;
+  #parents: readonly Cancellation[] | undefined;
+  #signal: CancellationSignal | undefined;
 
-  static require(signal: CancellationSignal) {
-    if (typeof signal !== "object" || signal === null || !(#state in signal))
-      throw new TypeError("Expected a Dougong cancellation signal");
-    return signal;
-  }
-
-  static create(...parents: readonly CancellationSignal[]): CancellationSource {
-    for (const parent of parents) requireCancellationSignal(parent);
-    const signal = new CancellationSignal();
-    const cancelled = parents.find((parent) => parent.aborted);
-    if (cancelled) signal.#state = cancelled.#state;
-    else if (parents.length) {
-      signal.#parents = parents;
-      for (const parent of parents) {
-        if (parent.#state instanceof Set) parent.#state.add(signal);
+  constructor(parents?: readonly CancellationSignal[]) {
+    if (!parents?.length) return;
+    const sources = parents.map(ownerOf);
+    for (const parent of sources) {
+      if (parent.#state instanceof Cancelled) {
+        this.#state = parent.#state;
+        return;
       }
     }
-    return Object.freeze({
-      signal,
-      abort: (reason?: unknown) => {
-        if (!signal.aborted) CancellationSignal.#abort([signal], reason);
-      },
-      [Symbol.dispose]: () => signal.#disconnect(),
-    } satisfies CancellationSource);
+    this.#parents = sources;
+    for (const parent of sources) parent.#observe(this);
+  }
+
+  get signal() {
+    return (this.#signal ??= new CancellationSignal(this));
   }
 
   get aborted() {
-    return !(this.#state instanceof Set);
+    return this.#state instanceof Cancelled;
   }
 
   get reason() {
-    return this.#state instanceof Set ? undefined : this.#state.reason;
+    return this.#state instanceof Cancelled ? this.#state.reason : undefined;
   }
 
-  readonly throwIfAborted = () => {
-    if (!(this.#state instanceof Set)) throw this.#state.reason;
-  };
-
-  readonly onAbort: SignalProtocol["onAbort"] = (listener: Listener) => {
+  subscribe(listener: Listener) {
     if (typeof listener !== "function") throw new TypeError("Abort listener must be a function");
-    if (!(this.#state instanceof Set)) {
-      notify(listener, this.#state.reason);
-      return Object.freeze({ [Symbol.dispose]() {} });
-    }
-    const subscription = new Subscription(listener, this.#remove);
-    this.#state.add(subscription);
+    const subscription = new Subscription(listener, this);
+    const cancelled = this.#observe(subscription);
+    if (cancelled) subscription.deliver(cancelled.reason);
     return subscription.handle;
-  };
+  }
 
-  readonly #remove = (entry: Subscription | CancellationSignal) => {
-    if (this.#state instanceof Set) this.#state.delete(entry);
-  };
+  // A cancellation chain has one outgoing edge at each step. Only fan-out needs a set.
+  #observe(entry: Observer): Cancelled | undefined {
+    const current = this.#state;
+    if (current instanceof Cancelled) return current;
+    if (!current) this.#state = entry;
+    else if (current instanceof Set) current.add(entry);
+    else if (current !== entry) this.#state = new Set([current, entry]);
+    return undefined;
+  }
 
-  #disconnect() {
+  remove(entry: Observer) {
+    if (this.#state === entry) this.#state = undefined;
+    else if (this.#state instanceof Set) this.#state.delete(entry);
+  }
+
+  [Symbol.dispose]() {
     if (!this.#parents) return;
-    for (const parent of this.#parents) parent.#remove(this);
+    for (const parent of this.#parents) parent.remove(this);
     this.#parents = undefined;
   }
 
-  static #abort(pending: CancellationSignal[], reason: unknown) {
-    const cancelled = { reason: reason === undefined ? freezeAbortReason() : reason };
-    // Publish the whole reachable graph before any observer can cancel a competing parent.
+  abort(reason?: unknown) {
+    if (!this.aborted) Cancellation.abortAll([this], reason);
+  }
+
+  // Consume the worklist and publish the whole reachable graph before any observer
+  // can cancel a competing parent.
+  static abortAll(pending: Cancellation[], reason: unknown) {
+    const cancelled = new Cancelled(reason);
     const listeners: Subscription[] = [];
-    for (const signal of pending) {
-      const entries = signal.#state;
-      if (!(entries instanceof Set)) continue;
-      signal.#state = cancelled;
-      signal.#disconnect();
-      for (const entry of entries) {
-        if (entry instanceof Subscription) listeners.push(entry);
-        else pending.push(entry);
-      }
+    const enqueue = (entry: Observer) => {
+      if (entry instanceof Subscription) listeners.push(entry);
+      else pending.push(entry);
+    };
+    for (const source of pending) {
+      const entries = source.#state;
+      if (entries instanceof Cancelled) continue;
+      source.#state = cancelled;
+      source[Symbol.dispose]();
+      if (entries instanceof Set) for (const entry of entries) enqueue(entry);
+      else if (entries) enqueue(entries);
     }
     for (const subscription of listeners) {
       try {
@@ -139,7 +135,56 @@ class CancellationSignal implements SignalProtocol {
   }
 }
 
+let ownerOf: (signal: CancellationSignal) => Cancellation;
+
+class CancellationSignal implements SignalProtocol {
+  readonly #owner: Cancellation;
+
+  constructor(owner: Cancellation) {
+    if (!(owner instanceof Cancellation))
+      throw new TypeError("Expected a Dougong cancellation source");
+    this.#owner = owner;
+    Object.freeze(this);
+  }
+
+  // The constructor is reachable through the signal. Keep the reverse lookup private.
+  static {
+    ownerOf = (signal) => {
+      if (typeof signal !== "object" || signal === null || !(#owner in signal))
+        throw new TypeError("Expected a Dougong cancellation signal");
+      return signal.#owner;
+    };
+  }
+
+  get aborted() {
+    return this.#owner.aborted;
+  }
+
+  get reason() {
+    return this.#owner.reason;
+  }
+
+  readonly throwIfAborted = () => {
+    if (this.aborted) throw this.reason;
+  };
+
+  readonly onAbort: SignalProtocol["onAbort"] = (listener: Listener) =>
+    this.#owner.subscribe(listener);
+}
+
 Object.freeze(CancellationSignal.prototype);
 export type { CancellationSignal };
-export const createCancellation = CancellationSignal.create;
-export const requireCancellationSignal = CancellationSignal.require;
+
+export function requireCancellationSignal(signal: CancellationSignal) {
+  ownerOf(signal);
+  return signal;
+}
+
+export function createCancellation(...parents: readonly CancellationSignal[]): CancellationSource {
+  const owner = new Cancellation(parents);
+  return Object.freeze({
+    signal: owner.signal,
+    abort: (reason?: unknown) => owner.abort(reason),
+    [Symbol.dispose]: () => owner[Symbol.dispose](),
+  });
+}

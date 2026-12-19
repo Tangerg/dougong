@@ -1,18 +1,14 @@
 import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
-import {
-  createCancellation,
-  type CancellationSignal,
-  type CancellationSource,
-} from "../primitives/cancellation.js";
+import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
 import type { InstallationRecord } from "../composition/installation.js";
 import type { DougongError } from "../errors/dougong-error.js";
 import { freezeAbortReason } from "../primitives/abort-reason.js";
 
 type TransitionState =
-  | { readonly phase: "request"; readonly controller: CancellationSource }
+  | { readonly phase: "request"; readonly controller: Cancellation }
   | {
       readonly phase: "restoration";
-      readonly controller: CancellationSource;
+      readonly controller: Cancellation;
       readonly disarm: (() => void) | undefined;
     }
   | { readonly phase: "closed" };
@@ -31,7 +27,7 @@ export class ExecutionTransition {
   ) {
     this.phase = phase;
     this.affected = affected;
-    const controller = caller === undefined ? createCancellation() : createCancellation(caller);
+    const controller = new Cancellation(caller === undefined ? undefined : [caller]);
     this.#cancellation = { phase: "request", controller };
   }
 
@@ -69,7 +65,7 @@ export class ExecutionTransition {
     if (this.#cancellation.phase !== "request")
       throw new Error("Execution transition cannot begin restoration again");
     this.close();
-    const controller = createCancellation();
+    const controller = new Cancellation();
     const disarm =
       schedule &&
       armDeadline(schedule, () => {
