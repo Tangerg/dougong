@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import manifest from "../../package.json" with { type: "json" };
 import { publishedDirectories } from "../packages.mjs";
 
 const root = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
@@ -41,12 +42,13 @@ try {
       name: "isolated-consumer",
       private: true,
       type: "module",
+      packageManager: manifest.packageManager,
       dependencies: tarballs,
     }),
   );
   // Overrides make the packed Platform resolve the packed Core instead of a registry release.
   writeFileSync(join(workspace, "pnpm-workspace.yaml"), `overrides: ${JSON.stringify(tarballs)}\n`);
-  run("pnpm", "install", "--prefer-offline", "--reporter=silent");
+  run("pnpm", "install", "--prefer-offline");
   for (const name of Object.keys(tarballs))
     for (const file of globSync(`node_modules/${name}/dist/**/*.{js,d.ts}`, { cwd: workspace }))
       if (readFileSync(join(workspace, file), "utf8").includes(root))

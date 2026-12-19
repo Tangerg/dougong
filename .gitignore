@@ -1,5 +1,6 @@
 # —— IDE / 编辑器 —— #
 .idea
+/.openidea/
 .vscode
 
 # —— Agent / 工具链（本地，不入库） —— #
