@@ -5,7 +5,8 @@ import {
 } from "../errors/dougong-error.js";
 import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
 import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
-import { assertSynchronous, type SynchronousResult } from "../primitives/async-result.js";
+import { synchronousValues } from "../primitives/synchronous-iteration.js";
+import type { SynchronousResult } from "../primitives/async-result.js";
 import { combineFailures } from "../primitives/failures.js";
 import { captureReadable } from "../primitives/readable.js";
 import { captureDataArray } from "../primitives/data-array.js";
@@ -76,8 +77,10 @@ class RetainedSelection<T> {
     });
 
     const { select } = current();
-    const selected = select(Object.freeze([...this.#leases.keys()]));
-    assertSynchronous(selected, "Contribution selection must be synchronous");
+    const selected = synchronousValues(
+      select(Object.freeze([...this.#leases.keys()])),
+      "Contribution selection must be synchronous",
+    );
     const kept = new Set<RetainedContribution<T>>();
     for (const row of selected) {
       current();

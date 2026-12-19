@@ -1,5 +1,5 @@
 import { RecordedFailure, type Awaitable, type CancellationSignal } from "dougong";
-import { captureDataArray, isTrimmedText } from "dougong/advanced";
+import { captureDataArray, isTrimmedText, synchronousValues } from "dougong/advanced";
 import type { ArtifactOrigin } from "../artifacts/artifact.js";
 import { PlatformError, admissionPhase } from "../errors/platform-error.js";
 import { permissionDeniedCode } from "../errors/error-codes.js";
@@ -53,7 +53,7 @@ export function allowPermissions(allowed: Iterable<string> & object = []): Autho
     throw new TypeError("Allowed permissions must be an iterable object");
   }
   const permissions = new Set<string>();
-  for (const permission of allowed) {
+  for (const permission of synchronousValues(allowed, "Expected synchronous permission grants")) {
     if (!isTrimmedText(permission))
       throw new TypeError("Permission must be a non-empty trimmed string");
     permissions.add(permission);

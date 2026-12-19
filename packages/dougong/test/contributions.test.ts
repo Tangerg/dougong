@@ -55,6 +55,27 @@ it("rejects an asynchronous selection and returns its leases without leaking a r
   await host.stop();
 });
 
+it("returns every lease if the selection iterator fails after yielding a row", async () => {
+  await using host = await contributingHost();
+  await host.start();
+  using selection = retainContributions(
+    host.contributions(labels),
+    (rows) => {
+      const values = rows.values();
+      const first = values.next();
+      const next = vi
+        .fn<() => unknown>()
+        .mockReturnValueOnce(first)
+        .mockImplementationOnce(() => Promise.reject(new Error("late step")))
+        .mockReturnValue({ done: true });
+      return Object.defineProperty(values, "next", { value: next });
+    },
+    () => undefined,
+  );
+  expect(() => selection.get()).toThrow("Iterator steps must be synchronous");
+  await host.stop();
+});
+
 it("borrows the published object from a source indexed by entry identity", () => {
   const published = Object.freeze(entry("title"));
   const snapshot = Object.freeze([published]);

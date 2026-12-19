@@ -1,5 +1,7 @@
 import { assertSynchronous, type SynchronousResult } from "./async-result.js";
+import { Iteration, synchronousValues } from "./synchronous-iteration.js";
 
+const synchronousIterators = "Dependencies must be synchronous iterables";
 const synchronousVisitors = "Dependency visitors must be synchronous";
 
 // Each node is entered and left once. A back edge reports only the cycle on the current path.
@@ -13,43 +15,39 @@ export function walkDependencies<T>(
   },
 ): void {
   const positions = new Map<T, number | null>();
-  const stack: Array<{ value: T; edges: Iterator<T>; next: Iterator<T>["next"] }> = [];
+  const stack: Iteration<T, T>[] = [];
   const enter = (value: T, parent?: T) => {
     const position = positions.get(value);
     if (position === null) return;
     if (position !== undefined) {
       assertSynchronous(
-        events.cycle?.([...stack.slice(position).map((frame) => frame.value), value]),
+        events.cycle?.([...stack.slice(position).map((frame) => frame.parent), value]),
         synchronousVisitors,
       );
       return;
     }
     assertSynchronous(events.enter?.(value, parent), synchronousVisitors);
     positions.set(value, stack.length);
-    // A suspended for-of loop retains the original next method and its receiver.
-    const edges = dependencies(value)[Symbol.iterator]();
-    stack.push({ value, edges, next: edges.next });
+    stack.push(new Iteration(dependencies(value), value, synchronousIterators));
   };
-  for (const root of roots) {
+  for (const root of synchronousValues(roots, synchronousIterators)) {
     try {
       enter(root);
       while (stack.length) {
         const frame = stack[stack.length - 1]!;
-        const edge = Reflect.apply(frame.next, frame.edges, []);
-        if (edge === null || (typeof edge !== "object" && typeof edge !== "function"))
-          throw new TypeError("Dependency iterator must return an object");
-        if (!edge.done) enter(edge.value, frame.value);
+        const edge = frame.next();
+        if (!edge.done) enter(edge.value, frame.parent);
         else {
           stack.pop();
-          positions.set(frame.value, null);
-          assertSynchronous(events.leave?.(frame.value), synchronousVisitors);
+          positions.set(frame.parent, null);
+          assertSynchronous(events.leave?.(frame.parent), synchronousVisitors);
         }
       }
     } catch (error) {
       // Close dependencies before for-of closes their root iterator. Preserve the visitor's failure.
-      for (const { edges } of stack.reverse()) {
+      for (const frame of stack.reverse()) {
         try {
-          edges.return?.();
+          frame.return();
         } catch {
           // An iterator may itself throw while closing.
         }

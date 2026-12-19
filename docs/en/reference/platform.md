@@ -99,9 +99,9 @@ Manifest `dependencies` describe delivery dependencies; Plugin `requires` descri
 
 | Export | Behavior |
 | --- | --- |
-| `memoryLoader(entries)` | Copies `[reference, plugin]` entries and returns the plugin declaration for a reference |
+| `memoryLoader(entries)` | Copies a synchronous iterable of `[reference, plugin]` entries. Pass `[]` for an empty table. Missing or null input throws `TypeError` |
 | `importPlugin` | A `Loader<string>` that imports the default export of an ES module in the same realm and rejects `URL` objects and other non-string specifiers |
-| `allowPermissions(grants)` | Builds an `Authorizer` from the permissions the application grants |
+| `allowPermissions(grants)` | Copies a synchronous iterable of granted permissions into an `Authorizer`. Omit the argument to grant no permissions |
 
 Platform captures the loaded declaration and checks its plugin name against the admitted Manifest. Other `Loader<Reference>` implementations may define their own opaque references, including object identity; Platform neither clones nor interprets them.
 

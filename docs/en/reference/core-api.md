@@ -168,7 +168,8 @@ Every linked signal receives the reason before the first listener runs. A listen
 | `recordFields<T>()(...keys)` | Builds an exhaustive field set from a declared type for `capturePlainRecord`; missing or extra fields fail to compile |
 | `captureSynchronousDisposer(handle, missing)` | Captures a registration's synchronous release method and returns a parameterless release. A Promise in place of a handle causes a synchronous error. If the registration later succeeds, its handle is released automatically |
 | `assertSynchronous(value, message)` | Rejects an asynchronous result and observes it to avoid unhandled rejections |
-| `walkDependencies(roots, dependencies, events)` | Depth-first traversal of synchronous iterables. Calls `enter` and `leave`, and `cycle(path)` on a back edge. Each iterator retains its original `next` method. A non-object result throws `TypeError` before visiting that dependency |
+| `synchronousValues(values, message)` | Returns an iterator over a synchronous iterable. It captures the original `next` method once and rejects asynchronous steps, including during early close. The yielded values can themselves be Promises. |
+| `walkDependencies(roots, dependencies, events)` | Depth-first traversal of synchronous iterables. Calls `enter` and `leave`, and `cycle(path)` on a back edge. Each iterator retains its original `next` method. An asynchronous iterator step or non-object result throws `TypeError` before visiting a root or dependency. If a visitor fails, open iterators close from the inside out and the original failure wins |
 | `captureDataArray(input, label)` | Freezes a shallow copy of a dense array; a hole throws a TypeError naming its index |
 | `isTrimmedText(value)` | A non-empty string without surrounding whitespace, the identity text rule shared by every layer |
 | `capturePluginDeclaration(input)` | Captures and validates an `AnyPlugin` from unknown input without running setup or schemas |

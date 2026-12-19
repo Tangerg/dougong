@@ -64,3 +64,49 @@ it.each(["enter", "leave", "cycle"] as const)("rejects an asynchronous %s visito
     "Dependency visitors must be synchronous",
   );
 });
+
+it.each(["roots", "dependencies"])(
+  "rejects an async step in %s before visiting a phantom node",
+  (source) => {
+    const edges = ["leaf"].values();
+    const next = vi
+      .fn<() => unknown>()
+      .mockReturnValueOnce(Promise.reject(new Error("unavailable")))
+      .mockReturnValue({ done: true });
+    Object.defineProperty(edges, "next", { value: next });
+    const visited: string[] = [];
+    expect(() =>
+      walkDependencies(source === "roots" ? edges : ["root"], () => edges, {
+        enter(value) {
+          visited.push(value);
+        },
+      }),
+    ).toThrow(TypeError);
+    expect(next).toHaveBeenCalledOnce();
+    expect(visited).toEqual(source === "roots" ? [] : ["root"]);
+  },
+);
+
+it("closes the traversal once without losing a resolver failure to an async close", () => {
+  const close = vi.fn<() => Promise<never>>(async () => {
+    throw new Error("close failed");
+  });
+  const roots = Object.assign(["root"].values(), { return: close });
+  const resolve = async () => {
+    throw new Error("resolver failed");
+  };
+  expect(() => walkDependencies(roots, resolve as never, {})).toThrow(TypeError);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("keeps valid undefined nodes and never inspects then on a synchronous iterable", () => {
+  const values = new Proxy([undefined], {
+    get(target, key, receiver) {
+      if (key === "then") throw new Error("not part of the iterator protocol");
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const entered = vi.fn<() => void>();
+  walkDependencies(values, () => [], { enter: entered });
+  expect(entered).toHaveBeenCalledExactlyOnceWith(undefined, undefined);
+});

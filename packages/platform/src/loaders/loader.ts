@@ -1,3 +1,4 @@
+import { synchronousValues } from "dougong/advanced";
 import type { AnyPlugin, CancellationSignal } from "dougong";
 
 /** Returns a Plugin declaration, synchronously or asynchronously. Platform validates the result. */
@@ -23,7 +24,7 @@ export function memoryLoader<Reference>(
   declarations: Iterable<readonly [Reference, AnyPlugin]>,
 ): Loader<Reference> {
   // Copy the entries so later edits to the caller's table cannot change an Artifact's module.
-  const plugins = new Map(declarations);
+  const plugins = new Map(synchronousValues(declarations, "Expected synchronous Plugin entries"));
   return (reference, signal) => {
     signal.throwIfAborted();
     if (!plugins.has(reference)) throw new TypeError("Unknown Plugin reference");

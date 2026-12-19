@@ -99,9 +99,9 @@ Manifest `dependencies` 描述发行依赖，Plugin `requires` 描述能力绑�
 
 | 导出 | 行为 |
 | --- | --- |
-| `memoryLoader(entries)` | 复制 `[reference, plugin]` 条目，按引用返回插件声明 |
+| `memoryLoader(entries)` | 复制同步可迭代的 `[reference, plugin]` 条目，按引用返回插件声明。空表请传 `[]`，省略参数或传入 null 会抛出 `TypeError` |
 | `importPlugin` | `Loader<string>`：导入同一 realm 中 ES 模块的默认导出，拒绝 `URL` 等非字符串定位值 |
-| `allowPermissions(grants)` | 按应用授予的权限生成 `Authorizer` |
+| `allowPermissions(grants)` | 从同步可迭代对象复制已授予的权限，生成 `Authorizer`。省略参数时不授予任何权限 |
 
 Platform 捕获加载结果并核对插件名与已准入的 Manifest。其他 `Loader<Reference>` 可以定义自己的不透明引用（包括对象身份），Platform 不克隆也不解释它。
 
