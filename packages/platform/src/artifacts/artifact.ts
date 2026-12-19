@@ -92,11 +92,11 @@ export function readArtifactOrigin(
   platformId: string,
   name: string,
 ): ArtifactOrigin | undefined {
-  if (value?.kind !== "artifact" || value.platformId !== platformId) return undefined;
-  if (!isTrimmedText(value.revision) || !value.manifest || typeof value.manifest !== "object")
-    return undefined;
+  if (value?.platformId !== platformId) return undefined;
   const existing = originProjections.get(value);
   if (existing) return existing.manifest.name === name ? existing : undefined;
+  if (value.kind !== "artifact" || !isTrimmedText(value.revision)) return undefined;
+  if (!value.manifest || typeof value.manifest !== "object") return undefined;
   try {
     const manifest = captureManifest(value.manifest);
     if (manifest.name !== name) return undefined;

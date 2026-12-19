@@ -24,6 +24,7 @@ export interface ScaleBenchmark {
   readonly activationMilliseconds: number;
   readonly repeatedActivations: number;
   readonly reuseMilliseconds: number;
+  readonly observedReuseMilliseconds: number;
 }
 
 function independentPlugins(prefix: string): ReadonlyArray<readonly [string, AnyPlugin]> {
@@ -107,14 +108,30 @@ async function measureActivation() {
   const activationMilliseconds = await measure(() => platform.activate("startup"));
   const revision = host.stateRevision;
   const repeatedActivations = 120;
-  const reuseMilliseconds = await measure(async () => {
+  const reactivate = async () => {
     for (let index = 0; index < repeatedActivations; index++) {
       const registration = registrations[index % registrations.length]!;
       assert.equal(await platform.activate([registration]), undefined);
     }
+  };
+  const reuseMilliseconds = await measure(reactivate);
+  let notifications = 0;
+  using _subscription = platform.diagnostics.subscribe(() => {
+    const registration = registrations[Math.floor(notifications / 2) % registrations.length]!;
+    const snapshot = platform.diagnostics.get().registrations[registration.name];
+    assert.equal(snapshot, registration.snapshot);
+    assert.equal(snapshot?.status, notifications % 2 === 0 ? "activating" : "installed");
+    notifications++;
   });
+  const observedReuseMilliseconds = await measure(reactivate);
+  assert.equal(notifications, 2 * repeatedActivations);
   assert.equal(host.stateRevision, revision);
-  return { activationMilliseconds, repeatedActivations, reuseMilliseconds };
+  return {
+    activationMilliseconds,
+    repeatedActivations,
+    reuseMilliseconds,
+    observedReuseMilliseconds,
+  };
 }
 
 export async function benchmarkScale(): Promise<ScaleBenchmark> {

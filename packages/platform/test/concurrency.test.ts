@@ -236,10 +236,15 @@ describe("selection and activation races", () => {
       },
     });
     const registration = await select(platform, "sample", "one");
+    const progress: Array<string | undefined> = [];
+    using _subscription = platform.diagnostics.subscribe(() => {
+      progress.push(platform.diagnostics.get().registrations.sample?.status);
+    });
     const activation = platform.activate([registration]).catch((error: unknown) => error);
     await entered.promise;
     await platform.activate([], { remove: [registration] });
     expect(await activation).toMatchObject({ code: "SELECTION_SUPERSEDED" });
+    expect(progress).toEqual(["activating", "removing", undefined]);
     release.resolve();
     await setImmediate();
     expect(registration.snapshot).toBeUndefined();

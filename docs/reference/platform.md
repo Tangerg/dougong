@@ -79,7 +79,7 @@ Registration 状态为 `selected`、`activating`、`removing`、`installed`、`f
 
 调用方取消时，Registration 保留上次实际失败。即使在 `setup` 期间取消，只要 Core 成功恢复，`activate` 仍以原始事务错误拒绝，Registration 不会因此新增失败记录。可用 [`isRestoredCancellation`](core-api.md) 识别这类回执。独立的执行错误和隔离仍按失败处理。当前选择激活成功后清除错误。
 
-快照在读取或被订阅观察时物化，未变化时保持同一对象，只有 `host.stateRevision` 或 `host.status` 变化才会重新投影。诊断订阅者抛错时交给 `host.reportError`。
+快照在读取或被订阅观察时物化，未变化时保持同一对象。改选、激活进度和释放会更新 Platform 诊断。成功重试在这次激活结束时一起清除旧错误。来自 Host 的通知只有在 `host.stateRevision` 或 `host.status` 变化时才触发重新投影。诊断订阅者抛错时交给 `host.reportError`。
 
 ## Manifest
 

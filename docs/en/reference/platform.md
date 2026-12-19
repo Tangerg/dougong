@@ -79,7 +79,7 @@ When `execution` is `undefined`, `activeOrigin` is `undefined` too. `installed` 
 
 A caller's abort preserves the Registration's last real failure. If the caller cancels during `setup` and Core restores the previous state, `activate` rejects with the original transaction error and the Registration records no new failure. Use [`isRestoredCancellation`](core-api.md) to recognize this receipt. Independent execution errors and quarantine still count as failures. Successful activation of the current selection clears the error.
 
-Snapshots are materialized when read or observed, keep the same object while unchanged, and are projected again only when `host.stateRevision` or `host.status` changes. Diagnostic subscriber failures go to `host.reportError`.
+Snapshots are materialized when read or observed and keep the same object while unchanged. Reselection, activation progress and disposal update Platform diagnostics. A successful retry clears the previous error as that activation finishes. Host notifications trigger a new projection only when `host.stateRevision` or `host.status` changes. Diagnostic subscriber failures go to `host.reportError`.
 
 ## Manifest
 

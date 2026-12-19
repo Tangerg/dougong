@@ -137,6 +137,10 @@ it("retains the previous failure during activation and clears it only after comm
     code: "MODULE_LOAD_FAILED",
   });
   const failed = platform.diagnostics.get().registrations.sample!;
+  const retry: RegistrationSnapshot[] = [];
+  using _subscription = platform.diagnostics.subscribe(() => {
+    retry.push(platform.diagnostics.get().registrations.sample!);
+  });
   const activation = platform.activate([registration]);
   try {
     await entered.promise;
@@ -151,6 +155,10 @@ it("retains the previous failure during activation and clears it only after comm
     resume.resolve();
     await activation;
   }
+  expect(retry.at(-1)).toBe(registration.snapshot);
+  const progress = retry.filter((snapshot) => snapshot.status === "activating");
+  expect(progress.length).toBeGreaterThan(0);
+  for (const snapshot of progress) expect(snapshot.error).toBe(failed.error);
   expect(platform.diagnostics.get().registrations.sample).toMatchObject({
     status: "installed",
     execution: "stopped",

@@ -32,9 +32,9 @@ import {
 import { ArtifactCatalog, type Catalog } from "../catalog/catalog.js";
 import {
   RegistrationRecord,
+  Selection,
   type RegistrationPort,
   type Registration,
-  type Selection,
 } from "./registration.js";
 import { PlatformError, admissionPhase } from "../errors/platform-error.js";
 import {
@@ -45,7 +45,6 @@ import {
   registrationUnavailableCode,
   activationStaleCode,
 } from "../errors/error-codes.js";
-import { recordActivationFailure } from "./activation-failure.js";
 import { authorizeArtifact } from "./authorization.js";
 import type { Loader } from "../loaders/loader.js";
 import { HostObservation } from "./host-observation.js";
@@ -269,12 +268,14 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
             [selection, await selection.load(load, authorize, signal)] as const,
         ),
       );
-      return await this.#execute({ kind: "activation", operation }, () =>
+      const result = await this.#execute({ kind: "activation", operation }, () =>
         this.#commitActivation(operation, loaded),
       );
+      Selection.recordSuccess(operation.plan.selections);
+      return result;
     } catch (error) {
       if (operation.isCancellation(error)) throw error;
-      throw recordActivationFailure(operation.plan, error);
+      throw Selection.recordFailure(operation.plan.pendingSelections(), error);
     } finally {
       this.#finishActivation(operation);
     }
@@ -307,7 +308,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       if (roots.length) this.#placementSignal().throwIfAborted();
       plan.assertValid(this.#committedGraph());
     } catch (error) {
-      const failure = recordActivationFailure(plan, error);
+      const failure = Selection.recordFailure(plan.pendingSelections(), error);
       this.#publish();
       throw failure;
     }
@@ -340,7 +341,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const pending = activation.pendingSelections();
     const removal = stageRemovals(host.change, activation.removals);
     if (!pending.length && !removal) {
-      this.#commitSelections(activation, host.stateRevision);
+      this.#recordCommit(activation, host.stateRevision);
       return undefined;
     }
     const change = removal ?? host.change();
@@ -353,7 +354,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         authorizeArtifact(authorize, origin, "activate", admissionSignal),
     );
     const result = await host.apply(corePlan, operation.handoff());
-    this.#commitSelections(activation, result.stateRevision);
+    this.#recordCommit(activation, result.stateRevision);
     return result;
   }
 
@@ -440,10 +441,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     return { revision, validated: revision === this.#lastValidatedCommit };
   }
 
-  #commitSelections(plan: ActivationPlan<Reference>, revision: number) {
+  #recordCommit(plan: ActivationPlan<Reference>, revision: number) {
     // The receipt identifies the graph we checked, even if another Host command has since committed.
     this.#lastValidatedCommit = revision;
-    for (const selection of plan.selections) selection.error = undefined;
     if (plan.removals.size) {
       this.#commitRemovals(plan.removals);
       this.#publishBeforeCancellation(() => this.#operations.supersede(plan.removals));
@@ -557,13 +557,16 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #execute<T>(command: CoreCommand<Reference>, run: () => Promise<T>) {
     return this.#queue.run(
       async () => {
+        // A sole activation already owns the visible progress of every selection it affects.
+        // The queue admits no other operations while this command runs.
+        const changesPriority = command.kind === "disposal" || this.#operations.concurrent;
         this.#executing = command;
         try {
-          this.#publish();
+          if (changesPriority) this.#publish();
           return await run();
         } finally {
           this.#executing = undefined;
-          this.#publish();
+          if (changesPriority) this.#publish();
         }
       },
       command.kind === "activation" ? command.operation.signal : undefined,

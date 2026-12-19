@@ -1,4 +1,10 @@
-import type { ErrorSnapshot, Installation, InstallationSnapshot } from "dougong";
+import {
+  isError,
+  RecordedFailure,
+  type ErrorSnapshot,
+  type Installation,
+  type InstallationSnapshot,
+} from "dougong";
 import {
   matchesArtifact,
   readArtifactOrigin,
@@ -6,7 +12,7 @@ import {
   type ArtifactOrigin,
 } from "../artifacts/artifact.js";
 import { PlatformError } from "../errors/platform-error.js";
-import { registrationUnavailableCode } from "../errors/error-codes.js";
+import { activationFailedCode, registrationUnavailableCode } from "../errors/error-codes.js";
 import { createModuleLoader } from "./loading.js";
 
 type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
@@ -62,7 +68,7 @@ export class Selection<Reference> {
   readonly artifact: Artifact<Reference>;
   readonly load: ReturnType<typeof createModuleLoader<Reference>>;
   readonly revision: number;
-  error: ErrorSnapshot | undefined;
+  #error: ErrorSnapshot | undefined;
 
   constructor(
     registration: RegistrationRecord<Reference>,
@@ -73,6 +79,28 @@ export class Selection<Reference> {
     this.artifact = artifact;
     this.load = createModuleLoader(artifact);
     this.revision = revision;
+  }
+
+  get error() {
+    return this.#error;
+  }
+
+  static recordSuccess<Reference>(selections: ReadonlySet<Selection<Reference>>) {
+    for (const selection of selections) selection.#error = undefined;
+  }
+
+  // Only the selections still awaiting a change share the failure of this attempt.
+  static recordFailure<Reference>(pending: readonly Selection<Reference>[], error: unknown) {
+    const failure = isError(error)
+      ? error
+      : new PlatformError(activationFailedCode, "Activation failed with a non-Error value", {
+          cause: error,
+        });
+    if (pending.length) {
+      const recorded = RecordedFailure.capture(failure);
+      for (const selection of pending) selection.#error = recorded;
+    }
+    return failure;
   }
 
   get action(): "install" | "update" | "reuse" {
@@ -155,7 +183,10 @@ export class RegistrationRecord<Reference> {
   }
 
   get activeOrigin() {
-    return readArtifactOrigin(this.installation?.origin, this.#platformId, this.name);
+    // Core clears the origin when an identity leaves the committed graph.
+    const origin = this.#state?.installation?.origin;
+    const selected = this.#state?.selection.artifact.origin;
+    return origin === selected ? selected : readArtifactOrigin(origin, this.#platformId, this.name);
   }
 
   select(artifact: Artifact<Reference>) {

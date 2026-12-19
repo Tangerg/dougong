@@ -23,17 +23,20 @@ export function projectPlatformSnapshot<Reference>(
   facts: PlatformFacts<Reference>,
   previous?: PlatformSnapshot,
 ): PlatformSnapshot {
-  let changed =
-    previous?.status !== facts.status ||
-    Object.keys(previous.registrations).length !== facts.registrations.size;
+  let changed = previous?.status !== facts.status;
   const registrations: Record<string, RegistrationSnapshot> = Object.create(null);
-  for (const [name, registration] of facts.registrations) {
+  for (const registration of facts.registrations.values()) {
     // The registry holds selected records only. Removal deletes the entry before publication.
     const next = registration.snapshot!;
-    if (previous?.registrations[name] !== next) changed = true;
-    registrations[name] = next;
+    changed ||= previous?.registrations[next.name] !== next;
+    registrations[next.name] = next;
   }
-  if (!changed && previous) return previous;
+  if (
+    !changed &&
+    previous &&
+    Object.keys(previous.registrations).length === facts.registrations.size
+  )
+    return previous;
   return Object.freeze({
     id: facts.id,
     apiVersion: facts.apiVersion,

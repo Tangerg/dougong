@@ -86,6 +86,10 @@ export class PendingActivations<Reference> {
   readonly #completions = new Map<ActivationOperation<Reference>, PromiseWithResolvers<void>>();
   readonly #bySelection = new Map<Selection<Reference>, Set<ActivationOperation<Reference>>>();
 
+  get concurrent() {
+    return this.#completions.size > 1;
+  }
+
   start(
     plan: ActivationPlan<Reference>,
     session: CancellationSignal,
