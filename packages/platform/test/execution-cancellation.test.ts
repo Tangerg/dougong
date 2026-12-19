@@ -126,6 +126,49 @@ it("does not publish caller cancellation as a selected artifact failure or erase
   expect(registration.snapshot?.error).toBeUndefined();
 });
 
+it("retains an independent setup failure across a restored cancellation until a successful retry", async () => {
+  const failure = new Error("setup failed independently");
+  const first = createCancellation();
+  const retry = createCancellation();
+  let attempt = 0;
+  const plugin = definePlugin({
+    name: "sample",
+    setup() {
+      attempt++;
+      if (attempt === 1) {
+        first.abort("cancel first");
+        throw failure;
+      }
+      if (attempt === 2) retry.abort("cancel retry");
+    },
+  });
+  await using host = createHost();
+  await using platform = createPlatform({
+    id: "setup-retry",
+    host,
+    apiVersion: "1.0.0",
+    load: memoryLoader([["sample", plugin]]),
+  });
+  const registration = await select(platform, "sample", "sample");
+  await host.start();
+  await expect(platform.activate([registration], { signal: first.signal })).rejects.toMatchObject({
+    code: "TRANSITION_FAILED",
+    cause: failure,
+  });
+  const original = registration.snapshot?.error;
+  expect(original?.cause?.message).toBe(failure.message);
+  await expect(platform.activate([registration], { signal: retry.signal })).rejects.toMatchObject({
+    code: "TRANSITION_FAILED",
+    details: { outcome: "restored" },
+    cause: "cancel retry",
+  });
+  expect(registration.snapshot?.status).toBe("failed");
+  expect(registration.snapshot?.error).toBe(original);
+  await platform.activate([registration]);
+  expect(registration.snapshot?.status).toBe("installed");
+  expect(registration.snapshot?.error).toBeUndefined();
+});
+
 it.each(["validation", "admission"] as const)(
   "aborting non-cooperative final %s releases the Platform before handing anything to Core",
   async (phase) => {

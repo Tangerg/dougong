@@ -213,8 +213,10 @@ describe("selection and activation races", () => {
     expect(await outcome).toMatchObject({
       code: "TRANSITION_FAILED",
       details: { outcome: "restored", phase: "prepare" },
+      cause: controller.signal.reason,
     });
-    expect(registration.snapshot?.status).toBe("failed");
+    expect(registration.snapshot?.status).toBe("selected");
+    expect(registration.snapshot?.error).toBeUndefined();
     expect(registration.snapshot?.activeOrigin).toBeUndefined();
   });
 

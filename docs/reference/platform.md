@@ -75,7 +75,9 @@ Registration 状态为 `selected`、`activating`、`removing`、`installed`、`f
 | `installed` | `activeOrigin` 必为 `ArtifactOrigin`，`execution` 为 `stopped`、`running` 或 `changing` |
 | `quarantined` | 与 `execution === "quarantined"` 双向成立 |
 
-`execution` 为 `undefined` 时 `activeOrigin` 也为 `undefined`。`installed` 只说明已提交来源与选择一致，不说明正在运行。调用方取消不覆盖上次实际失败，当前选择激活成功后清除错误。
+`execution` 为 `undefined` 时 `activeOrigin` 也为 `undefined`。`installed` 只说明已提交来源与选择一致，不说明正在运行。
+
+调用方取消时，Registration 保留上次实际失败。即使在 `setup` 期间取消，只要 Core 成功恢复，`activate` 仍以原始事务错误拒绝，Registration 不会因此新增失败记录。可用 [`isRestoredCancellation`](core-api.md) 识别这类回执。独立的执行错误和隔离仍按失败处理。当前选择激活成功后清除错误。
 
 快照在读取或被订阅观察时物化，未变化时保持同一对象，只有 `host.stateRevision` 或 `host.status` 变化才会重新投影。诊断订阅者抛错时交给 `host.reportError`。
 

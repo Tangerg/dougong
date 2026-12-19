@@ -75,7 +75,9 @@ A Registration is `selected`, `activating`, `removing`, `installed`, `failed` or
 | `installed` | `activeOrigin` is an `ArtifactOrigin`, and `execution` is `stopped`, `running` or `changing` |
 | `quarantined` | Holds exactly when `execution === "quarantined"` |
 
-When `execution` is `undefined`, `activeOrigin` is `undefined` too. `installed` means only that the committed origin matches the selection, not that it is running. A caller's abort never overwrites the last real failure, and a successful activation of the current selection clears the error.
+When `execution` is `undefined`, `activeOrigin` is `undefined` too. `installed` means only that the committed origin matches the selection, not that it is running.
+
+A caller's abort preserves the Registration's last real failure. If the caller cancels during `setup` and Core restores the previous state, `activate` rejects with the original transaction error and the Registration records no new failure. Use [`isRestoredCancellation`](core-api.md) to recognize this receipt. Independent execution errors and quarantine still count as failures. Successful activation of the current selection clears the error.
 
 Snapshots are materialized when read or observed, keep the same object while unchanged, and are projected again only when `host.stateRevision` or `host.status` changes. Diagnostic subscriber failures go to `host.reportError`.
 

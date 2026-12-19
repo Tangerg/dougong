@@ -1,6 +1,8 @@
 import {
   createCancellation,
   disposeSymbol,
+  isCancellationReason,
+  isRestoredCancellation,
   type CancellationSignal,
   type CancellationSource,
 } from "dougong";
@@ -45,6 +47,13 @@ class ActivationOperation<Reference> {
     this.#handedOff = true;
     // The Core command now excludes reselection and disposal. Only its caller can cancel it.
     return this.#caller;
+  }
+
+  isCancellation(error: unknown) {
+    return (
+      isCancellationReason(this.signal, error) ||
+      (this.#handedOff && isRestoredCancellation(this.signal, error))
+    );
   }
 
   statusFor(selection: Selection<Reference>) {

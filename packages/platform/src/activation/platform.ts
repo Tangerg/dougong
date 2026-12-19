@@ -2,7 +2,6 @@ import {
   asyncDisposeSymbol,
   createCancellation,
   disposeSymbol,
-  isCancellationReason,
   type AnyPlugin,
   type ApplyResult,
   type CancellationSignal,
@@ -255,12 +254,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const signal = declaration.signal;
     const removing = this.#resolveRemoval(declaration.remove);
     signal?.throwIfAborted();
-    let admittedOperation: ActivationOperation<Reference> | undefined;
+    const operation = await this.#admit(
+      () => this.#beginActivation(roots(), removing, signal),
+      signal,
+    );
     try {
-      const operation = await this.#admit(() => {
-        admittedOperation = this.#beginActivation(roots(), removing, signal);
-        return admittedOperation;
-      }, signal);
       const { load, authorize } = this.#session.ports;
       const loaded = new Map(
         await waitForAll(
@@ -274,12 +272,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         this.#commitActivation(operation, loaded),
       );
     } catch (error) {
-      if (!admittedOperation) throw error;
-      // A cancellation request cannot replace an independently settled failure.
-      if (isCancellationReason(admittedOperation.signal, error)) throw error;
-      throw recordActivationFailure(admittedOperation.plan, error);
+      if (operation.isCancellation(error)) throw error;
+      throw recordActivationFailure(operation.plan, error);
     } finally {
-      if (admittedOperation) this.#finishActivation(admittedOperation);
+      this.#finishActivation(operation);
     }
   };
 
