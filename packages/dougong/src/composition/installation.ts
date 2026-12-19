@@ -48,13 +48,16 @@ export function captureInstallationDeclaration(value: unknown): StagedInstallati
   });
 }
 
-interface InstallationProjection {
-  readonly status: InstallationState;
-  readonly origin: InstallationOrigin | undefined;
+export interface InstallationReader {
+  statusOf(record: InstallationRecord): InstallationState;
+  originOf(record: InstallationRecord): InstallationOrigin | undefined;
 }
 
+type InstallationProjection = Pick<Installation, "status" | "origin"> | InstallationReader;
+const removed = { status: "removed", origin: undefined } as const;
+
 // Pending identities share only an inert status cell, never the Host or a candidate declaration.
-export class PendingInstallations implements InstallationProjection {
+export class PendingInstallations {
   readonly origin = undefined;
   #status: "pending" | "removed" = "pending";
 
@@ -67,8 +70,30 @@ export class PendingInstallations implements InstallationProjection {
   }
 }
 
-// The status projection is read through whichever owner currently holds this identity:
-// a pending draft or Plan, then the Engine; a terminal projection remains after the last owner leaves.
+class InstallationHandle {
+  readonly id: string;
+  readonly groupId: string | undefined;
+  readonly #record: InstallationRecord;
+
+  constructor(record: InstallationRecord) {
+    this.id = record.id;
+    this.groupId = record.groupId;
+    this.#record = record;
+  }
+
+  get status() {
+    return this.#record.status;
+  }
+
+  get origin() {
+    return this.#record.origin;
+  }
+}
+
+Object.freeze(InstallationHandle.prototype);
+
+// A pending draft or Plan hands the identity to the Engine. Removed and quarantined
+// identities retain only their terminal data, never a live reader.
 export class InstallationRecord {
   readonly id: string;
   readonly group: Group | undefined;
@@ -79,24 +104,30 @@ export class InstallationRecord {
     this.#projection = pending;
     this.id = id;
     this.group = group;
-    const record = this;
-    this.facade = Object.freeze({
-      id,
-      groupId: group?.id,
-      get status() {
-        return record.#projection.status;
-      },
-      get origin() {
-        return record.#projection.origin;
-      },
-    } satisfies Readonly<Installation>) as Installation;
+    this.facade = Object.freeze(
+      new InstallationHandle(this) satisfies Readonly<Installation>,
+    ) as Installation;
   }
 
   get groupId() {
     return this.group?.id;
   }
 
+  get status(): InstallationState {
+    const source = this.#projection;
+    return "status" in source ? source.status : source.statusOf(this);
+  }
+
+  get origin(): InstallationOrigin | undefined {
+    const source = this.#projection;
+    return "origin" in source ? source.origin : source.originOf(this);
+  }
+
   projectFrom(projection: InstallationProjection) {
     this.#projection = projection;
+  }
+
+  remove() {
+    this.#projection = removed;
   }
 }

@@ -177,6 +177,7 @@ function verifyIssuedIdentities(
   host.apply({ ...plan });
   // @ts-expect-error Copying an identity cannot target its Installation.
   change.remove({ ...installation });
+  expectTypeOf({ ...installation }).toEqualTypeOf<{ id: string; groupId: string | undefined }>();
   // @ts-expect-error Group membership requires the issued Group.
   change.removeGroup({ ...group });
 }

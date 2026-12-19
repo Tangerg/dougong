@@ -27,6 +27,7 @@ console.log(
 
 const scale = await benchmarkScale();
 console.log(`${scale.count} independent plugins`);
+console.log(`  Host apply (planned): ${scale.installMilliseconds.toFixed(2)} ms`);
 console.log(`  Host start:           ${scale.startMilliseconds.toFixed(1)} ms`);
 console.log(`  Host stop:            ${scale.stopMilliseconds.toFixed(1)} ms`);
 console.log(

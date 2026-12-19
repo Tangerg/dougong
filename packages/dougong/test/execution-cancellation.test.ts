@@ -51,6 +51,37 @@ describe("execution cancellation", () => {
     expect(host.installation("sample")?.status).toBe("stopped");
   });
 
+  it("retires only the cancelled candidate when a stopped Host keeps its revision", async () => {
+    await using host = createHost();
+    const plugin = definePlugin({ name: "sample", setup() {} });
+    const initial = host.change();
+    const installed = initial.install("existing", { plugin, origin: { revision: "one" } });
+    await host.apply(await host.plan(initial));
+    const change = host.change();
+    change.remove(installed);
+    const candidate = change.install("next", { plugin });
+    const cancelled = await host.plan(change);
+    const other = host.change();
+    const accepted = other.install("next", { plugin, origin: { revision: "two" } });
+    const remaining = await host.plan(other);
+    const caller = createCancellation();
+    using _subscription = host.diagnostics.subscribe(() => {
+      if (host.status === "changing") caller.abort("withdrawn");
+    });
+    await expect(host.apply(cancelled, caller.signal)).rejects.toBe("withdrawn");
+    expect(remaining.revisionSignal.aborted).toBe(false);
+    expect([installed.status, candidate.status, accepted.status]).toEqual([
+      "stopped",
+      "removed",
+      "pending",
+    ]);
+    await host.apply(remaining);
+    expect(host.installation("next")).toBe(accepted);
+    expect(installed.origin).toEqual({ revision: "one" });
+    expect(accepted.origin).toEqual({ revision: "two" });
+    expect(candidate.status).toBe("removed");
+  });
+
   it("rejects a forwarded signal before consuming the Plan or trusting its reason", async () => {
     await using host = createHost();
     const change = host.change();

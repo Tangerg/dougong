@@ -84,7 +84,9 @@ await host.apply(await host.plan(remove));
 await host.stop();
 ```
 
-`installation(id)` 与 `group(id)` 只查询已提交声明。Installation 公开只读的 `id`、`groupId`、`status`、`origin`；Group 公开 `id` 与 `parentId`。Installation 的 `status` 与 `origin` 只随 `host.stateRevision` 或 `host.status` 变化。
+`installation(id)` 与 `group(id)` 只查询已提交声明。Group 公开 `id` 与 `parentId`。Installation 是冻结的身份句柄，`{ ...installation }` 和 JSON 序列化只读取身份字段 `id`、`groupId`。
+
+`installation.status` 和 `installation.origin` 是实时只读属性。需要保存状态时，请显式读取这两个属性或使用 `host.diagnostics.get().installations` 中的已提交快照。规划失败或执行取消也能让未提交的句柄从 `pending` 变成 `removed`，此时 Host 修订号可以保持不变。
 
 `host.use(token, callback)` 借用当前已提交的 Service，返回 `Promise<Awaited<Result>>`。`host.useSync(token, callback)` 同步返回结果或抛出异常。两者在可选 Service 缺少提供者时都传入 `undefined`。`useSync` 回调若返回 Promise 或 thenable，会同步抛出 `TypeError`。已借用的提供者保持忙碌直到该结果落定。若结果最终被拒绝，Host 会将失败原因交给错误报告端口。
 

@@ -30,6 +30,7 @@ import { SerialQueue } from "../primitives/serial-queue.js";
 import { ChangeSets } from "../composition/change-set.js";
 import {
   installationIds,
+  type InstallationReader,
   type InstallationRecord,
   type ResolvedInstallationDeclaration,
 } from "../composition/installation.js";
@@ -77,6 +78,11 @@ export class Engine {
   readonly #commands = new SerialQueue();
   readonly #plans = new PlanAuthority();
   readonly #drafts = new ChangeSets();
+  readonly #installations: InstallationReader = {
+    statusOf: (record) =>
+      installationExecution(record, this.#requireHealthy(), this.#transition?.affected).status,
+    originOf: (record) => this.#requireHealthy().declarations.get(record)!.origin,
+  };
   readonly #retirements: Retirements;
   // Undefined requests a full projection. A graph change must release removed identities before the next read.
   #changedInstallations: Set<InstallationRecord> | undefined;
@@ -163,7 +169,7 @@ export class Engine {
       validity.throwIfAborted();
       return this.#plans.issue(compiled, revision);
     } catch (error) {
-      this.#detachUncommitted(newInstallations);
+      for (const record of newInstallations) record.remove();
       throw error;
     } finally {
       linked?.[disposeSymbol]();
@@ -355,7 +361,10 @@ export class Engine {
     } finally {
       transition.close();
       this.#transition = undefined;
-      this.#detachUncommitted(prepared.affected);
+      // A revision change retires every pending identity. Otherwise only this Plan's new
+      // records have lost their authority, and competing Plans must remain usable.
+      if (this.#state === previous && prepared.graph !== previous.graph)
+        for (const record of prepared.affected) if (!previous.graph.has(record)) record.remove();
       batchSnapshotNotifications(() => {
         publishContributions();
         this.#notify(prepared.affected);
@@ -444,6 +453,13 @@ export class Engine {
   }
 
   #commit(prepared: PreparedTransition, instances?: InstallationValues<Instance>) {
+    const previous = this.#requireHealthy().graph;
+    if (prepared.graph !== previous) {
+      for (const record of prepared.affected) {
+        if (!prepared.graph.has(record)) record.remove();
+        else if (!previous.has(record)) record.projectFrom(this.#installations);
+      }
+    }
     this.#advance({
       groups: prepared.groups,
       graph: prepared.graph,
@@ -475,11 +491,6 @@ export class Engine {
       this.#drafts.close(revision);
       this.#plans.invalidate(quarantinedHost(revision));
     } else {
-      if (next.graph !== previous.graph) {
-        for (const record of next.graph.byId.values())
-          if (!previous.graph.has(record)) this.#attachInstallation(record);
-        this.#detachUncommitted(previous.graph.byId.values());
-      }
       this.#plans.invalidate(stalePlan(revision - 1, revision));
     }
   }
@@ -606,27 +617,6 @@ export class Engine {
     return new DougongError(hostBusyCode, "Another Host transition is in progress", {
       details: { outcome: "rejected", stateRevision: this.#state.revision },
     });
-  }
-
-  // Only committed records are attached, and they are detached in the step that removes them.
-  #attachInstallation(record: InstallationRecord) {
-    const engine = this;
-    record.projectFrom({
-      get status() {
-        return installationExecution(record, engine.#requireHealthy(), engine.#transition?.affected)
-          .status;
-      },
-      get origin() {
-        return engine.#requireHealthy().declarations.get(record)!.origin;
-      },
-    });
-  }
-
-  #detachUncommitted(records: Iterable<InstallationRecord>) {
-    for (const record of records) {
-      if (this.#state.graph.byId.get(record.id) !== record)
-        record.projectFrom({ status: "removed", origin: undefined });
-    }
   }
 
   #snapshot(previous?: HostSnapshot): HostSnapshot {

@@ -41,9 +41,23 @@ const greeting = definePlugin({
 });
 const host = createHost();
 const initial = host.change();
-initial.install("greeting", { plugin: greeting });
+const installed = initial.install("greeting", { plugin: greeting, origin: { revision: "first" } });
 await host.apply(await host.plan(initial));
 await host.start();
+const identity = { ...installed };
+assert(
+  identity.id === "greeting" &&
+    "groupId" in identity &&
+    !("status" in identity) &&
+    !("origin" in identity),
+  "Spreading an Installation captured live execution state",
+);
+assert(
+  Object.isFrozen(installed) &&
+    installed.status === "running" &&
+    installed.origin?.revision === "first",
+  "The Installation cannot read its committed execution",
+);
 const greetingText: string = host.useSync(GREETING, (service) => service.greet("reader"));
 assert(greetingText === "Hello, reader", "Cannot read a synchronous service");
 assert(host.useSync(OPTIONAL_REMOTE, (remote) => remote?.value) === undefined, "Unexpected remote");

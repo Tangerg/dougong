@@ -16,6 +16,7 @@ const count = 2000;
 
 export interface ScaleBenchmark {
   readonly count: number;
+  readonly installMilliseconds: number;
   readonly startMilliseconds: number;
   readonly stopMilliseconds: number;
   readonly replacements: number;
@@ -99,7 +100,11 @@ async function measureHost() {
   await using host = createHost({ name: "benchmark-scale" });
   const change = host.change();
   for (const [id, plugin] of independentPlugins("installation")) change.install(id, { plugin });
-  await host.apply(await host.plan(change));
+  const plan = await host.plan(change);
+  const installMilliseconds = await measure(async () => {
+    const result = await host.apply(plan);
+    assert.equal(result.affectedInstallations.length, count);
+  });
   const startMilliseconds = await measure(() => host.start());
   const replacements = 120;
   const observedReplacementMilliseconds = await measureObservedReplacements(host, replacements);
@@ -115,6 +120,7 @@ async function measureHost() {
   const observedGroupMilliseconds = await measureGroupChanges(host, groupPairs);
   assert.equal(notifications, groupPairs * 4);
   return {
+    installMilliseconds,
     startMilliseconds,
     stopMilliseconds,
     replacements,

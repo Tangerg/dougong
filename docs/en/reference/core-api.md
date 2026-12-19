@@ -84,7 +84,9 @@ await host.apply(await host.plan(remove));
 await host.stop();
 ```
 
-`installation(id)` and `group(id)` query committed declarations only. An Installation exposes read-only `id`, `groupId`, `status` and `origin`; a Group exposes `id` and `parentId`. An Installation's `status` and `origin` change only with `host.stateRevision` or `host.status`.
+`installation(id)` and `group(id)` query committed declarations only. A Group exposes `id` and `parentId`. An Installation is a frozen identity handle. Spreading it with `{ ...installation }` or serializing it to JSON reads only the identity fields `id` and `groupId`.
+
+`installation.status` and `installation.origin` are live read-only properties. To save a point-in-time value, read those properties explicitly or use a committed snapshot from `host.diagnostics.get().installations`. Failed planning or cancelled execution can move an uncommitted handle from `pending` to `removed` while the Host revision stays the same.
 
 `host.use(token, callback)` borrows a committed Service and returns `Promise<Awaited<Result>>`. `host.useSync(token, callback)` returns a value or throws synchronously. Both pass `undefined` for an absent optional Service. A Promise or thenable returned from a `useSync` callback causes an immediate `TypeError`. A borrowed provider stays busy until that result settles. The Host reports a later rejection to its error handler.
 

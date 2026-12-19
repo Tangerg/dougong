@@ -10,8 +10,8 @@ export declare abstract class Installation<Declaration extends AnyPlugin = AnyPl
   protected readonly declaration: (declaration: Declaration) => Declaration;
   readonly id: string;
   readonly groupId: string | undefined;
-  readonly status: InstallationState;
-  readonly origin: InstallationOrigin | undefined;
+  get status(): InstallationState;
+  get origin(): InstallationOrigin | undefined;
 }
 
 export declare abstract class Group {
