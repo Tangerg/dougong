@@ -372,6 +372,51 @@ it("joins an ongoing failed child release when the caller closes during replacem
   expect(observer.mock.calls).toEqual([[1, expect.anything()]]);
 });
 
+it.each(["throw", "async"] as const)(
+  "keeps read, cancellation subscription and child errors when a custom disposer fails (%s)",
+  async (mode) => {
+    const source = new ControlledReadable(1);
+    const readFailure = new Error("read failed");
+    const listenerFailure = new Error("cancellation listener still active");
+    const childFailure = new Error("child release failed");
+    const release = vi.fn<() => void>(() => {
+      if (mode === "async") return Promise.reject(listenerFailure);
+      throw listenerFailure;
+    });
+    const base = manualOwner(
+      manualLifetime(() => {
+        throw childFailure;
+      }),
+    );
+    let result!: PromiseLike<unknown>;
+    const owner: ObservationOwner = {
+      ...base,
+      spawn(task) {
+        const runner = base.spawn(() =>
+          task({
+            aborted: false,
+            reason: undefined,
+            throwIfAborted() {},
+            onAbort: () => disposable(release),
+          }),
+        );
+        result = runner.result;
+        return runner;
+      },
+    };
+    const handle = observe(owner, source, () => undefined);
+    source.getError = readFailure;
+    source.notify();
+    const protocolFailure = new TypeError("Symbol.dispose must be synchronous");
+    await expect(result).rejects.toMatchObject({
+      errors: [readFailure, mode === "throw" ? listenerFailure : protocolFailure, childFailure],
+    });
+    expect(release).toHaveBeenCalledOnce();
+    expect(source.subscriptionsDisposed).toBe(1);
+    await expect(handle[Symbol.asyncDispose]()).rejects.toBe(childFailure);
+  },
+);
+
 it("still releases the child after its drain task fails to close", async () => {
   const failure = new Error("drain teardown failed");
   const released = vi.fn<() => void>();

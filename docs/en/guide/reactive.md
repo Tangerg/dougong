@@ -53,4 +53,4 @@ An `Observer` registers resources synchronously and hands asynchronous work to `
 
 The returned `AsyncDisposable` ends observation early: it cancels the subscription, ends the draining task, releases the current child and waits for owner unregistration. Repeated closes share one result. If local release and unregistration fail independently, the result is an `AggregateError` with the local error first. A scheduler that ends the task early closes the observation through the same path.
 
-Observations and bridges capture the source's and owner's methods when they connect; to switch implementations, close the connection and connect again.
+Observations and bridges capture the source's and owner's methods when they connect. To switch implementations, close the connection and connect again. A custom signal's `onAbort` must return a synchronous `Disposable`. The task captures its release method at registration and reports a release failure alongside any read or cleanup failure.

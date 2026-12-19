@@ -1,10 +1,9 @@
-import { disposeSymbol } from "./disposal-runtime.js";
+import { asyncDisposeSymbol, captureSynchronousDisposer } from "./disposal-runtime.js";
 import type { CancellationSignal } from "./cancellation-signal.js";
 import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
 import { SourceReader } from "./source-reader.js";
 import { assertEffectAllowed } from "./signals.js";
 import { asyncDisposerOf } from "./protocol.js";
-import { asyncDisposeSymbol } from "./disposal-runtime.js";
 import {
   assertSynchronous,
   observeCompletion,
@@ -160,9 +159,12 @@ class Observation<T, Child extends AsyncDisposable> {
 
   async #drain(signal: CancellationSignal) {
     const errors: unknown[] = [];
-    let subscription: Disposable | undefined;
+    let unsubscribe: (() => void) | undefined;
     try {
-      subscription = signal.onAbort(() => this.#wakeDrain?.());
+      unsubscribe = captureSynchronousDisposer(
+        signal.onAbort(() => this.#wakeDrain?.()),
+        "CancellationSignal.onAbort() must return a Disposable",
+      );
       while (this.#binding && !signal.aborted) {
         if (this.#reader.dirty) {
           await this.#replaceCurrent(signal);
@@ -175,8 +177,11 @@ class Observation<T, Child extends AsyncDisposable> {
       }
     } catch (error) {
       errors.push(error);
-    } finally {
-      subscription?.[disposeSymbol]();
+    }
+    try {
+      unsubscribe?.();
+    } catch (error) {
+      errors.push(error);
     }
     if (this.#binding) {
       try {
