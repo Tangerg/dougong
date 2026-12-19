@@ -49,7 +49,7 @@ import type { ApplyResult, HostOptions } from "./host-api.js";
 import type { CommittedState, HealthyState, NextCommittedState } from "./committed-state.js";
 import { captureHostOptions } from "./host-options.js";
 import {
-  installationExecution,
+  installationStatus,
   projectHostSnapshot,
   projectQuarantinedGraph,
 } from "./host-snapshot.js";
@@ -77,7 +77,7 @@ export class Engine {
   readonly #drafts = new ChangeSets();
   readonly #installations: InstallationReader = {
     statusOf: (record) =>
-      installationExecution(record, this.#requireHealthy(), this.#transition?.affected).status,
+      installationStatus(record, this.#requireHealthy().phase, this.#transition?.affected),
     originOf: (record) => this.#requireHealthy().declarations.get(record)!.origin,
   };
   readonly #retirements: Retirements;

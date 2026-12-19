@@ -27,15 +27,26 @@ type InstallationExecution =
   | { readonly status: "running" | "changing"; readonly instance: Instance }
   | { readonly status: "stopped" | "changing" | "quarantined"; readonly instance: undefined };
 
-export function installationExecution(
+export function installationStatus<Phase extends HealthyState["phase"]>(
+  record: InstallationRecord,
+  phase: Phase,
+  changing: ExecutionFacts["changing"],
+): Phase | "changing" {
+  return changing?.has(record) ? "changing" : phase;
+}
+
+function installationExecution(
   record: InstallationRecord,
   state: HealthyState,
-  changing: ReadonlySet<InstallationRecord> | undefined,
+  changing: ExecutionFacts["changing"],
 ): InstallationExecution {
-  const isChanging = changing?.has(record) ?? false;
-  if (state.phase === "running")
-    return { status: isChanging ? "changing" : "running", instance: state.instances.get(record)! };
-  return { status: isChanging ? "changing" : "stopped", instance: undefined };
+  if (state.phase === "running") {
+    return {
+      status: installationStatus(record, state.phase, changing),
+      instance: state.instances.get(record)!,
+    };
+  }
+  return { status: installationStatus(record, state.phase, changing), instance: undefined };
 }
 
 export function projectQuarantinedGraph({
