@@ -122,6 +122,25 @@ it("notifies Platform observers for execution changes, not for Service borrows",
   expect(platform.diagnostics.get().registrations.provider?.execution).toBe("stopped");
 });
 
+it("keeps an unmatched event silent while publishing explicit removals and new selections", async () => {
+  const { platform } = fixture();
+  await using _platform = platform;
+  const sample = await select(platform, "sample", "one");
+  const before = platform.diagnostics.get();
+  const observed: (string | undefined)[] = [];
+  using _subscription = platform.diagnostics.subscribe(() => {
+    observed.push(platform.diagnostics.get().registrations.sample?.status);
+  });
+
+  await platform.activate("unmatched");
+  expect(platform.diagnostics.get()).toBe(before);
+  expect(observed).toEqual([]);
+
+  await platform.activate("unmatched", { remove: [sample] });
+  await select(platform, "sample", "two", { version: "2.0.0" });
+  expect(observed).toEqual(["removing", undefined, "selected"]);
+});
+
 // Vitest mock functions also observe Promise results, so the sinks themselves stay unmocked.
 it.each(["Host", "Platform"] as const)(
   "reports a %s observer failure and any sink failure through the Host after commit",

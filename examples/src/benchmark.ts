@@ -48,6 +48,9 @@ console.log(
   `  ${scale.repeatedActivations} single-registration reactivations with diagnostics: ${scale.observedReuseMilliseconds.toFixed(2)} ms`,
 );
 console.log(
+  `  ${scale.repeatedActivations} empty activations with diagnostics: ${scale.observedEmptyActivationMilliseconds.toFixed(2)} ms`,
+);
+console.log(
   `  ${scale.groupPairs} empty Group create/remove pairs: ${scale.groupMilliseconds.toFixed(2)} ms`,
 );
 console.log(

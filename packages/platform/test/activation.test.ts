@@ -894,6 +894,9 @@ it("rechecks retained dependencies on reuse after a direct Host change", async (
   await expect(platform.activate([other])).rejects.toMatchObject({
     code: "REGISTRATION_DEPENDENCY_INACTIVE",
   });
+  await expect(platform.activate("unmatched")).rejects.toMatchObject({
+    code: "REGISTRATION_DEPENDENCY_INACTIVE",
+  });
   await platform.activate([provider]);
   expect(platform.preview([other]).blockers).toEqual([]);
   await platform[Symbol.asyncDispose]();

@@ -31,6 +31,7 @@ export interface ScaleBenchmark {
   readonly eventReuseMilliseconds: number;
   readonly reuseMilliseconds: number;
   readonly observedReuseMilliseconds: number;
+  readonly observedEmptyActivationMilliseconds: number;
 }
 
 function independentPlugins(prefix: string): ReadonlyArray<readonly [string, AnyPlugin]> {
@@ -202,6 +203,14 @@ async function measureActivation() {
   });
   const observedReuseMilliseconds = await measure(reactivate);
   assert.equal(notifications, 2 * repeatedActivations);
+  const before = platform.diagnostics.get();
+  const observedEmptyActivationMilliseconds = await measure(async () => {
+    for (let index = 0; index < repeatedActivations; index++) {
+      assert.equal(await platform.activate([]), undefined);
+      assert.equal(platform.diagnostics.get(), before);
+    }
+  });
+  assert.equal(notifications, 2 * repeatedActivations);
   assert.equal(host.stateRevision, revision);
   return {
     activationMilliseconds,
@@ -210,6 +219,7 @@ async function measureActivation() {
     eventReuseMilliseconds,
     reuseMilliseconds,
     observedReuseMilliseconds,
+    observedEmptyActivationMilliseconds,
   };
 }
 

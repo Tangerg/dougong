@@ -1,5 +1,6 @@
 import type { Host, SnapshotView } from "dougong";
 import { batchSnapshotNotifications, SnapshotPublisher } from "dougong/advanced";
+import type { ActivationPlan } from "./plan.js";
 import type { RegistrationRecord, RegistrationSnapshot, Selection } from "./registration.js";
 import { HostObservation } from "./host-observation.js";
 
@@ -41,12 +42,18 @@ export class PlatformDiagnostics<Reference> implements Disposable {
   publishBefore(withdraw: () => void, changes?: Iterable<Selection<Reference>>) {
     // Cancellation and withdrawal callbacks can synchronously read the new state.
     batchSnapshotNotifications(() => {
-      this.publish(changes);
+      this.#invalidate(changes);
       withdraw();
     });
   }
 
-  publish(changes?: Iterable<Selection<Reference>>) {
+  publish(plan?: ActivationPlan<Reference>) {
+    // An empty activation still validates the graph, but no Registration changes status.
+    if (plan && !plan.selections.size && !plan.removals.size) return;
+    this.#invalidate(plan?.affected());
+  }
+
+  #invalidate(changes?: Iterable<Selection<Reference>>) {
     // A pending Host change or removal must survive a subsequent, narrower invalidation.
     if (!changes) this.#affected = undefined;
     else if (this.#affected) {

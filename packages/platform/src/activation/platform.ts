@@ -278,13 +278,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       plan.assertValid(this.#committedGraph());
     } catch (error) {
       const failure = Selection.recordFailure(plan.pendingSelections(), error);
-      this.#diagnostics.publish(plan.affected());
+      this.#diagnostics.publish(plan);
       throw failure;
     }
     const operation = this.#operations.start(plan, session, signal);
     try {
       // Disposal must own the operation before a notification can reenter it.
-      this.#diagnostics.publish(plan.affected());
+      this.#diagnostics.publish(plan);
       operation.signal.throwIfAborted();
       return operation;
     } catch (error) {
@@ -295,7 +295,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #finishActivation(operation: ActivationOperation<Reference>) {
     this.#operations.finish(operation);
-    this.#diagnostics.publish(operation.plan.affected());
+    this.#diagnostics.publish(operation.plan);
   }
 
   async #commitActivation(
@@ -536,12 +536,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       const changesPriority = !operation || this.#operations.concurrent;
       this.#executing = command;
       try {
-        if (changesPriority) this.#diagnostics.publish(operation?.plan.affected());
+        if (changesPriority) this.#diagnostics.publish(operation?.plan);
         return await run();
       } finally {
         this.#executing = undefined;
         if (changesPriority && this.status !== "disposed")
-          this.#diagnostics.publish(operation?.plan.affected());
+          this.#diagnostics.publish(operation?.plan);
       }
     }, operation?.signal);
   }
