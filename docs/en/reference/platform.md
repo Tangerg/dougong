@@ -67,7 +67,7 @@ When `[Symbol.asyncDispose]()` starts disposal, the Platform moves from `active`
 
 Call `platform.sessionSignal()` when submitting work and pass the signal to `SerialQueue.run`. Calls in the same active session return the same signal. Starting disposal aborts that signal with an `AbortError` and withdraws queued work. Requesting a signal outside an active session throws `PLATFORM_UNAVAILABLE` synchronously. If disposal is refused at entry with `PLATFORM_BUSY`, the active session continues.
 
-- If Core refuses removal, the Platform returns to `active` in a new session with its selections intact. The earlier signal stays cancelled. You can retry disposal once the obstruction clears, for example after a Service borrow ends.
+- If Core refuses removal, the Platform returns to `active` in a new session with its selections intact. The earlier signal stays cancelled. Observers can submit work from the first notification of the new session. You can retry disposal once the obstruction clears, for example after a Service borrow ends.
 - Once removal commits, the Platform becomes `disposed` and unsubscribes from Host diagnostics. It stays `disposed` even if unsubscribing throws. Further disposal calls return the same Promise, including any rejection from unsubscribing.
 
 If you wrap a Host, `host.diagnostics.subscribe()` must return a subscription with a synchronous `[Symbol.dispose]()`. The Platform captures that method once when subscribing.

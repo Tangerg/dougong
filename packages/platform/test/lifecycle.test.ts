@@ -185,6 +185,30 @@ describe("Platform lifecycle", () => {
     expect(platform.status).toBe("disposed");
   });
 
+  it("admits work from the first active notification after Core refuses disposal", async () => {
+    const { host, platform } = fixture([["one", valuePlugin("sample", 1)]]);
+    await using _host = host;
+    await using _platform = platform;
+    await select(platform, "sample", "one");
+    await host.start();
+    await platform.activate("startup");
+
+    const observed: (string | undefined)[] = [];
+    let activation: Promise<unknown> | undefined;
+    using _subscription = platform.diagnostics.subscribe(() => {
+      const snapshot = platform.diagnostics.get();
+      if (snapshot.status !== "active") return;
+      observed.push(snapshot.registrations.sample?.status);
+      activation ??= platform.activate("startup").catch((error: unknown) => error);
+    });
+
+    await host.use(VALUE, async () => {
+      await expect(platform[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "HOST_BUSY" });
+    });
+    await expect(activation).resolves.toBeUndefined();
+    expect(observed).toEqual(["installed", "activating", "installed"]);
+  });
+
   it("retains ownership when Core rejects removal", async () => {
     const SERVICE = definePlugin({
       name: "sample",

@@ -386,15 +386,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   async #release() {
     const ports = this.#delivery;
     const selections = Array.from(this.#registrations.values(), (record) => record.selection);
-    try {
-      const change = stageRemovals(ports.host.change, selections);
-      if (change) await ports.host.apply(await ports.host.plan(change));
-    } catch (error) {
-      this.#disposal = undefined;
-      this.#session.state = activeSession();
-      this.#diagnostics.publish();
-      throw error;
-    }
+    const change = stageRemovals(ports.host.change, selections);
+    if (change) await ports.host.apply(await ports.host.plan(change));
     this.#commitRemovals(selections);
     this.#catalog.clear();
     this.#session.state = { phase: "disposed" };
@@ -540,6 +533,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return await run();
       } finally {
         this.#executing = undefined;
+        // Observers can submit work as soon as they see the new session after a refusal.
+        if (command.kind === "disposal" && this.status === "disposing") {
+          this.#disposal = undefined;
+          this.#session.state = activeSession();
+        }
         if (changesPriority && this.status !== "disposed")
           this.#diagnostics.publish(operation?.plan);
       }
