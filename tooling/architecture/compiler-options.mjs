@@ -1,21 +1,7 @@
-import { dirname, resolve } from 'node:path';
-import typescript from 'typescript';
+import { formatDiagnostics } from 'typescript/sync';
 
-export function compilerOptions(configurationFile, overrides) {
-  const path = resolve(configurationFile);
-  const source = typescript.readJsonConfigFile(path, typescript.sys.readFile);
-  const configuration = typescript.parseJsonSourceFileConfigFileContent(
-    source,
-    typescript.sys,
-    dirname(path),
-    overrides,
-    path,
-  );
-  if (configuration.errors.length)
-    throw new Error(
-      configuration.errors
-        .map((error) => typescript.flattenDiagnosticMessageText(error.messageText, '\n'))
-        .join('\n'),
-    );
-  return configuration.options;
+export function compilerOptions(api, configurationFile) {
+  const { errors, options } = api.parseConfigFile(configurationFile);
+  if (errors.length) throw new Error(formatDiagnostics(errors, api));
+  return options;
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import typescript from 'typescript';
+import * as typescript from 'typescript/ast';
+import { API } from 'typescript/sync';
 import { workspaceSourceEntrypoints } from '../packages.mjs';
 import { analyzeDependencies, findDependencyCycle } from './analyze-dependencies.mjs';
 
@@ -55,7 +56,8 @@ const moduleDependencies = {
 };
 
 // Every violation is collected, so one run reports the complete state of the graph.
-const { modules, program, unresolved } = analyzeDependencies();
+using api = new API();
+const { modules, program, unresolved } = analyzeDependencies(api);
 const failures = [...unresolved];
 const cycle = findDependencyCycle(modules);
 if (cycle)
@@ -66,7 +68,7 @@ if (cycle)
 const publicEntries = workspaceSourceEntrypoints(process.cwd());
 const publicFiles = new Set(publicEntries.values());
 const contractsEntry = publicEntries.get('dougong/contracts');
-const checker = program.getTypeChecker();
+const { checker } = program.getProject();
 
 function exportedDeclarations(file, names) {
   const source = program.getSourceFile(file);
@@ -74,7 +76,7 @@ function exportedDeclarations(file, names) {
     checker
       .getExportsOfModule(checker.getSymbolAtLocation(source))
       .filter((symbol) => names.includes(symbol.name))
-      .flatMap((symbol) => symbol.declarations ?? []),
+      .flatMap((symbol) => symbol.declarations.map((declaration) => declaration.resolve())),
   );
 }
 const contractFactories = exportedDeclarations('packages/dougong/src/contracts/contracts.ts', [
@@ -169,22 +171,22 @@ for (const [file, { source, imports, dependencies }] of modules) {
       typescript.isNewExpression(node)
       && owner.module !== 'lifetime'
       && owner.module !== 'execution'
-      && lifetimeClass.has(checker.getResolvedSignature(node)?.declaration?.parent)
+      && lifetimeClass.has(checker.getResolvedSignature(node).declaration?.resolve()?.parent)
     )
       report('Lifetime roots belong to execution or an existing Lifetime', node);
     if (
       typescript.isCallExpression(node)
-      && contractFactories.has(checker.getResolvedSignature(node)?.declaration)
+      && contractFactories.has(checker.getResolvedSignature(node).declaration?.resolve())
     ) {
       const type = node.arguments[0] && checker.getTypeAtLocation(node.arguments[0]);
-      if (type?.isStringLiteral()) {
+      if (type?.isStringLiteralType()) {
         const previous = contractOwners.get(type.value);
         if (previous)
           report(`fixed Contract ID '${type.value}' already belongs to ${previous}`, node);
         else contractOwners.set(type.value, file);
       }
     }
-    typescript.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
 }
@@ -193,6 +195,7 @@ if (failures.length) {
   console.error(
     `[check-architecture] ${failures.length} violation(s):\n${failures.map((value) => '  ' + value).join('\n')}`,
   );
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  console.log('[check-architecture] OK: no cycles; package and responsibility directions hold.');
 }
-console.log('[check-architecture] OK: no cycles; package and responsibility directions hold.');

@@ -1,3 +1,5 @@
 packages:
   - packages/*
   - examples
+minimumReleaseAgeExclude:
+  - lint-staged@17.7.1

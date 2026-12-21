@@ -1,7 +1,8 @@
-import { globSync } from 'node:fs';
+import { globSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, relative, resolve, sep } from 'node:path';
-import typescript from 'typescript';
+import * as typescript from 'typescript/ast';
+import { SymbolFlags } from 'typescript/sync';
 import { compilerOptions } from './compiler-options.mjs';
 
 const sourceExtensions = ['ts', 'mts', 'cts', 'tsx', 'js', 'mjs', 'cjs', 'jsx'];
@@ -27,8 +28,7 @@ function moduleSpecifier(node, checker, globalRequire) {
     return node.arguments[0];
 }
 
-export function analyzeDependencies(workspace = process.cwd()) {
-  const options = compilerOptions(resolve(workspace, 'tsconfig.base.json'), { allowJs: true });
+export function analyzeDependencies(api, workspace = process.cwd()) {
   const extensionPattern = sourceExtensions.join(',');
   const roots = globSync(
     [
@@ -51,62 +51,56 @@ export function analyzeDependencies(workspace = process.cwd()) {
   )
     .sort()
     .map((file) => resolve(workspace, file));
-  const program = typescript.createProgram(roots, options);
-  const checker = program.getTypeChecker();
-  const globalRequire = checker.resolveName(
-    'require',
-    undefined,
-    typescript.SymbolFlags.Value,
-    false,
-  );
-  const cache = typescript.createModuleResolutionCache(
-    workspace,
-    typescript.sys.useCaseSensitiveFileNames ? (file) => file : (file) => file.toLowerCase(),
-    options,
-  );
+  const options = {
+    ...compilerOptions(api, resolve(workspace, 'tsconfig.base.json')),
+    allowJs: true,
+  };
+  // The program's import list omits global require() calls in TypeScript files.
+  const resolver = api.createModuleResolver(options);
+  const program = api.createProgram(roots, options, { moduleResolver: resolver });
+  const { checker } = program.getProject();
+  const globalRequire = checker.resolveName('require', SymbolFlags.Value);
   const modules = new Map();
   const unresolved = [];
   const relativePath = (file) => relative(workspace, file).split(sep).join('/');
 
-  for (const source of program.getSourceFiles()) {
-    const file = relativePath(source.fileName);
+  for (const fileName of program.getSourceFileNames()) {
+    const file = relativePath(fileName);
     if (!workspaceFile(file) || /^packages\/[^/]+\/dist\//.test(file)) continue;
+    const directory = dirname(fileName);
+    const source = program.getSourceFile(fileName);
     const imports = [];
     const dependencies = new Set();
     const visit = (node) => {
       const literal = moduleSpecifier(node, checker, globalRequire);
-      if (literal && typescript.isStringLiteralLike(literal)) {
+      if (literal && typescript.isStringLiteralLikeNode(literal)) {
         const specifier = literal.text;
         const builtin = isBuiltin(specifier) || specifier.startsWith('node:');
         let target;
         if (!builtin) {
-          const resolved = typescript.resolveModuleName(
+          const { resolvedModule } = resolver.resolveModuleName(
             specifier,
-            source.fileName,
-            options,
-            typescript.sys,
-            cache,
-            undefined,
-            program.getModeForUsageLocation(source, literal),
-          ).resolvedModule;
-          if (resolved) {
-            target = relativePath(resolved.resolvedFileName);
+            directory,
+            program.getModeForUsageLocation(fileName, literal),
+          );
+          if (resolvedModule) {
+            target = relativePath(resolvedModule.resolvedFileName);
             if (workspaceFile(target)) dependencies.add(target);
           } else if (
             typescript.isImportDeclaration(node)
             && !node.importClause
             && specifier.startsWith('.')
-            && typescript.sys.fileExists(resolve(dirname(source.fileName), specifier))
+            && statSync(resolve(directory, specifier), { throwIfNoEntry: false })?.isFile()
           ) {
             // Site styles are side-effect imports checked on disk, outside the source module graph.
-            target = relativePath(resolve(dirname(source.fileName), specifier));
+            target = relativePath(resolve(directory, specifier));
           } else {
             unresolved.push(`${file}: unresolved import '${specifier}'`);
           }
         }
         imports.push({ node, specifier, target });
       }
-      typescript.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(source);
     modules.set(file, { source, imports, dependencies });

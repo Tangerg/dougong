@@ -3,7 +3,8 @@
 // The reference pages must name every public export, and the error tables must list exactly the
 // codes the source throws. Both are read from source, so the check needs no build.
 import { globSync, readFileSync } from 'node:fs';
-import typescript from 'typescript';
+import * as typescript from 'typescript/ast';
+import { API } from 'typescript/sync';
 import { compilerOptions } from './architecture/compiler-options.mjs';
 import { publishedDirectories, workspaceSourceEntrypoints } from './packages.mjs';
 
@@ -16,11 +17,12 @@ const referencePages = {
 };
 const locales = ['docs/', 'docs/en/'];
 
-const program = typescript.createProgram(
+using api = new API();
+using program = api.createProgram(
   publishedDirectories.flatMap((directory) => globSync(`${directory}/src/**/*.ts`)),
-  compilerOptions('tsconfig.base.json', { noEmit: true }),
+  { ...compilerOptions(api, 'tsconfig.base.json'), noEmit: true },
 );
-const checker = program.getTypeChecker();
+const { checker } = program.getProject();
 const entrypoints = workspaceSourceEntrypoints(process.cwd());
 const failures = [];
 
@@ -58,6 +60,7 @@ const errorClass = checker
   )
   .find(({ name }) => name === 'DougongError');
 const errorSymbol = checker.getAliasedSymbol(errorClass);
+const errorDeclaration = errorSymbol.valueDeclaration.resolve();
 const isErrorType = (type) => {
   const symbol = type.getSymbol();
   if (!symbol) return false;
@@ -67,8 +70,8 @@ const isErrorType = (type) => {
 };
 const sourceCodes = new Set();
 const collect = (type) => {
-  if (type.isStringLiteral()) sourceCodes.add(type.value);
-  else if (type.isUnion()) type.types.forEach(collect);
+  if (type.isStringLiteralType()) sourceCodes.add(type.value);
+  else if (type.isUnionType()) type.getTypes().forEach(collect);
 };
 const visit = (node) => {
   if (typescript.isNewExpression(node)) {
@@ -78,11 +81,11 @@ const visit = (node) => {
   } else if (
     typescript.isCallExpression(node)
     && node.expression.kind === typescript.SyntaxKind.SuperKeyword
-    && checker.getResolvedSignature(node)?.declaration?.parent === errorSymbol.valueDeclaration
+    && checker.getResolvedSignature(node).declaration?.resolve()?.parent === errorDeclaration
     && node.arguments[0]
   )
     collect(checker.getTypeAtLocation(node.arguments[0]));
-  typescript.forEachChild(node, visit);
+  node.forEachChild(visit);
 };
 for (const file of program.getRootFileNames()) visit(program.getSourceFile(file));
 
@@ -103,8 +106,9 @@ if (failures.length) {
   console.error(
     `Documentation check failed:\n${failures.map((failure) => `  - ${failure}`).join('\n')}`,
   );
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  console.log(
+    `Documentation OK: ${entrypoints.size} public entrypoints and ${sourceCodes.size} error codes`,
+  );
 }
-console.log(
-  `Documentation OK: ${entrypoints.size} public entrypoints and ${sourceCodes.size} error codes`,
-);

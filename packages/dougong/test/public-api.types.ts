@@ -92,7 +92,7 @@ expectTypeOf<PlainOptional>().not.toExtend<contracts.OptionalService<unknown>>()
 expectTypeOf<PlainService>().not.toExtend<contracts.Requirement>();
 expectTypeOf<PlainOptional>().not.toExtend<contracts.Requirement>();
 // @ts-expect-error Requirement is an identity union, not a value-typed Contract.
-expectTypeOf<contracts.Requirement<string>>();
+void assertType<contracts.Requirement<string>>;
 
 interface Entity {
   readonly id: string;
@@ -185,7 +185,7 @@ void verifyIssuedIdentities;
 type ManagedInstallation = Pick<core.Installation, 'id' | 'status' | 'origin'>;
 expectTypeOf<core.Installation<typeof parsed>>().toExtend<ManagedInstallation>();
 // @ts-expect-error Installation's only parameter is its Plugin declaration.
-expectTypeOf<core.Installation<number>>();
+void assertType<core.Installation<number>>;
 
 const verifyInstallationTypes = (
   host: core.Host,
@@ -672,12 +672,9 @@ expectTypeOf<core.HostSnapshot['error']>().toEqualTypeOf<core.ErrorSnapshot | un
 expectTypeOf<ReturnType<core.ChangeSet['replace']>>().toEqualTypeOf<void>();
 expectTypeOf<ReturnType<core.ChangeSet['configure']>>().toEqualTypeOf<void>();
 expectTypeOf<ReturnType<core.ChangeSet['remove']>>().toEqualTypeOf<void>();
-// @ts-expect-error Ownership groups do not duplicate execution state.
-expectTypeOf<core.Group['status']>();
-// @ts-expect-error Live service references must be borrowed.
-expectTypeOf<core.Host['get']>();
-// @ts-expect-error Snapshot reads and subscriptions share one diagnostics view.
-expectTypeOf<core.Host['inspect']>();
+expectTypeOf<core.Group>().not.toHaveProperty('status');
+expectTypeOf<core.Host>().not.toHaveProperty('get');
+expectTypeOf<core.Host>().not.toHaveProperty('inspect');
 expectTypeOf<ReturnType<core.Host['diagnostics']['get']>>().toEqualTypeOf<core.HostSnapshot>();
 expectTypeOf<core.ApplyResult>().toEqualTypeOf<{
   readonly stateRevision: number;
@@ -735,8 +732,7 @@ const verifyResultTypes = (
 };
 void verifyResultTypes;
 expectTypeOf<core.ChildLifetime>().toExtend<AsyncDisposable>();
-// @ts-expect-error An Instance's shutdown authority belongs to its Engine.
-expectTypeOf<core.LifetimeContext[typeof Symbol.asyncDispose]>();
+expectTypeOf<core.LifetimeContext>().not.toHaveProperty(Symbol.asyncDispose);
 
 type NarrowLifetime = Omit<core.LifetimeContext, 'child'> & {
   readonly child: (label: 'known') => core.ChildLifetime;
@@ -1477,7 +1473,7 @@ function verifyInstallationAuthoringBoundary(unknownModule: unknown) {
   // @ts-expect-error A raw declaration must be captured before installation.
   change.install('raw', { plugin: raw, configuration: 42 });
   // @ts-expect-error An Installation cannot be parameterized by an uncaptured declaration.
-  expectTypeOf<core.Installation<typeof raw>>();
+  void assertType<core.Installation<typeof raw>>;
 
   const checked = core.definePlugin(raw);
   expectTypeOf<

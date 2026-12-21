@@ -29,7 +29,6 @@ if (import.meta.main) {
     if (actual !== version) throw new Error(`${path} declares ${actual}, expected ${version}`);
     return `--filter=./${directory}`;
   });
-  // Recursive pnpm rebuilds npm's arguments for each tarball. npm reads provenance from its environment.
   execFileSync(
     'pnpm',
     [
@@ -38,11 +37,9 @@ if (import.meta.main) {
       '--recursive',
       '--access=public',
       '--no-git-checks',
+      '--provenance',
       `--tag=${channel}`,
     ],
-    {
-      stdio: 'inherit',
-      env: { ...process.env, NPM_CONFIG_PROVENANCE: 'true' },
-    },
+    { stdio: 'inherit' },
   );
 }
