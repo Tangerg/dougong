@@ -11,6 +11,32 @@ import { createPlatform, memoryLoader, type Platform } from "../src/index";
 import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
 
 describe("activation compilation", () => {
+  it("matches events in current registration order through additions, removals and reinsertion", async () => {
+    const { platform } = fixture([
+      ["first", emptyPlugin("first")],
+      ["second", emptyPlugin("second")],
+    ]);
+    await using _platform = platform;
+    const first = await select(platform, "first", "first", { activation: ["open", "edit"] });
+    const original = first.selectedArtifact;
+    expect(platform.preview("open")).toEqual(platform.preview([first]));
+    const second = await select(platform, "second", "second", { activation: ["open"] });
+    expect(platform.preview("open")).toEqual(platform.preview([first, second]));
+    await platform.activate("edit");
+    expect(first.installation).toBeDefined();
+    expect(second.installation).toBeUndefined();
+
+    await platform.activate([], { remove: [first] });
+    expect(platform.preview("open")).toEqual(platform.preview([second]));
+    expect(platform.preview("edit").selections).toEqual([]);
+    const [added] = await platform.select([original]);
+    expect(added).not.toBe(first);
+    expect(platform.preview("open")).toEqual(platform.preview([second, added]));
+    await platform.activate("open");
+    expect(added.installation).toBeDefined();
+    expect(second.installation).toBeDefined();
+  });
+
   it("previews metadata without authorizing, loading or running code", async () => {
     const load = vi.fn<() => void>();
     const authorize = vi.fn<() => void>();

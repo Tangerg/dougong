@@ -28,6 +28,7 @@ export interface ScaleBenchmark {
   readonly activationMilliseconds: number;
   readonly repeatedActivations: number;
   readonly updateMilliseconds: number;
+  readonly eventReuseMilliseconds: number;
   readonly reuseMilliseconds: number;
   readonly observedReuseMilliseconds: number;
 }
@@ -151,7 +152,7 @@ async function measureActivation() {
     plugins.map(([reference, plugin]) =>
       platform.catalog.add({
         revision: "1",
-        manifest: { name: plugin.name, version: "1.0.0", activation: ["startup"] },
+        manifest: { name: plugin.name, version: "1.0.0", activation: ["startup", reference] },
         reference,
       }),
     ),
@@ -175,6 +176,15 @@ async function measureActivation() {
     }
   });
   const revision = host.stateRevision;
+  const eventReuseMilliseconds = await measure(async () => {
+    for (let index = 0; index < repeatedActivations; index++) {
+      const { selections } = platform.preview(original.reference);
+      assert.equal(selections.length, 1);
+      assert.equal(selections[0]!.registrationId, registration.id);
+      assert.equal(selections[0]!.action, "reuse");
+      assert.equal(await platform.activate(original.reference), undefined);
+    }
+  });
   const reactivate = async () => {
     for (let index = 0; index < repeatedActivations; index++) {
       const registration = registrations[index % registrations.length]!;
@@ -197,6 +207,7 @@ async function measureActivation() {
     activationMilliseconds,
     repeatedActivations,
     updateMilliseconds,
+    eventReuseMilliseconds,
     reuseMilliseconds,
     observedReuseMilliseconds,
   };

@@ -420,14 +420,20 @@ describe("selection and activation races", () => {
 it.each([true, false])(
   "derives event roots from the selection admitted before it (next matches: %s)",
   async (matches) => {
-    const { host, platform } = fixture([["module", emptyPlugin("sample")]]);
+    const { host, platform } = fixture([
+      ["module", emptyPlugin("sample")],
+      ["other", emptyPlugin("other")],
+    ]);
     const first = await select(platform, "sample", "module", {
       activation: matches ? [] : ["open"],
     });
     const replacement = add(platform, "sample", "module", "2.0.0", {
       manifest: { name: "sample", version: "2.0.0", activation: matches ? ["open"] : [] },
     });
+    const other = await select(platform, "other", "other", { activation: ["open"] });
+    expect(platform.preview("open")).toEqual(platform.preview(matches ? [other] : [first, other]));
     await Promise.all([platform.select([replacement]), platform.activate("open")]);
+    expect(other.installation).toBeDefined();
     expect(first.snapshot?.activeOrigin?.revision).toBe(matches ? "2.0.0" : undefined);
     expect(host.installation(first.id)).toBe(matches ? first.installation : undefined);
     await platform[Symbol.asyncDispose]();

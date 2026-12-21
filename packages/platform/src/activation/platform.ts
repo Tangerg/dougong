@@ -112,6 +112,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly diagnostics: SnapshotView<PlatformSnapshot>;
   readonly #catalog: ArtifactCatalog<Reference>;
   readonly #registrations = new Map<string, RegistrationRecord<Reference>>();
+  readonly #eventRoots = new Map<string, readonly RegistrationRecord<Reference>[]>();
   #members: ReadonlyArray<Registration<Reference>> | undefined;
   readonly #handles = new WeakMap<Registration<Reference>, RegistrationRecord<Reference>>();
   readonly #queue = new SerialQueue();
@@ -179,13 +180,16 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         let registration = this.#registrations.get(artifact.origin.manifest.name);
         if (registration) {
           const previous = registration.select(artifact);
-          if (previous) retired.push(previous);
+          if (!previous) return registration.facade;
+          retired.push(previous);
+          this.#invalidateEvents(previous.artifact);
         } else {
           registration = new RegistrationRecord(this.id, artifact, this.#registrationPort);
           this.#registrations.set(registration.name, registration);
           this.#members = undefined;
           this.#handles.set(registration.facade, registration);
         }
+        this.#invalidateEvents(artifact);
         return registration.facade;
       });
       if (retired.length || this.#registrations.size !== previousSize)
@@ -413,11 +417,30 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #commitRemovals(selections: Iterable<Selection<Reference>>) {
-    for (const { registration } of selections) {
+    for (const { registration, artifact } of selections) {
+      this.#invalidateEvents(artifact);
       this.#registrations.delete(registration.name);
       this.#members = undefined;
       registration.remove();
     }
+  }
+
+  #invalidateEvents(artifact: Artifact<Reference>) {
+    if (!this.#eventRoots.size) return;
+    for (const event of artifact.origin.manifest.activation) this.#eventRoots.delete(event);
+  }
+
+  #matchEvent(event: string) {
+    const cached = this.#eventRoots.get(event);
+    if (cached) return cached;
+    const roots: RegistrationRecord<Reference>[] = [];
+    for (const registration of this.#registrations.values()) {
+      if (registration.selectedArtifact.origin.manifest.activation.includes(event))
+        roots.push(registration);
+    }
+    // A miss may be any caller-supplied string. Keep only events declared by live registrations.
+    if (roots.length) this.#eventRoots.set(event, roots);
+    return roots;
   }
 
   // Handles are captured on submission. An event matches the selections present when planning begins.
@@ -425,10 +448,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (typeof target === "string") {
       if (!isTrimmedText(target))
         throw new TypeError("Activation event must be a non-empty trimmed string");
-      return () =>
-        [...this.#registrations.values()].filter((registration) =>
-          registration.selectedArtifact.origin.manifest.activation.includes(target),
-        );
+      return () => this.#matchEvent(target);
     }
     const roots = this.#resolveAll(target);
     return () => roots;
