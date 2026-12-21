@@ -1,7 +1,7 @@
-import { createHost, definePlugin, type AnyPlugin, type ContributionView } from "dougong";
-import { extensionPoint } from "dougong/contracts";
-import { createPlatform, memoryLoader, type Artifact, type Platform } from "@dougongjs/platform";
-import type { ExampleResult } from "./example.ts";
+import { createHost, definePlugin, type AnyPlugin, type ContributionView } from 'dougong';
+import { extensionPoint } from 'dougong/contracts';
+import { createPlatform, memoryLoader, type Artifact, type Platform } from '@dougongjs/platform';
+import type { ExampleResult } from './example.ts';
 
 interface View {
   readonly id: string;
@@ -20,10 +20,10 @@ interface Invalidation {
   readonly registrations: ReadonlyArray<string>;
 }
 
-const VIEWS = extensionPoint<View>("examples/hot-module-replacement/views");
-const OUTLINE = "examples.hot-module-replacement.outline";
-const SEARCH = "examples.hot-module-replacement.search";
-const THEME = "examples.hot-module-replacement.theme";
+const VIEWS = extensionPoint<View>('examples/hot-module-replacement/views');
+const OUTLINE = 'examples.hot-module-replacement.outline';
+const SEARCH = 'examples.hot-module-replacement.search';
+const THEME = 'examples.hot-module-replacement.theme';
 
 class ModuleGraph {
   readonly #modules: ReadonlyMap<string, Readonly<ModuleDeclaration>>;
@@ -104,7 +104,7 @@ function artifact(
 ): Artifact<string> {
   return platform.catalog.add({
     revision: reference,
-    manifest: { name, version, activation: ["startup"] },
+    manifest: { name, version, activation: ['startup'] },
     reference,
   });
 }
@@ -117,61 +117,61 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
       .sort()
       .join(separator);
   const observer = definePlugin({
-    name: "examples.hot-module-replacement.observer",
+    name: 'examples.hot-module-replacement.observer',
     requires: { views: VIEWS },
     setup(context) {
       views = context.dependencies.views;
       const capture = () => {
-        snapshots.push(labels(context.dependencies.views, "+"));
+        snapshots.push(labels(context.dependencies.views, '+'));
       };
       context.dependencies.views.subscribe(capture);
     },
   });
 
   const modules = new Map<string, AnyPlugin>([
-    ["outline-v1", viewPlugin(OUTLINE, "outline", "Outline v1")],
-    ["outline-v2", viewPlugin(OUTLINE, "outline", "Outline v2")],
-    ["search-v1", viewPlugin(SEARCH, "search", "Search v1")],
-    ["search-v2", viewPlugin(SEARCH, "search", "Search v2")],
-    ["theme-v1", viewPlugin(THEME, "theme", "Theme v1")],
-    ["theme-v2", viewPlugin(THEME, "theme", "Theme v2")],
+    ['outline-v1', viewPlugin(OUTLINE, 'outline', 'Outline v1')],
+    ['outline-v2', viewPlugin(OUTLINE, 'outline', 'Outline v2')],
+    ['search-v1', viewPlugin(SEARCH, 'search', 'Search v1')],
+    ['search-v2', viewPlugin(SEARCH, 'search', 'Search v2')],
+    ['theme-v1', viewPlugin(THEME, 'theme', 'Theme v1')],
+    ['theme-v2', viewPlugin(THEME, 'theme', 'Theme v2')],
   ]);
-  await using host = createHost({ name: "hot-module-replacement-example" });
+  await using host = createHost({ name: 'hot-module-replacement-example' });
   const initial = host.change();
-  initial.install("observer", { plugin: observer });
+  initial.install('observer', { plugin: observer });
   await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({
-    id: "workbench-extensions",
+    id: 'workbench-extensions',
     host,
-    apiVersion: "1.0.0",
+    apiVersion: '1.0.0',
     load: memoryLoader<string>(modules),
   });
 
   await platform.select(
     (
       [
-        [OUTLINE, "outline-v1"],
-        [SEARCH, "search-v1"],
-        [THEME, "theme-v1"],
+        [OUTLINE, 'outline-v1'],
+        [SEARCH, 'search-v1'],
+        [THEME, 'theme-v1'],
       ] as const
-    ).map(([name, reference]) => artifact(platform, name, "1.0.0", reference)),
+    ).map(([name, reference]) => artifact(platform, name, '1.0.0', reference)),
   );
-  await platform.activate("startup");
-  const before = await labels(views, ", ");
+  await platform.activate('startup');
+  const before = await labels(views, ', ');
 
   const graph = new ModuleGraph([
-    { id: "shared/icons.ts", imports: [] },
-    { id: "outline/entry.ts", imports: ["shared/icons.ts"], registration: OUTLINE },
-    { id: "search/query.ts", imports: ["shared/icons.ts"] },
-    { id: "search/entry.ts", imports: ["search/query.ts"], registration: SEARCH },
-    { id: "theme/entry.ts", imports: [], registration: THEME },
+    { id: 'shared/icons.ts', imports: [] },
+    { id: 'outline/entry.ts', imports: ['shared/icons.ts'], registration: OUTLINE },
+    { id: 'search/query.ts', imports: ['shared/icons.ts'] },
+    { id: 'search/entry.ts', imports: ['search/query.ts'], registration: SEARCH },
+    { id: 'theme/entry.ts', imports: [], registration: THEME },
   ]);
-  const invalidation = graph.invalidate(["shared/icons.ts"]);
+  const invalidation = graph.invalidate(['shared/icons.ts']);
   const replacements = new Map<string, Artifact<string>>([
-    [OUTLINE, artifact(platform, OUTLINE, "2.0.0", "outline-v2")],
-    [SEARCH, artifact(platform, SEARCH, "2.0.0", "search-v2")],
-    [THEME, artifact(platform, THEME, "2.0.0", "theme-v2")],
+    [OUTLINE, artifact(platform, OUTLINE, '2.0.0', 'outline-v2')],
+    [SEARCH, artifact(platform, SEARCH, '2.0.0', 'search-v2')],
+    [THEME, artifact(platform, THEME, '2.0.0', 'theme-v2')],
   ]);
   const selected = new Set(platform.registrations().map((registration) => registration.name));
   const targets = await platform.select(
@@ -187,19 +187,19 @@ export async function hotModuleReplacement(): Promise<ExampleResult> {
   snapshots.length = 0;
   await platform.activate(targets);
 
-  const after = await labels(views, ", ");
+  const after = await labels(views, ', ');
   const publishedSnapshots = await Promise.all(snapshots);
 
   return {
     title:
-      "Module-graph invalidation compiled into atomic multi-Registration hot module replacement",
+      'Module-graph invalidation compiled into atomic multi-Registration hot module replacement',
     facts: [
       `Before invalidation the application observed ${before}.`,
-      `Changing ${invalidation.changed.join(", ")} invalidated ${invalidation.modules.join(" → ")} by walking importers.`,
-      `Affected Registrations were ${invalidation.registrations.join(", ")}; the unrelated theme was excluded rather than restarted.`,
+      `Changing ${invalidation.changed.join(', ')} invalidated ${invalidation.modules.join(' → ')} by walking importers.`,
+      `Affected Registrations were ${invalidation.registrations.join(', ')}; the unrelated theme was excluded rather than restarted.`,
       `One Core Plan published ${after}.`,
-      `The observer saw ${publishedSnapshots.length} committed snapshot for two Registration updates: ${publishedSnapshots.join(", ")} — never a half-updated workbench.`,
-      "The graph came from a watcher/bundler adapter; this example owns neither file watching nor the module cache.",
+      `The observer saw ${publishedSnapshots.length} committed snapshot for two Registration updates: ${publishedSnapshots.join(', ')} — never a half-updated workbench.`,
+      'The graph came from a watcher/bundler adapter; this example owns neither file watching nor the module cache.',
     ],
   };
 }

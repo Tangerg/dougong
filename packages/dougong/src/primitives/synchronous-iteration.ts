@@ -1,28 +1,28 @@
-import { assertSynchronous, rejectInvalidResult } from "./async-result.js";
+import { assertSynchronous, rejectInvalidResult } from './async-result.js';
 
 function checkedStep<T>(step: IteratorResult<T>) {
-  if (!step || (typeof step !== "object" && typeof step !== "function"))
-    throw new TypeError("Iterator must return an object");
+  if (!step || (typeof step !== 'object' && typeof step !== 'function'))
+    throw new TypeError('Iterator must return an object');
   // An async next() would otherwise yield undefined indefinitely. Never read
   // then on a real iterator result or on the value it carries.
-  if (!("value" in step) && !("done" in step))
-    assertSynchronous(step, "Iterator steps must be synchronous");
+  if (!('value' in step) && !('done' in step))
+    assertSynchronous(step, 'Iterator steps must be synchronous');
   return step;
 }
 
 export class Iteration<T, Parent> implements IterableIterator<T> {
   readonly parent: Parent;
   readonly #iterator: Iterator<T>;
-  readonly #next: Iterator<T>["next"];
+  readonly #next: Iterator<T>['next'];
 
   constructor(values: Iterable<T>, parent: Parent, message: string) {
     this.parent = parent;
     const iterate = values?.[Symbol.iterator];
-    if (typeof iterate !== "function") rejectInvalidResult(values, message);
+    if (typeof iterate !== 'function') rejectInvalidResult(values, message);
     const iterator = Reflect.apply(iterate, values, []);
     // A suspended for-of loop retains the original next method and receiver.
     const next = iterator?.next;
-    if (typeof next !== "function") rejectInvalidResult(iterator, message);
+    if (typeof next !== 'function') rejectInvalidResult(iterator, message);
     this.#iterator = iterator;
     this.#next = next;
   }

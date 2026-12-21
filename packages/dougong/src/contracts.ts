@@ -10,4 +10,4 @@ export {
   type Event,
   type OptionalService,
   type Requirement,
-} from "./contracts/contracts.js";
+} from './contracts/contracts.js';

@@ -1,13 +1,13 @@
-import { contractId, type ExtensionPoint } from "../contracts/contracts.js";
-import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
-import { assertTrimmedText } from "../primitives/text.js";
+import { contractId, type ExtensionPoint } from '../contracts/contracts.js';
+import type { Lifetime, LifetimeContext } from '../lifetime/lifetime.js';
+import { assertTrimmedText } from '../primitives/text.js';
 import {
   ContributionStore,
   type Contribution,
   type PublicationBatchMember,
-} from "./contribution-store.js";
-import type { ContributionEntry } from "./contribution-entry.js";
-import { createContributionView, type ContributionScope } from "./contribution-view.js";
+} from './contribution-store.js';
+import type { ContributionEntry } from './contribution-entry.js';
+import { createContributionView, type ContributionScope } from './contribution-view.js';
 
 export interface ContributionOperations {
   readonly add: <T>(
@@ -77,8 +77,8 @@ export class ContributionRegistry {
     const binding = owner.bind({ owner, registry: this, installationId });
     return Object.freeze<ContributionOperations>({
       add<T>(token: ExtensionPoint<T>, key: string, value: T, lifetime?: LifetimeContext) {
-        const id = contractId(token, "extensionPoint");
-        assertTrimmedText(key, "Contribution key");
+        const id = contractId(token, 'extensionPoint');
+        assertTrimmedText(key, 'Contribution key');
         const scope = binding();
         const target = scope.owner.resolveOwner(lifetime);
         return scope.registry.store<T>(id).stage(scope.installationId, key, value, target);

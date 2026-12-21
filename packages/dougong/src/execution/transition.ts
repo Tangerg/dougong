@@ -1,38 +1,38 @@
-import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
-import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
-import type { InstallationRecord } from "../composition/installation.js";
-import type { DougongError } from "../errors/dougong-error.js";
-import { freezeAbortReason } from "../primitives/abort-reason.js";
+import { armDeadline, type ScheduleDeadline } from '../primitives/deadline.js';
+import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
+import type { InstallationRecord } from '../composition/installation.js';
+import type { DougongError } from '../errors/dougong-error.js';
+import { freezeAbortReason } from '../primitives/abort-reason.js';
 
 type TransitionState =
-  | { readonly phase: "request"; readonly controller: Cancellation }
+  | { readonly phase: 'request'; readonly controller: Cancellation }
   | {
-      readonly phase: "restoration";
+      readonly phase: 'restoration';
       readonly controller: Cancellation;
       readonly disarm: (() => void) | undefined;
     }
-  | { readonly phase: "closed" };
+  | { readonly phase: 'closed' };
 
 export class ExecutionTransition {
-  static readonly quarantineSettled = Symbol("quarantine settled");
-  readonly phase: "starting" | "changing" | "stopping";
+  static readonly quarantineSettled = Symbol('quarantine settled');
+  readonly phase: 'starting' | 'changing' | 'stopping';
   readonly affected: ReadonlySet<InstallationRecord>;
   #cancellation: TransitionState;
   #interruption: Promise<DougongError> | undefined;
 
   constructor(
-    phase: ExecutionTransition["phase"],
+    phase: ExecutionTransition['phase'],
     affected: ReadonlySet<InstallationRecord>,
     caller?: CancellationSignal,
   ) {
     this.phase = phase;
     this.affected = affected;
     const controller = new Cancellation(caller === undefined ? undefined : [caller]);
-    this.#cancellation = { phase: "request", controller };
+    this.#cancellation = { phase: 'request', controller };
   }
 
   get signal() {
-    if (this.#cancellation.phase === "closed") throw new Error("Execution transition is closed");
+    if (this.#cancellation.phase === 'closed') throw new Error('Execution transition is closed');
     return this.#cancellation.controller.signal;
   }
 
@@ -49,7 +49,7 @@ export class ExecutionTransition {
     this.#interruption = receipt;
     const finish = () => {
       const source = this.#cancellation;
-      if (source.phase !== "closed") source.controller.abort(ExecutionTransition.quarantineSettled);
+      if (source.phase !== 'closed') source.controller.abort(ExecutionTransition.quarantineSettled);
     };
     void receipt.then(finish, finish);
   }
@@ -62,26 +62,26 @@ export class ExecutionTransition {
 
   // Reconstructing the old execution must not inherit the request that already cancelled its replacement.
   beginRestoration(schedule: ScheduleDeadline | undefined) {
-    if (this.#cancellation.phase !== "request")
-      throw new Error("Execution transition cannot begin restoration again");
+    if (this.#cancellation.phase !== 'request')
+      throw new Error('Execution transition cannot begin restoration again');
     this.close();
     const controller = new Cancellation();
     const disarm =
-      schedule &&
-      armDeadline(schedule, () => {
+      schedule
+      && armDeadline(schedule, () => {
         controller.abort(
           freezeAbortReason(
-            Object.assign(new Error("Restoration preparation timed out"), { name: "TimeoutError" }),
+            Object.assign(new Error('Restoration preparation timed out'), { name: 'TimeoutError' }),
           ),
         );
       });
-    this.#cancellation = { phase: "restoration", controller, disarm };
+    this.#cancellation = { phase: 'restoration', controller, disarm };
   }
 
   close() {
     const source = this.#cancellation;
-    this.#cancellation = { phase: "closed" };
-    if (source.phase === "request") source.controller[Symbol.dispose]();
-    else if (source.phase === "restoration") source.disarm?.();
+    this.#cancellation = { phase: 'closed' };
+    if (source.phase === 'request') source.controller[Symbol.dispose]();
+    else if (source.phase === 'restoration') source.disarm?.();
   }
 }

@@ -1,14 +1,14 @@
-import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
-import { isCancellationReason } from "../errors/dougong-error.js";
-import { freezeAbortReason } from "../primitives/abort-reason.js";
-import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from "./release-failure.js";
-import type { Awaitable, Publication, Resource } from "./resource.js";
-import { assertSynchronous, rejectInvalidResult, runDeferred } from "../primitives/async-result.js";
-import { bindSynchronousDisposer } from "../primitives/disposal-runtime.js";
-import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
-import type { ObligationKind } from "./lifetime-diagnostics.js";
+import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
+import { isCancellationReason } from '../errors/dougong-error.js';
+import { freezeAbortReason } from '../primitives/abort-reason.js';
+import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from './release-failure.js';
+import type { Awaitable, Publication, Resource } from './resource.js';
+import { assertSynchronous, rejectInvalidResult, runDeferred } from '../primitives/async-result.js';
+import { bindSynchronousDisposer } from '../primitives/disposal-runtime.js';
+import { batchSnapshotNotifications } from '../observation/snapshot-view.js';
+import type { ObligationKind } from './lifetime-diagnostics.js';
 
-const invalidResourceMessage = "Resource must implement Symbol.dispose or Symbol.asyncDispose";
+const invalidResourceMessage = 'Resource must implement Symbol.dispose or Symbol.asyncDispose';
 
 const controlHandles = new WeakSet<object>();
 const claimedResources = new WeakSet<object>();
@@ -19,11 +19,11 @@ export function markControlHandle<Handle extends object>(handle: Handle): Handle
 }
 
 export function claimResource(resource: Resource): () => Promise<void> {
-  if ((typeof resource !== "object" && typeof resource !== "function") || resource === null)
+  if ((typeof resource !== 'object' && typeof resource !== 'function') || resource === null)
     throw new TypeError(invalidResourceMessage);
   if (controlHandles.has(resource))
-    throw new TypeError("Owned control handles cannot be adopted as resources");
-  if (claimedResources.has(resource)) throw new TypeError("Resource already has a Lifetime owner");
+    throw new TypeError('Owned control handles cannot be adopted as resources');
+  if (claimedResources.has(resource)) throw new TypeError('Resource already has a Lifetime owner');
   // Reading a disposal method can reenter use() on a different Lifetime.
   claimedResources.add(resource);
   try {
@@ -41,13 +41,13 @@ export function claimResource(resource: Resource): () => Promise<void> {
 function captureDisposer(resource: Resource): () => Awaitable<void> {
   const asynchronous = (resource as Partial<AsyncDisposable>)[Symbol.asyncDispose];
   if (asynchronous !== undefined && asynchronous !== null) {
-    if (typeof asynchronous !== "function")
-      throw new TypeError("Symbol.asyncDispose must be a function");
+    if (typeof asynchronous !== 'function')
+      throw new TypeError('Symbol.asyncDispose must be a function');
     return () => Reflect.apply(asynchronous, resource, []);
   }
   // Direct adoption never owns a resource hidden inside a caller's Promise.
   const synchronous = (resource as Partial<Disposable>)[Symbol.dispose];
-  if (typeof synchronous !== "function") rejectInvalidResult(resource, invalidResourceMessage);
+  if (typeof synchronous !== 'function') rejectInvalidResult(resource, invalidResourceMessage);
   return bindSynchronousDisposer(resource, synchronous);
 }
 
@@ -59,11 +59,11 @@ export interface Task<T = void> extends AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void>;
 }
 
-export type CleanupKind = Extract<ObligationKind, "cleanup" | "interrupt">;
-export type CleanupProtocol = "synchronous" | "asynchronous";
+export type CleanupKind = Extract<ObligationKind, 'cleanup' | 'interrupt'>;
+export type CleanupProtocol = 'synchronous' | 'asynchronous';
 
 export function createDisposalReason(): Readonly<Error> {
-  return freezeAbortReason(Object.assign(new Error("Resource disposed"), { name: "AbortError" }));
+  return freezeAbortReason(Object.assign(new Error('Resource disposed'), { name: 'AbortError' }));
 }
 
 interface ReleaseObserver {
@@ -96,7 +96,7 @@ export class CleanupRecord {
 
   get failure() {
     const state = this.#state;
-    return state && "completion" in state ? state.failure : undefined;
+    return state && 'completion' in state ? state.failure : undefined;
   }
 
   dispose(): Promise<void> {
@@ -111,7 +111,7 @@ export class CleanupRecord {
 
   #beginRelease(): CleanupReceipt | undefined {
     const binding = this.#state;
-    if (!binding || "completion" in binding) return binding;
+    if (!binding || 'completion' in binding) return binding;
 
     // Reentrant disposal joins this receipt before user code can run.
     const completion = Promise.withResolvers<ReleaseOutcome>();
@@ -128,9 +128,9 @@ export class CleanupRecord {
       binding.releaseFailed(failure);
       completion.resolve(failure);
     };
-    if (protocol === "synchronous") {
+    if (protocol === 'synchronous') {
       try {
-        assertSynchronous(cleanup(), "Synchronous cleanup must not return a Promise");
+        assertSynchronous(cleanup(), 'Synchronous cleanup must not return a Promise');
       } catch (error) {
         fail(error);
         return receipt;
@@ -149,7 +149,7 @@ export class CleanupRecord {
 
   forget() {
     const binding = this.#state;
-    if (!binding || "completion" in binding) return;
+    if (!binding || 'completion' in binding) return;
     this.#state = undefined;
     binding.detach();
   }
@@ -161,15 +161,15 @@ interface PublicationBinding extends ReleaseObserver {
 }
 
 type PublicationState =
-  | { readonly phase: "creating" }
+  | { readonly phase: 'creating' }
   | {
-      readonly phase: "owned";
+      readonly phase: 'owned';
       readonly publication: Publication;
       readonly binding: PublicationBinding;
     }
-  | { readonly phase: "withdrawn" }
+  | { readonly phase: 'withdrawn' }
   | {
-      readonly phase: "failed";
+      readonly phase: 'failed';
       readonly publication: Publication;
       readonly failure: ReleaseFailure;
     };
@@ -177,7 +177,7 @@ type PublicationState =
 export class PublicationRecord<Handle extends object = object> {
   readonly id: number;
   readonly handle: Handle;
-  #state: PublicationState = { phase: "creating" };
+  #state: PublicationState = { phase: 'creating' };
 
   constructor(
     id: number,
@@ -187,33 +187,33 @@ export class PublicationRecord<Handle extends object = object> {
     this.id = id;
     const publication = create(this.#dispose);
     this.handle = publication.handle;
-    this.#state = { phase: "owned", publication, binding };
+    this.#state = { phase: 'owned', publication, binding };
   }
 
   get failure() {
     const state = this.#state;
-    return state.phase === "failed" ? state.failure : undefined;
+    return state.phase === 'failed' ? state.failure : undefined;
   }
 
   publish() {
     const state = this.#state;
-    if (state.phase === "owned") state.publication.publish();
+    if (state.phase === 'owned') state.publication.publish();
   }
 
   withdraw() {
     const state = this.#state;
-    if (state.phase === "creating") throw new TypeError("Publication is still being created");
-    if (state.phase !== "owned") return;
-    this.#state = { phase: "withdrawn" };
+    if (state.phase === 'creating') throw new TypeError('Publication is still being created');
+    if (state.phase !== 'owned') return;
+    this.#state = { phase: 'withdrawn' };
     batchSnapshotNotifications(() => {
       try {
         assertSynchronous(
           state.publication[Symbol.dispose](),
-          "Publication withdrawal must be synchronous",
+          'Publication withdrawal must be synchronous',
         );
       } catch (error) {
         const failure = new ReleaseFailure(error, state.binding.failureRecorded);
-        this.#state = { phase: "failed", publication: state.publication, failure };
+        this.#state = { phase: 'failed', publication: state.publication, failure };
         state.binding.releaseFailed(failure);
         return;
       }

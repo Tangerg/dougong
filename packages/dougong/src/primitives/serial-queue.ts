@@ -1,5 +1,5 @@
-import { requireCancellationSignal, type CancellationSignal } from "./cancellation.js";
-import { onPromiseSettlement } from "./async-result.js";
+import { requireCancellationSignal, type CancellationSignal } from './cancellation.js';
+import { onPromiseSettlement } from './async-result.js';
 
 export class SerialQueue {
   readonly #pending = new Set<() => Promise<void>>();
@@ -11,8 +11,8 @@ export class SerialQueue {
   }
 
   run<T>(operation: () => T | PromiseLike<T>, signal?: CancellationSignal): Promise<Awaited<T>> {
-    if (typeof operation !== "function") {
-      throw new TypeError("SerialQueue operation must be a function");
+    if (typeof operation !== 'function') {
+      throw new TypeError('SerialQueue operation must be a function');
     }
     if (signal !== undefined && requireCancellationSignal(signal).aborted)
       return Promise.reject(signal.reason);

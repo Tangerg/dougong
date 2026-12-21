@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { createHost, definePlugin, type ConfigurationValue } from "dougong";
-import { createPlatform, defineManifest, memoryLoader } from "../src";
-import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from "./fixtures";
+import { describe, expect, it } from 'vitest';
+import { createHost, definePlugin, type ConfigurationValue } from 'dougong';
+import { createPlatform, defineManifest, memoryLoader } from '../src';
+import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from './fixtures';
 
-describe("Catalog and selection ownership", () => {
-  it("keeps availability, selection and committed origin distinct", async () => {
-    const plugin = valuePlugin("sample", 1);
-    const { host, platform } = fixture([["one", plugin]]);
-    const artifact = add(platform, "sample", "one");
-    expect(platform.catalog.get("sample", "1.0.0")).toBe(artifact);
+describe('Catalog and selection ownership', () => {
+  it('keeps availability, selection and committed origin distinct', async () => {
+    const plugin = valuePlugin('sample', 1);
+    const { host, platform } = fixture([['one', plugin]]);
+    const artifact = add(platform, 'sample', 'one');
+    expect(platform.catalog.get('sample', '1.0.0')).toBe(artifact);
     expect(platform.diagnostics.get().registrations).toEqual({});
     const [registration] = await platform.select([artifact]);
     expect(registration.selectedArtifact).toBe(artifact);
@@ -17,78 +17,78 @@ describe("Catalog and selection ownership", () => {
     expect(host.installation(registration.id)).toBeUndefined();
     await host.start();
     await platform.activate([registration]);
-    expect(registration.snapshot?.status).toBe("installed");
-    expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
+    expect(registration.snapshot?.status).toBe('installed');
+    expect(registration.snapshot?.activeOrigin?.revision).toBe('1.0.0');
     platform.catalog.remove(artifact);
-    expect(platform.catalog.get("sample", "1.0.0")).toBeUndefined();
+    expect(platform.catalog.get('sample', '1.0.0')).toBeUndefined();
     expect(registration.selectedArtifact).toBe(artifact);
-    expect(registration.snapshot?.activeOrigin?.manifest.version).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.manifest.version).toBe('1.0.0');
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
     await platform[Symbol.asyncDispose]();
     await host.stop();
   });
 
-  it("uses Platform admission for Catalog writes even if capture starts disposal", async () => {
+  it('uses Platform admission for Catalog writes even if capture starts disposal', async () => {
     const { platform } = fixture();
     const { add, get, list, remove } = platform.catalog;
     const input = {
-      manifest: { name: "sample", version: "1.0.0" },
-      revision: "one",
-      reference: "module",
+      manifest: { name: 'sample', version: '1.0.0' },
+      revision: 'one',
+      reference: 'module',
     };
     const first = add(input);
-    const unavailable = expect.objectContaining({ code: "PLATFORM_UNAVAILABLE" });
+    const unavailable = expect.objectContaining({ code: 'PLATFORM_UNAVAILABLE' });
     let disposal!: Promise<void>;
-    const permissions = ["read"];
+    const permissions = ['read'];
     Object.defineProperty(permissions, 0, {
       get() {
         disposal = platform[Symbol.asyncDispose]();
-        return "read";
+        return 'read';
       },
     });
     expect(() =>
-      add({ ...input, revision: "two", manifest: { ...input.manifest, permissions } }),
+      add({ ...input, revision: 'two', manifest: { ...input.manifest, permissions } }),
     ).toThrow(unavailable);
-    expect(platform.status).toBe("disposing");
+    expect(platform.status).toBe('disposing');
     expect(() => remove(first)).toThrow(unavailable);
-    expect(() => add({ ...input, revision: "three" })).toThrow(unavailable);
-    expect(get("sample", "one")).toBe(first);
+    expect(() => add({ ...input, revision: 'three' })).toThrow(unavailable);
+    expect(get('sample', 'one')).toBe(first);
     expect(list()).toEqual([first]);
     await disposal;
     expect(list()).toEqual([]);
     expect(() => remove(first)).toThrow(unavailable);
   });
 
-  it("does not reuse a removed Artifact revision for different bytes", () => {
+  it('does not reuse a removed Artifact revision for different bytes', () => {
     const { platform } = fixture();
-    const artifact = add(platform, "sample", "one");
+    const artifact = add(platform, 'sample', 'one');
     platform.catalog.remove(artifact);
-    expect(() => add(platform, "sample", "different")).toThrow(
-      expect.objectContaining({ code: "ARTIFACT_DUPLICATE" }),
+    expect(() => add(platform, 'sample', 'different')).toThrow(
+      expect.objectContaining({ code: 'ARTIFACT_DUPLICATE' }),
     );
     expect(platform.catalog.list()).toEqual([]);
   });
 
-  it("rejects Catalog handles from another Platform", async () => {
+  it('rejects Catalog handles from another Platform', async () => {
     const first = fixture().platform;
     const second = fixture().platform;
-    const artifact = add(first, "sample", "one");
+    const artifact = add(first, 'sample', 'one');
     await expect(second.select([artifact])).rejects.toThrow(
-      expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
+      expect.objectContaining({ code: 'ARTIFACT_UNAVAILABLE' }),
     );
     expect(() => second.catalog.remove(artifact)).toThrow(
-      expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }),
+      expect.objectContaining({ code: 'ARTIFACT_UNAVAILABLE' }),
     );
     await first[Symbol.asyncDispose]();
     await second[Symbol.asyncDispose]();
   });
 
-  it("rejects an obsolete configuration key before reserving the revision", () => {
+  it('rejects an obsolete configuration key before reserving the revision', () => {
     const { platform } = fixture();
     const declaration = {
-      revision: "one",
-      manifest: { name: "reader", version: "1.0.0" },
-      reference: "reader-module",
+      revision: 'one',
+      manifest: { name: 'reader', version: '1.0.0' },
+      reference: 'reader-module',
     };
     const obsolete = { ...declaration, config: { limit: 1 } };
     expect(() => platform.catalog.add(obsolete)).toThrow("unknown field 'config'");
@@ -96,14 +96,14 @@ describe("Catalog and selection ownership", () => {
     expect(artifact.configuration).toEqual({ limit: 2 });
   });
 
-  it("owns configuration data before any lazy loading begins", async () => {
+  it('owns configuration data before any lazy loading begins', async () => {
     let received: unknown;
     const plugin = definePlugin({
-      name: "configuration",
+      name: 'configuration',
       configuration: {
-        "~standard": {
+        '~standard': {
           version: 1 as const,
-          vendor: "test",
+          vendor: 'test',
           validate: (value: unknown) => ({ value }),
         },
       },
@@ -111,9 +111,9 @@ describe("Catalog and selection ownership", () => {
         received = configuration;
       },
     });
-    const { host, platform } = fixture([["configuration", plugin]]);
+    const { host, platform } = fixture([['configuration', plugin]]);
     const configuration = { nested: { count: 1 } };
-    const artifact = add(platform, "configuration", "configuration", "1.0.0", { configuration });
+    const artifact = add(platform, 'configuration', 'configuration', '1.0.0', { configuration });
     configuration.nested.count = 8;
     const [registration] = await platform.select([artifact]);
     await host.start();
@@ -125,19 +125,19 @@ describe("Catalog and selection ownership", () => {
   });
 
   it.each([Promise.resolve(1), new Date(), () => 1, new Map()])(
-    "rejects configuration outside the shared data protocol",
+    'rejects configuration outside the shared data protocol',
     (configuration) => {
       const { platform } = fixture();
       expect(() =>
-        add(platform, "configuration", "configuration", "1.0.0", { configuration }),
+        add(platform, 'configuration', 'configuration', '1.0.0', { configuration }),
       ).toThrow(TypeError);
     },
   );
 
-  it("advances only selectionRevision when a new target is chosen", async () => {
+  it('advances only selectionRevision when a new target is chosen', async () => {
     const { host, platform } = fixture();
-    const one = add(platform, "sample", "one");
-    const two = add(platform, "sample", "two", "2.0.0");
+    const one = add(platform, 'sample', 'one');
+    const two = add(platform, 'sample', 'two', '2.0.0');
     const [registration] = await platform.select([one]);
     const registrations = platform.registrations();
     const coreRevision = host.stateRevision;
@@ -152,10 +152,10 @@ describe("Catalog and selection ownership", () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it("serializes registration names as own fields and preserves previous snapshots", async () => {
+  it('serializes registration names as own fields and preserves previous snapshots', async () => {
     const { platform } = fixture();
     try {
-      const names = ["__proto__", "constructor", "10", "2"];
+      const names = ['__proto__', 'constructor', '10', '2'];
       const artifacts = names.map((name) => add(platform, name, name));
       const registrations = await platform.select(artifacts);
       const before = platform.diagnostics.get();
@@ -165,20 +165,20 @@ describe("Catalog and selection ownership", () => {
       for (const name of names) expect(restored.registrations[name].name).toBe(name);
       expect(platform.catalog.list()).toEqual(artifacts);
       await platform.activate([], { remove: [registrations[0]!] });
-      expect(platform.diagnostics.get().registrations["__proto__"]).toBeUndefined();
-      expect(before.registrations["__proto__"]?.name).toBe("__proto__");
+      expect(platform.diagnostics.get().registrations['__proto__']).toBeUndefined();
+      expect(before.registrations['__proto__']?.name).toBe('__proto__');
     } finally {
       await platform[Symbol.asyncDispose]();
     }
   });
 
-  it("lists live revisions in addition order and preserves snapshots across withdrawal", async () => {
+  it('lists live revisions in addition order and preserves snapshots across withdrawal', async () => {
     const { platform } = fixture();
     const { list, remove } = platform.catalog;
-    const first = add(platform, "sample", "first");
-    const other = add(platform, "other", "second");
+    const first = add(platform, 'sample', 'first');
+    const other = add(platform, 'other', 'second');
     const before = list();
-    const latest = add(platform, "sample", "third", "2.0.0");
+    const latest = add(platform, 'sample', 'third', '2.0.0');
     const snapshot = list();
     expect(before).toEqual([first, other]);
     expect(snapshot).toEqual([first, other, latest]);
@@ -188,7 +188,7 @@ describe("Catalog and selection ownership", () => {
     const remaining = list();
     expect(remaining).toEqual([other, latest]);
     expect(snapshot).toEqual([first, other, latest]);
-    expect(() => remove(first)).toThrow(expect.objectContaining({ code: "ARTIFACT_UNAVAILABLE" }));
+    expect(() => remove(first)).toThrow(expect.objectContaining({ code: 'ARTIFACT_UNAVAILABLE' }));
     expect(list()).toBe(remaining);
     remove(other);
     remove(latest);
@@ -197,103 +197,103 @@ describe("Catalog and selection ownership", () => {
     expect(list()).toBe(empty);
   });
 
-  it("checks a shared Manifest against each concrete application API and prerelease", async () => {
+  it('checks a shared Manifest against each concrete application API and prerelease', async () => {
     await using platform = createPlatform({
-      id: "prerelease",
+      id: 'prerelease',
       host: createHost(),
-      apiVersion: "1.2.3-beta.1",
+      apiVersion: '1.2.3-beta.1',
       load: memoryLoader([]),
     });
-    expect(() => add(platform, "sample", "one")).toThrow(
-      expect.objectContaining({ code: "API_INCOMPATIBLE" }),
+    expect(() => add(platform, 'sample', 'one')).toThrow(
+      expect.objectContaining({ code: 'API_INCOMPATIBLE' }),
     );
     const manifest = defineManifest({
-      name: "sample",
-      version: "1.0.0",
-      apiVersion: ">=1.2.3-beta.0 <2",
+      name: 'sample',
+      version: '1.0.0',
+      apiVersion: '>=1.2.3-beta.0 <2',
     });
-    const input = { manifest, revision: "1.0.0", reference: "one" };
-    expect(platform.catalog.add(input).origin.revision).toBe("1.0.0");
+    const input = { manifest, revision: '1.0.0', reference: 'one' };
+    expect(platform.catalog.add(input).origin.revision).toBe('1.0.0');
     await using incompatible = createPlatform({
-      id: "major",
+      id: 'major',
       host: createHost(),
-      apiVersion: "2.0.0",
+      apiVersion: '2.0.0',
       load: memoryLoader([]),
     });
     expect(() => incompatible.catalog.add(input)).toThrow(
-      expect.objectContaining({ code: "API_INCOMPATIBLE" }),
+      expect.objectContaining({ code: 'API_INCOMPATIBLE' }),
     );
     expect(incompatible.catalog.list()).toEqual([]);
   });
 
-  it("distinguishes stopped installations from running generations", async () => {
-    const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
-    const registration = await select(platform, "sample", "sample");
+  it('distinguishes stopped installations from running generations', async () => {
+    const { host, platform } = fixture([['sample', emptyPlugin('sample')]]);
+    const registration = await select(platform, 'sample', 'sample');
     await platform.activate([registration]);
-    expect(registration.snapshot?.status).toBe("installed");
-    expect(registration.installation?.status).toBe("stopped");
+    expect(registration.snapshot?.status).toBe('installed');
+    expect(registration.installation?.status).toBe('stopped');
     await host.start();
-    expect(registration.installation?.status).toBe("running");
+    expect(registration.installation?.status).toBe('running');
     await host.stop();
-    expect(registration.snapshot?.activeOrigin?.revision).toBe("1.0.0");
+    expect(registration.snapshot?.activeOrigin?.revision).toBe('1.0.0');
     await platform[Symbol.asyncDispose]();
   });
 
-  it("does not attribute malformed or foreign Core source metadata to a selected artifact", async () => {
-    const { host, platform } = fixture([["sample", emptyPlugin("sample")]]);
-    const registration = await select(platform, "sample", "sample");
+  it('does not attribute malformed or foreign Core source metadata to a selected artifact', async () => {
+    const { host, platform } = fixture([['sample', emptyPlugin('sample')]]);
+    const registration = await select(platform, 'sample', 'sample');
     await platform.activate([registration]);
     const origins: ReadonlyArray<Readonly<Record<string, ConfigurationValue>>> = [
       {
-        kind: "artifact",
-        platformId: "other",
-        revision: "1.0.0",
-        manifest: { name: "sample", version: "1.0.0" },
+        kind: 'artifact',
+        platformId: 'other',
+        revision: '1.0.0',
+        manifest: { name: 'sample', version: '1.0.0' },
       },
-      { kind: "artifact", platformId: "test", revision: 3, manifest: {} },
+      { kind: 'artifact', platformId: 'test', revision: 3, manifest: {} },
       {
-        kind: "artifact",
-        platformId: "test",
-        revision: "1.0.0",
-        manifest: { name: "sample", version: "invalid" },
+        kind: 'artifact',
+        platformId: 'test',
+        revision: '1.0.0',
+        manifest: { name: 'sample', version: 'invalid' },
       },
     ];
     for (const origin of origins) {
       const change = host.change();
-      change.replace(registration.installation!, { plugin: emptyPlugin("sample"), origin });
+      change.replace(registration.installation!, { plugin: emptyPlugin('sample'), origin });
       await host.apply(await host.plan(change));
       expect(registration.snapshot?.activeOrigin).toBeUndefined();
-      expect(registration.snapshot?.status).toBe("selected");
+      expect(registration.snapshot?.status).toBe('selected');
       expect(platform.diagnostics.get().registrations.sample?.activeOrigin).toBeUndefined();
     }
     await platform[Symbol.asyncDispose]();
   });
 
-  it.each([undefined, "", " whitespace", "whitespace "])(
-    "requires an explicit stable revision %j",
+  it.each([undefined, '', ' whitespace', 'whitespace '])(
+    'requires an explicit stable revision %j',
     (revision) => {
       const { platform } = fixture();
       expect(() =>
         platform.catalog.add({
           revision,
-          manifest: { name: "sample", version: "1.0.0" },
-          reference: "one",
+          manifest: { name: 'sample', version: '1.0.0' },
+          reference: 'one',
         } as never),
-      ).toThrow("revision");
+      ).toThrow('revision');
     },
   );
 
-  it("rejects absent references and malformed Artifact records", () => {
+  it('rejects absent references and malformed Artifact records', () => {
     const { platform } = fixture();
     expect(() =>
       platform.catalog.add({
-        revision: "one",
-        manifest: { name: "sample", version: "1.0.0" },
+        revision: 'one',
+        manifest: { name: 'sample', version: '1.0.0' },
       } as never),
-    ).toThrow("reference");
+    ).toThrow('reference');
     expect(() => platform.catalog.add(null as never)).toThrow(TypeError);
-    expect(() => add(platform, "sample", "one", "1.0.0", { unknown: true } as never)).toThrow(
-      "unknown",
+    expect(() => add(platform, 'sample', 'one', '1.0.0', { unknown: true } as never)).toThrow(
+      'unknown',
     );
   });
 });

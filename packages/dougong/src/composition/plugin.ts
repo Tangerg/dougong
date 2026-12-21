@@ -1,4 +1,4 @@
-import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import {
   contractKindName,
   contractId,
@@ -10,20 +10,20 @@ import {
   type Requirement,
   type Service,
   type ServiceIdentity,
-} from "../contracts/contracts.js";
-import type { ContributionView } from "../contributions/contribution-view.js";
-import type { ContributionOperations } from "../contributions/contribution-registry.js";
-import type { LifetimeContext } from "../lifetime/lifetime.js";
-import type { Logger } from "../observation/logger.js";
-import type { EventOperations } from "../events/event-hub.js";
-import type { Awaitable } from "../lifetime/resource.js";
+} from '../contracts/contracts.js';
+import type { ContributionView } from '../contributions/contribution-view.js';
+import type { ContributionOperations } from '../contributions/contribution-registry.js';
+import type { LifetimeContext } from '../lifetime/lifetime.js';
+import type { Logger } from '../observation/logger.js';
+import type { EventOperations } from '../events/event-hub.js';
+import type { Awaitable } from '../lifetime/resource.js';
 import {
   capturePlainRecord,
   copyPlainRecord,
   recordFields,
   type ReadonlyConfiguration,
-} from "../primitives/data-capture.js";
-import { assertTrimmedText } from "../primitives/text.js";
+} from '../primitives/data-capture.js';
+import { assertTrimmedText } from '../primitives/text.js';
 
 export type Requirements = Readonly<Record<string, Requirement>>;
 
@@ -52,7 +52,7 @@ type EmptyContracts = Readonly<Record<PropertyKey, never>>;
 type SetupOutput<T extends Provisions> = T extends EmptyContracts ? void : ProvidedServices<T>;
 
 interface PluginSchema<Input, Output> extends StandardSchemaV1<Input, Output> {
-  readonly "~standard": StandardSchemaV1.Props<Input, Output> & {
+  readonly '~standard': StandardSchemaV1.Props<Input, Output> & {
     readonly jsonSchema?: StandardJSONSchemaV1.Converter;
   };
 }
@@ -104,7 +104,7 @@ type ContractFields<Name extends string, Declaration> =
             : never
           : never;
 
-const reservedProvisionAlias = "then";
+const reservedProvisionAlias = 'then';
 
 type ProvisionValues<Declaration extends Provisions> = true extends {
   [Key in keyof Declaration]-?: Key extends typeof reservedProvisionAlias
@@ -133,18 +133,18 @@ export type PluginAuthoring<
     context: PluginContext<NoInfer<Requires>>,
     configuration: ReadonlyConfiguration<Configuration>,
   ) => Awaitable<SetupOutput<NoInfer<Provides>>>;
-} & ConfigurationDeclaration<ConfigurationInput, Configuration> &
-  ContractFields<"requires", Requires> &
-  ContractFields<"provides", Provides> &
-  ProvisionValues<Provides>;
+} & ConfigurationDeclaration<ConfigurationInput, Configuration>
+  & ContractFields<'requires', Requires>
+  & ContractFields<'provides', Provides>
+  & ProvisionValues<Provides>;
 
 export type Plugin<
   Configuration = void,
   Requires extends Requirements = {},
   Provides extends Provisions = {},
   ConfigurationInput = Configuration,
-> = PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput> &
-  PluginProof<(input: ConfigurationInput) => ConfigurationInput>;
+> = PluginAuthoring<Configuration, Requires, Provides, ConfigurationInput>
+  & PluginProof<(input: ConfigurationInput) => ConfigurationInput>;
 
 // The runtime boundary has no erased authoring guarantees; setup remains uncallable until Core resolves its environment.
 export interface AnyPlugin extends PluginProof<unknown> {
@@ -158,7 +158,7 @@ export interface AnyPlugin extends PluginProof<unknown> {
 export type PluginConfigurationInput<Declaration extends AnyPlugin> =
   Declaration extends PluginProof<(input: infer Input) => unknown> ? Input : unknown;
 
-export type InstanceContext = Omit<PluginContext<{}>, "dependencies"> & {
+export type InstanceContext = Omit<PluginContext<{}>, 'dependencies'> & {
   readonly dependencies: Readonly<Record<string, unknown>>;
 };
 
@@ -166,8 +166,8 @@ export interface PluginContractDescriptor {
   readonly name: string;
   readonly requires: ReadonlyArray<
     { readonly alias: string; readonly id: string } & (
-      | { readonly kind: "service"; readonly optional: boolean }
-      | { readonly kind: "extensionPoint"; readonly optional: false }
+      | { readonly kind: 'service'; readonly optional: boolean }
+      | { readonly kind: 'extensionPoint'; readonly optional: false }
     )
   >;
   readonly provides: ReadonlyArray<{ readonly alias: string; readonly id: string }>;
@@ -176,9 +176,9 @@ export interface PluginContractDescriptor {
 export interface CapturedPlugin {
   readonly contracts: PluginContractDescriptor;
   readonly serviceRequirements: ReadonlyArray<
-    Pick<PluginContractDescriptor["requires"][number], "id" | "optional">
+    Pick<PluginContractDescriptor['requires'][number], 'id' | 'optional'>
   >;
-  readonly configuration: PluginSchema<unknown, unknown>["~standard"] | undefined;
+  readonly configuration: PluginSchema<unknown, unknown>['~standard'] | undefined;
   readonly setup: (
     context: InstanceContext,
     configuration: unknown,
@@ -186,16 +186,16 @@ export interface CapturedPlugin {
 }
 
 const pluginFields = recordFields<AnyPlugin>()(
-  "name",
-  "configuration",
-  "requires",
-  "provides",
-  "setup",
+  'name',
+  'configuration',
+  'requires',
+  'provides',
+  'setup',
 );
 
 interface PluginContractDeclaration {
   readonly alias: string;
-  readonly role: "requirement" | "provision";
+  readonly role: 'requirement' | 'provision';
 }
 
 // NoInfer prevents a caller annotation from widening the inferred setup contract.
@@ -221,16 +221,16 @@ const capturedPlugins = new WeakMap<object, CapturedPlugin>();
 export function requireCapturedPlugin(plugin: unknown): CapturedPlugin {
   const captured = capturedPlugins.get(plugin as object);
   if (captured) return captured;
-  throw new TypeError("Expected a Plugin captured by definePlugin or capturePluginDeclaration");
+  throw new TypeError('Expected a Plugin captured by definePlugin or capturePluginDeclaration');
 }
 
-function isService(requirement: PluginContractDescriptor["requires"][number]) {
-  return requirement.kind === "service";
+function isService(requirement: PluginContractDescriptor['requires'][number]) {
+  return requirement.kind === 'service';
 }
 
 export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
   if (capturedPlugins.has(plugin as object)) return plugin as AnyPlugin;
-  const declaration = capturePlainRecord(plugin, "Plugin declaration", { fields: pluginFields });
+  const declaration = capturePlainRecord(plugin, 'Plugin declaration', { fields: pluginFields });
   const {
     name,
     configuration,
@@ -238,8 +238,8 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
     requires: required = {},
     provides: provided = {},
   } = declaration;
-  assertTrimmedText(name, "Plugin name");
-  if (typeof setup !== "function") throw new TypeError(`Plugin '${name}' must define setup()`);
+  assertTrimmedText(name, 'Plugin name');
+  if (typeof setup !== 'function') throw new TypeError(`Plugin '${name}' must define setup()`);
   const capturedSchema =
     configuration === undefined ? undefined : captureSchema(configuration, name);
   // Snapshot both tables before reading tokens. Descriptors follow the owned records' key order.
@@ -266,8 +266,8 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
     serviceRequirements: requirements.every(isService)
       ? requirements
       : Object.freeze(requirements.filter(isService)),
-    configuration: capturedSchema?.["~standard"],
-    setup: setup as CapturedPlugin["setup"],
+    configuration: capturedSchema?.['~standard'],
+    setup: setup as CapturedPlugin['setup'],
   });
   return authored as AnyPlugin;
 }
@@ -278,11 +278,11 @@ const capturedSchemas = new WeakSet<object>();
 function captureSchema(value: unknown, name: string): PluginSchema<unknown, unknown> {
   type Schema = PluginSchema<unknown, unknown>;
   if (capturedSchemas.has(value as object)) return value as Schema;
-  const standard = (value as { readonly "~standard"?: Partial<Schema["~standard"]> } | null)?.[
-    "~standard"
+  const standard = (value as { readonly '~standard'?: Partial<Schema['~standard']> } | null)?.[
+    '~standard'
   ];
   const { version, vendor, validate } = standard ?? {};
-  if (version !== 1 || typeof vendor !== "string" || typeof validate !== "function")
+  if (version !== 1 || typeof vendor !== 'string' || typeof validate !== 'function')
     throw new TypeError(`Plugin '${name}' configuration must implement Standard Schema V1`);
 
   const converter = standard?.jsonSchema;
@@ -290,7 +290,7 @@ function captureSchema(value: unknown, name: string): PluginSchema<unknown, unkn
   if (converter !== undefined) {
     const input = converter?.input;
     const output = converter?.output;
-    if (typeof input !== "function" || typeof output !== "function")
+    if (typeof input !== 'function' || typeof output !== 'function')
       throw new TypeError(
         `Plugin '${name}' jsonSchema must implement Standard JSON Schema input/output exporters`,
       );
@@ -300,7 +300,7 @@ function captureSchema(value: unknown, name: string): PluginSchema<unknown, unkn
     });
   }
   const schema = Object.freeze({
-    "~standard": Object.freeze({
+    '~standard': Object.freeze({
       version,
       vendor,
       validate: bindSchemaMethod(validate, standard),
@@ -322,8 +322,8 @@ class PluginContracts {
   readonly #pluginName: string;
   // A Contract is identified by its kind and id together; each kind is a separate namespace.
   readonly #declarations = new Map<string, PluginContractDeclaration>();
-  readonly requirements: PluginContractDescriptor["requires"][number][] = [];
-  readonly provisions: PluginContractDescriptor["provides"][number][] = [];
+  readonly requirements: PluginContractDescriptor['requires'][number][] = [];
+  readonly provisions: PluginContractDescriptor['provides'][number][] = [];
 
   constructor(pluginName: string) {
     this.#pluginName = pluginName;
@@ -331,17 +331,17 @@ class PluginContracts {
 
   captureRequirements(requires: Record<string, unknown>): Requirements {
     for (const alias in requires) {
-      assertTrimmedText(alias, "Plugin requirement alias");
+      assertTrimmedText(alias, 'Plugin requirement alias');
       const requirement = readRequirement(
         requires[alias],
         `Plugin requirement '${alias}' must be a Service or ExtensionPoint`,
       );
       const { id, kind } = requirement;
       const descriptor =
-        kind === "extensionPoint"
+        kind === 'extensionPoint'
           ? ({ alias, id, kind, optional: false } as const)
-          : ({ alias, id, kind: "service", optional: kind === "optional" } as const);
-      this.#remember("requirement", alias, descriptor);
+          : ({ alias, id, kind: 'service', optional: kind === 'optional' } as const);
+      this.#remember('requirement', alias, descriptor);
       this.requirements.push(Object.freeze(descriptor));
       requires[alias] = Object.freeze(requirement);
     }
@@ -350,17 +350,17 @@ class PluginContracts {
 
   captureProvisions(provides: Record<string, unknown>): Provisions {
     for (const alias in provides) {
-      assertTrimmedText(alias, "Plugin provision alias");
+      assertTrimmedText(alias, 'Plugin provision alias');
       if (alias === reservedProvisionAlias) {
         throw new TypeError(
           `Plugin provision alias '${alias}' conflicts with the Promise protocol`,
         );
       }
       const provision = Object.freeze({
-        kind: "service",
-        id: contractId(provides[alias], "service", `Plugin provision '${alias}' must be a Service`),
-      } satisfies TokenAddress<"service">);
-      this.#remember("provision", alias, provision);
+        kind: 'service',
+        id: contractId(provides[alias], 'service', `Plugin provision '${alias}' must be a Service`),
+      } satisfies TokenAddress<'service'>);
+      this.#remember('provision', alias, provision);
       this.provisions.push(Object.freeze({ alias, id: provision.id }));
       provides[alias] = provision;
     }
@@ -368,7 +368,7 @@ class PluginContracts {
   }
 
   #remember(
-    role: PluginContractDeclaration["role"],
+    role: PluginContractDeclaration['role'],
     alias: string,
     contract: TokenAddress<ContractKind>,
   ) {

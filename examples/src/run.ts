@@ -1,12 +1,12 @@
-import { runAllExamples, type ExampleStage } from "./suite.ts";
+import { runAllExamples, type ExampleStage } from './suite.ts';
 
 const stages: Record<ExampleStage, string> = {
-  atoms: "Stage 1 · Atoms — one primitive at a time",
-  composition: "Stage 2 · Composition — the primitives working together",
-  applications: "Stage 3 · Applications — what a complete product actually looks like",
+  atoms: 'Stage 1 · Atoms — one primitive at a time',
+  composition: 'Stage 2 · Composition — the primitives working together',
+  applications: 'Stage 3 · Applications — what a complete product actually looks like',
 };
 const headingWidth = 72;
-const headingSeparator = "=".repeat(headingWidth);
+const headingSeparator = '='.repeat(headingWidth);
 
 let current: ExampleStage | undefined;
 for (const result of await runAllExamples()) {
@@ -15,6 +15,6 @@ for (const result of await runAllExamples()) {
     console.log(`\n${headingSeparator}\n${stages[current]}\n${headingSeparator}`);
   }
   console.log(`\n${result.id}  ${result.title}`);
-  console.log(`    new: ${result.introduces.join(", ")}`);
+  console.log(`    new: ${result.introduces.join(', ')}`);
   for (const fact of result.facts) console.log(`  - ${fact}`);
 }

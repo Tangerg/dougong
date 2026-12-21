@@ -1,6 +1,6 @@
-import { DiagnosticData } from "./diagnostic-data.js";
-import { projectValidationIssues, type ValidationIssue } from "./validation-issues.js";
-import { projectDetails, type ErrorDetails } from "./dougong-error.js";
+import { DiagnosticData } from './diagnostic-data.js';
+import { projectValidationIssues, type ValidationIssue } from './validation-issues.js';
+import { projectDetails, type ErrorDetails } from './dougong-error.js';
 
 export type ErrorSnapshot = {
   readonly name: string;
@@ -20,31 +20,31 @@ export type ErrorSnapshot = {
 );
 
 const omitted: ErrorSnapshot = Object.freeze({
-  name: "OmittedError",
-  message: "Diagnostic limit reached",
+  name: 'OmittedError',
+  message: 'Diagnostic limit reached',
 });
 const unreadable: ErrorSnapshot = Object.freeze({
-  name: "UnreadableError",
-  message: "Error properties could not be read",
+  name: 'UnreadableError',
+  message: 'Error properties could not be read',
 });
 
-type Identity = Pick<ErrorSnapshot, "name" | "message" | "code">;
+type Identity = Pick<ErrorSnapshot, 'name' | 'message' | 'code'>;
 function identity(
   source: { name?: unknown; code?: unknown; message?: unknown },
   data: DiagnosticData,
 ): Identity {
   const { name, code, message } = source;
   return {
-    name: data.text(typeof name === "string" ? name : "Error"),
-    ...(typeof code === "string" ? { code: data.text(code) } : {}),
-    message: data.text(typeof message === "string" ? message : ""),
+    name: data.text(typeof name === 'string' ? name : 'Error'),
+    ...(typeof code === 'string' ? { code: data.text(code) } : {}),
+    message: data.text(typeof message === 'string' ? message : ''),
   };
 }
 
 const recordings = new WeakMap<object, ErrorSnapshot>();
 
 function snapshotOf(value: unknown) {
-  return value !== null && typeof value === "object" ? recordings.get(value) : undefined;
+  return value !== null && typeof value === 'object' ? recordings.get(value) : undefined;
 }
 
 class FailureCapture {
@@ -63,10 +63,10 @@ class FailureCapture {
       }
       if (!detached && !Error.isError(value)) {
         const primitive =
-          value === null || (typeof value !== "object" && typeof value !== "function");
+          value === null || (typeof value !== 'object' && typeof value !== 'function');
         return Object.freeze({
-          name: "NonError",
-          message: data.text(primitive ? String(value) : "Non-Error object omitted"),
+          name: 'NonError',
+          message: data.text(primitive ? String(value) : 'Non-Error object omitted'),
         });
       }
       const source = value as Error & Readonly<Record<string, unknown>>;
@@ -85,10 +85,10 @@ class FailureCapture {
         ...(Array.isArray(errors)
           ? { errors: Object.freeze(Array.from(data.items(errors), child)) }
           : {}),
-        ...(Object.hasOwn(source, "error") && Object.hasOwn(source, "suppressed")
+        ...(Object.hasOwn(source, 'error') && Object.hasOwn(source, 'suppressed')
           ? { error: child(source.error), suppressed: child(source.suppressed) }
           : {}),
-        ...(details !== null && typeof details === "object"
+        ...(details !== null && typeof details === 'object'
           ? { details: projectDetails(details, data) }
           : {}),
         ...(Array.isArray(issues) ? { issues: projectValidationIssues(issues, data) } : {}),
@@ -103,7 +103,7 @@ class FailureCapture {
       return Object.freeze({
         ...snapshot,
         ...(fields ? { fields } : {}),
-        ...(typeof stack === "string" ? { stack: data.text(stack) } : {}),
+        ...(typeof stack === 'string' ? { stack: data.text(stack) } : {}),
       });
     } catch {
       // Diagnostics cannot replace the rejection, even when a foreign Error has unreadable properties.
@@ -113,13 +113,13 @@ class FailureCapture {
 }
 
 export class RecordedFailure extends Error {
-  static readonly fields: unique symbol = Symbol("RecordedFailure.fields");
-  override readonly name = "RecordedFailure";
+  static readonly fields: unique symbol = Symbol('RecordedFailure.fields');
+  override readonly name = 'RecordedFailure';
   readonly code: string | undefined;
 
   get snapshot(): ErrorSnapshot {
     const snapshot = recordings.get(this);
-    if (!snapshot) throw new TypeError("Invalid RecordedFailure receiver");
+    if (!snapshot) throw new TypeError('Invalid RecordedFailure receiver');
     return snapshot;
   }
 
@@ -151,7 +151,7 @@ export class FailureGroup {
     const { data } = this.#capture;
     data.entry();
     this.#snapshot = Object.freeze({
-      ...identity({ name: "AggregateError", message }, data),
+      ...identity({ name: 'AggregateError', message }, data),
       errors: Object.freeze([]),
     });
   }
@@ -175,7 +175,7 @@ export class FailureGroup {
 }
 
 function projectFields(fields: unknown, data: DiagnosticData) {
-  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return undefined;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return undefined;
   const entries: Array<[string, string | ReadonlyArray<string>]> = [];
   for (const key in fields) {
     if (!data.entry()) break;
@@ -183,11 +183,11 @@ function projectFields(fields: unknown, data: DiagnosticData) {
     const capturedKey = data.text(key);
     if (capturedKey.length !== key.length) break;
     const raw: unknown = (fields as Readonly<Record<string, unknown>>)[key];
-    if (typeof raw === "string") entries.push([capturedKey, data.text(raw)]);
+    if (typeof raw === 'string') entries.push([capturedKey, data.text(raw)]);
     else if (Array.isArray(raw)) {
       const strings: string[] = [];
       for (const item of data.items(raw)) {
-        if (typeof item === "string") strings.push(data.text(item));
+        if (typeof item === 'string') strings.push(data.text(item));
       }
       entries.push([capturedKey, Object.freeze(strings)]);
     }

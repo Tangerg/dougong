@@ -10,7 +10,7 @@ import {
   type Installation,
   type PlanReport,
   type SnapshotView,
-} from "dougong";
+} from 'dougong';
 import {
   captureDataArray,
   capturePlainRecord,
@@ -18,17 +18,17 @@ import {
   isTrimmedText,
   recordFields,
   SerialQueue,
-} from "dougong/advanced";
-import { readArtifactOrigin, type Artifact, type ArtifactOrigin } from "../artifacts/artifact.js";
-import { assertCompatibleManifest } from "../artifacts/manifest.js";
-import { ArtifactCatalog, type Catalog } from "../catalog/catalog.js";
+} from 'dougong/advanced';
+import { readArtifactOrigin, type Artifact, type ArtifactOrigin } from '../artifacts/artifact.js';
+import { assertCompatibleManifest } from '../artifacts/manifest.js';
+import { ArtifactCatalog, type Catalog } from '../catalog/catalog.js';
 import {
   RegistrationRecord,
   Selection,
   type RegistrationPort,
   type Registration,
-} from "./registration.js";
-import { PlatformError, admissionPhase } from "../errors/platform-error.js";
+} from './registration.js';
+import { PlatformError, admissionPhase } from '../errors/platform-error.js';
 import {
   artifactIdentityCode,
   platformBusyCode,
@@ -36,21 +36,21 @@ import {
   registrationForeignCode,
   registrationUnavailableCode,
   activationStaleCode,
-} from "../errors/error-codes.js";
-import { authorizeArtifact } from "./authorization.js";
-import { type ActivationOperation, PendingActivations } from "./operation.js";
+} from '../errors/error-codes.js';
+import { authorizeArtifact } from './authorization.js';
+import { type ActivationOperation, PendingActivations } from './operation.js';
 import {
   ActivationPlan,
   type ActivationOptions,
   type ActivationPreviewOptions,
   type ActivationPreview,
-} from "./plan.js";
+} from './plan.js';
 import {
   PlatformDiagnostics,
   type PlatformSnapshot,
   type PlatformStatus,
-} from "./platform-diagnostics.js";
-import { capturePlatformOptions, type PlatformOptions } from "./platform-options.js";
+} from './platform-diagnostics.js';
+import { capturePlatformOptions, type PlatformOptions } from './platform-options.js';
 
 type ActivationTarget<Reference> = string | ReadonlyArray<Registration<Reference>>;
 
@@ -77,11 +77,11 @@ export interface Platform<Reference> extends AsyncDisposable {
 }
 
 type PlatformState =
-  | { readonly phase: "active"; readonly cancellation: CancellationSource }
-  | { readonly phase: "disposing" | "disposed" };
+  | { readonly phase: 'active'; readonly cancellation: CancellationSource }
+  | { readonly phase: 'disposing' | 'disposed' };
 
 function activeSession() {
-  return { phase: "active" as const, cancellation: createCancellation() };
+  return { phase: 'active' as const, cancellation: createCancellation() };
 }
 
 // The Catalog shares admission with the Platform. Retaining it must not retain the Host or loader.
@@ -89,7 +89,7 @@ class PlatformSession {
   state: PlatformState = activeSession();
 
   readonly requireActive = () => {
-    if (this.state.phase !== "active")
+    if (this.state.phase !== 'active')
       throw new PlatformError(platformUnavailableCode, `Platform is ${this.state.phase}`);
     return this.state;
   };
@@ -97,13 +97,13 @@ class PlatformSession {
 
 // The one command driving Core; callbacks inside it cannot queue another command behind it.
 type CoreCommand<Reference> =
-  | { readonly kind: "activation"; readonly operation: ActivationOperation<Reference> }
-  | { readonly kind: "disposal" };
+  | { readonly kind: 'activation'; readonly operation: ActivationOperation<Reference> }
+  | { readonly kind: 'disposal' };
 
-const disposalCommand = Object.freeze({ kind: "disposal" } as const);
+const disposalCommand = Object.freeze({ kind: 'disposal' } as const);
 
-const activationOptionFields = recordFields<ActivationOptions<unknown>>()("signal", "remove");
-const previewOptionFields = recordFields<ActivationPreviewOptions<unknown>>()("remove");
+const activationOptionFields = recordFields<ActivationOptions<unknown>>()('signal', 'remove');
+const previewOptionFields = recordFields<ActivationPreviewOptions<unknown>>()('remove');
 
 class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly id: string;
@@ -124,7 +124,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     boundNames: new WeakMap(),
     operation: (selection) => {
       const command = this.#executing;
-      if (command?.kind === "disposal") return "removing";
+      if (command?.kind === 'disposal') return 'removing';
       // The command actually driving Core takes precedence over requests still preparing.
       return command?.operation.statusFor(selection) ?? this.#operations.statusFor(selection);
     },
@@ -152,7 +152,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   get #delivery() {
-    if (!this.#ports) throw new PlatformError(platformUnavailableCode, "Platform is disposed");
+    if (!this.#ports) throw new PlatformError(platformUnavailableCode, 'Platform is disposed');
     return this.#ports;
   }
 
@@ -163,12 +163,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   // Every operation is a standalone function, like the Host facade, so callers may pass it around.
   readonly sessionSignal = () => this.#session.requireActive().cancellation.signal;
 
-  readonly registrations: Platform<Reference>["registrations"] = () =>
+  readonly registrations: Platform<Reference>['registrations'] = () =>
     (this.#members ??= Object.freeze(
       Array.from(this.#registrations.values(), (record) => record.facade),
     ));
 
-  readonly select: Platform<Reference>["select"] = async (artifacts) => {
+  readonly select: Platform<Reference>['select'] = async (artifacts) => {
     this.#session.requireActive();
     const captured = this.#captureSelection(artifacts);
     return this.#admit(() => {
@@ -200,9 +200,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     });
   };
 
-  readonly preview: Platform<Reference>["preview"] = (target, options = {}) => {
+  readonly preview: Platform<Reference>['preview'] = (target, options = {}) => {
     this.#session.requireActive();
-    const declaration = capturePlainRecord(options, "Activation preview options", {
+    const declaration = capturePlainRecord(options, 'Activation preview options', {
       fields: previewOptionFields,
     });
     const roots = this.#captureRoots(target);
@@ -213,10 +213,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     ).preview(this.#committedGraph());
   };
 
-  readonly activate: Platform<Reference>["activate"] = async (target, options = {}) => {
+  readonly activate: Platform<Reference>['activate'] = async (target, options = {}) => {
     this.#session.requireActive();
     const roots = this.#captureRoots(target);
-    const declaration = capturePlainRecord(options, "Activation options", {
+    const declaration = capturePlainRecord(options, 'Activation options', {
       fields: activationOptionFields,
     });
     const signal = declaration.signal;
@@ -235,7 +235,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
             [selection, await selection.load(load, authorize, signal)] as const,
         ),
       );
-      const result = await this.#execute({ kind: "activation", operation }, () =>
+      const result = await this.#execute({ kind: 'activation', operation }, () =>
         this.#commitActivation(operation, loaded),
       );
       Selection.recordSuccess(operation.plan.selections);
@@ -251,8 +251,8 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly [Symbol.asyncDispose] = (): Promise<void> => {
     const command = this.#executing;
     if (
-      this.status !== "disposed" &&
-      (command?.kind === "disposal" || command?.operation.handedOff)
+      this.status !== 'disposed'
+      && (command?.kind === 'disposal' || command?.operation.handedOff)
     )
       return Promise.reject(this.#busy());
     if (this.#disposal) return this.#disposal;
@@ -260,7 +260,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#disposal = this.#operations
       .join()
       .then(() => this.#execute(disposalCommand, () => this.#release()));
-    this.#session.state = { phase: "disposing" };
+    this.#session.state = { phase: 'disposing' };
     this.#diagnostics.publishBefore(() => cancellation.abort());
     return this.#disposal;
   };
@@ -323,7 +323,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#admission(additions, corePlan.report.candidates.installations),
       validity,
       (origin, admissionSignal) =>
-        authorizeArtifact(authorize, origin, "activate", admissionSignal),
+        authorizeArtifact(authorize, origin, 'activate', admissionSignal),
     );
     const result = await host.apply(corePlan, operation.handoff());
     this.#recordCommit(activation, result.stateRevision);
@@ -363,7 +363,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #admission(
     additions: ReadonlyMap<string, Installation>,
-    candidates: PlanReport["candidates"]["installations"],
+    candidates: PlanReport['candidates']['installations'],
   ): ArtifactOrigin[] {
     const { host } = this.#delivery;
     const origins: ArtifactOrigin[] = [];
@@ -390,7 +390,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (change) await ports.host.apply(await ports.host.plan(change));
     this.#commitRemovals(selections);
     this.#catalog.clear();
-    this.#session.state = { phase: "disposed" };
+    this.#session.state = { phase: 'disposed' };
     this.#ports = undefined;
     this.#diagnostics[Symbol.dispose]();
   }
@@ -438,9 +438,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   // Handles are captured on submission. An event matches the selections present when planning begins.
   #captureRoots(target: ActivationTarget<Reference>) {
-    if (typeof target === "string") {
+    if (typeof target === 'string') {
       if (!isTrimmedText(target))
-        throw new TypeError("Activation event must be a non-empty trimmed string");
+        throw new TypeError('Activation event must be a non-empty trimmed string');
       return () => this.#matchEvent(target);
     }
     const roots = this.#resolveAll(target);
@@ -449,11 +449,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #resolveRemoval(registrations: ReadonlyArray<Registration<Reference>> | undefined) {
     if (registrations === undefined) return [];
-    return this.#resolveAll(registrations, "Removed registrations");
+    return this.#resolveAll(registrations, 'Removed registrations');
   }
 
   #captureSelection(artifacts: ReadonlyArray<Artifact<Reference>>) {
-    const captured = captureDataArray(artifacts, "Selection artifacts");
+    const captured = captureDataArray(artifacts, 'Selection artifacts');
     const names = new Set<string>();
     for (const artifact of captured) {
       this.#catalog.assertAvailable(artifact);
@@ -466,7 +466,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #resolveAll(
     registrations: ReadonlyArray<Registration<Reference>>,
-    label = "Activation registrations",
+    label = 'Activation registrations',
   ) {
     // Calling a method supplied by the input could hand its owner the internal record returned by this callback.
     const resolved = captureDataArray(registrations, label).map((registration) => {
@@ -474,7 +474,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       if (!record)
         throw new PlatformError(
           registrationForeignCode,
-          "Registration belongs to a different Platform",
+          'Registration belongs to a different Platform',
         );
       this.#assertRegistration(record);
       return record;
@@ -496,13 +496,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const { host, group } = this.#delivery;
     // Quarantine and removal of this exact Group are permanent for this destination.
     let failure: PlatformError | undefined;
-    if (host.status === "quarantined")
-      failure = new PlatformError(platformUnavailableCode, "Activation Host is quarantined", {
-        details: { outcome: "rejected", phase: admissionPhase, stateRevision: host.stateRevision },
+    if (host.status === 'quarantined')
+      failure = new PlatformError(platformUnavailableCode, 'Activation Host is quarantined', {
+        details: { outcome: 'rejected', phase: admissionPhase, stateRevision: host.stateRevision },
       });
     else if (group && host.group(group.id) !== group)
-      failure = new PlatformError(platformUnavailableCode, "Platform Group has been removed", {
-        details: { outcome: "rejected", phase: admissionPhase },
+      failure = new PlatformError(platformUnavailableCode, 'Platform Group has been removed', {
+        details: { outcome: 'rejected', phase: admissionPhase },
       });
     if (failure) this.#placement.abort(freezeAbortReason(failure));
     return signal;
@@ -516,13 +516,13 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   }
 
   #busy() {
-    return new PlatformError(platformBusyCode, "Platform is executing a Core command", {
-      details: { outcome: "rejected" },
+    return new PlatformError(platformBusyCode, 'Platform is executing a Core command', {
+      details: { outcome: 'rejected' },
     });
   }
 
   #execute<T>(command: CoreCommand<Reference>, run: () => Promise<T>) {
-    const operation = command.kind === "activation" ? command.operation : undefined;
+    const operation = command.kind === 'activation' ? command.operation : undefined;
     return this.#queue.run(async () => {
       // A sole activation already owns the visible progress of every selection it affects.
       // The queue admits no other operations while this command runs.
@@ -534,11 +534,11 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       } finally {
         this.#executing = undefined;
         // Observers can submit work as soon as they see the new session after a refusal.
-        if (command.kind === "disposal" && this.status === "disposing") {
+        if (command.kind === 'disposal' && this.status === 'disposing') {
           this.#disposal = undefined;
           this.#session.state = activeSession();
         }
-        if (changesPriority && this.status !== "disposed")
+        if (changesPriority && this.status !== 'disposed')
           this.#diagnostics.publish(operation?.plan);
       }
     }, operation?.signal);
@@ -573,7 +573,7 @@ async function waitForAll<Item, Result>(
 }
 
 function stageRemovals<Reference>(
-  createChange: Host["change"],
+  createChange: Host['change'],
   selections: Iterable<Selection<Reference>>,
 ) {
   let change: ChangeSet | undefined;

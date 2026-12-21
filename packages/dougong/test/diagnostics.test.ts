@@ -1,11 +1,11 @@
-import { expect, it, vi } from "vitest";
-import { expectCollected } from "../../../shared/test-support/garbage";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
-import { SnapshotPublisher } from "../src/advanced";
-import { createHost, definePlugin, type HostSnapshot, type LifetimeContext } from "../src/index";
-import { event, extensionPoint, service } from "dougong/contracts";
+import { expect, it, vi } from 'vitest';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
+import { SnapshotPublisher } from '../src/advanced';
+import { createHost, definePlugin, type HostSnapshot, type LifetimeContext } from '../src/index';
+import { event, extensionPoint, service } from 'dougong/contracts';
 
-it("publishes one starting snapshot before an empty Host commits", async () => {
+it('publishes one starting snapshot before an empty Host commits', async () => {
   await using host = createHost();
   const snapshots: HostSnapshot[] = [];
   using subscription = host.diagnostics.subscribe(() => {
@@ -14,21 +14,21 @@ it("publishes one starting snapshot before an empty Host commits", async () => {
 
   await host.start();
 
-  expect(snapshots.map(({ status }) => status)).toEqual(["starting", "running"]);
+  expect(snapshots.map(({ status }) => status)).toEqual(['starting', 'running']);
   expect(host.diagnostics.get()).toBe(snapshots[1]);
   subscription[Symbol.dispose]();
 });
 
-it("separates planning from the visible startup transition", async () => {
+it('separates planning from the visible startup transition', async () => {
   await using host = createHost();
   let validating: HostSnapshot | undefined;
   let preparing: HostSnapshot | undefined;
   const plugin = definePlugin({
-    name: "diagnostics.startup",
+    name: 'diagnostics.startup',
     configuration: {
-      "~standard": {
+      '~standard': {
         version: 1,
-        vendor: "test",
+        vendor: 'test',
         validate() {
           validating = host.diagnostics.get();
           return { value: undefined };
@@ -40,7 +40,7 @@ it("separates planning from the visible startup transition", async () => {
     },
   });
   const initial = host.change();
-  initial.install("startup", { plugin });
+  initial.install('startup', { plugin });
   await host.apply(await host.plan(initial));
   const snapshots: HostSnapshot[] = [];
   using subscription = host.diagnostics.subscribe(() => {
@@ -49,18 +49,18 @@ it("separates planning from the visible startup transition", async () => {
 
   await host.start();
 
-  expect(validating).toMatchObject({ status: "stopped", installations: [], stateRevision: 0 });
-  expect(preparing?.status).toBe("starting");
-  expect(snapshots.filter(({ status }) => status === "starting")).toEqual([preparing]);
-  expect(host.diagnostics.get().status).toBe("running");
+  expect(validating).toMatchObject({ status: 'stopped', installations: [], stateRevision: 0 });
+  expect(preparing?.status).toBe('starting');
+  expect(snapshots.filter(({ status }) => status === 'starting')).toEqual([preparing]);
+  expect(host.diagnostics.get().status).toBe('running');
   subscription[Symbol.dispose]();
 });
 
-it("caches immutable projections while resource changes do not advance stateRevision", async () => {
+it('caches immutable projections while resource changes do not advance stateRevision', async () => {
   let scope!: LifetimeContext;
   const host = createHost();
   await installPlugin(host, {
-    name: "a",
+    name: 'a',
     setup({ lifetime }) {
       scope = lifetime;
     },
@@ -81,12 +81,12 @@ it("caches immutable projections while resource changes do not advance stateRevi
   expect(host.diagnostics.get().installations[0]?.lifetime).toBeUndefined();
 });
 
-it("keeps the entries of Installations a borrow does not touch", async () => {
-  const value = service<number>("diagnostics/borrowed");
+it('keeps the entries of Installations a borrow does not touch', async () => {
+  const value = service<number>('diagnostics/borrowed');
   const host = createHost();
   const change = host.change();
-  stagePlugin(change, { name: "provider", provides: { value }, setup: () => ({ value: 1 }) });
-  stagePlugin(change, { name: "bystander", setup() {} });
+  stagePlugin(change, { name: 'provider', provides: { value }, setup: () => ({ value: 1 }) });
+  stagePlugin(change, { name: 'bystander', setup() {} });
   await host.apply(await host.plan(change));
   await host.start();
   const before = host.diagnostics.get();
@@ -100,14 +100,14 @@ it("keeps the entries of Installations a borrow does not touch", async () => {
   await host.stop();
 });
 
-it("keeps surviving diagnostic rows when an earlier Group is removed", async () => {
+it('keeps surviving diagnostic rows when an earlier Group is removed', async () => {
   await using host = createHost();
-  const plugin = definePlugin({ name: "member", setup() {} });
+  const plugin = definePlugin({ name: 'member', setup() {} });
   const initial = host.change();
-  const first = initial.group("first");
-  const second = initial.group("second");
-  initial.install("a", { plugin }, first);
-  initial.install("b", { plugin }, second);
+  const first = initial.group('first');
+  const second = initial.group('second');
+  initial.install('a', { plugin }, first);
+  initial.install('b', { plugin }, second);
   await host.apply(await host.plan(initial));
   await host.start();
   const before = host.diagnostics.get();
@@ -121,13 +121,13 @@ it("keeps surviving diagnostic rows when an earlier Group is removed", async () 
   expect(after.groups[0]).not.toBe(second);
 });
 
-it("does not transfer a diagnostic row to a new owner with the same id between reads", async () => {
+it('does not transfer a diagnostic row to a new owner with the same id between reads', async () => {
   await using host = createHost();
-  const plugin = definePlugin({ name: "member", setup() {} });
+  const plugin = definePlugin({ name: 'member', setup() {} });
   async function install() {
     const change = host.change();
-    const group = change.group("scope");
-    change.install("member", { plugin }, group);
+    const group = change.group('scope');
+    change.install('member', { plugin }, group);
     await host.apply(await host.plan(change));
     return group;
   }
@@ -144,11 +144,11 @@ it("does not transfer a diagnostic row to a new owner with the same id between r
   expect(after.groups[0]).not.toBe(before.groups[0]);
 });
 
-it("preserves an unread Lifetime change across a Group commit and reuses its rows during removal", async () => {
+it('preserves an unread Lifetime change across a Group commit and reuses its rows during removal', async () => {
   await using host = createHost();
   let scope!: LifetimeContext;
   await installPlugin(host, {
-    name: "member",
+    name: 'member',
     setup({ lifetime }) {
       scope = lifetime;
     },
@@ -158,10 +158,10 @@ it("preserves an unread Lifetime change across a Group commit and reuses its row
   expect(before.installations[0]!.lifetime!.cleanups).toBe(0);
   scope.defer(() => undefined);
   const create = host.change();
-  const group = create.group("empty");
+  const group = create.group('empty');
   await host.apply(await host.plan(create));
   const after = host.diagnostics.get();
-  expect(after.groups.map(({ id }) => id)).toEqual(["empty"]);
+  expect(after.groups.map(({ id }) => id)).toEqual(['empty']);
   expect(after.stateRevision).toBe(before.stateRevision + 1);
   expect(after.installations[0]!.lifetime!.cleanups).toBe(
     before.installations[0]!.lifetime!.cleanups + 1,
@@ -177,22 +177,22 @@ it("preserves an unread Lifetime change across a Group commit and reuses its row
   expect(
     received.map(({ status, stateRevision, groups }) => [status, stateRevision, groups.length]),
   ).toEqual([
-    ["changing", after.stateRevision, 1],
-    ["running", after.stateRevision + 1, 0],
+    ['changing', after.stateRevision, 1],
+    ['running', after.stateRevision + 1, 0],
   ]);
   for (const snapshot of received) expect(snapshot.installations).toBe(after.installations);
 });
 
-it("shares unchanged Lifetime branches across borrows and nested resource changes", async () => {
-  const value = service<number>("diagnostics/tree");
+it('shares unchanged Lifetime branches across borrows and nested resource changes', async () => {
+  const value = service<number>('diagnostics/tree');
   let left!: LifetimeContext;
   await using host = createHost();
   await installPlugin(host, {
-    name: "tree",
+    name: 'tree',
     provides: { value },
     setup({ lifetime }) {
-      left = lifetime.child("left");
-      lifetime.child("right").child("leaf");
+      left = lifetime.child('left');
+      lifetime.child('right').child('leaf');
       return { value: 1 };
     },
   });
@@ -203,7 +203,7 @@ it("shares unchanged Lifetime branches across borrows and nested resource change
   expect(during.foreground).toBe(1);
   expect(during.children).toBe(initial.children);
   expect(read().foreground).toBe(0);
-  const leaf = left.child("leaf");
+  const leaf = left.child('leaf');
   leaf.defer(() => undefined);
   const updated = read();
   expect(updated.children[0]?.children[0]?.cleanups).toBe(1);
@@ -215,26 +215,26 @@ it("shares unchanged Lifetime branches across borrows and nested resource change
   expect(updated.children[0]?.children).toHaveLength(1);
 });
 
-it("accumulates Lifetime changes and independent commits until the next diagnostics read", async () => {
-  const value = service<LifetimeContext>("diagnostics/unread");
+it('accumulates Lifetime changes and independent commits until the next diagnostics read', async () => {
+  const value = service<LifetimeContext>('diagnostics/unread');
   await using host = createHost();
   const initial = host.change();
   stagePlugin(initial, {
-    name: "provider",
+    name: 'provider',
     provides: { value },
     setup: ({ lifetime }) => ({ value: lifetime }),
   });
-  for (const name of ["first", "second", "untouched"]) stagePlugin(initial, { name, setup() {} });
+  for (const name of ['first', 'second', 'untouched']) stagePlugin(initial, { name, setup() {} });
   await host.apply(await host.plan(initial));
   await host.start();
   const before = host.diagnostics.get();
   const finished = await host.use(value, async (lifetime) => {
     lifetime.defer(() => undefined);
-    for (const name of ["first", "second"]) {
+    for (const name of ['first', 'second']) {
       const change = host.change();
       change.replace(host.installation(name)!, {
         plugin: definePlugin({ name, setup() {} }),
-        origin: { revision: "2" },
+        origin: { revision: '2' },
       });
       await host.apply(await host.plan(change));
     }
@@ -245,25 +245,25 @@ it("accumulates Lifetime changes and independent commits until the next diagnost
   expect(after.installations[0]?.lifetime).toMatchObject({ foreground: 0, cleanups: 1 });
   const initialGeneration = before.installations[1]!.generation!;
   expect(after.installations.slice(1, 3)).toMatchObject([
-    { id: "first", origin: { revision: "2" }, generation: initialGeneration + 1 },
-    { id: "second", origin: { revision: "2" }, generation: initialGeneration + 2 },
+    { id: 'first', origin: { revision: '2' }, generation: initialGeneration + 1 },
+    { id: 'second', origin: { revision: '2' }, generation: initialGeneration + 2 },
   ]);
   expect(after.installations[3]).toBe(before.installations[3]);
 });
 
-it("releases a removed Installation and its setup data without another diagnostics read", async () => {
+it('releases a removed Installation and its setup data without another diagnostics read', async () => {
   await using host = createHost();
-  const value = service<object>("diagnostics/retired");
+  const value = service<object>('diagnostics/retired');
   async function retire() {
     const payload = {};
     await installPlugin(host, {
-      name: "retired",
+      name: 'retired',
       provides: { value },
       setup: () => ({ value: payload }),
     });
     await host.start();
-    const installation = host.installation("retired")!;
-    expect(host.diagnostics.get().installations[0]?.status).toBe("running");
+    const installation = host.installation('retired')!;
+    expect(host.diagnostics.get().installations[0]?.status).toBe('running');
     await host.use(value, (borrowed) => expect(borrowed).toBe(payload));
     const change = host.change();
     change.remove(installation);
@@ -274,23 +274,23 @@ it("releases a removed Installation and its setup data without another diagnosti
   expect(host.diagnostics.get().installations).toEqual([]);
 });
 
-it("publishes committed Host availability only with the matching contribution snapshot", async () => {
-  const value = service<number>("audit/committed-value");
-  const values = extensionPoint<number>("audit/committed-values");
+it('publishes committed Host availability only with the matching contribution snapshot', async () => {
+  const value = service<number>('audit/committed-value');
+  const values = extensionPoint<number>('audit/committed-values');
   const plugin = (current: number) =>
     definePlugin({
-      name: "audit.commit-publication",
+      name: 'audit.commit-publication',
       provides: { value },
       setup(context) {
-        context.contributions.add(values, "value", current);
+        context.contributions.add(values, 'value', current);
         return { value: current };
       },
     });
   await using host = createHost();
   const initial = host.change();
-  initial.install("provider", { plugin: plugin(1) });
+  initial.install('provider', { plugin: plugin(1) });
   await host.apply(await host.plan(initial));
-  const installation = host.installation("provider")!;
+  const installation = host.installation('provider')!;
   const contributions = host.contributions(values);
   await host.start();
   const observations: Array<readonly [number, number | undefined]> = [];
@@ -298,11 +298,11 @@ it("publishes committed Host availability only with the matching contribution sn
   let revision = host.stateRevision;
   using subscription = host.diagnostics.subscribe(() => {
     const snapshot = host.diagnostics.get();
-    if (snapshot.status !== "running" || snapshot.stateRevision === revision) return;
+    if (snapshot.status !== 'running' || snapshot.stateRevision === revision) return;
     revision = snapshot.stateRevision;
     readings.push(
       host.use(value, (current) => {
-        return contributions.use({ installation: installation.id, key: "value" }, (entry) => {
+        return contributions.use({ installation: installation.id, key: 'value' }, (entry) => {
           observations.push([current, entry]);
         });
       }),
@@ -316,69 +316,69 @@ it("publishes committed Host availability only with the matching contribution sn
   subscription[Symbol.dispose]();
 });
 
-it.each(["startup", "change"] as const)(
-  "publishes failed cleanup ownership with a quarantined Host after %s",
+it.each(['startup', 'change'] as const)(
+  'publishes failed cleanup ownership with a quarantined Host after %s',
   async (operation) => {
     const cleanup = vi.fn<() => void>(() => {
-      throw new Error("audit cleanup failure");
+      throw new Error('audit cleanup failure');
     });
-    const original = definePlugin({ name: "audit.owner", setup() {} });
+    const original = definePlugin({ name: 'audit.owner', setup() {} });
     const broken = definePlugin({
-      name: "audit.owner",
+      name: 'audit.owner',
       setup(context) {
         context.lifetime.defer(cleanup);
-        throw new Error("audit setup failure");
+        throw new Error('audit setup failure');
       },
     });
     const host = createHost();
     const initial = host.change();
-    initial.install("owner", { plugin: operation === "startup" ? broken : original });
+    initial.install('owner', { plugin: operation === 'startup' ? broken : original });
     await host.apply(await host.plan(initial));
-    if (operation === "change") await host.start();
+    if (operation === 'change') await host.start();
     const snapshots: ReturnType<typeof host.diagnostics.get>[] = [];
     using _subscription = host.diagnostics.subscribe(() => {
       const snapshot = host.diagnostics.get();
-      if (snapshot.status === "quarantined") snapshots.push(snapshot);
+      if (snapshot.status === 'quarantined') snapshots.push(snapshot);
     });
     let command: Promise<unknown>;
-    if (operation === "startup") command = host.start();
+    if (operation === 'startup') command = host.start();
     else {
       const change = host.change();
-      change.replace(host.installation("owner")!, { plugin: broken });
+      change.replace(host.installation('owner')!, { plugin: broken });
       command = host.apply(await host.plan(change));
     }
-    await expect(command).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
+    await expect(command).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(snapshots.length).toBeGreaterThan(0);
     for (const snapshot of snapshots) {
-      expect(snapshot.installations.every((record) => record.status !== "running")).toBe(true);
+      expect(snapshot.installations.every((record) => record.status !== 'running')).toBe(true);
       expect(snapshot.unresolved.some((record) => record.lifetime.unresolved.length > 0)).toBe(
         true,
       );
     }
-    await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
+    await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(cleanup).toHaveBeenCalledOnce();
   },
 );
 
-it("projects sealed descendants before resource withdrawal can notify observers", async () => {
-  const notice = event<void>("audit/sealed-lifetime");
+it('projects sealed descendants before resource withdrawal can notify observers', async () => {
+  const notice = event<void>('audit/sealed-lifetime');
   const host = createHost();
   await installPlugin(
     host,
     {
-      name: "audit.sealed-lifetime",
+      name: 'audit.sealed-lifetime',
       setup(context) {
         context.events.on(notice, () => undefined);
-        context.events.on(notice, () => undefined, context.lifetime.child("child"));
+        context.events.on(notice, () => undefined, context.lifetime.child('child'));
       },
     },
-    "owner",
+    'owner',
   );
   await host.start();
   const phases: string[] = [];
   using _subscription = host.diagnostics.subscribe(() => {
     const snapshot = host.diagnostics.get();
-    if (snapshot.status !== "stopping") return;
+    if (snapshot.status !== 'stopping') return;
     for (const installation of snapshot.installations) {
       const lifetime = installation.lifetime;
       if (lifetime) phases.push(lifetime.phase, ...lifetime.children.map((child) => child.phase));
@@ -386,14 +386,14 @@ it("projects sealed descendants before resource withdrawal can notify observers"
   });
   await host.stop();
   expect(phases.length).toBeGreaterThan(0);
-  expect(phases).not.toContain("active");
+  expect(phases).not.toContain('active');
   expect(host.diagnostics.get().installations[0]?.lifetime).toBeUndefined();
 });
 
-it("projects Installation status from the same committed owner as Host diagnostics", async () => {
+it('projects Installation status from the same committed owner as Host diagnostics', async () => {
   const host = createHost();
-  await installPlugin(host, { name: "audit.projection", setup() {} }, "owner");
-  const installation = host.installation("owner")!;
+  await installPlugin(host, { name: 'audit.projection', setup() {} }, 'owner');
+  const installation = host.installation('owner')!;
   const observed: Array<readonly [string, string | undefined]> = [];
   using _eager = host.diagnostics.subscribe(() => {
     host.diagnostics.get();
@@ -410,23 +410,23 @@ it("projects Installation status from the same committed owner as Host diagnosti
   for (const [own, aggregate] of observed) expect(aggregate).toBe(own);
 });
 
-it("changes committed Installation state only with the Host revision or status", async () => {
-  const value = service<number>("diagnostics/execution-key");
+it('changes committed Installation state only with the Host revision or status', async () => {
+  const value = service<number>('diagnostics/execution-key');
   const working = definePlugin({
-    name: "diagnostics.key",
+    name: 'diagnostics.key',
     provides: { value },
     setup: () => ({ value: 1 }),
   });
   const failing = definePlugin({
-    name: "diagnostics.key",
+    name: 'diagnostics.key',
     provides: { value },
     setup() {
-      throw new Error("setup failed");
+      throw new Error('setup failed');
     },
   });
   await using host = createHost();
   const initial = host.change();
-  const installation = initial.install("owner", { plugin: working, origin: { revision: "1" } });
+  const installation = initial.install('owner', { plugin: working, origin: { revision: '1' } });
   await host.apply(await host.plan(initial));
   const states = new Map<string, string>();
   const sample = () => {
@@ -444,12 +444,12 @@ it("changes committed Installation state only with the Host revision or status",
 
   await host.start();
   await host.use(value, sample);
-  await replace(working, "2");
-  await expect(replace(failing, "3")).rejects.toMatchObject({ code: "TRANSITION_FAILED" });
+  await replace(working, '2');
+  await expect(replace(failing, '3')).rejects.toMatchObject({ code: 'TRANSITION_FAILED' });
   await host.stop();
-  await replace(failing, "4");
-  await expect(host.start()).rejects.toMatchObject({ code: "TRANSITION_FAILED" });
-  await expect(host.start()).rejects.toMatchObject({ code: "TRANSITION_FAILED" });
+  await replace(failing, '4');
+  await expect(host.start()).rejects.toMatchObject({ code: 'TRANSITION_FAILED' });
+  await expect(host.start()).rejects.toMatchObject({ code: 'TRANSITION_FAILED' });
   sample();
 
   expect([...states.values()]).toEqual(
@@ -462,38 +462,38 @@ it("changes committed Installation state only with the Host revision or status",
   );
 });
 
-it("keeps dependency and group membership committed while a Plan validates", async () => {
+it('keeps dependency and group membership committed while a Plan validates', async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const capability = service<number>("audit/readiness");
+  const capability = service<number>('audit/readiness');
   const provider = definePlugin({
-    name: "audit.provider",
+    name: 'audit.provider',
     provides: { value: capability },
     setup: () => ({ value: 1 }),
   });
   const consumer = definePlugin({
-    name: "audit.consumer",
+    name: 'audit.consumer',
     requires: { value: capability },
     setup() {},
   });
   await using host = createHost();
   const initial = host.change();
-  const groupConsumers = initial.group("consumers");
-  initial.group("empty", groupConsumers);
-  initial.install("provider", { plugin: provider });
-  initial.install("consumer", { plugin: consumer }, groupConsumers);
+  const groupConsumers = initial.group('consumers');
+  initial.group('empty', groupConsumers);
+  initial.install('provider', { plugin: provider });
+  initial.install('consumer', { plugin: consumer }, groupConsumers);
   await host.apply(await host.plan(initial));
   await host.start();
   const revision = host.stateRevision;
   const before = host.diagnostics.get();
   const change = host.change();
-  change.replace(host.installation("provider")!, {
+  change.replace(host.installation('provider')!, {
     plugin: definePlugin({
       ...provider,
       configuration: {
-        "~standard": {
+        '~standard': {
           version: 1,
-          vendor: "audit",
+          vendor: 'audit',
           async validate(): Promise<{ value: void }> {
             entered.resolve();
             await resume.promise;
@@ -505,53 +505,53 @@ it("keeps dependency and group membership committed while a Plan validates", asy
   });
   const planning = host.plan(change);
   await entered.promise;
-  expect(host.status).toBe("running");
+  expect(host.status).toBe('running');
   expect(host.stateRevision).toBe(revision);
   expect(host.diagnostics.get()).toBe(before);
   expect(await host.use(capability, (value) => value)).toBe(1);
-  expect(host.group("empty")?.parentId).toBe("consumers");
+  expect(host.group('empty')?.parentId).toBe('consumers');
   resume.resolve();
   const plan = await planning;
   expect(host.stateRevision).toBe(revision);
   expect(plan.report.impact.map(({ installation }) => installation)).toEqual([
-    "provider",
-    "consumer",
+    'provider',
+    'consumer',
   ]);
   await host.apply(plan);
   expect(host.stateRevision).toBe(revision + 1);
 });
 
-it("materializes only committed declarations during rejected validation", async () => {
+it('materializes only committed declarations during rejected validation', async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const oldService = service<number>("owned/old");
-  const nextService = service<number>("owned/next");
+  const oldService = service<number>('owned/old');
+  const nextService = service<number>('owned/next');
   await using host = createHost();
   await installPlugin(
     host,
     {
-      name: "owned.provider",
+      name: 'owned.provider',
       provides: { value: oldService },
       setup: () => ({ value: 1 }),
     },
-    "provider",
+    'provider',
   );
   await host.start();
-  const installation = host.installation("provider")!;
+  const installation = host.installation('provider')!;
   const revision = host.stateRevision;
   const change = host.change();
   change.replace(installation, {
     plugin: definePlugin({
-      name: "owned.provider",
+      name: 'owned.provider',
       provides: { value: nextService },
       configuration: {
-        "~standard": {
+        '~standard': {
           version: 1,
-          vendor: "test",
+          vendor: 'test',
           async validate() {
             entered.resolve();
             await resume.promise;
-            return { issues: [{ message: "rejected" }] };
+            return { issues: [{ message: 'rejected' }] };
           },
         },
       },
@@ -564,19 +564,19 @@ it("materializes only committed declarations during rejected validation", async 
   const snapshot = host.diagnostics.get();
   expect(
     snapshot.installations.find((record) => record.id === installation.id)?.plugin.provides,
-  ).toEqual([{ alias: "value", id: oldService.id }]);
-  expect(host.status).toBe("running");
+  ).toEqual([{ alias: 'value', id: oldService.id }]);
+  expect(host.status).toBe('running');
   resume.resolve();
-  expect(await planning).toMatchObject({ code: "CONFIGURATION_INVALID" });
+  expect(await planning).toMatchObject({ code: 'CONFIGURATION_INVALID' });
   expect(host.stateRevision).toBe(revision);
   expect(await host.use(oldService, (value) => value)).toBe(1);
 });
 
-it("retains an immutable historical snapshot while a removed Installation detaches", async () => {
+it('retains an immutable historical snapshot while a removed Installation detaches', async () => {
   const host = createHost();
-  await installPlugin(host, { name: "owned.snapshot", setup() {} }, "owner");
+  await installPlugin(host, { name: 'owned.snapshot', setup() {} }, 'owner');
   await host.start();
-  const installation = host.installation("owner")!;
+  const installation = host.installation('owner')!;
   const previous = host.diagnostics.get();
   const states: string[] = [];
   using _subscription = host.diagnostics.subscribe(() => {
@@ -585,19 +585,19 @@ it("retains an immutable historical snapshot while a removed Installation detach
   const change = host.change();
   change.remove(installation);
   await host.apply(await host.plan(change));
-  expect(states.at(-1)).toBe("removed");
-  expect(installation.status).toBe("removed");
+  expect(states.at(-1)).toBe('removed');
+  expect(installation.status).toBe('removed');
   expect(host.diagnostics.get().installations).toEqual([]);
-  expect(previous.installations[0]?.status).toBe("running");
-  expect(previous.installations[0]?.lifetime?.phase).toBe("active");
+  expect(previous.installations[0]?.status).toBe('running');
+  expect(previous.installations[0]?.lifetime?.phase).toBe('active');
   await host.stop();
-  expect(installation.status).toBe("removed");
+  expect(installation.status).toBe('removed');
 });
 
-it.each(["start", "apply", "stop"] as const)(
-  "keeps foreign observation failures with their publisher without rejecting a committed Host %s",
+it.each(['start', 'apply', 'stop'] as const)(
+  'keeps foreign observation failures with their publisher without rejecting a committed Host %s',
   async (operation) => {
-    const observerFailure = new Error("external observer failed");
+    const observerFailure = new Error('external observer failed');
     const foreignReport = vi.fn<(error: unknown) => void>();
     using publisher = new SnapshotPublisher(() => 1, foreignReport);
     using _externalSubscription = publisher.view.subscribe(() => {
@@ -605,10 +605,10 @@ it.each(["start", "apply", "stop"] as const)(
     });
     const report = vi.fn<(error: unknown) => void>();
     const host = createHost({ onError: report });
-    if (operation !== "start") await host.start();
+    if (operation !== 'start') await host.start();
     const previousRevision = host.stateRevision;
     let change: Promise<unknown>;
-    const targetStatus = operation === "stop" ? "stopped" : "running";
+    const targetStatus = operation === 'stop' ? 'stopped' : 'running';
     let observed = false;
     using _diagnosticsSubscription = host.diagnostics.subscribe(() => {
       if (!observed && host.status === targetStatus && host.stateRevision > previousRevision) {
@@ -616,64 +616,64 @@ it.each(["start", "apply", "stop"] as const)(
         publisher.invalidate();
       }
     });
-    if (operation === "apply") {
+    if (operation === 'apply') {
       const draft = host.change();
-      stagePlugin(draft, { name: "candidate", setup() {} });
+      stagePlugin(draft, { name: 'candidate', setup() {} });
       change = host.apply(await host.plan(draft));
     } else change = host[operation]();
     const outcome = await change.then(
-      (value) => ({ status: "fulfilled", value }),
-      (error: unknown) => ({ status: "rejected", error }),
+      (value) => ({ status: 'fulfilled', value }),
+      (error: unknown) => ({ status: 'rejected', error }),
     );
     expect(host.status).toBe(targetStatus);
     expect(host.stateRevision).toBe(previousRevision + 1);
     await host.stop();
-    expect(outcome.status).toBe("fulfilled");
+    expect(outcome.status).toBe('fulfilled');
     expect(observed).toBe(true);
     expect(foreignReport).toHaveBeenCalledExactlyOnceWith(observerFailure);
     expect(report).not.toHaveBeenCalled();
   },
 );
 
-it("preserves the failed-and-restored outcome while foreign observation failures stay with their publisher", async () => {
-  const setupFailure = new Error("candidate failed");
-  const observerFailure = new Error("observer failed");
+it('preserves the failed-and-restored outcome while foreign observation failures stay with their publisher', async () => {
+  const setupFailure = new Error('candidate failed');
+  const observerFailure = new Error('observer failed');
   const report = vi.fn<(error: unknown) => void>();
   const foreignReport = vi.fn<(error: unknown) => void>();
   using publisher = new SnapshotPublisher(() => 1, foreignReport);
   using _externalSubscription = publisher.view.subscribe(() => {
     throw observerFailure;
   });
-  const original = definePlugin({ name: "original", setup() {} });
+  const original = definePlugin({ name: 'original', setup() {} });
   const host = createHost({ onError: report });
   const initial = host.change();
-  initial.install("target", { plugin: original });
+  initial.install('target', { plugin: original });
   await host.apply(await host.plan(initial));
   await host.start();
   const before = host.stateRevision;
   let observed = false;
   using _diagnosticsSubscription = host.diagnostics.subscribe(() => {
-    if (!observed && host.status === "running" && host.stateRevision > before) {
+    if (!observed && host.status === 'running' && host.stateRevision > before) {
       observed = true;
       publisher.invalidate();
     }
   });
   const draft = host.change();
-  draft.replace(host.installation("target")!, {
+  draft.replace(host.installation('target')!, {
     plugin: definePlugin({
-      name: "broken",
+      name: 'broken',
       setup() {
         throw setupFailure;
       },
     }),
   });
   const error = await host.apply(await host.plan(draft)).catch((failure: unknown) => failure);
-  expect(host.status).toBe("running");
+  expect(host.status).toBe('running');
   expect(host.stateRevision).toBe(before + 1);
   await host.stop();
   expect(error).toMatchObject({
-    code: "TRANSITION_FAILED",
-    details: { outcome: "restored" },
+    code: 'TRANSITION_FAILED',
+    details: { outcome: 'restored' },
     cause: setupFailure,
   });
   expect(observed).toBe(true);

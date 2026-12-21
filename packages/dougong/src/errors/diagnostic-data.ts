@@ -26,7 +26,7 @@ export class DiagnosticData {
     // A substring supplied by the caller or cut here can pin its entire backing string in V8.
     // Joining two non-empty spans gives V8 a bounded copy without splitting surrogate pairs into an array.
     if (length < 2) return value.slice(0, length);
-    return [value[0], value.slice(1, length)].join("");
+    return [value[0], value.slice(1, length)].join('');
   }
 
   *items<T>(values: ReadonlyArray<T>): Iterable<T> {

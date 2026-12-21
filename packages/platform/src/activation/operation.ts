@@ -4,12 +4,12 @@ import {
   isRestoredCancellation,
   type CancellationSignal,
   type CancellationSource,
-} from "dougong";
-import { freezeAbortReason } from "dougong/advanced";
-import type { Selection } from "./registration.js";
-import type { ActivationPlan } from "./plan.js";
-import { PlatformError } from "../errors/platform-error.js";
-import { selectionSupersededCode } from "../errors/error-codes.js";
+} from 'dougong';
+import { freezeAbortReason } from 'dougong/advanced';
+import type { Selection } from './registration.js';
+import type { ActivationPlan } from './plan.js';
+import { PlatformError } from '../errors/platform-error.js';
+import { selectionSupersededCode } from '../errors/error-codes.js';
 
 export type { ActivationOperation };
 
@@ -50,14 +50,14 @@ class ActivationOperation<Reference> {
 
   isCancellation(error: unknown) {
     return (
-      isCancellationReason(this.signal, error) ||
-      (this.#handedOff && isRestoredCancellation(this.signal, error))
+      isCancellationReason(this.signal, error)
+      || (this.#handedOff && isRestoredCancellation(this.signal, error))
     );
   }
 
   statusFor(selection: Selection<Reference>) {
-    if (this.plan.removals.has(selection)) return "removing";
-    if (this.plan.selections.has(selection)) return "activating";
+    if (this.plan.removals.has(selection)) return 'removing';
+    if (this.plan.selections.has(selection)) return 'activating';
     return undefined;
   }
 

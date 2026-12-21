@@ -1,6 +1,6 @@
 // Generated from shared/runtime-primitives/notification-queue.ts.
-import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { combineFailures } from "./failures.js";
+import { assertSynchronous, type SynchronousResult } from './async-result.js';
+import { combineFailures } from './failures.js';
 
 interface SubscriptionBinding {
   readonly group: SubscriptionGroup;
@@ -29,7 +29,7 @@ class Subscription {
 }
 
 export interface Subscribers {
-  readonly members: Iterable<Pick<Subscription, "close">>;
+  readonly members: Iterable<Pick<Subscription, 'close'>>;
   subscribe(listener: () => void): Disposable;
   enqueue(): void;
 }

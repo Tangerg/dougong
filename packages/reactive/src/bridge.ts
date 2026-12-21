@@ -1,5 +1,5 @@
-import { captureReadable, type CapturedReadable, type Readable } from "./readable.js";
-import { asyncDisposerOf, assertListener, failAttachment } from "./protocol.js";
+import { captureReadable, type CapturedReadable, type Readable } from './readable.js';
+import { asyncDisposerOf, assertListener, failAttachment } from './protocol.js';
 import {
   batch,
   signalView,
@@ -7,15 +7,15 @@ import {
   assertEffectAllowed,
   SignalNode,
   type Signal,
-} from "./signals.js";
-import { SourceReader, type Outcome } from "./source-reader.js";
-import { combineFailures } from "./failures.js";
+} from './signals.js';
+import { SourceReader, type Outcome } from './source-reader.js';
+import { combineFailures } from './failures.js';
 
 export interface BridgeOwner {
   readonly defer: (dispose: () => unknown) => AsyncDisposable;
 }
 
-const disposedBridgeMessage = "Readable bridge has been disposed";
+const disposedBridgeMessage = 'Readable bridge has been disposed';
 
 class ReadableBridge<T> {
   #binding:
@@ -35,14 +35,14 @@ class ReadableBridge<T> {
       get: () => {
         const state = this.#binding?.projection.view.get();
         if (!state) throw new Error(disposedBridgeMessage);
-        if (state.outcome === "error") throw state.error;
+        if (state.outcome === 'error') throw state.error;
         return state.value;
       },
       subscribe: (listener: () => void) => this.#subscribe(listener),
     });
   }
 
-  start(defer: BridgeOwner["defer"]) {
+  start(defer: BridgeOwner['defer']) {
     let attaching = true;
     let releaseRegistration: (() => PromiseLike<void>) | undefined;
     try {
@@ -55,7 +55,7 @@ class ReadableBridge<T> {
       });
       releaseRegistration = asyncDisposerOf(
         cleanup,
-        "BridgeOwner.defer() must return an AsyncDisposable",
+        'BridgeOwner.defer() must return an AsyncDisposable',
       );
       const binding = this.#binding;
       if (!binding) throw new Error(disposedBridgeMessage);
@@ -75,7 +75,7 @@ class ReadableBridge<T> {
     } catch (error) {
       this.#revoke();
       failAttachment(
-        "Readable bridge construction failed",
+        'Readable bridge construction failed',
         error,
         this.#failure ? [this.#failure.value] : [],
         releaseRegistration,
@@ -92,7 +92,7 @@ class ReadableBridge<T> {
   #refresh() {
     const binding = this.#binding;
     if (!binding || !this.#release) return;
-    assertEffectAllowed("refresh a bridge");
+    assertEffectAllowed('refresh a bridge');
     if (!this.#reader.invalidate()) return;
     // Revocation inside a getter must deliver terminal errors outside that getter.
     batch(() => {
@@ -119,7 +119,7 @@ class ReadableBridge<T> {
   #revoke() {
     const binding = this.#binding;
     if (!binding) return;
-    assertEffectAllowed("dispose a bridge");
+    assertEffectAllowed('dispose a bridge');
     // Revoke before notifying so reentrant cleanup cannot release the source twice.
     this.#binding = undefined;
     const errors: unknown[] = [];
@@ -136,15 +136,15 @@ class ReadableBridge<T> {
       errors.push(error);
     }
     if (errors.length)
-      this.#failure = { value: combineFailures(errors, "Readable bridge cleanup failed") };
+      this.#failure = { value: combineFailures(errors, 'Readable bridge cleanup failed') };
   }
 }
 
 export function bridge<T>(owner: BridgeOwner, source: Readable<T>): Signal<T> {
-  assertEffectAllowed("create a bridge");
+  assertEffectAllowed('create a bridge');
   const defer = owner?.defer;
-  if (typeof defer !== "function") throw new TypeError("bridge() expects a resource owner");
-  const instance = new ReadableBridge(captureReadable(source, "bridge()"));
+  if (typeof defer !== 'function') throw new TypeError('bridge() expects a resource owner');
+  const instance = new ReadableBridge(captureReadable(source, 'bridge()'));
   instance.start((cleanup) => Reflect.apply(defer, owner, [cleanup]));
   return instance.view;
 }

@@ -1,31 +1,31 @@
-import { afterMilliseconds } from "../../../shared/test-support/deadline";
-import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
-import { cancelledSignal } from "../../../shared/test-support/cancellation";
-import { type CancellationSignal, createCancellation } from "../src/index";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { createHost, definePlugin, isCancellationReason, isRestoredCancellation } from "../src";
-import { service } from "dougong/contracts";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { afterMilliseconds } from '../../../shared/test-support/deadline';
+import { whenQuarantineRetains } from '../../../shared/test-support/quarantine';
+import { cancelledSignal } from '../../../shared/test-support/cancellation';
+import { type CancellationSignal, createCancellation } from '../src/index';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createHost, definePlugin, isCancellationReason, isRestoredCancellation } from '../src';
+import { service } from 'dougong/contracts';
+import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
 
 function untilCancelled(signal: CancellationSignal) {
   return new Promise<void>((resolve) => signal.onAbort(() => resolve()));
 }
 
-describe("execution cancellation", () => {
-  it("rejects cancelled startup without revalidating a committed declaration or running setup", async () => {
+describe('execution cancellation', () => {
+  it('rejects cancelled startup without revalidating a committed declaration or running setup', async () => {
     const setup = vi.fn<() => void>();
     const validate = vi.fn<() => { value: undefined }>(() => ({ value: undefined }));
     const host = createHost();
     const initial = host.change();
-    initial.install("sample", {
+    initial.install('sample', {
       plugin: definePlugin({
-        name: "sample",
-        configuration: { "~standard": { version: 1, vendor: "test", validate } },
+        name: 'sample',
+        configuration: { '~standard': { version: 1, vendor: 'test', validate } },
         setup,
       }),
     });
     await host.apply(await host.plan(initial));
-    const reason = new Error("cancelled before startup");
+    const reason = new Error('cancelled before startup');
     const signal = cancelledSignal(reason);
     const failure = await host.start(signal).catch((error: unknown) => error);
     expect(failure).toBe(reason);
@@ -33,94 +33,94 @@ describe("execution cancellation", () => {
     expect(isRestoredCancellation(signal, failure)).toBe(false);
     expect(validate).toHaveBeenCalledOnce();
     expect(setup).not.toHaveBeenCalled();
-    expect(host.status).toBe("stopped");
+    expect(host.status).toBe('stopped');
     expect(host.stateRevision).toBe(1);
   });
 
-  it("does not consume a Plan whose execution was cancelled while queued", async () => {
+  it('does not consume a Plan whose execution was cancelled while queued', async () => {
     const host = createHost();
     const change = host.change();
-    stagePlugin(change, { name: "sample", setup() {} });
+    stagePlugin(change, { name: 'sample', setup() {} });
     const plan = await host.plan(change);
     const controller = createCancellation();
     const applying = host.apply(plan, controller.signal);
     controller.abort();
     await expect(applying).rejects.toBe(controller.signal.reason);
-    expect(host.installation("sample")).toBeUndefined();
+    expect(host.installation('sample')).toBeUndefined();
     await host.apply(plan);
-    expect(host.installation("sample")?.status).toBe("stopped");
+    expect(host.installation('sample')?.status).toBe('stopped');
   });
 
-  it("retires only the cancelled candidate when a stopped Host keeps its revision", async () => {
+  it('retires only the cancelled candidate when a stopped Host keeps its revision', async () => {
     await using host = createHost();
-    const plugin = definePlugin({ name: "sample", setup() {} });
+    const plugin = definePlugin({ name: 'sample', setup() {} });
     const initial = host.change();
-    const installed = initial.install("existing", { plugin, origin: { revision: "one" } });
+    const installed = initial.install('existing', { plugin, origin: { revision: 'one' } });
     await host.apply(await host.plan(initial));
     const change = host.change();
     change.remove(installed);
-    const candidate = change.install("next", { plugin });
+    const candidate = change.install('next', { plugin });
     const cancelled = await host.plan(change);
     const other = host.change();
-    const accepted = other.install("next", { plugin, origin: { revision: "two" } });
+    const accepted = other.install('next', { plugin, origin: { revision: 'two' } });
     const remaining = await host.plan(other);
     const caller = createCancellation();
     using _subscription = host.diagnostics.subscribe(() => {
-      if (host.status === "changing") caller.abort("withdrawn");
+      if (host.status === 'changing') caller.abort('withdrawn');
     });
-    await expect(host.apply(cancelled, caller.signal)).rejects.toBe("withdrawn");
+    await expect(host.apply(cancelled, caller.signal)).rejects.toBe('withdrawn');
     expect(remaining.revisionSignal.aborted).toBe(false);
     expect([installed.status, candidate.status, accepted.status]).toEqual([
-      "stopped",
-      "removed",
-      "pending",
+      'stopped',
+      'removed',
+      'pending',
     ]);
     await host.apply(remaining);
-    expect(host.installation("next")).toBe(accepted);
-    expect(installed.origin).toEqual({ revision: "one" });
-    expect(accepted.origin).toEqual({ revision: "two" });
-    expect(candidate.status).toBe("removed");
+    expect(host.installation('next')).toBe(accepted);
+    expect(installed.origin).toEqual({ revision: 'one' });
+    expect(accepted.origin).toEqual({ revision: 'two' });
+    expect(candidate.status).toBe('removed');
   });
 
-  it("rejects a forwarded signal before consuming a ChangeSet or Plan", async () => {
+  it('rejects a forwarded signal before consuming a ChangeSet or Plan', async () => {
     await using host = createHost();
     const change = host.change();
-    const plugin = definePlugin({ name: "sample", setup() {} });
-    const installation = change.install("sample", { plugin });
+    const plugin = definePlugin({ name: 'sample', setup() {} });
+    const installation = change.install('sample', { plugin });
     const source = createCancellation();
     const forwarded = new Proxy(source.signal, {
       get: (target, key) => Reflect.get(target, key),
     });
     await expect(host.plan(change, forwarded)).rejects.toThrow(TypeError);
-    expect(installation.status).toBe("pending");
+    expect(installation.status).toBe('pending');
     const plan = await host.plan(change);
     expect(() => host.apply(plan, forwarded)).toThrow(TypeError);
-    source.abort(new Error("external cancellation"));
+    source.abort(new Error('external cancellation'));
     expect(() => host.apply(plan, forwarded)).toThrow(TypeError);
     expect(host.stateRevision).toBe(0);
     const cancelled = host.change();
-    const other = cancelled.install("other", { plugin });
+    const other = cancelled.install('other', { plugin });
     await expect(host.plan(cancelled, source.signal)).rejects.toBe(source.signal.reason);
-    expect(other.status).toBe("removed");
-    await expect(host.plan(cancelled)).rejects.toMatchObject({ code: "CHANGE_CONSUMED" });
+    expect(other.status).toBe('removed');
+    await expect(host.plan(cancelled)).rejects.toMatchObject({ code: 'CHANGE_CONSUMED' });
     await host.apply(plan);
-    expect(host.installation("sample")).toBe(installation);
-    expect(installation.status).toBe("stopped");
+    expect(host.installation('sample')).toBe(installation);
+    expect(installation.status).toBe('stopped');
   });
 
-  it("cancels initial planning and rejects its late result without running setup", async () => {
+  it('cancels initial planning and rejects its late result without running setup', async () => {
     const entered = Promise.withResolvers<void>();
     const validation = Promise.withResolvers<{ value: undefined }>();
     const setup = vi.fn<() => void>();
     const host = createHost();
     const initial = host.change();
-    initial.install("sample", {
+    initial.install('sample', {
       plugin: definePlugin({
-        name: "sample",
+        name: 'sample',
         configuration: {
-          "~standard": {
+          '~standard': {
             version: 1,
-            vendor: "test",
+            vendor: 'test',
             validate() {
               entered.resolve();
               return validation.promise;
@@ -132,19 +132,19 @@ describe("execution cancellation", () => {
     });
     const controller = createCancellation();
     const planning = host.plan(initial, controller.signal);
-    const reason = new Error("cancel initial validation");
+    const reason = new Error('cancel initial validation');
     const outcome = planning.catch((error: unknown) => error);
     await entered.promise;
     controller.abort(reason);
     expect(await outcome).toBe(reason);
-    expect(host.status).toBe("stopped");
+    expect(host.status).toBe('stopped');
     validation.resolve({ value: undefined });
     await validation.promise;
     expect(setup).not.toHaveBeenCalled();
     expect(host.stateRevision).toBe(0);
   });
 
-  it("delivers cancellation to setup and joins cleanup before returning", async () => {
+  it('delivers cancellation to setup and joins cleanup before returning', async () => {
     const entered = Promise.withResolvers<void>();
     const cleaning = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -155,7 +155,7 @@ describe("execution cancellation", () => {
     });
     const host = createHost();
     await installPlugin(host, {
-      name: "sample",
+      name: 'sample',
       async setup({ lifetime }) {
         lifetime.defer(cleanup);
         entered.resolve();
@@ -177,26 +177,26 @@ describe("execution cancellation", () => {
     controller.abort();
     await cleaning.promise;
     expect(returned).toBe(false);
-    expect(host.status).toBe("starting");
+    expect(host.status).toBe('starting');
     release.resolve();
     const failure = await outcome;
     expect(failure).toMatchObject({
-      code: "TRANSITION_FAILED",
-      details: { outcome: "restored", phase: "prepare" },
+      code: 'TRANSITION_FAILED',
+      details: { outcome: 'restored', phase: 'prepare' },
     });
     expect(isRestoredCancellation(controller.signal, failure)).toBe(true);
     expect(cleanup).toHaveBeenCalledOnce();
-    expect(host.status).toBe("stopped");
+    expect(host.status).toBe('stopped');
     expect(host.stateRevision).toBe(1);
     expect(host.diagnostics.get().unresolved).toEqual([]);
   });
 
-  it("reconstructs the previous execution after a replacement is cancelled", async () => {
-    const value = service<number>("cancellation/value");
+  it('reconstructs the previous execution after a replacement is cancelled', async () => {
+    const value = service<number>('cancellation/value');
     const events: string[] = [];
     let generation = 0;
     const original = definePlugin({
-      name: "sample",
+      name: 'sample',
       provides: { value },
       setup({ lifetime }) {
         const current = ++generation;
@@ -209,11 +209,11 @@ describe("execution cancellation", () => {
     });
     const entered = Promise.withResolvers<void>();
     const replacement = definePlugin({
-      name: "replacement",
+      name: 'replacement',
       provides: { value },
       async setup({ lifetime }) {
         lifetime.defer(() => {
-          events.push("release:candidate");
+          events.push('release:candidate');
         });
         entered.resolve();
         await untilCancelled(lifetime.signal);
@@ -222,12 +222,12 @@ describe("execution cancellation", () => {
     });
     await using host = createHost();
     const initial = host.change();
-    initial.install("sample", { plugin: original });
+    initial.install('sample', { plugin: original });
     await host.apply(await host.plan(initial));
     await host.start();
     const revision = host.stateRevision;
     const change = host.change();
-    change.replace(host.installation("sample")!, { plugin: replacement });
+    change.replace(host.installation('sample')!, { plugin: replacement });
     const controller = createCancellation();
     const plan = await host.plan(change);
     const applying = host.apply(plan, controller.signal);
@@ -236,19 +236,19 @@ describe("execution cancellation", () => {
     controller.abort();
     const failure = await outcome;
     expect(failure).toMatchObject({
-      code: "TRANSITION_FAILED",
-      details: { outcome: "restored", phase: "prepare" },
+      code: 'TRANSITION_FAILED',
+      details: { outcome: 'restored', phase: 'prepare' },
     });
     expect(isRestoredCancellation(controller.signal, failure)).toBe(true);
-    expect(events).toEqual(["setup:1", "release:1", "release:candidate", "setup:2"]);
+    expect(events).toEqual(['setup:1', 'release:1', 'release:candidate', 'setup:2']);
     expect(await host.use(value, (current) => current)).toBe(2);
-    expect(host.status).toBe("running");
+    expect(host.status).toBe('running');
     expect(host.stateRevision).toBe(revision + 1);
-    await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
+    await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_CONSUMED' });
   });
 
-  it("retains a prepared provider until its cancelled consumer finishes cleanup", async () => {
-    const value = service<number>("cancellation/provider");
+  it('retains a prepared provider until its cancelled consumer finishes cleanup', async () => {
+    const value = service<number>('cancellation/provider');
     const entered = Promise.withResolvers<void>();
     const cleaning = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -256,23 +256,23 @@ describe("execution cancellation", () => {
     const host = createHost();
     const initial = host.change();
     stagePlugin(initial, {
-      name: "provider",
+      name: 'provider',
       provides: { value },
       setup({ lifetime }) {
         lifetime.defer(() => {
-          cleanup.push("provider");
+          cleanup.push('provider');
         });
         return { value: 1 };
       },
     });
     stagePlugin(initial, {
-      name: "consumer",
+      name: 'consumer',
       requires: { value },
       async setup({ lifetime }) {
         lifetime.defer(async () => {
           cleaning.resolve();
           await release.promise;
-          cleanup.push("consumer");
+          cleanup.push('consumer');
         });
         entered.resolve();
         await untilCancelled(lifetime.signal);
@@ -286,11 +286,11 @@ describe("execution cancellation", () => {
     await cleaning.promise;
     expect(cleanup).toEqual([]);
     release.resolve();
-    expect(await outcome).toMatchObject({ code: "TRANSITION_FAILED" });
-    expect(cleanup).toEqual(["consumer", "provider"]);
+    expect(await outcome).toMatchObject({ code: 'TRANSITION_FAILED' });
+    expect(cleanup).toEqual(['consumer', 'provider']);
   });
 
-  it("quarantines non-cooperative setup without forgetting its retained obligations", async () => {
+  it('quarantines non-cooperative setup without forgetting its retained obligations', async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const armed = Promise.withResolvers<() => void>();
@@ -303,7 +303,7 @@ describe("execution cancellation", () => {
       onError() {},
     });
     await installPlugin(host, {
-      name: "sample",
+      name: 'sample',
       async setup({ lifetime }) {
         lifetime.defer(cleanup);
         entered.resolve();
@@ -319,11 +319,11 @@ describe("execution cancellation", () => {
       expire();
       const failure = await outcome;
       expect(failure).toMatchObject({
-        code: "HOST_QUARANTINED",
-        details: { outcome: "quarantined" },
+        code: 'HOST_QUARANTINED',
+        details: { outcome: 'quarantined' },
       });
       expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
-      expect(host.status).toBe("quarantined");
+      expect(host.status).toBe('quarantined');
       expect(host.diagnostics.get().unresolved).toHaveLength(1);
       expect(cleanup).not.toHaveBeenCalled();
       const revision = host.stateRevision;
@@ -332,29 +332,29 @@ describe("execution cancellation", () => {
       await drained;
       expect(cleanup).toHaveBeenCalledOnce();
       expect(host.diagnostics.get().unresolved).toEqual([]);
-      expect(host.status).toBe("quarantined");
+      expect(host.status).toBe('quarantined');
       expect(host.stateRevision).toBe(revision);
     } finally {
       release.resolve();
     }
   });
 
-  it("keeps a committed outcome when a publication observer cancels the caller", async () => {
+  it('keeps a committed outcome when a publication observer cancels the caller', async () => {
     const controller = createCancellation();
     await using host = createHost();
-    await installPlugin(host, { name: "sample", setup() {} });
+    await installPlugin(host, { name: 'sample', setup() {} });
     const subscription = host.diagnostics.subscribe(() => {
-      if (host.status === "running") controller.abort();
+      if (host.status === 'running') controller.abort();
     });
     await host.start(controller.signal);
     expect(controller.signal.aborted).toBe(true);
-    expect(host.status).toBe("running");
-    expect(host.installation("sample")?.status).toBe("running");
+    expect(host.status).toBe('running');
+    expect(host.installation('sample')?.status).toBe('running');
     subscription[Symbol.dispose]();
   });
 });
 
-describe("execution restoration deadlines", () => {
+describe('execution restoration deadlines', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -364,7 +364,7 @@ describe("execution restoration deadlines", () => {
 
   const restorationTimeoutMilliseconds = 10;
   const shutdownTimeoutMilliseconds = 5;
-  const value = service<number>("restoration-deadline/value");
+  const value = service<number>('restoration-deadline/value');
 
   async function cancelReplacement() {
     const candidateEntered = Promise.withResolvers<void>();
@@ -374,7 +374,7 @@ describe("execution restoration deadlines", () => {
     const cleanup = vi.fn<() => void>(() => restorationCleaned.resolve());
     let generation = 0;
     const original = definePlugin({
-      name: "original",
+      name: 'original',
       provides: { value },
       async setup({ lifetime }) {
         generation += 1;
@@ -392,7 +392,7 @@ describe("execution restoration deadlines", () => {
       onError() {},
     });
     const initial = host.change();
-    initial.install("sample", { plugin: original });
+    initial.install('sample', { plugin: original });
     await host.apply(await host.plan(initial));
     const controller = createCancellation();
     let outcome: Promise<unknown> | undefined;
@@ -400,13 +400,13 @@ describe("execution restoration deadlines", () => {
       controller.abort();
       releaseRestoration.resolve();
       await outcome;
-      if (host.status === "running") await host.stop();
+      if (host.status === 'running') await host.stop();
     });
     await host.start();
     const change = host.change();
-    change.replace(host.installation("sample")!, {
+    change.replace(host.installation('sample')!, {
       plugin: definePlugin({
-        name: "replacement",
+        name: 'replacement',
         provides: { value },
         async setup({ lifetime }) {
           candidateEntered.resolve();
@@ -435,23 +435,23 @@ describe("execution restoration deadlines", () => {
     };
   }
 
-  it("restores with an independent signal and closes the budget before publishing healthy execution", async () => {
+  it('restores with an independent signal and closes the budget before publishing healthy execution', async () => {
     const { host, outcome, restorationSignal, releaseRestoration } = await cancelReplacement();
     await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds / 2);
     releaseRestoration.resolve();
     expect(await outcome).toMatchObject({
-      code: "TRANSITION_FAILED",
-      details: { outcome: "restored", phase: "prepare" },
+      code: 'TRANSITION_FAILED',
+      details: { outcome: 'restored', phase: 'prepare' },
     });
     expect(await host.use(value, (current) => current)).toBe(2);
 
     await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds * 2);
     expect(restorationSignal.aborted).toBe(false);
-    expect(host.status).toBe("running");
+    expect(host.status).toBe('running');
     expect(host.diagnostics.get().unresolved).toEqual([]);
   });
 
-  it("quarantines an expired restoration and retains its actual work until late settlement", async () => {
+  it('quarantines an expired restoration and retains its actual work until late settlement', async () => {
     const {
       host,
       controller,
@@ -464,16 +464,16 @@ describe("execution restoration deadlines", () => {
     await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds);
     expect(restorationSignal.aborted).toBe(true);
     expect(restorationSignal.reason).toBeInstanceOf(Error);
-    expect(restorationSignal.reason).toMatchObject({ name: "TimeoutError" });
+    expect(restorationSignal.reason).toMatchObject({ name: 'TimeoutError' });
     expect(cleanup).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
     const failure = await outcome;
     expect(failure).toMatchObject({
-      code: "HOST_QUARANTINED",
-      details: { outcome: "quarantined", phase: "restore" },
+      code: 'HOST_QUARANTINED',
+      details: { outcome: 'quarantined', phase: 'restore' },
     });
     expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
-    expect(host.status).toBe("quarantined");
+    expect(host.status).toBe('quarantined');
     expect(host.diagnostics.get().unresolved).toHaveLength(1);
     expect(cleanup).not.toHaveBeenCalled();
     const revision = host.stateRevision;
@@ -483,18 +483,18 @@ describe("execution restoration deadlines", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(host.diagnostics.get().unresolved).toEqual([]);
     expect(cleanup).toHaveBeenCalledOnce();
-    expect(host.status).toBe("quarantined");
+    expect(host.status).toBe('quarantined');
     expect(host.stateRevision).toBe(revision);
   });
 
-  it("does not apply the restoration budget to ordinary startup", async () => {
+  it('does not apply the restoration budget to ordinary startup', async () => {
     const entered = Promise.withResolvers<CancellationSignal>();
     const release = Promise.withResolvers<void>();
     const host = createHost({
       restorationDeadline: afterMilliseconds(restorationTimeoutMilliseconds),
     });
     await installPlugin(host, {
-      name: "sample",
+      name: 'sample',
       async setup({ lifetime }) {
         entered.resolve(lifetime.signal);
         await release.promise;
@@ -516,14 +516,14 @@ describe("execution restoration deadlines", () => {
       await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds * 2);
       expect(settled).toBe(false);
       expect(signal.aborted).toBe(false);
-      expect(host.status).toBe("starting");
+      expect(host.status).toBe('starting');
       release.resolve();
-      expect(await starting).toMatchObject({ result: { affectedInstallations: ["sample"] } });
-      expect(host.status).toBe("running");
+      expect(await starting).toMatchObject({ result: { affectedInstallations: ['sample'] } });
+      expect(host.status).toBe('running');
     } finally {
       release.resolve();
       await starting;
-      if (host.status === "running") await host.stop();
+      if (host.status === 'running') await host.stop();
     }
   });
 });

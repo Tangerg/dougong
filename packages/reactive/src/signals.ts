@@ -1,8 +1,8 @@
-import type { Outcome } from "./source-reader.js";
-import type { Readable } from "./readable.js";
-import { assertListener } from "./protocol.js";
-import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { NotificationQueue, type Subscribers } from "./notification-queue.js";
+import type { Outcome } from './source-reader.js';
+import type { Readable } from './readable.js';
+import { assertListener } from './protocol.js';
+import { assertSynchronous, type SynchronousResult } from './async-result.js';
+import { NotificationQueue, type Subscribers } from './notification-queue.js';
 
 declare const dougongSignal: unique symbol;
 
@@ -10,7 +10,7 @@ declare const dougongSignal: unique symbol;
 export interface Signal<T> extends Readable<T> {
   readonly [dougongSignal]: true;
   readonly get: () => T;
-  readonly subscribe: Readable<T>["subscribe"];
+  readonly subscribe: Readable<T>['subscribe'];
 }
 
 // Every signal view gains the brand here, after its ordinary members are checked.
@@ -33,7 +33,7 @@ interface Dependency {
 // All writes land before any derived value is evaluated. A changed result
 // schedules only its direct consumers, never the entire reachable graph.
 let writeVersion = 0;
-const observers = new NotificationQueue<Updates>("Reactive");
+const observers = new NotificationQueue<Updates>('Reactive');
 
 class Updates {
   staged: SignalNode<unknown>[] | undefined;
@@ -60,13 +60,13 @@ export function assertEffectAllowed(operation: string) {
 }
 
 function captureListener(listener: Listener): Listener {
-  assertEffectAllowed("subscribe");
+  assertEffectAllowed('subscribe');
   assertListener(listener);
-  return () => assertSynchronous(listener(), "Signal subscribers must be synchronous");
+  return () => assertSynchronous(listener(), 'Signal subscribers must be synchronous');
 }
 
 export function batch<T>(callback: () => SynchronousResult<T>): T {
-  if (typeof callback !== "function") throw new TypeError("batch() expects a function");
+  if (typeof callback !== 'function') throw new TypeError('batch() expects a function');
   return observers.batch<T>(callback);
 }
 
@@ -76,7 +76,7 @@ export function signal<T>(initialValue: T): readonly [source: Signal<T>, set: (v
 }
 
 export function computed<T>(calculate: () => SynchronousResult<T>): Signal<T> {
-  if (typeof calculate !== "function") throw new TypeError("computed() expects a function");
+  if (typeof calculate !== 'function') throw new TypeError('computed() expects a function');
   return new ComputedNode(calculate).view;
 }
 
@@ -112,7 +112,7 @@ export class SignalNode<T> implements ReactiveNode {
   }
 
   set(value: T) {
-    assertEffectAllowed("write signals");
+    assertEffectAllowed('write signals');
     if (observers.batching) {
       if (this.#staged === noWrite) (pendingUpdates().staged ??= []).push(this);
       this.#staged = value;
@@ -147,9 +147,9 @@ export class SignalNode<T> implements ReactiveNode {
 
 // Two reads agree when they produced the identical value or threw the identical error.
 export function sameOutcome<T>(left: Outcome<T>, right: Outcome<T>): boolean {
-  return left.outcome === "value"
-    ? right.outcome === "value" && Object.is(left.value, right.value)
-    : right.outcome === "error" && Object.is(left.error, right.error);
+  return left.outcome === 'value'
+    ? right.outcome === 'value' && Object.is(left.value, right.value)
+    : right.outcome === 'error' && Object.is(left.error, right.error);
 }
 
 // Unobserved computed nodes are attached to no source, so live sources cannot retain unused derived values.
@@ -199,7 +199,7 @@ class ComputedNode<T> implements ReactiveNode {
     if (this.#current) return;
     if (this.#collecting >= 0) {
       this.#collectCycleInputs(activeCalculation!);
-      throw new TypeError("Circular computed signal");
+      throw new TypeError('Circular computed signal');
     }
     // A cached edge can disappear or reverse. Only a second entry into
     // an executing calculation constitutes a cycle.
@@ -231,10 +231,10 @@ class ComputedNode<T> implements ReactiveNode {
 
   get #readyToRun() {
     return (
-      this.#changedInputs > 0 &&
-      (!this.#hasComputedInput ||
-        this.#changedInputs === this.#dependencies.length ||
-        activeCalculation !== undefined)
+      this.#changedInputs > 0
+      && (!this.#hasComputedInput
+        || this.#changedInputs === this.#dependencies.length
+        || activeCalculation !== undefined)
     );
   }
 
@@ -291,7 +291,7 @@ class ComputedNode<T> implements ReactiveNode {
 
   #readResult(): T {
     const result = this.#result!;
-    if (result.outcome === "error") throw result.error;
+    if (result.outcome === 'error') throw result.error;
     return result.value;
   }
 
@@ -397,10 +397,10 @@ class ComputedNode<T> implements ReactiveNode {
     try {
       const calculate = this.#calculate;
       const value = calculate();
-      assertSynchronous(value, "Computed signal calculations must be synchronous");
-      next = { outcome: "value", value };
+      assertSynchronous(value, 'Computed signal calculations must be synchronous');
+      next = { outcome: 'value', value };
     } catch (error) {
-      next = { outcome: "error", error };
+      next = { outcome: 'error', error };
     } finally {
       activeCalculation = this.#caller;
       this.#caller = undefined;

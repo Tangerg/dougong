@@ -1,39 +1,39 @@
-import { DougongError, quarantinedHost } from "../errors/dougong-error.js";
-import { captureConfiguration, type ConfigurationValue } from "../primitives/data-capture.js";
-import type { AnyPlugin } from "./plugin.js";
-import { assertTrimmedText } from "../primitives/text.js";
-import type { ChangeSet, Group, Installation } from "./declarations.js";
+import { DougongError, quarantinedHost } from '../errors/dougong-error.js';
+import { captureConfiguration, type ConfigurationValue } from '../primitives/data-capture.js';
+import type { AnyPlugin } from './plugin.js';
+import { assertTrimmedText } from '../primitives/text.js';
+import type { ChangeSet, Group, Installation } from './declarations.js';
 import {
   PendingInstallations,
   captureInstallationDeclaration,
   type StagedInstallationDeclaration,
   InstallationRecord,
-} from "./installation.js";
+} from './installation.js';
 
 export type ChangeOperation =
   | {
-      readonly kind: "install" | "replace";
+      readonly kind: 'install' | 'replace';
       readonly installation: InstallationRecord;
       readonly declaration: StagedInstallationDeclaration;
     }
   | {
-      readonly kind: "configure";
+      readonly kind: 'configure';
       readonly installation: InstallationRecord;
       readonly configuration: ConfigurationValue | undefined;
     }
-  | { readonly kind: "remove"; readonly installation: InstallationRecord }
-  | { readonly kind: "group"; readonly group: Group; readonly parent: Group | undefined }
-  | { readonly kind: "removeGroup"; readonly group: Group };
+  | { readonly kind: 'remove'; readonly installation: InstallationRecord }
+  | { readonly kind: 'group'; readonly group: Group; readonly parent: Group | undefined }
+  | { readonly kind: 'removeGroup'; readonly group: Group };
 
 // A consumed draft releases its operations but remains distinguishable from a foreign ChangeSet.
 type DraftState = Map<InstallationRecord | Group, ChangeOperation> | null;
 
 type ChangeSetsState =
-  | { readonly phase: "open"; readonly drafts: WeakMap<ChangeSet, DraftState> }
-  | { readonly phase: "closed"; readonly revision: number };
+  | { readonly phase: 'open'; readonly drafts: WeakMap<ChangeSet, DraftState> }
+  | { readonly phase: 'closed'; readonly revision: number };
 
 export class ChangeSets {
-  #state: ChangeSetsState = { phase: "open", drafts: new WeakMap() };
+  #state: ChangeSetsState = { phase: 'open', drafts: new WeakMap() };
   readonly #pending = new PendingInstallations();
   readonly #installations = new WeakMap<object, InstallationRecord>();
   readonly #groups = new WeakSet<Group>();
@@ -48,7 +48,7 @@ export class ChangeSets {
     const drafts = this.#drafts();
     const state = drafts.get(change);
     if (state === undefined)
-      throw new DougongError("CHANGE_FOREIGN", "ChangeSet belongs to another Host");
+      throw new DougongError('CHANGE_FOREIGN', 'ChangeSet belongs to another Host');
     if (state === null) throw changeSetPlanned();
     drafts.set(change, null);
     return Object.freeze([...state.values()]);
@@ -69,7 +69,7 @@ export class ChangeSets {
   resolveInstallation(handle: object) {
     const record = this.#installations.get(handle);
     if (!record)
-      throw new DougongError("INSTALLATION_FOREIGN", "Installation belongs to another Host");
+      throw new DougongError('INSTALLATION_FOREIGN', 'Installation belongs to another Host');
     return record;
   }
 
@@ -86,24 +86,24 @@ export class ChangeSets {
   requireGroup(value: unknown) {
     const group = value as Group;
     if (!this.#groups.has(group))
-      throw new DougongError("GROUP_FOREIGN", "Group belongs to another Host");
+      throw new DougongError('GROUP_FOREIGN', 'Group belongs to another Host');
     return group;
   }
 
   close(revision: number) {
-    this.#state = { phase: "closed", revision };
+    this.#state = { phase: 'closed', revision };
     this.#pending.retire();
   }
 
   #drafts() {
     const state = this.#state;
-    if (state.phase === "closed") throw quarantinedHost(state.revision);
+    if (state.phase === 'closed') throw quarantinedHost(state.revision);
     return state.drafts;
   }
 }
 
 function changeSetPlanned() {
-  return new DougongError("CHANGE_CONSUMED", "ChangeSet has already been planned");
+  return new DougongError('CHANGE_CONSUMED', 'ChangeSet has already been planned');
 }
 
 class ChangeSetDraft {
@@ -126,22 +126,22 @@ class ChangeSetDraft {
     id: string,
     input: Input,
     group?: Group,
-  ): Installation<Input["plugin"]> {
+  ): Installation<Input['plugin']> {
     this.#requireOpen();
-    assertTrimmedText(id, "Installation id");
+    assertTrimmedText(id, 'Installation id');
     if (group !== undefined) this.#authority.requireGroup(group);
     const declaration = captureInstallationDeclaration(input);
     this.#requireOpen();
     const installation = this.#authority.createInstallation(id, group);
-    this.#stage({ kind: "install", installation, declaration });
-    return installation.facade as unknown as Installation<Input["plugin"]>;
+    this.#stage({ kind: 'install', installation, declaration });
+    return installation.facade as unknown as Installation<Input['plugin']>;
   }
 
   configure(installation: object, configuration: unknown) {
     this.#requireOpen();
     const record = this.#authority.resolveInstallation(installation);
     this.#stage({
-      kind: "configure",
+      kind: 'configure',
       installation: record,
       configuration: captureConfiguration(configuration),
     });
@@ -151,32 +151,32 @@ class ChangeSetDraft {
     this.#requireOpen();
     const record = this.#authority.resolveInstallation(installation);
     const declaration = captureInstallationDeclaration(replacement);
-    this.#stage({ kind: "replace", installation: record, declaration });
+    this.#stage({ kind: 'replace', installation: record, declaration });
   }
 
   remove<Declaration extends AnyPlugin>(installation: Installation<Declaration>) {
     this.#requireOpen();
     const record = this.#authority.resolveInstallation(installation);
-    this.#stage({ kind: "remove", installation: record });
+    this.#stage({ kind: 'remove', installation: record });
   }
 
   group(id: string, parent?: Group) {
     this.#requireOpen();
-    assertTrimmedText(id, "Group id");
+    assertTrimmedText(id, 'Group id');
     const group = this.#authority.createGroup(id, parent);
-    this.#stage({ kind: "group", group, parent });
+    this.#stage({ kind: 'group', group, parent });
     return group;
   }
 
   removeGroup(group: Group) {
     this.#requireOpen();
-    this.#stage({ kind: "removeGroup", group: this.#authority.requireGroup(group) });
+    this.#stage({ kind: 'removeGroup', group: this.#authority.requireGroup(group) });
   }
 
   #stage(operation: ChangeOperation) {
     const operations = this.#requireOpen();
-    const target = "group" in operation ? operation.group : operation.installation;
-    if (operations.has(target)) throw new TypeError("A target can appear only once in a ChangeSet");
+    const target = 'group' in operation ? operation.group : operation.installation;
+    if (operations.has(target)) throw new TypeError('A target can appear only once in a ChangeSet');
     operations.set(target, Object.freeze(operation));
   }
 

@@ -1,13 +1,13 @@
-import { globSync } from "node:fs";
-import { isBuiltin } from "node:module";
-import { dirname, relative, resolve, sep } from "node:path";
-import typescript from "typescript";
-import { compilerOptions } from "./compiler-options.mjs";
+import { globSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
+import { dirname, relative, resolve, sep } from 'node:path';
+import typescript from 'typescript';
+import { compilerOptions } from './compiler-options.mjs';
 
-const sourceExtensions = ["ts", "mts", "cts", "tsx", "js", "mjs", "cjs", "jsx"];
+const sourceExtensions = ['ts', 'mts', 'cts', 'tsx', 'js', 'mjs', 'cjs', 'jsx'];
 
 function workspaceFile(file) {
-  return !file.startsWith("../") && !file.split("/").includes("node_modules");
+  return !file.startsWith('../') && !file.split('/').includes('node_modules');
 }
 
 function moduleSpecifier(node, checker, globalRequire) {
@@ -20,32 +20,32 @@ function moduleSpecifier(node, checker, globalRequire) {
   const callee = node.expression;
   if (callee.kind === typescript.SyntaxKind.ImportKeyword) return node.arguments[0];
   if (
-    typescript.isIdentifier(callee) &&
-    callee.text === "require" &&
-    checker.getSymbolAtLocation(callee) === globalRequire
+    typescript.isIdentifier(callee)
+    && callee.text === 'require'
+    && checker.getSymbolAtLocation(callee) === globalRequire
   )
     return node.arguments[0];
 }
 
 export function analyzeDependencies(workspace = process.cwd()) {
-  const options = compilerOptions(resolve(workspace, "tsconfig.base.json"), { allowJs: true });
-  const extensionPattern = sourceExtensions.join(",");
+  const options = compilerOptions(resolve(workspace, 'tsconfig.base.json'), { allowJs: true });
+  const extensionPattern = sourceExtensions.join(',');
   const roots = globSync(
     [
-      "*",
-      "packages/**/*",
-      "examples/**/*",
-      "shared/**/*",
-      "tooling/**/*",
-      "docs/.vitepress/**/*",
+      '*',
+      'packages/**/*',
+      'examples/**/*',
+      'shared/**/*',
+      'tooling/**/*',
+      'docs/.vitepress/**/*',
     ].map((root) => `${root}.{${extensionPattern}}`),
     {
       cwd: workspace,
       exclude: [
-        "**/node_modules/**",
-        "packages/*/dist/**",
-        "docs/.vitepress/dist/**",
-        "docs/.vitepress/cache/**",
+        '**/node_modules/**',
+        'packages/*/dist/**',
+        'docs/.vitepress/dist/**',
+        'docs/.vitepress/cache/**',
       ],
     },
   )
@@ -54,7 +54,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
   const program = typescript.createProgram(roots, options);
   const checker = program.getTypeChecker();
   const globalRequire = checker.resolveName(
-    "require",
+    'require',
     undefined,
     typescript.SymbolFlags.Value,
     false,
@@ -66,7 +66,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
   );
   const modules = new Map();
   const unresolved = [];
-  const relativePath = (file) => relative(workspace, file).split(sep).join("/");
+  const relativePath = (file) => relative(workspace, file).split(sep).join('/');
 
   for (const source of program.getSourceFiles()) {
     const file = relativePath(source.fileName);
@@ -77,7 +77,7 @@ export function analyzeDependencies(workspace = process.cwd()) {
       const literal = moduleSpecifier(node, checker, globalRequire);
       if (literal && typescript.isStringLiteralLike(literal)) {
         const specifier = literal.text;
-        const builtin = isBuiltin(specifier) || specifier.startsWith("node:");
+        const builtin = isBuiltin(specifier) || specifier.startsWith('node:');
         let target;
         if (!builtin) {
           const resolved = typescript.resolveModuleName(
@@ -93,10 +93,10 @@ export function analyzeDependencies(workspace = process.cwd()) {
             target = relativePath(resolved.resolvedFileName);
             if (workspaceFile(target)) dependencies.add(target);
           } else if (
-            typescript.isImportDeclaration(node) &&
-            !node.importClause &&
-            specifier.startsWith(".") &&
-            typescript.sys.fileExists(resolve(dirname(source.fileName), specifier))
+            typescript.isImportDeclaration(node)
+            && !node.importClause
+            && specifier.startsWith('.')
+            && typescript.sys.fileExists(resolve(dirname(source.fileName), specifier))
           ) {
             // Site styles are side-effect imports checked on disk, outside the source module graph.
             target = relativePath(resolve(dirname(source.fileName), specifier));

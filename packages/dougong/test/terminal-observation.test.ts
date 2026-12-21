@@ -1,20 +1,20 @@
-import { afterMilliseconds } from "../../../shared/test-support/deadline";
-import { afterEach, expect, it, vi } from "vitest";
-import { createHost, definePlugin, type ContributionEntry, type HostSnapshot } from "../src";
-import { extensionPoint } from "dougong/contracts";
-import { installPlugin } from "../../../shared/test-support/plugins";
+import { afterMilliseconds } from '../../../shared/test-support/deadline';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createHost, definePlugin, type ContributionEntry, type HostSnapshot } from '../src';
+import { extensionPoint } from 'dougong/contracts';
+import { installPlugin } from '../../../shared/test-support/plugins';
 
 afterEach(() => vi.useRealTimers());
 
-it("seals terminal views after delivering the final committed snapshot", async () => {
-  const items = extensionPoint<number>("terminal-observation/items");
+it('seals terminal views after delivering the final committed snapshot', async () => {
+  const items = extensionPoint<number>('terminal-observation/items');
   let starts = 0;
   const host = createHost();
   await installPlugin(host, {
-    name: "original",
+    name: 'original',
     setup({ contributions }) {
-      if (++starts > 1) throw new Error("Restoration failed");
-      contributions.add(items, "item", 1);
+      if (++starts > 1) throw new Error('Restoration failed');
+      contributions.add(items, 'item', 1);
     },
   });
   const diagnostics = host.diagnostics;
@@ -28,51 +28,51 @@ it("seals terminal views after delivering the final committed snapshot", async (
     values.push(contributions.get());
   });
   await host.start();
-  const original = host.installation("original")!;
+  const original = host.installation('original')!;
   const change = host.change();
   change.replace(original, {
     plugin: definePlugin({
-      name: "replacement",
+      name: 'replacement',
       setup() {
-        throw new Error("Replacement failed");
+        throw new Error('Replacement failed');
       },
     }),
   });
   await expect(host.apply(await host.plan(change))).rejects.toMatchObject({
-    code: "HOST_QUARANTINED",
+    code: 'HOST_QUARANTINED',
   });
 
   const final = diagnostics.get();
-  expect(final).toMatchObject({ status: "quarantined", unresolved: [] });
+  expect(final).toMatchObject({ status: 'quarantined', unresolved: [] });
   expect(snapshots.at(-1)).toBe(final);
   expect(final.error).toBeDefined();
   expect(values.at(-1)).toEqual([]);
   expect(contributions.get()).toBe(values.at(-1));
-  expect(() => diagnostics.subscribe(() => {})).toThrow("disposed");
-  expect(() => contributions.subscribe(() => {})).toThrow("sealed");
+  expect(() => diagnostics.subscribe(() => {})).toThrow('disposed');
+  expect(() => contributions.subscribe(() => {})).toThrow('sealed');
   await expect(
-    contributions.use({ installation: "original", key: "item" }, () => {}),
+    contributions.use({ installation: 'original', key: 'item' }, () => {}),
   ).rejects.toMatchObject({
-    code: "LIFETIME_DISPOSED",
+    code: 'LIFETIME_DISPOSED',
   });
-  expect(host.installation("original")).toBe(original);
-  expect(original.status).toBe("quarantined");
+  expect(host.installation('original')).toBe(original);
+  expect(original.status).toBe('quarantined');
   expect(final.bindings).toEqual([]);
 
-  for (const point of [items, extensionPoint<number>("terminal-observation/later")]) {
+  for (const point of [items, extensionPoint<number>('terminal-observation/later')]) {
     expect(() => host.contributions(point)).toThrow(
-      expect.objectContaining({ code: "HOST_QUARANTINED" }),
+      expect.objectContaining({ code: 'HOST_QUARANTINED' }),
     );
   }
 });
 
-it("keeps stopped Host views active across restart", async () => {
-  const items = extensionPoint<number>("terminal-observation/restart");
+it('keeps stopped Host views active across restart', async () => {
+  const items = extensionPoint<number>('terminal-observation/restart');
   await using host = createHost();
   await installPlugin(host, {
-    name: "owner",
+    name: 'owner',
     setup({ contributions }) {
-      contributions.add(items, "item", 1);
+      contributions.add(items, 'item', 1);
     },
   });
   const diagnostics = host.diagnostics;
@@ -83,18 +83,18 @@ it("keeps stopped Host views active across restart", async () => {
   using _diagnosticSubscription = diagnostics.subscribe(() => {});
   using _contributionSubscription = contributions.subscribe(() => {});
   await host.start();
-  expect(diagnostics.get().status).toBe("running");
-  expect(contributions.get()).toEqual([{ installation: "owner", key: "item" }]);
+  expect(diagnostics.get().status).toBe('running');
+  expect(contributions.get()).toEqual([{ installation: 'owner', key: 'item' }]);
   expect(contributions.get()[0]).not.toBe(first);
   await expect(
-    contributions.use({ installation: "owner", key: "item" }, (value) => value),
+    contributions.use({ installation: 'owner', key: 'item' }, (value) => value),
   ).resolves.toEqual(1);
 });
 
-it("delivers late shutdown progress before sealing observation without a new revision", async () => {
+it('delivers late shutdown progress before sealing observation without a new revision', async () => {
   vi.useFakeTimers();
   const shutdownTimeoutMilliseconds = 10;
-  const items = extensionPoint<number>("terminal-observation/during-release");
+  const items = extensionPoint<number>('terminal-observation/during-release');
   const release = Promise.withResolvers<void>();
   const report = vi.fn<(error: unknown) => void>();
   const host = createHost({
@@ -102,9 +102,9 @@ it("delivers late shutdown progress before sealing observation without a new rev
     onError: report,
   });
   await installPlugin(host, {
-    name: "owner",
+    name: 'owner',
     setup({ lifetime, contributions }) {
-      contributions.add(items, "item", 1);
+      contributions.add(items, 'item', 1);
       lifetime.defer(() => release.promise);
     },
   });
@@ -116,16 +116,16 @@ it("delivers late shutdown progress before sealing observation without a new rev
   const stopping = host.stop().catch((error: unknown) => error);
   try {
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
-    expect(await stopping).toMatchObject({ code: "HOST_QUARANTINED" });
+    expect(await stopping).toMatchObject({ code: 'HOST_QUARANTINED' });
     const revision = host.stateRevision;
     expect(diagnostics.get().unresolved).toHaveLength(1);
     expect(() => host.contributions(items)).toThrow(
-      expect.objectContaining({ code: "HOST_QUARANTINED" }),
+      expect.objectContaining({ code: 'HOST_QUARANTINED' }),
     );
     expect(view.get()).toEqual([]);
     expect(view.retain(entry!)).toBeUndefined();
     await expect(view.use(entry!, invoke)).rejects.toMatchObject({
-      code: "CONTRIBUTION_UNAVAILABLE",
+      code: 'CONTRIBUTION_UNAVAILABLE',
     });
     const snapshots: HostSnapshot[] = [];
     using _subscription = diagnostics.subscribe(() => {
@@ -135,16 +135,16 @@ it("delivers late shutdown progress before sealing observation without a new rev
     await vi.runAllTimersAsync();
     expect(snapshots.at(-1)).toBe(diagnostics.get());
     expect(diagnostics.get()).toMatchObject({
-      status: "quarantined",
+      status: 'quarantined',
       stateRevision: revision,
       unresolved: [],
     });
-    expect(() => diagnostics.subscribe(() => {})).toThrow("disposed");
+    expect(() => diagnostics.subscribe(() => {})).toThrow('disposed');
     expect(view.get()).toEqual([]);
     expect(() => view.retain(entry!)).toThrow(
-      expect.objectContaining({ code: "LIFETIME_DISPOSED" }),
+      expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
     );
-    await expect(view.use(entry!, invoke)).rejects.toMatchObject({ code: "LIFETIME_DISPOSED" });
+    await expect(view.use(entry!, invoke)).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
     expect(invoke).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
   } finally {

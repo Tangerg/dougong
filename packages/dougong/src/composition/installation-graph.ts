@@ -1,12 +1,12 @@
-import { walkDependencies } from "../primitives/walk-dependencies.js";
-import { DougongError } from "../errors/dougong-error.js";
-import type { Group } from "./declarations.js";
-import type { CapturedPlugin, PluginContractDescriptor } from "./plugin.js";
+import { walkDependencies } from '../primitives/walk-dependencies.js';
+import { DougongError } from '../errors/dougong-error.js';
+import type { Group } from './declarations.js';
+import type { CapturedPlugin, PluginContractDescriptor } from './plugin.js';
 import type {
   InstallationRecord,
   PluginSource,
   ResolvedInstallationDeclaration,
-} from "./installation.js";
+} from './installation.js';
 
 export interface InstallationSet {
   readonly graph: InstallationGraph;
@@ -21,10 +21,10 @@ function sameBindings(before: CapturedPlugin, after: CapturedPlugin) {
   const previous = before.contracts.provides;
   const next = after.contracts.provides;
   return (
-    previous.length === next.length &&
-    before.serviceRequirements.length === after.serviceRequirements.length &&
-    previous.every(({ id }, index) => id === next[index]!.id) &&
-    before.serviceRequirements.every(({ id, optional }, index) => {
+    previous.length === next.length
+    && before.serviceRequirements.length === after.serviceRequirements.length
+    && previous.every(({ id }, index) => id === next[index]!.id)
+    && before.serviceRequirements.every(({ id, optional }, index) => {
       const requirement = after.serviceRequirements[index]!;
       return id === requirement.id && optional === requirement.optional;
     })
@@ -49,14 +49,14 @@ interface InstallationNode {
 
 interface Consumer {
   readonly node: InstallationNode;
-  readonly requirements: CapturedPlugin["serviceRequirements"];
+  readonly requirements: CapturedPlugin['serviceRequirements'];
 }
 
 type Nodes = ReadonlyMap<InstallationRecord, InstallationNode>;
 
 export type InstallationValues<Value> = Pick<
   InstallationTable<Value>,
-  "get" | "copyFor" | "forEach"
+  'get' | 'copyFor' | 'forEach'
 >;
 
 // Declarations and Instances share their graph's index. A draft owns its rows, so
@@ -221,11 +221,11 @@ function registerServices(
     if (previous) {
       const installation = node.record;
       throw new DougongError(
-        "SERVICE_CONFLICT",
+        'SERVICE_CONFLICT',
         `Service '${id}' is provided by both '${previous.id}' and '${installation.id}'`,
         {
           details: {
-            outcome: "rejected",
+            outcome: 'rejected',
             contract: id,
             affectedInstallations: [previous.id, installation.id],
           },
@@ -258,9 +258,9 @@ function bindRequirements(
         provider.dependents.add(node);
       } else if (!optional) {
         throw new DougongError(
-          "SERVICE_MISSING",
+          'SERVICE_MISSING',
           `Installation '${installation}' requires missing Service '${contract}'`,
-          { details: { outcome: "rejected", installation, contract } },
+          { details: { outcome: 'rejected', installation, contract } },
         );
       }
       // Most declarations keep their order. Index a consumer only when its Services move.
@@ -309,10 +309,10 @@ function assignDepths(providers: Iterable<InstallationNode>) {
     cycle(pathNodes) {
       const path = pathNodes.map(({ record }) => record.id);
       throw new DougongError(
-        "SERVICE_CYCLE",
-        `Installation dependency cycle: ${path.join(" -> ")}`,
+        'SERVICE_CYCLE',
+        `Installation dependency cycle: ${path.join(' -> ')}`,
         {
-          details: { outcome: "rejected", dependencyPath: path },
+          details: { outcome: 'rejected', dependencyPath: path },
         },
       );
     },

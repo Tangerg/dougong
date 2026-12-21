@@ -1,5 +1,5 @@
-import { Engine } from "./engine.js";
-import type { Host, HostOptions } from "./host-api.js";
+import { Engine } from './engine.js';
+import type { Host, HostOptions } from './host-api.js';
 
 export function createHost(options: HostOptions = {}): Host {
   const engine = new Engine(options);

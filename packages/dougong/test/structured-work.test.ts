@@ -1,48 +1,48 @@
-import { setImmediate } from "node:timers/promises";
-import { afterMilliseconds } from "../../../shared/test-support/deadline";
-import type { CancellationSignal, ScheduleDeadline } from "../src/index";
-import { describe, expect, it, vi } from "vitest";
-import { event, extensionPoint } from "../src/contracts/contracts";
-import { Lifetime } from "../src/lifetime/lifetime";
-import { EventHub } from "../src/events/event-hub";
-import { ContributionRegistry } from "../src/contributions/contribution-registry";
+import { setImmediate } from 'node:timers/promises';
+import { afterMilliseconds } from '../../../shared/test-support/deadline';
+import type { CancellationSignal, ScheduleDeadline } from '../src/index';
+import { describe, expect, it, vi } from 'vitest';
+import { event, extensionPoint } from '../src/contracts/contracts';
+import { Lifetime } from '../src/lifetime/lifetime';
+import { EventHub } from '../src/events/event-hub';
+import { ContributionRegistry } from '../src/contributions/contribution-registry';
 
 function lifetime(
   options: { shutdownDeadline?: ScheduleDeadline; report?: (error: unknown) => void } = {},
 ) {
   return new Lifetime({
-    label: "test",
+    label: 'test',
     report: options.report ?? (() => undefined),
     shutdownDeadline: options.shutdownDeadline,
   });
 }
 
-describe("structured work boundaries", () => {
-  it("accepts symbol-only resources and releases them once in reverse order", async () => {
+describe('structured work boundaries', () => {
+  it('accepts symbol-only resources and releases them once in reverse order', async () => {
     const owner = lifetime();
     const trace: string[] = [];
     const context = owner.createContext();
     context.use({
       [Symbol.dispose]() {
-        trace.push("first");
+        trace.push('first');
       },
     });
     context.use({
       async [Symbol.asyncDispose]() {
         await Promise.resolve();
-        trace.push("second");
+        trace.push('second');
       },
     });
     context.defer(() => {
-      trace.push("third");
+      trace.push('third');
     });
     await owner.stop();
     await owner.stop();
-    expect(trace).toEqual(["third", "second", "first"]);
-    expect(owner.snapshot()).toMatchObject({ phase: "disposed", cleanups: 0, unresolved: [] });
+    expect(trace).toEqual(['third', 'second', 'first']);
+    expect(owner.snapshot()).toMatchObject({ phase: 'disposed', cleanups: 0, unresolved: [] });
   });
 
-  it("treats a null asynchronous method as absent under the standard disposal protocol", async () => {
+  it('treats a null asynchronous method as absent under the standard disposal protocol', async () => {
     const owner = lifetime();
     const release = vi.fn<() => void>();
     owner.use({ [Symbol.asyncDispose]: null, [Symbol.dispose]: release });
@@ -50,7 +50,7 @@ describe("structured work boundaries", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
-  it("reports an in-flight foreground generation as busy without changing it", async () => {
+  it('reports an in-flight foreground generation as busy without changing it', async () => {
     const owner = lifetime();
     const pending = Promise.withResolvers<void>();
     let released = false;
@@ -59,7 +59,7 @@ describe("structured work boundaries", () => {
     });
     const call = owner.borrow(() => pending.promise);
     expect(owner.busy).toBe(true);
-    expect(owner.phase).toBe("active");
+    expect(owner.phase).toBe('active');
     expect(released).toBe(false);
     pending.resolve();
     await call;
@@ -67,10 +67,10 @@ describe("structured work boundaries", () => {
     expect(released).toBe(true);
   });
 
-  it("blocks a whole ownership tree without aborting or releasing borrowed resources", async () => {
+  it('blocks a whole ownership tree without aborting or releasing borrowed resources', async () => {
     const changed = vi.fn<() => void>();
-    const owner = new Lifetime({ label: "blocked", report: () => undefined, changed });
-    const child = owner.resolveOwner(owner.child("child"));
+    const owner = new Lifetime({ label: 'blocked', report: () => undefined, changed });
+    const child = owner.resolveOwner(owner.child('child'));
     const pending = Promise.withResolvers<void>();
     const release = vi.fn<() => void>();
     const abort = vi.fn<() => void>();
@@ -80,13 +80,13 @@ describe("structured work boundaries", () => {
     changed.mockClear();
     owner.block();
     expect(owner.snapshot()).toMatchObject({
-      phase: "sealed",
-      children: [{ phase: "sealed", foreground: 1 }],
+      phase: 'sealed',
+      children: [{ phase: 'sealed', foreground: 1 }],
     });
     expect(changed).not.toHaveBeenCalled();
     expect(abort).not.toHaveBeenCalled();
     expect(release).not.toHaveBeenCalled();
-    await expect(child.borrow(() => undefined)).rejects.toThrow("closed");
+    await expect(child.borrow(() => undefined)).rejects.toThrow('closed');
     expect(owner.busy).toBe(true);
     pending.resolve();
     await foreground;
@@ -94,16 +94,16 @@ describe("structured work boundaries", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
-  it("joins all borrows and leases once even when a holder releases twice", async () => {
+  it('joins all borrows and leases once even when a holder releases twice', async () => {
     const owner = lifetime();
     const released = vi.fn<() => void>();
     owner.defer(released);
     const pending = Promise.withResolvers<void>();
     const borrow = owner.borrow(() => pending.promise);
-    const first = owner.tryLease({ entry: "first", value: 1 })!;
-    const last = owner.tryLease({ entry: "last", value: 2 })!;
+    const first = owner.tryLease({ entry: 'first', value: 1 })!;
+    const last = owner.tryLease({ entry: 'last', value: 2 })!;
     const stopping = owner.stop();
-    expect(owner.tryLease({ entry: "late", value: 3 })).toBeUndefined();
+    expect(owner.tryLease({ entry: 'late', value: 3 })).toBeUndefined();
     expect(owner.snapshot().foreground).toBe(3);
     first[Symbol.dispose]();
     first[Symbol.dispose]();
@@ -117,24 +117,24 @@ describe("structured work boundaries", () => {
     expect(released).toHaveBeenCalledOnce();
   });
 
-  it("returns the original operation and joins it before releasing later resources", async () => {
+  it('returns the original operation and joins it before releasing later resources', async () => {
     const report = vi.fn<(error: unknown) => void>();
-    const child = lifetime({ report }).child("io");
+    const child = lifetime({ report }).child('io');
     const pending = Promise.withResolvers<void>();
-    const original = Object.assign(pending.promise, { retry: () => "same-command" });
+    const original = Object.assign(pending.promise, { retry: () => 'same-command' });
     const returned = child.track((signal) => {
       expect(signal).toBe(child.signal);
       return original;
     });
     expect(returned).toBe(original);
-    expect(returned.retry()).toBe("same-command");
+    expect(returned.retry()).toBe('same-command');
     const release = vi.fn<() => void>();
     child.defer(release);
     const closing = child[Symbol.asyncDispose]();
     expect(child.signal.aborted).toBe(true);
     await Promise.resolve();
     expect(release).not.toHaveBeenCalled();
-    const failure = new Error("operation failed");
+    const failure = new Error('operation failed');
     pending.reject(failure);
     await expect(returned).rejects.toBe(failure);
     await closing;
@@ -142,21 +142,21 @@ describe("structured work boundaries", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it.each(["track", "borrow"] as const)(
-    "waits for the original Promise state during %s",
+  it.each(['track', 'borrow'] as const)(
+    'waits for the original Promise state during %s',
     async (operation) => {
       const scope = lifetime();
       const pending = Promise.withResolvers<void>();
       const intercepted = vi.fn<() => void>();
       // oxlint-disable-next-line unicorn/no-thenable -- An SDK can decorate its native Promise receipt.
-      Object.defineProperty(pending.promise, "then", {
+      Object.defineProperty(pending.promise, 'then', {
         value(finish: () => void) {
           intercepted();
           finish();
         },
       });
       const start = () => pending.promise;
-      const result = operation === "track" ? scope.track(start) : scope.borrow(start);
+      const result = operation === 'track' ? scope.track(start) : scope.borrow(start);
       const release = vi.fn<() => void>();
       scope.defer(release);
       const closing = scope.stop();
@@ -170,7 +170,7 @@ describe("structured work boundaries", () => {
     },
   );
 
-  it("releases failed admission and accepts a structural receipt through Promise.resolve", async () => {
+  it('releases failed admission and accepts a structural receipt through Promise.resolve', async () => {
     const scope = lifetime();
     const pending = Promise.withResolvers<number>();
     // oxlint-disable-next-line unicorn/no-thenable -- Exercise admission of a structural SDK receipt.
@@ -183,52 +183,52 @@ describe("structured work boundaries", () => {
     await scope.stop();
   });
 
-  it("rejects forged and unrelated lifetime ownership", async () => {
+  it('rejects forged and unrelated lifetime ownership', async () => {
     const owner = lifetime();
     const other = lifetime();
     const hub = new EventHub();
     const events = hub.scope(owner);
-    const notice = event<void>("foreign");
+    const notice = event<void>('foreign');
     expect(() => events.on(notice, () => undefined, other.createContext())).toThrow(
-      "current scope tree",
+      'current scope tree',
     );
-    expect(() => events.on(notice, () => undefined, {} as never)).toThrow("current scope tree");
-    const point = extensionPoint<number>("scoped");
-    const contributions = new ContributionRegistry(() => undefined).scope(owner, "plugin");
-    const nested = owner.child("parent").child("leaf");
-    const foreign = other.child("parent").child("leaf");
-    expect(() => contributions.add(point, "foreign", 1, foreign)).toThrow("current scope tree");
-    contributions.add(point, "nested", 1, nested);
+    expect(() => events.on(notice, () => undefined, {} as never)).toThrow('current scope tree');
+    const point = extensionPoint<number>('scoped');
+    const contributions = new ContributionRegistry(() => undefined).scope(owner, 'plugin');
+    const nested = owner.child('parent').child('leaf');
+    const foreign = other.child('parent').child('leaf');
+    expect(() => contributions.add(point, 'foreign', 1, foreign)).toThrow('current scope tree');
+    contributions.add(point, 'nested', 1, nested);
     events.on(notice, () => undefined, owner.createContext());
     await nested[Symbol.asyncDispose]();
-    expect(() => events.on(notice, () => undefined, nested)).toThrow("current scope tree");
-    expect(() => contributions.add(point, "retired", 2, nested)).toThrow("current scope tree");
+    expect(() => events.on(notice, () => undefined, nested)).toThrow('current scope tree');
+    expect(() => contributions.add(point, 'retired', 2, nested)).toThrow('current scope tree');
     await owner.stop();
     await other.stop();
   });
 
-  it("borrows a contribution owner for executable values", async () => {
+  it('borrows a contribution owner for executable values', async () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
-    const point = extensionPoint<{ run(): Promise<void> }>("commands");
+    const point = extensionPoint<{ run(): Promise<void> }>('commands');
     const pending = Promise.withResolvers<void>();
-    const contributions = registry.scope(owner, "plugin");
-    contributions.add(point, "run", { run: () => pending.promise });
+    const contributions = registry.scope(owner, 'plugin');
+    contributions.add(point, 'run', { run: () => pending.promise });
     const view = registry.view<{ run(): Promise<void> }>(point.id);
     owner.publish();
-    const invocation = view.use({ installation: "plugin", key: "run" }, (command) => command.run());
+    const invocation = view.use({ installation: 'plugin', key: 'run' }, (command) => command.run());
     expect(owner.busy).toBe(true);
     pending.resolve();
     await invocation;
     await owner.stop();
     await expect(
-      view.use({ installation: "plugin", key: "run" }, (command) => command.run()),
-    ).rejects.toThrow("not available");
+      view.use({ installation: 'plugin', key: 'run' }, (command) => command.run()),
+    ).rejects.toThrow('not available');
   });
 
-  it("retains failed release obligations and never blindly retries them", async () => {
+  it('retains failed release obligations and never blindly retries them', async () => {
     const owner = lifetime();
-    const failure = new Error("resource still live");
+    const failure = new Error('resource still live');
     const release = vi.fn<() => void>(() => {
       throw failure;
     });
@@ -239,39 +239,39 @@ describe("structured work boundaries", () => {
     await expect(owner.stop()).rejects.toBeInstanceOf(AggregateError);
     expect(release).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
-      phase: "quarantined",
+      phase: 'quarantined',
       cleanups: 1,
-      unresolved: [{ kind: "cleanup", error: { message: "resource still live" } }],
+      unresolved: [{ kind: 'cleanup', error: { message: 'resource still live' } }],
     });
-    expect(() => context.defer(() => undefined)).toThrow("closed");
+    expect(() => context.defer(() => undefined)).toThrow('closed');
   });
 
-  it("interrupts blocking IO before joining tasks and finally releases resources", async () => {
+  it('interrupts blocking IO before joining tasks and finally releases resources', async () => {
     const owner = lifetime();
     const blockedOperation = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
     const trace: string[] = [];
     owner.signal.onAbort(() => {
-      trace.push("abort");
+      trace.push('abort');
     });
     owner.interrupt(() => {
-      trace.push("interrupt");
+      trace.push('interrupt');
       blockedOperation.resolve();
     });
     owner.defer(() => {
-      trace.push("release");
+      trace.push('release');
     });
     owner.spawn(async () => {
       started.resolve();
       await blockedOperation.promise;
-      trace.push("joined");
+      trace.push('joined');
     });
     await started.promise;
     await owner.stop();
-    expect(trace).toEqual(["abort", "interrupt", "joined", "release"]);
+    expect(trace).toEqual(['abort', 'interrupt', 'joined', 'release']);
   });
 
-  it("starts every interruption before waiting for any of them to release blocked work", async () => {
+  it('starts every interruption before waiting for any of them to release blocked work', async () => {
     const owner = lifetime();
     const blockedOperation = Promise.withResolvers<void>();
     const finalCleanup = vi.fn<() => void>();
@@ -285,10 +285,10 @@ describe("structured work boundaries", () => {
     expect(finalCleanup).toHaveBeenCalledOnce();
   });
 
-  it("retains failed interruptions independently after every interruption was attempted", async () => {
+  it('retains failed interruptions independently after every interruption was attempted', async () => {
     const owner = lifetime();
-    const first = new Error("socket interrupt failed");
-    const second = new Error("reader interrupt failed");
+    const first = new Error('socket interrupt failed');
+    const second = new Error('reader interrupt failed');
     const interrupted = vi.fn<() => void>();
     owner.interrupt(() => {
       throw first;
@@ -300,19 +300,19 @@ describe("structured work boundaries", () => {
     await expect(owner.stop()).rejects.toMatchObject({ errors: [second, first] });
     expect(interrupted).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
-      phase: "quarantined",
+      phase: 'quarantined',
       interrupts: 2,
       unresolved: [
-        { kind: "interrupt", error: { message: first.message } },
-        { kind: "interrupt", error: { message: second.message } },
+        { kind: 'interrupt', error: { message: first.message } },
+        { kind: 'interrupt', error: { message: second.message } },
       ],
     });
   });
 
-  it("cancels owned tasks and children even when plugin listeners return false", async () => {
+  it('cancels owned tasks and children even when plugin listeners return false', async () => {
     const owner = lifetime();
     owner.signal.onAbort(() => false);
-    const child = owner.child("operation");
+    const child = owner.child('operation');
     child.signal.onAbort(() => false);
     const entered = Promise.withResolvers<CancellationSignal>();
     const gate = Promise.withResolvers<void>();
@@ -331,19 +331,19 @@ describe("structured work boundaries", () => {
     }
   });
 
-  it("publishes, inspects, borrows from and drains deep ownership without using the JS call stack", async () => {
+  it('publishes, inspects, borrows from and drains deep ownership without using the JS call stack', async () => {
     const owner = lifetime();
     let deepest = owner.createContext();
     const depth = 6000;
-    for (let level = 0; level < depth; level++) deepest = deepest.child("nested");
+    for (let level = 0; level < depth; level++) deepest = deepest.child('nested');
     const leaf = owner.resolveOwner(deepest);
     const trace: string[] = [];
-    owner.defer(() => trace.push("root"));
-    deepest.defer(() => trace.push("leaf"));
+    owner.defer(() => trace.push('root'));
+    deepest.defer(() => trace.push('leaf'));
     leaf.stage(() => ({
       handle: Object.freeze({}),
-      publish: () => trace.push("publish"),
-      [Symbol.dispose]: () => trace.push("withdraw"),
+      publish: () => trace.push('publish'),
+      [Symbol.dispose]: () => trace.push('withdraw'),
     }));
     owner.publish();
     let snapshot = owner.snapshot();
@@ -359,11 +359,11 @@ describe("structured work boundaries", () => {
     gate.resolve();
     await borrowed;
     await owner.stop();
-    expect(trace).toEqual(["publish", "withdraw", "leaf", "root"]);
+    expect(trace).toEqual(['publish', 'withdraw', 'leaf', 'root']);
     expect(owner.snapshot().children).toEqual([]);
   });
 
-  it("owns setup work until it settles without background error reporting", async () => {
+  it('owns setup work until it settles without background error reporting', async () => {
     const report = vi.fn<(error: unknown) => void>();
     const owner = lifetime({ report });
     const pending = Promise.withResolvers<void>();
@@ -383,83 +383,83 @@ describe("structured work boundaries", () => {
     expect(stopped).toBe(false);
     expect(owner.snapshot().tasks).toBe(1);
     pending.resolve();
-    expect(await rejected).toMatchObject({ name: "AbortError" });
+    expect(await rejected).toMatchObject({ name: 'AbortError' });
     await stopping;
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("keeps parent resources until a timed out child actually finishes", async () => {
+  it('keeps parent resources until a timed out child actually finishes', async () => {
     const owner = lifetime({ shutdownDeadline: afterMilliseconds(10) });
-    const child = owner.child("pending-child");
+    const child = owner.child('pending-child');
     const pending = Promise.withResolvers<void>();
     let released = false;
     owner.defer(() => {
       released = true;
     });
     const task = child.spawn(() => pending.promise);
-    await expect(child[Symbol.asyncDispose]()).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
-    await expect(owner.stop()).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
+    await expect(child[Symbol.asyncDispose]()).rejects.toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
+    await expect(owner.stop()).rejects.toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
     expect(released).toBe(false);
     pending.resolve();
     await task.result;
     await expect(owner.settled).resolves.toBeUndefined();
     expect(released).toBe(true);
-    expect(owner.phase).toBe("disposed");
+    expect(owner.phase).toBe('disposed');
   });
 
-  it("retains parent resources after a child release fails", async () => {
+  it('retains parent resources after a child release fails', async () => {
     const owner = lifetime();
     const parentRelease = vi.fn<() => void>();
     const childRelease = vi.fn<() => void>(() => {
-      throw new Error("child still owns its resource");
+      throw new Error('child still owns its resource');
     });
     owner.defer(parentRelease);
-    owner.child("child").defer(childRelease);
-    await expect(owner.stop()).rejects.toThrow("unresolved cleanup obligations");
+    owner.child('child').defer(childRelease);
+    await expect(owner.stop()).rejects.toThrow('unresolved cleanup obligations');
     expect(parentRelease).not.toHaveBeenCalled();
     expect(childRelease).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
-      phase: "quarantined",
+      phase: 'quarantined',
       cleanups: 1,
-      children: [{ phase: "quarantined", cleanups: 1, unresolved: [{ kind: "cleanup" }] }],
+      children: [{ phase: 'quarantined', cleanups: 1, unresolved: [{ kind: 'cleanup' }] }],
     });
-    await expect(owner.stop()).rejects.toThrow("unresolved cleanup obligations");
+    await expect(owner.stop()).rejects.toThrow('unresolved cleanup obligations');
     expect(parentRelease).not.toHaveBeenCalled();
     expect(childRelease).toHaveBeenCalledOnce();
   });
 
-  it("quarantines a timed out shutdown while retaining pending work", async () => {
+  it('quarantines a timed out shutdown while retaining pending work', async () => {
     const owner = lifetime({ shutdownDeadline: afterMilliseconds(10) });
     const pending = Promise.withResolvers<void>();
     const task = owner.spawn(() => pending.promise);
     const stopping = owner.stop();
-    await expect(stopping).rejects.toMatchObject({ code: "SHUTDOWN_TIMEOUT" });
+    await expect(stopping).rejects.toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
     expect(owner.snapshot()).toMatchObject({
-      phase: "quarantined",
+      phase: 'quarantined',
       tasks: 1,
-      unresolved: [{ kind: "shutdown" }],
+      unresolved: [{ kind: 'shutdown' }],
     });
-    expect(owner.snapshot().unresolved[0]).not.toHaveProperty("id");
+    expect(owner.snapshot().unresolved[0]).not.toHaveProperty('id');
     pending.resolve();
     await task.result;
     await expect(owner.settled).resolves.toBeUndefined();
-    expect(owner.snapshot()).toMatchObject({ phase: "disposed", tasks: 0, unresolved: [] });
+    expect(owner.snapshot()).toMatchObject({ phase: 'disposed', tasks: 0, unresolved: [] });
   });
 });
 
-it.each(["use", "acquire"] as const)(
-  "preserves structural ownership when %s receives an existing child Lifetime",
+it.each(['use', 'acquire'] as const)(
+  'preserves structural ownership when %s receives an existing child Lifetime',
   async (operation) => {
     const root = lifetime();
-    const parent = root.child("parent");
-    const child = parent.child("child");
+    const parent = root.child('parent');
+    const child = parent.child('child');
     const release = vi.fn<() => void>();
     child.defer(release);
     for (const resource of [child, parent]) {
       await expect(async () => {
-        if (operation === "use") child.use(resource);
+        if (operation === 'use') child.use(resource);
         else await child.acquire(() => resource);
-      }).rejects.toThrow("Owned control handles cannot be adopted as resources");
+      }).rejects.toThrow('Owned control handles cannot be adopted as resources');
     }
     expect(root.snapshot().children[0]?.children[0]).toMatchObject({
       cleanups: 1,

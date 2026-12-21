@@ -1,8 +1,8 @@
-import { assertSynchronous, type SynchronousResult } from "./async-result.js";
-import { Iteration, synchronousValues } from "./synchronous-iteration.js";
+import { assertSynchronous, type SynchronousResult } from './async-result.js';
+import { Iteration, synchronousValues } from './synchronous-iteration.js';
 
-const synchronousIterators = "Dependencies must be synchronous iterables";
-const synchronousVisitors = "Dependency visitors must be synchronous";
+const synchronousIterators = 'Dependencies must be synchronous iterables';
+const synchronousVisitors = 'Dependency visitors must be synchronous';
 
 // Each node is entered and left once. A back edge reports only the cycle on the current path.
 export function walkDependencies<T>(

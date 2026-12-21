@@ -1,10 +1,10 @@
-import { Cancellation, type CancellationSignal } from "../primitives/cancellation.js";
-import { DougongError } from "../errors/dougong-error.js";
-import { freezeAbortReason } from "../primitives/abort-reason.js";
-import type { BindingReport, InstallationSet, InstallationLayers } from "./installation-graph.js";
-import { PendingInstallations, type InstallationRecord } from "./installation.js";
-import type { Group, InstallationOrigin } from "./declarations.js";
-import type { PluginContractDescriptor } from "./plugin.js";
+import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
+import { DougongError } from '../errors/dougong-error.js';
+import { freezeAbortReason } from '../primitives/abort-reason.js';
+import type { BindingReport, InstallationSet, InstallationLayers } from './installation-graph.js';
+import { PendingInstallations, type InstallationRecord } from './installation.js';
+import type { Group, InstallationOrigin } from './declarations.js';
+import type { PluginContractDescriptor } from './plugin.js';
 
 type ServiceProviderChange = { readonly contract: string } & (
   | { readonly provider: string; readonly previousProvider?: string }
@@ -12,8 +12,8 @@ type ServiceProviderChange = { readonly contract: string } & (
 );
 
 export type InstallationImpact = { readonly installation: string } & (
-  | { readonly kind: "installed" | "updated" | "removed" }
-  | { readonly kind: "providerChanged"; readonly services: ReadonlyArray<ServiceProviderChange> }
+  | { readonly kind: 'installed' | 'updated' | 'removed' }
+  | { readonly kind: 'providerChanged'; readonly services: ReadonlyArray<ServiceProviderChange> }
 );
 export interface DeclarationSnapshot {
   readonly plugin: PluginContractDescriptor;
@@ -21,25 +21,25 @@ export interface DeclarationSnapshot {
 }
 export type PlanOperation =
   | {
-      readonly kind: "install";
+      readonly kind: 'install';
       readonly id: string;
       readonly before: undefined;
       readonly after: DeclarationSnapshot;
     }
   | {
-      readonly kind: "replace" | "configure";
+      readonly kind: 'replace' | 'configure';
       readonly id: string;
       readonly before: DeclarationSnapshot;
       readonly after: DeclarationSnapshot;
     }
   | {
-      readonly kind: "remove";
+      readonly kind: 'remove';
       readonly id: string;
       readonly before: DeclarationSnapshot;
       readonly after: undefined;
     }
   | {
-      readonly kind: "group" | "removeGroup";
+      readonly kind: 'group' | 'removeGroup';
       readonly id: string;
       readonly parentId: string | undefined;
     };
@@ -53,7 +53,7 @@ export interface PlanReport {
   readonly impact: ReadonlyArray<InstallationImpact>;
   readonly stopOrder: ReadonlyArray<string>;
   readonly candidates: {
-    readonly action: "declare" | "prepare";
+    readonly action: 'declare' | 'prepare';
     readonly installations: ReadonlyArray<{
       readonly id: string;
       readonly origin: InstallationOrigin | undefined;
@@ -66,7 +66,7 @@ export declare abstract class Plan {
   readonly revisionSignal: CancellationSignal;
 }
 export interface PreparedTransition extends InstallationSet {
-  readonly intent: "change" | "start" | "stop";
+  readonly intent: 'change' | 'start' | 'stop';
   readonly groups: ReadonlyMap<string, Group>;
   readonly affected: ReadonlySet<InstallationRecord>;
   readonly previousLayers: InstallationLayers;
@@ -79,8 +79,8 @@ export interface CompiledChange {
 }
 
 export function stalePlan(expectedRevision: number, stateRevision: number) {
-  return new DougongError("PLAN_STALE", "Host state changed during or after planning", {
-    details: { outcome: "rejected", expectedRevision, stateRevision },
+  return new DougongError('PLAN_STALE', 'Host state changed during or after planning', {
+    details: { outcome: 'rejected', expectedRevision, stateRevision },
   });
 }
 
@@ -107,7 +107,7 @@ class PlanRevision {
 
 // Issuance survives revision retirement so stale and foreign Plans remain distinguishable.
 export class PlanAuthority {
-  readonly #issued = new WeakMap<Plan, "issued" | "consumed">();
+  readonly #issued = new WeakMap<Plan, 'issued' | 'consumed'>();
   #current: PlanRevision | undefined;
   readonly #unpublished = new Set<() => void>();
 
@@ -121,7 +121,7 @@ export class PlanAuthority {
       report,
       revisionSignal: revision.signal,
     } satisfies Readonly<Plan>) as Plan;
-    this.#issued.set(plan, "issued");
+    this.#issued.set(plan, 'issued');
     prepared.set(plan, transition);
     return plan;
   }
@@ -129,9 +129,9 @@ export class PlanAuthority {
   read(plan: Plan, revision: number): PreparedTransition | null {
     const issued = this.#issued.get(plan);
     if (issued === undefined)
-      throw new DougongError("PLAN_FOREIGN", "Plan was not issued by this Host");
-    if (issued === "consumed")
-      throw new DougongError("PLAN_CONSUMED", "Plan has already been consumed");
+      throw new DougongError('PLAN_FOREIGN', 'Plan was not issued by this Host');
+    if (issued === 'consumed')
+      throw new DougongError('PLAN_CONSUMED', 'Plan has already been consumed');
     const prepared = this.#current?.prepared.get(plan);
     if (prepared === undefined) {
       this.consume(plan);
@@ -141,7 +141,7 @@ export class PlanAuthority {
   }
 
   consume(plan: Plan) {
-    this.#issued.set(plan, "consumed");
+    this.#issued.set(plan, 'consumed');
     this.#current?.prepared.delete(plan);
   }
 
@@ -172,9 +172,9 @@ export function describeImpact(
       const installation = record.id;
       const before = previous.declarations.get(record);
       const after = candidate.declarations.get(record);
-      if (!after) return Object.freeze({ installation, kind: "removed" });
-      if (!before) return Object.freeze({ installation, kind: "installed" });
-      if (before !== after) return Object.freeze({ installation, kind: "updated" });
+      if (!after) return Object.freeze({ installation, kind: 'removed' });
+      if (!before) return Object.freeze({ installation, kind: 'installed' });
+      if (before !== after) return Object.freeze({ installation, kind: 'updated' });
 
       // An indirect restart keeps its declaration but can cross several changed Service bindings.
       const services: ServiceProviderChange[] = [];
@@ -195,7 +195,7 @@ export function describeImpact(
       }
       return Object.freeze({
         installation,
-        kind: "providerChanged",
+        kind: 'providerChanged',
         services: Object.freeze(services),
       });
     }),

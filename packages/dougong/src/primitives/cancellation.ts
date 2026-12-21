@@ -1,7 +1,7 @@
-import { freezeAbortReason } from "./abort-reason.js";
-import { assertSynchronous } from "./async-result.js";
-import type { CancellationSignal as SignalProtocol } from "./cancellation-signal.js";
-import { reportUnhandledError } from "./unhandled-error.js";
+import { freezeAbortReason } from './abort-reason.js';
+import { assertSynchronous } from './async-result.js';
+import type { CancellationSignal as SignalProtocol } from './cancellation-signal.js';
+import { reportUnhandledError } from './unhandled-error.js';
 
 export interface CancellationSource extends Disposable {
   readonly signal: CancellationSignal;
@@ -31,7 +31,7 @@ class Subscription {
     this.#binding = undefined;
     if (binding) {
       const { listener } = binding;
-      assertSynchronous(listener(reason), "Abort listeners must be synchronous");
+      assertSynchronous(listener(reason), 'Abort listeners must be synchronous');
     }
   }
 }
@@ -76,7 +76,7 @@ export class Cancellation implements Disposable {
   }
 
   subscribe(listener: Listener) {
-    if (typeof listener !== "function") throw new TypeError("Abort listener must be a function");
+    if (typeof listener !== 'function') throw new TypeError('Abort listener must be a function');
     const subscription = new Subscription(listener, this);
     const cancelled = this.#observe(subscription);
     if (cancelled) subscription.deliver(cancelled.reason);
@@ -142,7 +142,7 @@ class CancellationSignal implements SignalProtocol {
 
   constructor(owner: Cancellation) {
     if (!(owner instanceof Cancellation))
-      throw new TypeError("Expected a Dougong cancellation source");
+      throw new TypeError('Expected a Dougong cancellation source');
     this.#owner = owner;
     Object.freeze(this);
   }
@@ -150,8 +150,8 @@ class CancellationSignal implements SignalProtocol {
   // The constructor is reachable through the signal. Keep the reverse lookup private.
   static {
     ownerOf = (signal) => {
-      if (typeof signal !== "object" || signal === null || !(#owner in signal))
-        throw new TypeError("Expected a Dougong cancellation signal");
+      if (typeof signal !== 'object' || signal === null || !(#owner in signal))
+        throw new TypeError('Expected a Dougong cancellation signal');
       return signal.#owner;
     };
   }
@@ -168,7 +168,7 @@ class CancellationSignal implements SignalProtocol {
     if (this.aborted) throw this.reason;
   };
 
-  readonly onAbort: SignalProtocol["onAbort"] = (listener: Listener) =>
+  readonly onAbort: SignalProtocol['onAbort'] = (listener: Listener) =>
     this.#owner.subscribe(listener);
 }
 

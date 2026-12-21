@@ -1,19 +1,19 @@
-import type { CancellationSignal } from "dougong";
-import { walkDependencies } from "dougong/advanced";
-import type { ArtifactOrigin } from "../artifacts/artifact.js";
+import type { CancellationSignal } from 'dougong';
+import { walkDependencies } from 'dougong/advanced';
+import type { ArtifactOrigin } from '../artifacts/artifact.js';
 import {
   manifestDependencies,
   sameDependencyInputs,
   type Manifest,
-} from "../artifacts/manifest.js";
-import type { Registration, RegistrationRecord, Selection } from "./registration.js";
-import { PlatformError, artifactPlanningPhase } from "../errors/platform-error.js";
+} from '../artifacts/manifest.js';
+import type { Registration, RegistrationRecord, Selection } from './registration.js';
+import { PlatformError, artifactPlanningPhase } from '../errors/platform-error.js';
 import {
   registrationDependencyMissingCode,
   registrationDependencyIncompatibleCode,
   registrationDependencyInactiveCode,
   registrationCycleCode,
-} from "../errors/error-codes.js";
+} from '../errors/error-codes.js';
 
 type ActivationBlockerCode =
   | typeof registrationDependencyMissingCode
@@ -38,7 +38,7 @@ export interface ActivationPreview {
     readonly registrationId: string;
     readonly selectionRevision: number;
     readonly origin: ArtifactOrigin;
-    readonly action: "install" | "update" | "reuse";
+    readonly action: 'install' | 'update' | 'reuse';
   }>;
   readonly blockers: ReadonlyArray<ActivationBlocker>;
 }
@@ -119,7 +119,7 @@ export class ActivationPlan<Reference> {
   pendingSelections() {
     const pending: Selection<Reference>[] = [];
     for (const selection of this.selections) {
-      if (selection.action !== "reuse") pending.push(selection);
+      if (selection.action !== 'reuse') pending.push(selection);
     }
     return pending;
   }
@@ -226,7 +226,7 @@ function validateDependencies(
         blockers.push(
           blocker(
             registrationCycleCode,
-            `Registration dependency cycle: ${path.join(" -> ")}`,
+            `Registration dependency cycle: ${path.join(' -> ')}`,
             path,
           ),
         );
@@ -236,7 +236,7 @@ function validateDependencies(
 }
 
 function blocker(
-  code: ActivationBlocker["code"],
+  code: ActivationBlocker['code'],
   message: string,
   dependencyPath: ReadonlyArray<string>,
 ): ActivationBlocker {
@@ -249,12 +249,12 @@ function assertNoBlockers(blockers: ReadonlyArray<ActivationBlocker>) {
     (item) =>
       new PlatformError(item.code, item.message, {
         details: {
-          outcome: "rejected",
+          outcome: 'rejected',
           phase: artifactPlanningPhase,
           dependencyPath: item.dependencyPath,
         },
       }),
   );
   if (errors.length === 1) throw errors[0];
-  throw new AggregateError(errors, "Activation is blocked");
+  throw new AggregateError(errors, 'Activation is blocked');
 }

@@ -1,17 +1,17 @@
-import type { ScheduleDeadline } from "../primitives/deadline.js";
-import type { CancellationSignal } from "../primitives/cancellation.js";
-import { DougongError, isCancellationReason } from "../errors/dougong-error.js";
-import type { HostOptions } from "./host-api.js";
-import type { EventHub } from "../events/event-hub.js";
-import type { ContributionRegistry } from "../contributions/contribution-registry.js";
-import { Lifetime } from "../lifetime/lifetime.js";
-import { type ReleaseFailure } from "../lifetime/release-failure.js";
-import type { InstallationSet, InstallationTable } from "../composition/installation-graph.js";
-import type { InstallationRecord } from "../composition/installation.js";
-import type { InstanceContext, PluginContractDescriptor } from "../composition/plugin.js";
-import { plainRecordEntries } from "../primitives/data-capture.js";
-import type { Awaitable } from "../lifetime/resource.js";
-import { createScopedLogger } from "./scoped-logger.js";
+import type { ScheduleDeadline } from '../primitives/deadline.js';
+import type { CancellationSignal } from '../primitives/cancellation.js';
+import { DougongError, isCancellationReason } from '../errors/dougong-error.js';
+import type { HostOptions } from './host-api.js';
+import type { EventHub } from '../events/event-hub.js';
+import type { ContributionRegistry } from '../contributions/contribution-registry.js';
+import { Lifetime } from '../lifetime/lifetime.js';
+import { type ReleaseFailure } from '../lifetime/release-failure.js';
+import type { InstallationSet, InstallationTable } from '../composition/installation-graph.js';
+import type { InstallationRecord } from '../composition/installation.js';
+import type { InstanceContext, PluginContractDescriptor } from '../composition/plugin.js';
+import { plainRecordEntries } from '../primitives/data-capture.js';
+import type { Awaitable } from '../lifetime/resource.js';
+import { createScopedLogger } from './scoped-logger.js';
 
 export interface PreparationScope extends InstallationSet {
   readonly instances: InstallationTable<Instance>;
@@ -19,7 +19,7 @@ export interface PreparationScope extends InstallationSet {
 
 export interface InstanceEnvironment {
   readonly hostName: string;
-  readonly log: HostOptions["log"];
+  readonly log: HostOptions['log'];
   readonly events: EventHub;
   readonly contributions: ContributionRegistry;
   readonly shutdownDeadline: ScheduleDeadline | undefined;
@@ -97,7 +97,7 @@ export class Instance {
   ) {
     const dependencies: Record<string, unknown> = Object.create(null);
     for (const { alias, id: contract, kind } of requires) {
-      if (kind === "extensionPoint") {
+      if (kind === 'extensionPoint') {
         dependencies[alias] = this.#environment.contributions.view(contract, this.lifetime);
       } else {
         const provider = graph.providerOf(contract);
@@ -113,24 +113,24 @@ export class Instance {
   #provide(
     output: unknown,
     signal: CancellationSignal,
-    provides: PluginContractDescriptor["provides"],
+    provides: PluginContractDescriptor['provides'],
   ) {
     const invalidOutput = (message: string, options?: ErrorOptions) =>
-      new DougongError("PROVIDES_INVALID", message, {
+      new DougongError('PROVIDES_INVALID', message, {
         ...options,
         details: { installation: this.installation.id },
       });
     if (!provides.length) {
       if (output !== undefined)
-        throw invalidOutput("Plugin without provisions must return undefined");
+        throw invalidOutput('Plugin without provisions must return undefined');
       return;
     }
     let unclaimed: Map<string, unknown>;
     try {
-      unclaimed = new Map(plainRecordEntries(output, "Provided Services"));
+      unclaimed = new Map(plainRecordEntries(output, 'Provided Services'));
     } catch (cause) {
       if (isCancellationReason(signal, cause)) throw signal.reason;
-      throw invalidOutput("Plugin returned invalid or unreadable provided Services", { cause });
+      throw invalidOutput('Plugin returned invalid or unreadable provided Services', { cause });
     }
     let missing: string | undefined;
     const services = new Map<string, unknown>();
@@ -141,7 +141,7 @@ export class Instance {
     }
     if (unclaimed.size)
       throw invalidOutput(`Plugin provided undeclared Service '${unclaimed.keys().next().value}'`);
-    if (missing !== undefined) throw invalidOutput("Plugin did not provide " + missing);
+    if (missing !== undefined) throw invalidOutput('Plugin did not provide ' + missing);
     // A getter may cancel the attempt. Finish validating its result before deciding to publish.
     signal.throwIfAborted();
     this.#services = { values: services };

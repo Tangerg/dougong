@@ -1,4 +1,4 @@
-import { DiagnosticData } from "./diagnostic-data.js";
+import { DiagnosticData } from './diagnostic-data.js';
 
 export interface ValidationIssue {
   readonly message: string;
@@ -6,24 +6,24 @@ export interface ValidationIssue {
 }
 
 function readIssue(value: unknown, data: DiagnosticData): ValidationIssue | undefined {
-  if (value === null || (typeof value !== "object" && typeof value !== "function"))
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function'))
     return undefined;
   const { message, path } = value as {
     readonly message?: unknown;
     readonly path?: unknown;
   };
-  if (typeof message !== "string") return undefined;
+  if (typeof message !== 'string') return undefined;
   const text = data.text(message);
   if (path === undefined) return Object.freeze({ message: text });
   if (!Array.isArray(path)) return undefined;
   const keys: Array<string | number> = [];
   for (const segment of data.items(path)) {
     const key: unknown =
-      segment !== null && (typeof segment === "object" || typeof segment === "function")
+      segment !== null && (typeof segment === 'object' || typeof segment === 'function')
         ? segment.key
         : segment;
-    if (typeof key === "number" && Number.isFinite(key)) keys.push(key);
-    else if (typeof key === "string" || typeof key === "number" || typeof key === "symbol")
+    if (typeof key === 'number' && Number.isFinite(key)) keys.push(key);
+    else if (typeof key === 'string' || typeof key === 'number' || typeof key === 'symbol')
       keys.push(data.text(String(key)));
     else return undefined;
   }
@@ -31,7 +31,7 @@ function readIssue(value: unknown, data: DiagnosticData): ValidationIssue | unde
 }
 
 export function captureValidationIssues(issues: unknown): ReadonlyArray<ValidationIssue> {
-  if (!Array.isArray(issues)) throw new TypeError("Standard Schema issues must be an array");
+  if (!Array.isArray(issues)) throw new TypeError('Standard Schema issues must be an array');
   const data = new DiagnosticData();
   return Object.freeze(
     Array.from(data.items(issues), (value, index) => {

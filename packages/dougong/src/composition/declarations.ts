@@ -1,9 +1,9 @@
-import type { AnyPlugin, PluginConfigurationInput } from "./plugin.js";
-import type { ConfigurationValue } from "../primitives/data-capture.js";
+import type { AnyPlugin, PluginConfigurationInput } from './plugin.js';
+import type { ConfigurationValue } from '../primitives/data-capture.js';
 
 export type InstallationOrigin = Readonly<Record<string, ConfigurationValue>>;
 export type InstallationState =
-  "pending" | "stopped" | "running" | "changing" | "removed" | "quarantined";
+  'pending' | 'stopped' | 'running' | 'changing' | 'removed' | 'quarantined';
 
 // Protected members survive declaration emit, preserve input invariance and are lost on spread.
 export declare abstract class Installation<Declaration extends AnyPlugin = AnyPlugin> {
@@ -46,9 +46,9 @@ export declare abstract class ChangeSet {
     // Infer a union of complete inputs before checking each Plugin/configuration pair.
     <Input extends { readonly plugin: AnyPlugin }>(
       id: string,
-      declaration: Input & NoInfer<InstallationDeclaration<Input["plugin"]>>,
+      declaration: Input & NoInfer<InstallationDeclaration<Input['plugin']>>,
       group?: Group,
-    ): Installation<Input["plugin"]>;
+    ): Installation<Input['plugin']>;
     // A generic adapter can also forward an InstallationDeclaration<P> with P still unresolved.
     <Declaration extends AnyPlugin>(
       id: string,

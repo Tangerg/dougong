@@ -6,7 +6,7 @@ import {
   type PluginAuthoring,
   type Provisions,
   type Requirements,
-} from "dougong";
+} from 'dougong';
 
 export function stagePlugin<Requires extends Requirements = {}, Provides extends Provisions = {}>(
   change: ChangeSet,

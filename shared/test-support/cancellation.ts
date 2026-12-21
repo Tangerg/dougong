@@ -1,4 +1,4 @@
-import { createCancellation } from "dougong";
+import { createCancellation } from 'dougong';
 
 export function cancelledSignal(reason?: unknown) {
   const cancellation = createCancellation();

@@ -1,12 +1,12 @@
-import type { CancellationSignal } from "../src/index";
-import { assertType, expectTypeOf } from "vitest";
-import type * as reactive from "@dougongjs/reactive";
-import { batch, computed, observe, signal } from "@dougongjs/reactive";
+import type { CancellationSignal } from '../src/index';
+import { assertType, expectTypeOf } from 'vitest';
+import type * as reactive from '@dougongjs/reactive';
+import { batch, computed, observe, signal } from '@dougongjs/reactive';
 
 type NarrowOwner = {
-  readonly defer: reactive.ObservationOwner["defer"];
-  child(label: "known"): AsyncDisposable;
-  readonly spawn: reactive.ObservationOwner["spawn"];
+  readonly defer: reactive.ObservationOwner['defer'];
+  child(label: 'known'): AsyncDisposable;
+  readonly spawn: reactive.ObservationOwner['spawn'];
 };
 expectTypeOf<NarrowOwner>().not.toExtend<reactive.ObservationOwner>();
 
@@ -28,17 +28,17 @@ expectTypeOf<
   Parameters<reactive.Observer<number, MinimalChild>>[1]
 >().toEqualTypeOf<MinimalChild>();
 expectTypeOf<
-  ReturnType<reactive.ObservationOwner<MinimalChild>["child"]>
+  ReturnType<reactive.ObservationOwner<MinimalChild>['child']>
 >().toEqualTypeOf<MinimalChild>();
 
-expectTypeOf<reactive.ObservationTask["result"]>().toEqualTypeOf<PromiseLike<unknown>>();
-expectTypeOf<Parameters<reactive.ObservationOwner["spawn"]>[0]>().toEqualTypeOf<
+expectTypeOf<reactive.ObservationTask['result']>().toEqualTypeOf<PromiseLike<unknown>>();
+expectTypeOf<Parameters<reactive.ObservationOwner['spawn']>[0]>().toEqualTypeOf<
   (signal: CancellationSignal) => void | PromiseLike<void>
 >();
 
 interface ResultOwner {
-  readonly defer: reactive.ObservationOwner["defer"];
-  readonly child: reactive.ObservationOwner["child"];
+  readonly defer: reactive.ObservationOwner['defer'];
+  readonly child: reactive.ObservationOwner['child'];
   readonly spawn: <T>(task: (signal: CancellationSignal) => T | PromiseLike<T>) => {
     readonly result: Promise<{ readonly value: T }>;
     [Symbol.asyncDispose](): Promise<void>;
@@ -51,7 +51,7 @@ expectTypeOf<ReturnType<typeof reactive.bridge<number>>>().toEqualTypeOf<reactiv
 
 expectTypeOf(batch(() => 7 as const)).toEqualTypeOf<7>();
 expectTypeOf(batch(() => {})).toEqualTypeOf<void>();
-expectTypeOf(computed(() => "ready" as const)).toEqualTypeOf<reactive.Signal<"ready">>();
+expectTypeOf(computed(() => 'ready' as const)).toEqualTypeOf<reactive.Signal<'ready'>>();
 
 const pending = Promise.resolve(1);
 expectTypeOf(signal(pending)).toEqualTypeOf<
@@ -61,8 +61,8 @@ expectTypeOf(batch(() => ({ pending }))).toEqualTypeOf<{ pending: Promise<number
 expectTypeOf(computed(() => ({ pending }))).toEqualTypeOf<
   reactive.Signal<{ pending: Promise<number> }>
 >();
-expectTypeOf(batch((): unknown => "checked at runtime")).toEqualTypeOf<unknown>();
-expectTypeOf(computed((): unknown => "checked at runtime")).toEqualTypeOf<
+expectTypeOf(batch((): unknown => 'checked at runtime')).toEqualTypeOf<unknown>();
+expectTypeOf(computed((): unknown => 'checked at runtime')).toEqualTypeOf<
   reactive.Signal<unknown>
 >();
 
@@ -146,15 +146,15 @@ declare const mixedThen: { readonly then: string | CompletingThen };
 declare const optionalMixedThen: { readonly then?: string | CompletingThen };
 declare const indexedThen: Readonly<Record<string, CompletingThen>>;
 declare const mixedThenableResult: () => number | typeof completing;
-declare const textThenData: { then: "ready" };
+declare const textThenData: { then: 'ready' };
 declare const undefinedThenData: { then: undefined };
 declare const ordinaryThenData: { readonly then?: string };
 declare const indexedData: Readonly<Record<string, string>>;
 declare const synchronousVoid: () => void;
-declare const synchronousUnion: () => number | "unavailable";
+declare const synchronousUnion: () => number | 'unavailable';
 declare const optionalSynchronousValue: () => number | undefined;
 
-expectTypeOf(batch(() => textThenData)).toEqualTypeOf<{ then: "ready" }>();
+expectTypeOf(batch(() => textThenData)).toEqualTypeOf<{ then: 'ready' }>();
 expectTypeOf(computed(() => undefinedThenData)).toEqualTypeOf<
   reactive.Signal<{ then: undefined }>
 >();
@@ -168,8 +168,8 @@ expectTypeOf(batch(() => ({ pending: completing }))).toEqualTypeOf<{
 }>();
 expectTypeOf(batch(synchronousVoid)).toEqualTypeOf<void>();
 expectTypeOf(computed(synchronousVoid)).toEqualTypeOf<reactive.Signal<void>>();
-expectTypeOf(batch(synchronousUnion)).toEqualTypeOf<number | "unavailable">();
-expectTypeOf(computed(synchronousUnion)).toEqualTypeOf<reactive.Signal<number | "unavailable">>();
+expectTypeOf(batch(synchronousUnion)).toEqualTypeOf<number | 'unavailable'>();
+expectTypeOf(computed(synchronousUnion)).toEqualTypeOf<reactive.Signal<number | 'unavailable'>>();
 expectTypeOf(batch(optionalSynchronousValue)).toEqualTypeOf<number | undefined>();
 expectTypeOf(computed(optionalSynchronousValue)).toEqualTypeOf<
   reactive.Signal<number | undefined>

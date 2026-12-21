@@ -1,16 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { createHost, definePlugin, type AnyPlugin } from "dougong";
-import { service } from "dougong/contracts";
-import type { Loader } from "@dougongjs/platform";
-import { DeploymentController } from "../src/deployment-controller";
+import { describe, expect, it } from 'vitest';
+import { createHost, definePlugin, type AnyPlugin } from 'dougong';
+import { service } from 'dougong/contracts';
+import type { Loader } from '@dougongjs/platform';
+import { DeploymentController } from '../src/deployment-controller';
 
 async function createFixture(load: Loader<AnyPlugin> = (reference) => reference) {
-  const host = createHost({ name: "deployment-controller-test" });
+  const host = createHost({ name: 'deployment-controller-test' });
   await host.start();
   const deployment = new DeploymentController({
-    id: "deployment",
+    id: 'deployment',
     host,
-    apiVersion: "1.0.0",
+    apiVersion: '1.0.0',
     load,
   });
   const artifact = (
@@ -20,7 +20,7 @@ async function createFixture(load: Loader<AnyPlugin> = (reference) => reference)
   ) =>
     deployment.catalog.add({
       revision,
-      manifest: { name, version: "1.0.0" },
+      manifest: { name, version: '1.0.0' },
       reference,
     });
   const commits: Array<{ stateRevision: number; artifacts: string[] }> = [];
@@ -52,16 +52,16 @@ async function createFixture(load: Loader<AnyPlugin> = (reference) => reference)
   };
 }
 
-describe("deployment requests", () => {
-  it("commits concurrent revisions of one Registration in submission order", async () => {
+describe('deployment requests', () => {
+  it('commits concurrent revisions of one Registration in submission order', async () => {
     await using fixture = await createFixture();
     const { deployment, artifact, commits } = fixture;
-    const first = artifact("shared", "A");
-    const second = artifact("shared", "B");
+    const first = artifact('shared', 'A');
+    const second = artifact('shared', 'B');
 
     const results = await Promise.all([deployment.deploy([first]), deployment.deploy([second])]);
 
-    expect(commits.map((commit) => commit.artifacts)).toEqual([["shared@A"], ["shared@B"]]);
+    expect(commits.map((commit) => commit.artifacts)).toEqual([['shared@A'], ['shared@B']]);
     expect(results.map((result) => result?.stateRevision)).toEqual(
       commits.map((commit) => commit.stateRevision),
     );
@@ -70,13 +70,13 @@ describe("deployment requests", () => {
     );
   });
 
-  it("keeps each concurrent desired set intact through selection and removal", async () => {
+  it('keeps each concurrent desired set intact through selection and removal', async () => {
     await using fixture = await createFixture();
     const { deployment, artifact, commits } = fixture;
-    const first = artifact("common", "A");
-    const second = artifact("common", "B");
-    const left = artifact("left", "one");
-    const right = artifact("right", "one");
+    const first = artifact('common', 'A');
+    const second = artifact('common', 'B');
+    const left = artifact('left', 'one');
+    const right = artifact('right', 'one');
 
     const results = await Promise.all([
       deployment.deploy([first, left]),
@@ -84,8 +84,8 @@ describe("deployment requests", () => {
     ]);
 
     expect(commits.map((commit) => commit.artifacts)).toEqual([
-      ["common@A", "left@one"],
-      ["common@B", "right@one"],
+      ['common@A', 'left@one'],
+      ['common@B', 'right@one'],
     ]);
     expect(results.map((result) => result?.stateRevision)).toEqual(
       commits.map((commit) => commit.stateRevision),
@@ -96,10 +96,10 @@ describe("deployment requests", () => {
     ]);
   });
 
-  it("captures desired artifacts when submitted, before an earlier request finishes", async () => {
+  it('captures desired artifacts when submitted, before an earlier request finishes', async () => {
     const loading = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
-    const blockedName = "blocked";
+    const blockedName = 'blocked';
     await using fixture = await createFixture(async (reference) => {
       if (reference.name === blockedName) {
         loading.resolve();
@@ -108,9 +108,9 @@ describe("deployment requests", () => {
       return reference;
     });
     const { deployment, artifact, commits } = fixture;
-    const blocked = artifact(blockedName, "one");
-    const captured = artifact("captured", "one");
-    const replacement = artifact("replacement", "one");
+    const blocked = artifact(blockedName, 'one');
+    const captured = artifact('captured', 'one');
+    const replacement = artifact('replacement', 'one');
     const first = deployment.deploy([blocked]);
     try {
       await loading.promise;
@@ -121,25 +121,25 @@ describe("deployment requests", () => {
       await Promise.all([first, second]);
 
       expect(commits.map((commit) => commit.artifacts)).toEqual([
-        ["blocked@one"],
-        ["captured@one"],
+        ['blocked@one'],
+        ['captured@one'],
       ]);
     } finally {
       resume.resolve();
     }
   });
 
-  it("preserves committed state on failed preparation and continues with the next request", async () => {
-    const unavailableName = "unavailable";
-    const loadFailure = new Error("module unavailable");
+  it('preserves committed state on failed preparation and continues with the next request', async () => {
+    const unavailableName = 'unavailable';
+    const loadFailure = new Error('module unavailable');
     await using fixture = await createFixture((reference) => {
       if (reference.name === unavailableName) throw loadFailure;
       return reference;
     });
     const { deployment, artifact, commits } = fixture;
-    const original = artifact("original", "one");
-    const unavailable = artifact(unavailableName, "one");
-    const replacement = artifact("replacement", "one");
+    const original = artifact('original', 'one');
+    const unavailable = artifact(unavailableName, 'one');
+    const replacement = artifact('replacement', 'one');
     await deployment.deploy([original]);
 
     const outcomes = await Promise.allSettled([
@@ -148,23 +148,23 @@ describe("deployment requests", () => {
     ]);
 
     expect(outcomes).toMatchObject([
-      { status: "rejected", reason: { code: "MODULE_LOAD_FAILED" } },
-      { status: "fulfilled", value: { stateRevision: fixture.host.stateRevision } },
+      { status: 'rejected', reason: { code: 'MODULE_LOAD_FAILED' } },
+      { status: 'fulfilled', value: { stateRevision: fixture.host.stateRevision } },
     ]);
     expect(commits.map((commit) => commit.artifacts)).toEqual([
-      ["original@one"],
-      ["replacement@one"],
+      ['original@one'],
+      ['replacement@one'],
     ]);
     expect(Object.keys(deployment.diagnostics.get().registrations)).toEqual([
       replacement.origin.manifest.name,
     ]);
   });
 
-  it("rejects duplicate names before selection and preserves activation result semantics", async () => {
+  it('rejects duplicate names before selection and preserves activation result semantics', async () => {
     await using fixture = await createFixture();
     const { deployment, artifact, commits } = fixture;
-    const first = artifact("shared", "A");
-    const second = artifact("shared", "B");
+    const first = artifact('shared', 'A');
+    const second = artifact('shared', 'B');
 
     await expect(deployment.deploy([first, second])).rejects.toThrow(
       "Duplicate selected Registration 'shared'",
@@ -178,11 +178,11 @@ describe("deployment requests", () => {
       stateRevision: fixture.host.stateRevision + 1,
     });
     await expect(deployment.deploy([])).resolves.toBeUndefined();
-    expect(commits.map((commit) => commit.artifacts)).toEqual([["shared@A"], []]);
+    expect(commits.map((commit) => commit.artifacts)).toEqual([['shared@A'], []]);
     expect(deployment.diagnostics.get().registrations).toEqual({});
   });
 
-  it("disposes during loading and rejects queued deployments while leaving Host ownership intact", async () => {
+  it('disposes during loading and rejects queued deployments while leaving Host ownership intact', async () => {
     const loading = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     const loadedNames: string[] = [];
@@ -193,8 +193,8 @@ describe("deployment requests", () => {
       return reference;
     });
     const { deployment, artifact, commits } = fixture;
-    const first = artifact("first", "one");
-    const second = artifact("second", "one");
+    const first = artifact('first', 'one');
+    const second = artifact('second', 'one');
     let finished = 0;
     const outcomes = Promise.allSettled(
       [first, second].map((item) => deployment.deploy([item]).finally(() => finished++)),
@@ -205,29 +205,29 @@ describe("deployment requests", () => {
 
       expect(finished).toBe(2);
       expect(await outcomes).toMatchObject([
-        { status: "rejected", reason: { name: "AbortError" } },
-        { status: "rejected", reason: { name: "AbortError" } },
+        { status: 'rejected', reason: { name: 'AbortError' } },
+        { status: 'rejected', reason: { name: 'AbortError' } },
       ]);
       expect(loadedNames).toEqual([first.origin.manifest.name]);
       expect(commits).toEqual([]);
-      expect(deployment.diagnostics.get().status).toBe("disposed");
-      expect(fixture.host.status).toBe("running");
+      expect(deployment.diagnostics.get().status).toBe('disposed');
+      expect(fixture.host.status).toBe('running');
       await expect(deployment.deploy([second])).rejects.toMatchObject({
-        code: "PLATFORM_UNAVAILABLE",
+        code: 'PLATFORM_UNAVAILABLE',
       });
     } finally {
       resume.resolve();
     }
   });
 
-  it("never admits old deployments into the session reopened after failed removal", async () => {
-    const value = service<number>("deployment/value");
+  it('never admits old deployments into the session reopened after failed removal', async () => {
+    const value = service<number>('deployment/value');
     const loading = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     const loaded: string[] = [];
     await using fixture = await createFixture(async (reference) => {
       loaded.push(reference.name);
-      if (reference.name === "blocked") {
+      if (reference.name === 'blocked') {
         loading.resolve();
         await resume.promise;
       }
@@ -235,16 +235,16 @@ describe("deployment requests", () => {
     });
     const { deployment, artifact, host } = fixture;
     const provider = artifact(
-      "provider",
-      "one",
+      'provider',
+      'one',
       definePlugin({
-        name: "provider",
+        name: 'provider',
         provides: { value },
         setup: () => ({ value: 1 }),
       }),
     );
-    const blocked = artifact("blocked", "one");
-    const queued = artifact("queued", "one");
+    const blocked = artifact('blocked', 'one');
+    const queued = artifact('queued', 'one');
     await deployment.deploy([provider]);
     const outcomes = Promise.allSettled([
       deployment.deploy([provider, blocked]),
@@ -254,32 +254,32 @@ describe("deployment requests", () => {
       await loading.promise;
       await host.use(value, async () => {
         await expect(deployment[Symbol.asyncDispose]()).rejects.toMatchObject({
-          code: "HOST_BUSY",
+          code: 'HOST_BUSY',
         });
       });
       const results = await outcomes;
-      expect(loaded).toEqual(["provider", "blocked"]);
+      expect(loaded).toEqual(['provider', 'blocked']);
       for (const result of results)
-        expect(result).toMatchObject({ status: "rejected", reason: { name: "AbortError" } });
+        expect(result).toMatchObject({ status: 'rejected', reason: { name: 'AbortError' } });
       await deployment.deploy([provider, queued]);
-      expect(loaded).toEqual(["provider", "blocked", "queued"]);
+      expect(loaded).toEqual(['provider', 'blocked', 'queued']);
     } finally {
       resume.resolve();
     }
   });
 
-  it("rejects disposal from setup without waiting on its own deployment", async () => {
+  it('rejects disposal from setup without waiting on its own deployment', async () => {
     await using fixture = await createFixture();
     const { deployment } = fixture;
     const plugin = definePlugin({
-      name: "reentrant",
+      name: 'reentrant',
       async setup() {
         await expect(deployment[Symbol.asyncDispose]()).rejects.toMatchObject({
-          code: "PLATFORM_BUSY",
+          code: 'PLATFORM_BUSY',
         });
       },
     });
-    await deployment.deploy([fixture.artifact(plugin.name, "one", plugin)]);
-    expect(deployment.diagnostics.get().registrations.reentrant?.status).toBe("installed");
+    await deployment.deploy([fixture.artifact(plugin.name, 'one', plugin)]);
+    expect(deployment.diagnostics.get().registrations.reentrant?.status).toBe('installed');
   });
 });

@@ -2,15 +2,15 @@ import {
   DougongError,
   lifetimeDisposedCode,
   contributionUnavailableCode,
-} from "../errors/dougong-error.js";
-import type { Lifetime } from "../lifetime/lifetime.js";
-import type { Awaitable } from "../lifetime/resource.js";
-import type { SnapshotView } from "../observation/snapshot-view.js";
+} from '../errors/dougong-error.js';
+import type { Lifetime } from '../lifetime/lifetime.js';
+import type { Awaitable } from '../lifetime/resource.js';
+import type { SnapshotView } from '../observation/snapshot-view.js';
 import {
   captureContributionAddress,
   describeContribution,
   type ContributionEntry,
-} from "./contribution-entry.js";
+} from './contribution-entry.js';
 
 export interface RetainedContribution<T> {
   /** The exact publication borrowed. It remains comparable after release. */
@@ -50,13 +50,13 @@ export function createContributionView<T>(
   function current() {
     const scope = resolve();
     if (scope?.owner && !scope.owner.acceptsWork)
-      throw new DougongError(lifetimeDisposedCode, "Contribution view owner is closed");
+      throw new DougongError(lifetimeDisposedCode, 'Contribution view owner is closed');
     return scope;
   }
 
   function active() {
     const scope = current();
-    if (!scope) throw new DougongError(lifetimeDisposedCode, "Contribution view has been sealed");
+    if (!scope) throw new DougongError(lifetimeDisposedCode, 'Contribution view has been sealed');
     return scope;
   }
 
@@ -71,8 +71,8 @@ export function createContributionView<T>(
     },
     subscribe(listener) {
       const { source, owner } = active();
-      if (typeof listener !== "function")
-        throw new TypeError("Contribution subscriber must be a function");
+      if (typeof listener !== 'function')
+        throw new TypeError('Contribution subscriber must be a function');
       if (!owner) return source.subscribe(id, listener);
       return owner.registerSynchronousCleanup(() => {
         const subscription = source.subscribe(id, () =>
@@ -89,8 +89,8 @@ export function createContributionView<T>(
       input: ContributionEntry,
       callback: (value: T) => Awaitable<Result>,
     ): Promise<Awaited<Result>> {
-      if (typeof callback !== "function")
-        throw new TypeError("Contribution callback must be a function");
+      if (typeof callback !== 'function')
+        throw new TypeError('Contribution callback must be a function');
       const address = captureContributionAddress(input);
       const lease = active().source.retain<T>(id, address);
       if (!lease)

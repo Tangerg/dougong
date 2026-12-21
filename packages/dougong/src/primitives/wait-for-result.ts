@@ -2,8 +2,8 @@ import {
   Cancellation,
   requireCancellationSignal,
   type CancellationSignal,
-} from "./cancellation.js";
-import { onPromiseSettlement } from "./async-result.js";
+} from './cancellation.js';
+import { onPromiseSettlement } from './async-result.js';
 
 // The caller owns the reason. External work receives only its own cancellation signal.
 export function waitForResult<T>(

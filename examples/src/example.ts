@@ -1,4 +1,4 @@
-import { DougongError, type CancellationSignal } from "dougong";
+import { DougongError, type CancellationSignal } from 'dougong';
 
 export interface ExampleResult {
   readonly title: string;

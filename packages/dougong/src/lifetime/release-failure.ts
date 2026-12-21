@@ -1,4 +1,4 @@
-import { RecordedFailure } from "../errors/recorded-failure.js";
+import { RecordedFailure } from '../errors/recorded-failure.js';
 
 export type ReleaseOutcome = ReleaseFailure | void;
 
@@ -6,7 +6,7 @@ export function throwReleaseFailure(failure: ReleaseOutcome) {
   if (failure) throw failure.reason;
 }
 
-const unresolvedMessage = "Lifetime has unresolved cleanup obligations";
+const unresolvedMessage = 'Lifetime has unresolved cleanup obligations';
 
 // A thrown object can be shared across resources. Each occurrence owns its own recording.
 export class ReleaseFailure {

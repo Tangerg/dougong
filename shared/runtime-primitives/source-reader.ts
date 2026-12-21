@@ -1,6 +1,6 @@
 export type Outcome<T> =
-  | { readonly outcome: "value"; readonly value: T }
-  | { readonly outcome: "error"; readonly error: unknown };
+  | { readonly outcome: 'value'; readonly value: T }
+  | { readonly outcome: 'error'; readonly error: unknown };
 
 // A getter may invalidate the source before it returns. Only a read that
 // survives without another invalidation can supply a value or an error.
@@ -30,9 +30,9 @@ export class SourceReader {
       do {
         this.#dirty = false;
         try {
-          result = { outcome: "value", value: get() };
+          result = { outcome: 'value', value: get() };
         } catch (error) {
-          result = { outcome: "error", error };
+          result = { outcome: 'error', error };
         }
         if (active && !active()) return;
       } while (this.#dirty);

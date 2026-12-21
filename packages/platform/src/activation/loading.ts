@@ -3,18 +3,18 @@ import {
   type AnyPlugin,
   type CancellationSignal,
   type CancellationSource,
-} from "dougong";
-import { capturePluginDeclaration, waitForResult } from "dougong/advanced";
-import type { Authorizer } from "../admission/permissions.js";
-import type { Artifact } from "../artifacts/artifact.js";
-import { PlatformError } from "../errors/platform-error.js";
+} from 'dougong';
+import { capturePluginDeclaration, waitForResult } from 'dougong/advanced';
+import type { Authorizer } from '../admission/permissions.js';
+import type { Artifact } from '../artifacts/artifact.js';
+import { PlatformError } from '../errors/platform-error.js';
 import {
   artifactIdentityCode,
   moduleLoadFailedCode,
   moduleInvalidCode,
-} from "../errors/error-codes.js";
-import type { Loader } from "../loaders/loader.js";
-import { authorizeArtifact } from "./authorization.js";
+} from '../errors/error-codes.js';
+import type { Loader } from '../loaders/loader.js';
+import { authorizeArtifact } from './authorization.js';
 
 interface PendingLoad {
   readonly controller: CancellationSource;
@@ -28,7 +28,7 @@ export function createModuleLoader<Reference>(artifact: Artifact<Reference>) {
 
   return (load: Loader<Reference>, authorize: Authorizer, signal: CancellationSignal) => {
     signal.throwIfAborted();
-    if (current && "plugin" in current) return Promise.resolve(current.plugin);
+    if (current && 'plugin' in current) return Promise.resolve(current.plugin);
 
     const pending: PendingLoad = current ?? {
       controller: createCancellation(),
@@ -72,7 +72,7 @@ async function loadPlugin<Reference>(
   artifact: Artifact<Reference>,
   signal: CancellationSignal,
 ): Promise<AnyPlugin> {
-  await authorizeArtifact(authorize, artifact.origin, "load", signal);
+  await authorizeArtifact(authorize, artifact.origin, 'load', signal);
   signal.throwIfAborted();
   let loaded: unknown;
   try {

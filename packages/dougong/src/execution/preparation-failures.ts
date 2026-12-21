@@ -1,4 +1,4 @@
-import { combineFailures } from "../primitives/failures.js";
+import { combineFailures } from '../primitives/failures.js';
 
 // Failures inside one preparation attempt are returned together; later ones go to the reporter.
 export class PreparationFailures {
@@ -17,6 +17,6 @@ export class PreparationFailures {
   seal(cause: unknown): unknown {
     const failures = this.#pending!;
     this.#pending = undefined;
-    return failures.length ? combineFailures(failures, "Plugin preparation failed") : cause;
+    return failures.length ? combineFailures(failures, 'Plugin preparation failed') : cause;
   }
 }

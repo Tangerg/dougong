@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # CI runs every check directly; local Git hooks would repeat them.
-  HUSKY: "0"
+  HUSKY: '0'
 
 jobs:
   check:

@@ -1,12 +1,12 @@
-import type { CancellationSignal } from "dougong";
-import { waitForResult } from "dougong/advanced";
-import type { AdmissionRequest, Authorizer } from "../admission/permissions.js";
-import type { ArtifactOrigin } from "../artifacts/artifact.js";
+import type { CancellationSignal } from 'dougong';
+import { waitForResult } from 'dougong/advanced';
+import type { AdmissionRequest, Authorizer } from '../admission/permissions.js';
+import type { ArtifactOrigin } from '../artifacts/artifact.js';
 
 export function authorizeArtifact(
   authorize: Authorizer,
   origin: ArtifactOrigin,
-  operation: AdmissionRequest["operation"],
+  operation: AdmissionRequest['operation'],
   signal: CancellationSignal,
 ) {
   return waitForResult(signal, (admissionSignal) =>
@@ -18,6 +18,6 @@ export function authorizeArtifact(
 async function requireApproval(decision: unknown) {
   if ((await decision) !== undefined)
     throw new TypeError(
-      "Authorizer must return no value on approval and throw or reject on denial",
+      'Authorizer must return no value on approval and throw or reject on denial',
     );
 }

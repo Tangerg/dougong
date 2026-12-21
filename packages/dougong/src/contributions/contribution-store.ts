@@ -1,8 +1,8 @@
-import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
-import type { Lifetime } from "../lifetime/lifetime.js";
-import { SnapshotSubscriptions } from "../observation/snapshot-view.js";
-import { describeContribution, type ContributionEntry } from "./contribution-entry.js";
-import type { ContributionLease } from "./contribution-view.js";
+import { DougongError, lifetimeDisposedCode } from '../errors/dougong-error.js';
+import type { Lifetime } from '../lifetime/lifetime.js';
+import { SnapshotSubscriptions } from '../observation/snapshot-view.js';
+import { describeContribution, type ContributionEntry } from './contribution-entry.js';
+import type { ContributionLease } from './contribution-view.js';
 
 export interface Contribution<T> extends Disposable {
   readonly update: (value: T) => void;
@@ -26,7 +26,7 @@ interface Claim<T> {
   value: T;
 }
 
-type PublicationChange<T> = "add" | "remove" | { readonly previous: T };
+type PublicationChange<T> = 'add' | 'remove' | { readonly previous: T };
 
 export class ContributionStore<T> implements PublicationBatchMember {
   #callbacks: StoreCallbacks | undefined;
@@ -70,7 +70,7 @@ export class ContributionStore<T> implements PublicationBatchMember {
           if (!active)
             throw new TypeError(`Contribution ${describeContribution(slot)} has been disposed`);
           if (!active.owner.acceptsWork)
-            throw new DougongError(lifetimeDisposedCode, "Contribution owner is closed");
+            throw new DougongError(lifetimeDisposedCode, 'Contribution owner is closed');
           if (Object.is(active.value, value)) return;
           const previous = active.value;
           active.value = value;
@@ -78,7 +78,7 @@ export class ContributionStore<T> implements PublicationBatchMember {
         },
         [Symbol.dispose]: withdraw,
       }) satisfies Contribution<T>,
-      publish: () => active!.store.#change(slot, "add"),
+      publish: () => active!.store.#change(slot, 'add'),
       [Symbol.dispose]() {
         const current = active!;
         active = undefined;
@@ -91,7 +91,7 @@ export class ContributionStore<T> implements PublicationBatchMember {
     const claims = this.#claims.get(slot.installation)!;
     claims.delete(slot.key);
     if (!claims.size) this.#claims.delete(slot.installation);
-    if (this.#published.has(slot)) this.#change(slot, "remove");
+    if (this.#published.has(slot)) this.#change(slot, 'remove');
     else {
       this.#pending?.delete(slot);
       this.#releaseIfUnused();
@@ -116,7 +116,7 @@ export class ContributionStore<T> implements PublicationBatchMember {
     const entry = this.#published.get(claim.slot);
     if (!entry) return undefined;
     const pending = this.#pending?.get(claim.slot);
-    const value = typeof pending === "object" ? pending.previous : claim.value;
+    const value = typeof pending === 'object' ? pending.previous : claim.value;
     return claim.owner.tryLease({ entry, value });
   }
 
@@ -130,7 +130,7 @@ export class ContributionStore<T> implements PublicationBatchMember {
       const pending = (this.#pending ??= new Map());
       // Across several writes, borrowers still see the value before the first one.
       // Withdrawal stops lending immediately and drops that value.
-      if (change === "remove" || !pending.has(slot)) pending.set(slot, change);
+      if (change === 'remove' || !pending.has(slot)) pending.set(slot, change);
       return;
     }
     this.#commit(slot, change);
@@ -146,7 +146,7 @@ export class ContributionStore<T> implements PublicationBatchMember {
   }
 
   #commit(slot: ContributionEntry, change: PublicationChange<T>) {
-    if (change === "remove") this.#published.delete(slot);
+    if (change === 'remove') this.#published.delete(slot);
     else this.#published.set(slot, Object.freeze({ ...slot }));
   }
 

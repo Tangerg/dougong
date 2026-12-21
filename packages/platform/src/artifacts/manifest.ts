@@ -1,21 +1,21 @@
-import satisfies from "semver/functions/satisfies.js";
-import valid from "semver/functions/valid.js";
-import validRange from "semver/ranges/valid.js";
+import satisfies from 'semver/functions/satisfies.js';
+import valid from 'semver/functions/valid.js';
+import validRange from 'semver/ranges/valid.js';
 import {
   captureDataArray,
   capturePlainRecord,
   isTrimmedText,
   recordFields,
-} from "dougong/advanced";
-import { PlatformError } from "../errors/platform-error.js";
-import { apiIncompatibleCode, manifestInvalidCode } from "../errors/error-codes.js";
+} from 'dougong/advanced';
+import { PlatformError } from '../errors/platform-error.js';
+import { apiIncompatibleCode, manifestInvalidCode } from '../errors/error-codes.js';
 
 // Both components of an Installation ID are URI encoded; malformed UTF-16 cannot identify a Registration.
 export function isRegistrationIdPart(value: unknown): value is string {
   return isTrimmedText(value) && value.isWellFormed();
 }
 
-export const startupActivationEvent = "startup";
+export const startupActivationEvent = 'startup';
 
 export type ManifestInput = {
   readonly name: string;
@@ -29,12 +29,12 @@ export type ManifestInput = {
 export type Manifest = Required<ManifestInput>;
 
 const manifestFields = recordFields<ManifestInput>()(
-  "name",
-  "version",
-  "apiVersion",
-  "activation",
-  "permissions",
-  "dependencies",
+  'name',
+  'version',
+  'apiVersion',
+  'activation',
+  'permissions',
+  'dependencies',
 );
 
 function readDeclaration(input: unknown) {
@@ -42,21 +42,21 @@ function readDeclaration(input: unknown) {
     const {
       name,
       version,
-      apiVersion = "*",
+      apiVersion = '*',
       activation = [startupActivationEvent],
       permissions = [],
       dependencies = {},
-    } = capturePlainRecord(input, "Manifest declaration", { fields: manifestFields });
+    } = capturePlainRecord(input, 'Manifest declaration', { fields: manifestFields });
     return {
       name,
       version,
       apiVersion,
-      activation: captureDataArray(activation, "Manifest activation"),
-      permissions: captureDataArray(permissions, "Manifest permissions"),
-      dependencies: capturePlainRecord(dependencies, "Manifest dependencies"),
+      activation: captureDataArray(activation, 'Manifest activation'),
+      permissions: captureDataArray(permissions, 'Manifest permissions'),
+      dependencies: capturePlainRecord(dependencies, 'Manifest dependencies'),
     };
   } catch (cause) {
-    throw new PlatformError(manifestInvalidCode, "Could not read Manifest declaration", { cause });
+    throw new PlatformError(manifestInvalidCode, 'Could not read Manifest declaration', { cause });
   }
 }
 
@@ -99,11 +99,11 @@ class VersionRange {
 function captureDependencies(values: Readonly<Record<string, unknown>>) {
   const ranges = Object.entries(values).map(([name, value]) => {
     if (!isRegistrationIdPart(name))
-      invalid("Manifest dependency must have a trimmed Unicode name");
+      invalid('Manifest dependency must have a trimmed Unicode name');
     const range = new VersionRange(value, `dependencies[${JSON.stringify(name)}]`);
     return { name, range };
   });
-  return { dependencies: values as Manifest["dependencies"], ranges };
+  return { dependencies: values as Manifest['dependencies'], ranges };
 }
 
 interface ManifestRules {
@@ -140,10 +140,10 @@ function dependencyKey(manifest: Manifest) {
 
 export function sameDependencyInputs(left: Manifest, right: Manifest) {
   return (
-    left === right ||
-    (left.name === right.name &&
-      left.version === right.version &&
-      dependencyKey(left) === dependencyKey(right))
+    left === right
+    || (left.name === right.name
+      && left.version === right.version
+      && dependencyKey(left) === dependencyKey(right))
   );
 }
 
@@ -158,10 +158,10 @@ function membershipKey(manifest: Manifest) {
 
 export function sameManifest(left: Manifest, right: Manifest) {
   return (
-    left === right ||
-    (sameDependencyInputs(left, right) &&
-      left.apiVersion === right.apiVersion &&
-      membershipKey(left) === membershipKey(right))
+    left === right
+    || (sameDependencyInputs(left, right)
+      && left.apiVersion === right.apiVersion
+      && membershipKey(left) === membershipKey(right))
   );
 }
 
@@ -176,7 +176,7 @@ export function defineManifest(input: ManifestInput): Manifest {
 
 // Persisted origins arrive as data, not authored input, so every invalid manifest fails with one code.
 export function captureManifest(input: unknown): Manifest {
-  if (input !== null && typeof input === "object" && capturedManifests.has(input))
+  if (input !== null && typeof input === 'object' && capturedManifests.has(input))
     return input as Manifest;
   const {
     name,
@@ -187,11 +187,11 @@ export function captureManifest(input: unknown): Manifest {
     dependencies: values,
   } = readDeclaration(input);
   if (!isRegistrationIdPart(name))
-    invalid("Manifest name must be a non-empty trimmed Unicode string");
-  if (!isConcreteVersion(version)) invalid("Manifest version must be a valid semantic version");
-  const api = new VersionRange(apiVersion, "apiVersion");
-  checkIdentifiers(activation, "activation");
-  checkIdentifiers(permissions, "permissions");
+    invalid('Manifest name must be a non-empty trimmed Unicode string');
+  if (!isConcreteVersion(version)) invalid('Manifest version must be a valid semantic version');
+  const api = new VersionRange(apiVersion, 'apiVersion');
+  checkIdentifiers(activation, 'activation');
+  checkIdentifiers(permissions, 'permissions');
   const { dependencies, ranges } = captureDependencies(values);
   const captured = capturePlainRecord(
     {
@@ -202,7 +202,7 @@ export function captureManifest(input: unknown): Manifest {
       permissions,
       dependencies,
     } satisfies Manifest,
-    "Manifest",
+    'Manifest',
   );
   capturedManifests.set(captured, { api, dependencies: ranges });
   return captured;

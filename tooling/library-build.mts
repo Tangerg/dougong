@@ -1,5 +1,5 @@
-import { defineConfig } from "vite";
-import { sourceEntrypoints, supportedBrowsers } from "./packages.mjs";
+import { defineConfig } from 'vite';
+import { sourceEntrypoints, supportedBrowsers } from './packages.mjs';
 
 const browserTargets = supportedBrowsers().map(
   ({ browser, minimum }) => browser.toLowerCase() + minimum,
@@ -19,12 +19,12 @@ export function libraryBuild(manifest: {
       target: browserTargets,
       lib: {
         entry: entries,
-        formats: ["es"],
+        formats: ['es'],
         fileName: (_format, entry) => `${entry}.js`,
       },
       // A subpath is supplied by the same installed package as its root.
       rollupOptions: {
-        external: (id) => dependencies.some((name) => id === name || id.startsWith(name + "/")),
+        external: (id) => dependencies.some((name) => id === name || id.startsWith(name + '/')),
       },
     },
   });

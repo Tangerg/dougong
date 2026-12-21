@@ -1,16 +1,16 @@
-import { createCancellation } from "dougong";
-import { expect, it, vi } from "vitest";
-import { expectCollected } from "../../../shared/test-support/garbage";
-import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { observe, type ObservationOwner, type Readable } from "../src";
+import { createCancellation } from 'dougong';
+import { expect, it, vi } from 'vitest';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { ControlledReadable } from '../../../shared/test-support/controlled-readable';
+import { observe, type ObservationOwner, type Readable } from '../src';
 
-it.each(["missing release", "release getter failure", "registration failure"] as const)(
-  "detaches a rejected observation when its owner reports %s",
+it.each(['missing release', 'release getter failure', 'registration failure'] as const)(
+  'detaches a rejected observation when its owner reports %s',
   async (failure) => {
     let registeredCleanup!: () => unknown;
-    const subscribe = vi.fn<Readable<number>["subscribe"]>();
-    const child = vi.fn<ObservationOwner["child"]>();
-    const spawn = vi.fn<ObservationOwner["spawn"]>();
+    const subscribe = vi.fn<Readable<number>['subscribe']>();
+    const child = vi.fn<ObservationOwner['child']>();
+    const spawn = vi.fn<ObservationOwner['spawn']>();
 
     function rejectObservation() {
       const source: Readable<number> = { get: () => 1, subscribe };
@@ -18,8 +18,8 @@ it.each(["missing release", "release getter failure", "registration failure"] as
       const owner: ObservationOwner = {
         defer(cleanup) {
           registeredCleanup = cleanup;
-          if (failure === "registration failure") throw new Error(failure);
-          if (failure === "missing release") return {} as never;
+          if (failure === 'registration failure') throw new Error(failure);
+          if (failure === 'missing release') return {} as never;
           return {
             get [Symbol.asyncDispose](): () => Promise<void> {
               throw new Error(failure);
@@ -30,8 +30,8 @@ it.each(["missing release", "release getter failure", "registration failure"] as
         spawn,
       };
       expect(() => observe(owner, source, observer)).toThrow(
-        failure === "missing release"
-          ? "ObservationOwner.defer() must return an AsyncDisposable"
+        failure === 'missing release'
+          ? 'ObservationOwner.defer() must return an AsyncDisposable'
           : failure,
       );
       return {
@@ -50,13 +50,13 @@ it.each(["missing release", "release getter failure", "registration failure"] as
   },
 );
 
-const releaseOutcomes = ["success", "unsubscribe failure", "child failure"] as const;
+const releaseOutcomes = ['success', 'unsubscribe failure', 'child failure'] as const;
 
-it.each(releaseOutcomes)("detaches the closed observation after %s", async (outcome) => {
+it.each(releaseOutcomes)('detaches the closed observation after %s', async (outcome) => {
   let registeredCleanup!: () => unknown;
   const observed: number[] = [];
   let releasedChildren = 0;
-  const failure = outcome === "success" ? undefined : new Error(outcome);
+  const failure = outcome === 'success' ? undefined : new Error(outcome);
   let childReference!: WeakRef<AsyncDisposable>;
   const release = async (cleanup: () => unknown) => {
     try {
@@ -76,7 +76,7 @@ it.each(releaseOutcomes)("detaches the closed observation after %s", async (outc
         return {
           [Symbol.dispose]() {
             subscription[Symbol.dispose]();
-            if (outcome === "unsubscribe failure") throw failure;
+            if (outcome === 'unsubscribe failure') throw failure;
           },
         };
       },
@@ -97,7 +97,7 @@ it.each(releaseOutcomes)("detaches the closed observation after %s", async (outc
         const child = {
           async [Symbol.asyncDispose]() {
             releasedChildren++;
-            if (outcome === "child failure") throw failure;
+            if (outcome === 'child failure') throw failure;
           },
         };
         childReference = new WeakRef(child);

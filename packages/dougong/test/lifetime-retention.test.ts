@@ -1,92 +1,92 @@
-import { afterMilliseconds } from "../../../shared/test-support/deadline";
-import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
-import { describe, expect, it } from "vitest";
-import { expectCollected } from "../../../shared/test-support/garbage";
-import { event, extensionPoint, service } from "../src/contracts/contracts";
-import type { Resource } from "../src/lifetime/resource";
-import { Lifetime, type ChildLifetime, type LifetimeContext } from "../src/lifetime/lifetime";
-import { EventHub } from "../src/events/event-hub";
-import type { ContributionView } from "../src/contributions/contribution-view";
-import { ContributionRegistry } from "../src/contributions/contribution-registry";
-import { createHost } from "../src/execution/host";
-import { definePlugin, type InstanceMetadata } from "../src/composition/plugin";
-import type { Host } from "../src/execution/host-api";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
+import { afterMilliseconds } from '../../../shared/test-support/deadline';
+import { whenQuarantineRetains } from '../../../shared/test-support/quarantine';
+import { describe, expect, it } from 'vitest';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { event, extensionPoint, service } from '../src/contracts/contracts';
+import type { Resource } from '../src/lifetime/resource';
+import { Lifetime, type ChildLifetime, type LifetimeContext } from '../src/lifetime/lifetime';
+import { EventHub } from '../src/events/event-hub';
+import type { ContributionView } from '../src/contributions/contribution-view';
+import { ContributionRegistry } from '../src/contributions/contribution-registry';
+import { createHost } from '../src/execution/host';
+import { definePlugin, type InstanceMetadata } from '../src/composition/plugin';
+import type { Host } from '../src/execution/host-api';
+import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
 
 const RESOURCE_COUNT = 64;
 const HANDLE_KINDS = [
-  "cleanup",
-  "child",
-  "contribution",
-  "listener",
-  "subscription",
-  "task",
-  "view",
-  "logger",
-  "events",
-  "contributions",
+  'cleanup',
+  'child',
+  'contribution',
+  'listener',
+  'subscription',
+  'task',
+  'view',
+  'logger',
+  'events',
+  'contributions',
 ] as const;
-const empty = definePlugin({ name: "empty", setup() {} });
+const empty = definePlugin({ name: 'empty', setup() {} });
 
 async function release(resource: Resource) {
   if (Symbol.asyncDispose in resource) await resource[Symbol.asyncDispose]();
   else resource[Symbol.dispose]();
 }
 
-describe("lifetime retention", () => {
-  it("releases unused handles and logging metadata while active scopes still own listeners and cleanup", async () => {
+describe('lifetime retention', () => {
+  it('releases unused handles and logging metadata while active scopes still own listeners and cleanup', async () => {
     let loggedInstance!: WeakRef<InstanceMetadata>;
     await using host = createHost({
       log({ instance }) {
         if (instance) loggedInstance = new WeakRef(instance);
       },
     });
-    const notice = event<void>("retention/active-scopes");
+    const notice = event<void>('retention/active-scopes');
     const calls: string[] = [];
     let root!: WeakRef<LifetimeContext>;
     let child!: WeakRef<ChildLifetime>;
     let emit!: () => Promise<void>;
     await installPlugin(host, {
-      name: "scopes",
+      name: 'scopes',
       setup({ lifetime, events, logger }) {
-        logger.info("ready");
-        const scope = lifetime.child("request");
+        logger.info('ready');
+        const scope = lifetime.child('request');
         root = new WeakRef(lifetime);
         child = new WeakRef(scope);
-        events.on(notice, () => calls.push("listener"), scope);
+        events.on(notice, () => calls.push('listener'), scope);
         emit = () => events.emit(notice);
-        scope.defer(() => calls.push("child"));
-        lifetime.defer(() => calls.push("root"));
+        scope.defer(() => calls.push('child'));
+        lifetime.defer(() => calls.push('root'));
       },
     });
     await host.start();
     await expectCollected({ root, child, loggedInstance });
     await emit();
-    expect(calls).toEqual(["listener"]);
+    expect(calls).toEqual(['listener']);
     await host.stop();
-    expect(calls).toEqual(["listener", "child", "root"]);
+    expect(calls).toEqual(['listener', 'child', 'root']);
   });
 
-  it("does not retain a completed Task payload after rejecting another owner", async () => {
-    const owner = new Lifetime({ label: "task-owner", report() {} });
-    const other = new Lifetime({ label: "other", report() {} });
+  it('does not retain a completed Task payload after rejecting another owner', async () => {
+    const owner = new Lifetime({ label: 'task-owner', report() {} });
+    const other = new Lifetime({ label: 'other', report() {} });
     try {
       const reference = await rejectedTaskAdoption(owner, other);
       expect(owner.snapshot().tasks).toBe(0);
       expect(other.snapshot().cleanups).toBe(0);
       await expectCollected({ reference: reference });
-      expect(other.phase).toBe("active");
+      expect(other.phase).toBe('active');
     } finally {
       await Promise.all([owner.stop(), other.stop()]);
     }
   });
 
-  it("detaches terminal resources while their parent is still active", async () => {
-    const owner = new Lifetime({ label: "active", report: () => undefined });
+  it('detaches terminal resources while their parent is still active', async () => {
+    const owner = new Lifetime({ label: 'active', report: () => undefined });
     const events = new EventHub().scope(owner);
     const registry = new ContributionRegistry(() => undefined);
-    const items = extensionPoint<number>("retention/items");
-    const contributions = registry.scope(owner, "owner");
+    const items = extensionPoint<number>('retention/items');
+    const contributions = registry.scope(owner, 'owner');
     const view = registry.view<number>(items.id, owner);
     owner.publish();
     const baseline = owner.snapshot();
@@ -96,13 +96,13 @@ describe("lifetime retention", () => {
     await owner.stop();
   });
 
-  it("drops read-only contribution views while the Host and their subscribers stay live", async () => {
+  it('drops read-only contribution views while the Host and their subscribers stay live', async () => {
     await using host = createHost();
-    const items = extensionPoint<number>("retention/observed");
+    const items = extensionPoint<number>('retention/observed');
     let calls = 0;
     function observe() {
       const view = host.contributions(items);
-      const unused = host.contributions(extensionPoint("retention/unused"));
+      const unused = host.contributions(extensionPoint('retention/unused'));
       expect(unused.get()).toEqual([]);
       const subscription = view.subscribe(() => {
         calls++;
@@ -112,9 +112,9 @@ describe("lifetime retention", () => {
     const { observed, unused, subscription } = observe();
     await expectCollected({ observed, unused });
     await installPlugin(host, {
-      name: "owner",
+      name: 'owner',
       setup({ contributions }) {
-        contributions.add(items, "value", 42);
+        contributions.add(items, 'value', 42);
       },
     });
     await host.start();
@@ -124,7 +124,7 @@ describe("lifetime retention", () => {
     expect(calls).toBe(1);
   });
 
-  it("releases the last Store while an application view can still follow the point", async () => {
+  it('releases the last Store while an application view can still follow the point', async () => {
     const registry = new ContributionRegistry(() => undefined);
     const { reference, view } = await releasedStore(registry);
     await expectCollected({ reference });
@@ -132,7 +132,7 @@ describe("lifetime retention", () => {
   });
 
   it.each(HANDLE_KINDS)(
-    "does not retain a Host or payload through a released %s handle",
+    'does not retain a Host or payload through a released %s handle',
     async (kind) => {
       const fixture = await retainedHandle(kind);
       await expectCollected(Object.fromEntries(fixture.references));
@@ -140,61 +140,61 @@ describe("lifetime retention", () => {
     },
   );
 
-  it("does not retain an active Host through a released child scope", async () => {
+  it('does not retain an active Host through a released child scope', async () => {
     const fixture = await releasedChild();
     await expectCollected({ host: fixture.host, root: fixture.root });
     expect(fixture.child.signal.aborted).toBe(true);
     expect(fixture.child.signal.reason).toMatchObject({
-      name: "AbortError",
-      message: "Resource disposed",
+      name: 'AbortError',
+      message: 'Resource disposed',
     });
     expect(Object.isFrozen(fixture.child.signal.reason)).toBe(true);
   });
 
-  it("detaches terminal views and root handles after deferred provider retirement", async () => {
+  it('detaches terminal views and root handles after deferred provider retirement', async () => {
     const fixture = await completedLateRetirement();
     await expectCollected(Object.fromEntries(fixture.references));
-    expect(fixture.view.get()).toMatchObject({ status: "quarantined", unresolved: [] });
+    expect(fixture.view.get()).toMatchObject({ status: 'quarantined', unresolved: [] });
     expect(fixture.owner.signal.aborted).toBe(true);
     expect(fixture.subscription).toBeDefined();
   });
 
-  it("keeps historical lifetime values without retaining their Host", async () => {
+  it('keeps historical lifetime values without retaining their Host', async () => {
     const fixture = await historicalSnapshot(false);
     await expectCollected({ reference: fixture.reference });
-    expect(fixture.snapshot.installations[0]?.lifetime?.phase).toBe("active");
+    expect(fixture.snapshot.installations[0]?.lifetime?.phase).toBe('active');
   });
 
-  it("a retained quarantined Host releases setup and configuration while cleanup remains unresolved", async () => {
+  it('a retained quarantined Host releases setup and configuration while cleanup remains unresolved', async () => {
     const { host, references, group, installations } = await quarantinedDeclarations();
     await expectCollected(references);
     expect(host.group(group.id)).toBe(group);
     for (const installation of installations) {
       expect(host.installation(installation.id)).toBe(installation);
-      expect(installation).toMatchObject({ status: "quarantined", origin: { revision: "v1" } });
+      expect(installation).toMatchObject({ status: 'quarantined', origin: { revision: 'v1' } });
     }
     const snapshot = host.diagnostics.get();
-    expect(snapshot.installations.map((item) => item.plugin.name)).toEqual(["retired", "failed"]);
-    expect(snapshot.unresolved.map((item) => item.installation)).toEqual(["failed"]);
+    expect(snapshot.installations.map((item) => item.plugin.name)).toEqual(['retired', 'failed']);
+    expect(snapshot.unresolved.map((item) => item.installation)).toEqual(['failed']);
   });
 
-  it("captures historical failures without retaining Error causes or their Host", async () => {
+  it('captures historical failures without retaining Error causes or their Host', async () => {
     const fixture = await historicalSnapshot(true);
     await expectCollected({ reference: fixture.reference });
     expect(fixture.snapshot.error).toBeDefined();
   });
 
-  it("collects an abandoned active Host without retained capabilities", async () => {
+  it('collects an abandoned active Host without retained capabilities', async () => {
     const reference = await abandonedHost();
     await expectCollected({ reference: reference });
   });
 
   it.each([
-    { kind: "diagnostics", afterQuarantine: false },
-    { kind: "diagnostics", afterQuarantine: true },
-    { kind: "contributions", afterQuarantine: false },
+    { kind: 'diagnostics', afterQuarantine: false },
+    { kind: 'diagnostics', afterQuarantine: true },
+    { kind: 'contributions', afterQuarantine: false },
   ] as const)(
-    "releases execution through a terminal $kind view (created after quarantine: $afterQuarantine)",
+    'releases execution through a terminal $kind view (created after quarantine: $afterQuarantine)',
     async ({ kind, afterQuarantine }) => {
       const fixture = await terminalView(kind, afterQuarantine);
       await expectCollected(Object.fromEntries(fixture.references));
@@ -203,26 +203,26 @@ describe("lifetime retention", () => {
     },
   );
 
-  it("releases a retired consumer while both of its Services remain published by the same provider", async () => {
-    const first = service<number>("retention/first");
-    const second = service<number>("retention/second");
+  it('releases a retired consumer while both of its Services remain published by the same provider', async () => {
+    const first = service<number>('retention/first');
+    const second = service<number>('retention/second');
     await using host = createHost();
     await installPlugin(host, {
-      name: "provider",
+      name: 'provider',
       provides: { first, second },
       setup: () => ({ first: 1, second: 2 }),
     });
     await host.start();
     async function runConsumer() {
       const consumer = definePlugin({
-        name: "consumer",
+        name: 'consumer',
         requires: { first, second },
         setup({ dependencies }) {
           expect(dependencies.first + dependencies.second).toBe(3);
         },
       });
       const add = host.change();
-      const installation = add.install("consumer", { plugin: consumer });
+      const installation = add.install('consumer', { plugin: consumer });
       await host.apply(await host.plan(add));
       const remove = host.change();
       remove.remove(installation);
@@ -233,52 +233,52 @@ describe("lifetime retention", () => {
     expect(await host.use(first, (value) => value)).toBe(1);
   });
 
-  it("does not retain a Host through a removed Installation", async () => {
+  it('does not retain a Host through a removed Installation', async () => {
     const fixture = await removedInstallation();
     await expectCollected({ reference: fixture.reference });
-    expect(fixture.installation.status).toBe("removed");
+    expect(fixture.installation.status).toBe('removed');
   });
 
   it.each([true, false])(
-    "does not retain a Host through a rejected candidate handle (stack: %s)",
+    'does not retain a Host through a rejected candidate handle (stack: %s)',
     async (stack) => {
       const fixture = await rejectedCandidate(stack);
       await expectCollected({ reference: fixture.reference });
-      expect(fixture.installation.status).not.toBe("running");
+      expect(fixture.installation.status).not.toBe('running');
       expect(fixture.error).toBeDefined();
     },
   );
 
-  it("does not retain a Host through a removed ownership Group", async () => {
+  it('does not retain a Host through a removed ownership Group', async () => {
     const fixture = await removedGroup();
     await expectCollected({ reference: fixture.reference });
-    expect(fixture.group.id).toBe("parent");
+    expect(fixture.group.id).toBe('parent');
   });
 
-  it("does not grant late Group declarations authority during ancestor removal", async () => {
+  it('does not grant late Group declarations authority during ancestor removal', async () => {
     const fixture = await lateGroup();
     await expectCollected({ reference: fixture.reference });
-    expect(fixture.group.id).toBe("late");
+    expect(fixture.group.id).toBe('late');
   });
 
   it.each([false, true])(
-    "a pending Installation alone cannot retain the Engine (planned: %s)",
+    'a pending Installation alone cannot retain the Engine (planned: %s)',
     async (planned) => {
       const fixture = await abandonedInstallation(planned);
       await expectCollected({ reporter: fixture.reporter });
-      expect(fixture.installation.status).toBe("pending");
+      expect(fixture.installation.status).toBe('pending');
     },
   );
 
-  it("does not retain configuration authority through an unapplied Group declaration", async () => {
+  it('does not retain configuration authority through an unapplied Group declaration', async () => {
     const fixture = unappliedGroup();
     await expectCollected({ reference: fixture.reference });
-    expect(fixture.group.id).toBe("unapplied");
+    expect(fixture.group.id).toBe('unapplied');
   });
 });
 
 async function rejectedTaskAdoption(owner: Lifetime, other: Lifetime) {
-  const payload = { description: "completed task result" };
+  const payload = { description: 'completed task result' };
   const task = owner.spawn(() => payload);
   expect(() => other.use(task)).toThrow(TypeError);
   await task.result;
@@ -287,8 +287,8 @@ async function rejectedTaskAdoption(owner: Lifetime, other: Lifetime) {
 
 async function createAndReleaseResources(
   owner: Lifetime,
-  events: ReturnType<EventHub["scope"]>,
-  contributions: ReturnType<ContributionRegistry["scope"]>,
+  events: ReturnType<EventHub['scope']>,
+  contributions: ReturnType<ContributionRegistry['scope']>,
   view: ContributionView<number>,
 ) {
   const references: Record<string, WeakRef<object>> = {};
@@ -297,8 +297,8 @@ async function createAndReleaseResources(
     return value;
   };
   const pending: PromiseLike<unknown>[] = [];
-  const notice = event<void>("retention/notice");
-  const items = extensionPoint<number>("retention/items");
+  const notice = event<void>('retention/notice');
+  const items = extensionPoint<number>('retention/items');
   for (let index = 0; index < RESOURCE_COUNT; index++) {
     pending.push(remember(`child ${index}`, owner.child(`child-${index}`))[Symbol.asyncDispose]());
     pending.push(
@@ -330,15 +330,15 @@ async function createAndReleaseResources(
 }
 
 async function releasedStore(registry: ContributionRegistry) {
-  const owner = new Lifetime({ label: "store-owner", report: () => undefined });
-  const point = extensionPoint<number>("retention/released-store");
+  const owner = new Lifetime({ label: 'store-owner', report: () => undefined });
+  const point = extensionPoint<number>('retention/released-store');
   const view = registry.view<number>(point.id);
   const store = registry.store<number>(point.id);
   const reference = new WeakRef(store);
-  store.stage("owner", "item", 1, owner);
+  store.stage('owner', 'item', 1, owner);
   registry.view<number>(point.id, owner).subscribe(() => undefined);
   owner.publish();
-  expect(view.get()).toEqual([{ installation: "owner", key: "item" }]);
+  expect(view.get()).toEqual([{ installation: 'owner', key: 'item' }]);
   await owner.stop();
   return { reference, view };
 }
@@ -351,70 +351,70 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
     references.set(name, new WeakRef(value));
     return value;
   };
-  const point = extensionPoint<object>("retention/payloads");
-  const notice = event<void>("retention/payload-notice");
+  const point = extensionPoint<object>('retention/payloads');
+  const notice = event<void>('retention/payload-notice');
   const plugin = definePlugin({
-    name: "retained",
+    name: 'retained',
     requires: { values: point },
     setup(context) {
-      const cleanupPayload = payload("cleanup payload");
+      const cleanupPayload = payload('cleanup payload');
       handles.set(
-        "cleanup",
+        'cleanup',
         context.lifetime.defer(() => {
           void cleanupPayload;
         }),
       );
-      const childPayload = payload("child payload");
-      const child = context.lifetime.child("child");
+      const childPayload = payload('child payload');
+      const child = context.lifetime.child('child');
       child.signal.onAbort(() => {
         void childPayload;
       });
       child.defer(() => {
         void childPayload;
       });
-      handles.set("child", child);
+      handles.set('child', child);
       handles.set(
-        "contribution",
-        context.contributions.add(point, "payload", payload("contribution payload")),
+        'contribution',
+        context.contributions.add(point, 'payload', payload('contribution payload')),
       );
-      const listenerPayload = payload("listener payload");
+      const listenerPayload = payload('listener payload');
       handles.set(
-        "listener",
+        'listener',
         context.events.on(notice, () => {
           void listenerPayload;
         }),
       );
-      const subscriberPayload = payload("subscriber payload");
+      const subscriberPayload = payload('subscriber payload');
       handles.set(
-        "subscription",
+        'subscription',
         context.dependencies.values.subscribe(() => {
           void subscriberPayload;
         }),
       );
-      const taskPayload = payload("task payload");
+      const taskPayload = payload('task payload');
       const task = context.lifetime.spawn((signal) => {
         signal.onAbort(() => {
           void taskPayload;
         });
       });
-      handles.set("task", task);
-      handles.set("view", context.dependencies.values);
-      handles.set("logger", context.logger);
-      handles.set("events", context.events);
-      handles.set("contributions", context.contributions);
+      handles.set('task', task);
+      handles.set('view', context.dependencies.values);
+      handles.set('logger', context.logger);
+      handles.set('events', context.events);
+      handles.set('contributions', context.contributions);
     },
   });
-  const loggerPayload = payload("logger payload");
+  const loggerPayload = payload('logger payload');
   const write = () => {
     void loggerPayload;
   };
   const host = createHost({ log: write });
   const initial = host.change();
-  initial.install("retained", { plugin });
+  initial.install('retained', { plugin });
   await host.apply(await host.plan(initial));
-  references.set("Host", new WeakRef(host));
+  references.set('Host', new WeakRef(host));
   await host.start();
-  const task = handles.get("task") as { result: Promise<void> };
+  const task = handles.get('task') as { result: Promise<void> };
   await task.result;
   await host.stop();
   const handle = handles.get(kind)!;
@@ -426,10 +426,10 @@ async function releasedChild() {
   let root!: WeakRef<LifetimeContext>;
   const host = createHost();
   await installPlugin(host, {
-    name: "child",
+    name: 'child',
     setup({ lifetime }) {
       root = new WeakRef(lifetime);
-      child = lifetime.child("released");
+      child = lifetime.child('released');
     },
   });
   await host.start();
@@ -440,14 +440,14 @@ async function releasedChild() {
 async function historicalSnapshot(fail: boolean) {
   let host: Host;
   const plugin = definePlugin({
-    name: "historical",
+    name: 'historical',
     setup() {
-      if (fail) throw new Error("historical", { cause: host });
+      if (fail) throw new Error('historical', { cause: host });
     },
   });
   host = createHost();
   const initial = host.change();
-  initial.install("historical", { plugin });
+  initial.install('historical', { plugin });
   await host.apply(await host.plan(initial));
   await host.start().catch((error) => {
     if (!fail) throw error;
@@ -460,22 +460,22 @@ async function historicalSnapshot(fail: boolean) {
 async function quarantinedDeclarations() {
   const host = createHost();
   const change = host.change();
-  const group = change.group("extensions");
+  const group = change.group('extensions');
   const references: Record<string, WeakRef<object>> = {};
-  const installations = ["retired", "failed"].map((name) => {
+  const installations = ['retired', 'failed'].map((name) => {
     const payload = { starts: 0 };
-    references[name + " setup"] = new WeakRef(payload);
+    references[name + ' setup'] = new WeakRef(payload);
     const plugin = definePlugin<{ label: string }>({
       name,
       setup({ lifetime }, configuration) {
         payload.starts++;
-        references[name + " configuration"] = new WeakRef(configuration);
-        if (name === "failed") lifetime.defer(failCleanup);
+        references[name + ' configuration'] = new WeakRef(configuration);
+        if (name === 'failed') lifetime.defer(failCleanup);
       },
     });
     return change.install(
       name,
-      { plugin, configuration: { label: name }, origin: { revision: "v1" } },
+      { plugin, configuration: { label: name }, origin: { revision: 'v1' } },
       group,
     );
   });
@@ -483,40 +483,40 @@ async function quarantinedDeclarations() {
   await host.start();
   const code = await host.stop().then(
     () => undefined,
-    (error: unknown) => error instanceof Error && "code" in error && error.code,
+    (error: unknown) => error instanceof Error && 'code' in error && error.code,
   );
-  expect(code).toBe("HOST_QUARANTINED");
+  expect(code).toBe('HOST_QUARANTINED');
   return { host, references, group, installations };
 }
 
 function failCleanup() {
-  throw new Error("cleanup failed");
+  throw new Error('cleanup failed');
 }
 
 async function abandonedHost() {
   const host = createHost();
   const initial = host.change();
-  initial.install("abandoned", { plugin: empty });
+  initial.install('abandoned', { plugin: empty });
   await host.apply(await host.plan(initial));
   await host.start();
   return new WeakRef(host);
 }
 
-async function terminalView(kind: "diagnostics" | "contributions", afterQuarantine: boolean) {
+async function terminalView(kind: 'diagnostics' | 'contributions', afterQuarantine: boolean) {
   const reporter = () => undefined;
   const payload = { starts: 0 };
   const observerPayload = { notifications: 0 };
-  const point = extensionPoint<number>("retention/terminal-view");
+  const point = extensionPoint<number>('retention/terminal-view');
   const host = createHost({ onError: reporter });
   await installPlugin(host, {
-    name: "original",
+    name: 'original',
     setup() {
-      if (++payload.starts > 1) throw new Error("Restoration failed");
+      if (++payload.starts > 1) throw new Error('Restoration failed');
     },
   });
   let view = afterQuarantine
     ? undefined
-    : kind === "diagnostics"
+    : kind === 'diagnostics'
       ? host.diagnostics
       : host.contributions(point);
   const subscription = view?.subscribe(() => {
@@ -524,11 +524,11 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
   });
   await host.start();
   const change = host.change();
-  change.replace(host.installation("original")!, {
+  change.replace(host.installation('original')!, {
     plugin: definePlugin({
-      name: "replacement",
+      name: 'replacement',
       setup() {
-        throw new Error("Replacement failed");
+        throw new Error('Replacement failed');
       },
     }),
   });
@@ -536,18 +536,18 @@ async function terminalView(kind: "diagnostics" | "contributions", afterQuaranti
     () => false,
     () => true,
   );
-  if (!failure || host.status !== "quarantined" || host.diagnostics.get().unresolved.length) {
-    throw new Error("Expected terminal quarantine with completed release obligations");
+  if (!failure || host.status !== 'quarantined' || host.diagnostics.get().unresolved.length) {
+    throw new Error('Expected terminal quarantine with completed release obligations');
   }
   view ??= host.diagnostics;
   return {
     view,
     subscription,
     references: new Map<string, WeakRef<object>>([
-      ["Host facade", new WeakRef(host)],
-      ["Engine reporter", new WeakRef(reporter)],
-      ["plugin payload", new WeakRef(payload)],
-      ["subscriber payload", new WeakRef(observerPayload)],
+      ['Host facade', new WeakRef(host)],
+      ['Engine reporter', new WeakRef(reporter)],
+      ['plugin payload', new WeakRef(payload)],
+      ['subscriber payload', new WeakRef(observerPayload)],
     ]),
   };
 }
@@ -556,14 +556,14 @@ async function completedLateRetirement() {
   const reporter = () => undefined;
   const payload = { value: 1 };
   const observerPayload = { notifications: 0 };
-  const value = service<object>("retention/late-provider");
+  const value = service<object>('retention/late-provider');
   const resume = Promise.withResolvers<void>();
   let owner!: LifetimeContext;
   let provided!: WeakRef<object>;
   const host = createHost({ shutdownDeadline: afterMilliseconds(1), onError: reporter });
   const initial = host.change();
   stagePlugin(initial, {
-    name: "provider",
+    name: 'provider',
     provides: { value },
     setup({ lifetime }) {
       owner = lifetime;
@@ -573,7 +573,7 @@ async function completedLateRetirement() {
     },
   });
   stagePlugin(initial, {
-    name: "consumer",
+    name: 'consumer',
     requires: { value },
     setup({ lifetime }) {
       lifetime.defer(() => resume.promise);
@@ -589,7 +589,7 @@ async function completedLateRetirement() {
     () => false,
     () => true,
   );
-  if (!failed || host.status !== "quarantined") throw new Error("Expected shutdown quarantine");
+  if (!failed || host.status !== 'quarantined') throw new Error('Expected shutdown quarantine');
   const drained = whenQuarantineRetains(host, []);
   resume.resolve();
   await drained;
@@ -598,11 +598,11 @@ async function completedLateRetirement() {
     subscription,
     owner,
     references: new Map<string, WeakRef<object>>([
-      ["Host facade", new WeakRef(host)],
-      ["Engine reporter", new WeakRef(reporter)],
-      ["plugin payload", new WeakRef(payload)],
-      ["subscriber payload", new WeakRef(observerPayload)],
-      ["provided Service", provided],
+      ['Host facade', new WeakRef(host)],
+      ['Engine reporter', new WeakRef(reporter)],
+      ['plugin payload', new WeakRef(payload)],
+      ['subscriber payload', new WeakRef(observerPayload)],
+      ['provided Service', provided],
     ]),
   };
 }
@@ -610,9 +610,9 @@ async function completedLateRetirement() {
 async function removedInstallation() {
   const host = createHost();
   const initial = host.change();
-  initial.install("removed", { plugin: empty });
+  initial.install('removed', { plugin: empty });
   await host.apply(await host.plan(initial));
-  const installation = host.installation("removed")!;
+  const installation = host.installation('removed')!;
   await host.start();
   const change = host.change();
   change.remove(installation);
@@ -625,12 +625,12 @@ async function rejectedCandidate(stack: boolean) {
   const host = createHost();
   await host.start();
   const change = host.change();
-  const installation = change.install("rejected", {
+  const installation = change.install('rejected', {
     plugin: definePlugin({
-      name: "rejected",
+      name: 'rejected',
       setup() {
-        const error = new Error("rejected candidate");
-        if (!stack) Object.defineProperty(error, "stack", { value: undefined });
+        const error = new Error('rejected candidate');
+        if (!stack) Object.defineProperty(error, 'stack', { value: undefined });
         throw error;
       },
     }),
@@ -643,10 +643,10 @@ async function rejectedCandidate(stack: boolean) {
 async function removedGroup() {
   const host = createHost();
   const initial = host.change();
-  const groupParent = initial.group("parent");
-  initial.install("owned", { plugin: empty }, groupParent);
+  const groupParent = initial.group('parent');
+  initial.install('owned', { plugin: empty }, groupParent);
   await host.apply(await host.plan(initial));
-  const group = host.group("parent")!;
+  const group = host.group('parent')!;
   await host.start();
   const change = host.change();
   change.removeGroup(group);
@@ -660,12 +660,12 @@ async function lateGroup() {
   const resume = Promise.withResolvers<void>();
   const host = createHost();
   const initial = host.change();
-  const groupParent = initial.group("parent");
+  const groupParent = initial.group('parent');
   initial.install(
-    "owned",
+    'owned',
     {
       plugin: definePlugin({
-        name: "late",
+        name: 'late',
         setup({ lifetime }) {
           lifetime.defer(async () => {
             entered.resolve();
@@ -677,17 +677,17 @@ async function lateGroup() {
     groupParent,
   );
   await host.apply(await host.plan(initial));
-  const parent = host.group("parent")!;
+  const parent = host.group('parent')!;
   await host.start();
   const remove = host.change();
   remove.removeGroup(parent);
   const removal = host.apply(await host.plan(remove));
   await entered.promise;
   const late = host.change();
-  const group = late.group("late", parent);
+  const group = late.group('late', parent);
   resume.resolve();
   await removal;
-  await expect(host.plan(late)).rejects.toThrow("parent");
+  await expect(host.plan(late)).rejects.toThrow('parent');
   await host.stop();
   return { group, reference: new WeakRef(host) };
 }
@@ -695,32 +695,32 @@ async function lateGroup() {
 function unappliedGroup() {
   const host = createHost();
   const change = host.change();
-  return { group: change.group("unapplied"), reference: new WeakRef(host) };
+  return { group: change.group('unapplied'), reference: new WeakRef(host) };
 }
 
 async function abandonedInstallation(planned: boolean) {
   const onError = () => undefined;
   const host = createHost({ onError });
   const change = host.change();
-  const installation = change.install("pending", { plugin: empty });
+  const installation = change.install('pending', { plugin: empty });
   if (planned) await host.plan(change);
   return { installation, reporter: new WeakRef(onError) };
 }
 
-it("keeps stale Plan reports and pending identities without retaining their plugin payload", async () => {
+it('keeps stale Plan reports and pending identities without retaining their plugin payload', async () => {
   await using host = createHost();
   const { plan, pending, reference } = await retainedCandidate(host);
   // A separate in-flight validation still holds the old base. It does not own other plans.
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const change = host.change();
-  change.install("validating", {
+  change.install('validating', {
     plugin: definePlugin({
-      name: "validating",
+      name: 'validating',
       configuration: {
-        "~standard": {
+        '~standard': {
           version: 1,
-          vendor: "test",
+          vendor: 'test',
           async validate() {
             entered.resolve();
             await finish.promise;
@@ -742,22 +742,22 @@ it("keeps stale Plan reports and pending identities without retaining their plug
     await expectCollected({ reference: reference });
   } finally {
     finish.resolve();
-    expect(await validation).toMatchObject({ code: "PLAN_STALE" });
+    expect(await validation).toMatchObject({ code: 'PLAN_STALE' });
   }
-  expect(pending.status).toBe("removed");
-  expect(plan.report.operations[0]?.id).toBe("candidate");
-  await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_STALE" });
-  expect(pending.status).toBe("removed");
-  await expect(host.apply(plan)).rejects.toMatchObject({ code: "PLAN_CONSUMED" });
+  expect(pending.status).toBe('removed');
+  expect(plan.report.operations[0]?.id).toBe('candidate');
+  await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_STALE' });
+  expect(pending.status).toBe('removed');
+  await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_CONSUMED' });
 });
 
-it("lets a retained superseded Plan outlive its Engine and committed plugin", async () => {
+it('lets a retained superseded Plan outlive its Engine and committed plugin', async () => {
   async function retire() {
     const onError = () => {};
     const host = createHost({ onError });
     const payload = { starts: 0 };
     await installPlugin(host, {
-      name: "committed",
+      name: 'committed',
       setup() {
         payload.starts++;
       },
@@ -770,7 +770,7 @@ it("lets a retained superseded Plan outlive its Engine and committed plugin", as
   const { plan, references } = await retire();
   await expectCollected(references);
   expect(plan.revisionSignal.reason).toMatchObject({
-    code: "PLAN_STALE",
+    code: 'PLAN_STALE',
     details: { expectedRevision: plan.report.baseStateRevision },
   });
 });
@@ -778,9 +778,9 @@ it("lets a retained superseded Plan outlive its Engine and committed plugin", as
 async function retainedCandidate(host: Host) {
   const payload = { uses: 0 };
   const change = host.change();
-  const pending = change.install("candidate", {
+  const pending = change.install('candidate', {
     plugin: definePlugin({
-      name: "candidate",
+      name: 'candidate',
       setup() {
         payload.uses++;
       },
@@ -794,24 +794,24 @@ async function terminalHandles() {
   const payload = { calls: 0 };
   const host = createHost({ onError });
   const initial = host.change();
-  initial.install("owner", {
+  initial.install('owner', {
     plugin: definePlugin({
-      name: "owner",
+      name: 'owner',
       setup({ lifetime }) {
         lifetime.defer(() => {
-          throw new Error("cleanup failed");
+          throw new Error('cleanup failed');
         });
       },
     }),
-    origin: { revision: "v1" },
+    origin: { revision: 'v1' },
   });
   await host.apply(await host.plan(initial));
   await host.start();
-  const owner = host.installation("owner")!;
+  const owner = host.installation('owner')!;
   const draft = host.change();
-  const unresolved = draft.install("unused", {
+  const unresolved = draft.install('unused', {
     plugin: definePlugin({
-      name: "unused",
+      name: 'unused',
       setup() {
         payload.calls++;
       },
@@ -821,7 +821,7 @@ async function terminalHandles() {
     () => false,
     () => true,
   );
-  if (!failed || host.status !== "quarantined") throw new Error("Expected terminal quarantine");
+  if (!failed || host.status !== 'quarantined') throw new Error('Expected terminal quarantine');
   return {
     owner,
     draft,
@@ -831,24 +831,24 @@ async function terminalHandles() {
   };
 }
 
-it("a quarantined Installation or pre-quarantine draft cannot retain or advance execution", async () => {
+it('a quarantined Installation or pre-quarantine draft cannot retain or advance execution', async () => {
   const fixture = await terminalHandles();
   await expectCollected({ reporter: fixture.reporter, payload: fixture.payload });
-  expect(fixture.owner.status).toBe("quarantined");
-  expect(fixture.owner.origin).toEqual({ revision: "v1" });
-  expect(fixture.unresolved.status).toBe("removed");
-  expect(() => fixture.draft.group("late")).toThrowError(
-    expect.objectContaining({ code: "HOST_QUARANTINED" }),
+  expect(fixture.owner.status).toBe('quarantined');
+  expect(fixture.owner.origin).toEqual({ revision: 'v1' });
+  expect(fixture.unresolved.status).toBe('removed');
+  expect(() => fixture.draft.group('late')).toThrowError(
+    expect.objectContaining({ code: 'HOST_QUARANTINED' }),
   );
 });
 
 function stalledValidation(entered: () => void, finish: Promise<void>) {
   return definePlugin({
-    name: "stalled",
+    name: 'stalled',
     configuration: {
-      "~standard": {
+      '~standard': {
         version: 1,
-        vendor: "test",
+        vendor: 'test',
         async validate() {
           entered();
           await finish;
@@ -865,20 +865,20 @@ async function obsoleteValidation(finish: Promise<void>) {
   const host = createHost({ onError });
   const change = host.change();
   const entered = Promise.withResolvers<void>();
-  change.install("stalled", {
+  change.install('stalled', {
     plugin: stalledValidation(entered.resolve, finish),
     configuration: null,
   });
   const planning = host.plan(change).then(
-    () => "issued",
-    (error: unknown) => (error instanceof Error ? error.message : "unknown"),
+    () => 'issued',
+    (error: unknown) => (error instanceof Error ? error.message : 'unknown'),
   );
   await entered.promise;
   await host.start();
   return { planning, reporter: new WeakRef(onError) };
 }
 
-it("a stalled validator cannot retain a Host once its revision has ended", async () => {
+it('a stalled validator cannot retain a Host once its revision has ended', async () => {
   const finish = Promise.withResolvers<void>();
   const fixture = await obsoleteValidation(finish.promise);
   try {

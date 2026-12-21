@@ -1,33 +1,33 @@
-import { describe, expect, it } from "vitest";
-import { createHost } from "dougong";
-import { createPlatform, memoryLoader } from "../src";
-import { fixture, select, VALUE, valuePlugin } from "./fixtures";
+import { describe, expect, it } from 'vitest';
+import { createHost } from 'dougong';
+import { createPlatform, memoryLoader } from '../src';
+import { fixture, select, VALUE, valuePlugin } from './fixtures';
 
-describe("Registration installation authority", () => {
+describe('Registration installation authority', () => {
   it("never adopts another Platform's installation through a matching id and revision", async () => {
     await using host = createHost();
     await using first = createPlatform({
-      id: "shared-name",
+      id: 'shared-name',
       host,
-      apiVersion: "1.0.0",
-      load: memoryLoader([["module", valuePlugin("sample", 1)]]),
+      apiVersion: '1.0.0',
+      load: memoryLoader([['module', valuePlugin('sample', 1)]]),
     });
     const second = createPlatform({
-      id: "shared-name",
+      id: 'shared-name',
       host,
-      apiVersion: "1.0.0",
-      load: memoryLoader([["module", valuePlugin("sample", 2)]]),
+      apiVersion: '1.0.0',
+      load: memoryLoader([['module', valuePlugin('sample', 2)]]),
     });
-    const owned = await select(first, "sample", "module");
-    const foreign = await select(second, "sample", "module");
+    const owned = await select(first, 'sample', 'module');
+    const foreign = await select(second, 'sample', 'module');
     await host.start();
     await first.activate([owned]);
     expect(foreign.installation).toBeUndefined();
     expect(foreign.snapshot?.activeOrigin).toBeUndefined();
     expect(second.diagnostics.get().registrations.sample?.execution).toBeUndefined();
-    expect(second.preview([foreign]).selections[0]?.action).toBe("install");
+    expect(second.preview([foreign]).selections[0]?.action).toBe('install');
     await expect(second.activate([foreign])).rejects.toMatchObject({
-      code: "INSTALLATION_CONFLICT",
+      code: 'INSTALLATION_CONFLICT',
     });
     expect(foreign.installation).toBeUndefined();
     await second[Symbol.asyncDispose]();
@@ -35,25 +35,25 @@ describe("Registration installation authority", () => {
     expect(await host.use(VALUE, (value) => value.value)).toBe(1);
   });
 
-  it("lets Core arbitrate concurrent attempts at the same installation identity", async () => {
+  it('lets Core arbitrate concurrent attempts at the same installation identity', async () => {
     await using host = createHost();
     const platforms = [1, 2].map((value) =>
       createPlatform({
-        id: "race",
+        id: 'race',
         host,
-        apiVersion: "1.0.0",
-        load: memoryLoader([["module", valuePlugin("sample", value)]]),
+        apiVersion: '1.0.0',
+        load: memoryLoader([['module', valuePlugin('sample', value)]]),
       }),
     );
     const registrations = await Promise.all(
-      platforms.map((platform) => select(platform, "sample", "module")),
+      platforms.map((platform) => select(platform, 'sample', 'module')),
     );
     await host.start();
     const results = await Promise.allSettled(
       platforms.map((platform, index) => platform.activate([registrations[index]!])),
     );
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    const winner = results.findIndex((result) => result.status === "fulfilled");
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const winner = results.findIndex((result) => result.status === 'fulfilled');
     const loser = 1 - winner;
     expect(registrations[winner]!.installation).toBeDefined();
     expect(registrations[loser]!.installation).toBeUndefined();
@@ -63,9 +63,9 @@ describe("Registration installation authority", () => {
     await platforms[winner]![Symbol.asyncDispose]();
   });
 
-  it("does not reuse, update or remove a new Core identity that inherited the same id and origin data", async () => {
-    const { host, platform } = fixture([["module", valuePlugin("sample", 1)]]);
-    const registration = await select(platform, "sample", "module");
+  it('does not reuse, update or remove a new Core identity that inherited the same id and origin data', async () => {
+    const { host, platform } = fixture([['module', valuePlugin('sample', 1)]]);
+    const registration = await select(platform, 'sample', 'module');
     await host.start();
     await platform.activate([registration]);
     const previous = registration.installation!;
@@ -75,20 +75,20 @@ describe("Registration installation authority", () => {
     await host.apply(await host.plan(change));
     const replacementChange = host.change();
     const replacement = replacementChange.install(registration.id, {
-      plugin: valuePlugin("sample", 9),
+      plugin: valuePlugin('sample', 9),
       origin,
     });
     await host.apply(await host.plan(replacementChange));
-    expect(previous.status).toBe("removed");
+    expect(previous.status).toBe('removed');
     expect(registration.installation).toBeUndefined();
     expect(registration.snapshot?.activeOrigin).toBeUndefined();
     expect(platform.diagnostics.get().registrations.sample).toMatchObject({
-      status: "selected",
+      status: 'selected',
       activeOrigin: undefined,
       execution: undefined,
     });
     await expect(platform.activate([registration])).rejects.toMatchObject({
-      code: "INSTALLATION_CONFLICT",
+      code: 'INSTALLATION_CONFLICT',
     });
     await platform.activate([], { remove: [registration] });
     expect(host.installation(registration.id)).toBe(replacement);

@@ -1,10 +1,10 @@
-import type { CancellationSignal, LifetimeContext } from "dougong";
-import { waitForResult } from "dougong/advanced";
+import type { CancellationSignal, LifetimeContext } from 'dougong';
+import { waitForResult } from 'dougong/advanced';
 
 export type AcquisitionResult<T> =
-  | { readonly status: "acquired"; readonly value: T }
-  | { readonly status: "failed"; readonly error: unknown }
-  | { readonly status: "retired" };
+  | { readonly status: 'acquired'; readonly value: T }
+  | { readonly status: 'failed'; readonly error: unknown }
+  | { readonly status: 'retired' };
 
 async function handoff<T>(
   generation: LifetimeContext,
@@ -14,13 +14,13 @@ async function handoff<T>(
   dispose: (value: Awaited<T>) => unknown,
 ): Promise<AcquisitionResult<Awaited<T>>> {
   const retired = () => signal.aborted || generation.signal.aborted;
-  if (retired()) return { status: "retired" };
-  if (typeof dispose !== "function") throw new TypeError("Resource disposal must be a function");
+  if (retired()) return { status: 'retired' };
+  if (typeof dispose !== 'function') throw new TypeError('Resource disposal must be a function');
 
   // Reserve before starting: shutdown may seal both owners before a non-cooperative factory returns.
   let reclaim: (() => unknown) | undefined;
   const reservation = operations.defer(() => reclaim?.());
-  let result: AcquisitionResult<Awaited<T>> = { status: "retired" };
+  let result: AcquisitionResult<Awaited<T>> = { status: 'retired' };
   try {
     if (!retired()) {
       const value = await start();
@@ -29,14 +29,14 @@ async function handoff<T>(
       if (!retired()) {
         generation.defer(reclaim);
         reclaim = undefined;
-        result = { status: "acquired", value };
+        result = { status: 'acquired', value };
       }
     }
   } catch (error) {
     try {
       await reservation[Symbol.asyncDispose]();
     } catch (releaseError) {
-      throw new AggregateError([error, releaseError], "Resource ownership transfer failed");
+      throw new AggregateError([error, releaseError], 'Resource ownership transfer failed');
     }
     throw error;
   }
@@ -58,7 +58,7 @@ export function acquireForLifetime<T>(
         handoff(generation, operations, signal, start, dispose),
       );
       // The Task reports its failure. The waiting generation receives it as data.
-      return operation.result.catch((error: unknown) => ({ status: "failed", error }) as const);
+      return operation.result.catch((error: unknown) => ({ status: 'failed', error }) as const);
     }),
   );
 }

@@ -1,8 +1,8 @@
-import type { Host, HostStatus } from "dougong";
-import { captureSynchronousDisposer } from "dougong/advanced";
+import type { Host, HostStatus } from 'dougong';
+import { captureSynchronousDisposer } from 'dougong/advanced';
 
 interface ObservationBinding {
-  readonly host: Pick<Host, "stateRevision" | "status">;
+  readonly host: Pick<Host, 'stateRevision' | 'status'>;
   readonly changed: () => void;
   readonly unsubscribe: () => void;
   stateRevision: number;
@@ -25,7 +25,7 @@ export class HostObservation {
       status: host.status,
       unsubscribe: captureSynchronousDisposer(
         host.diagnostics.subscribe(this.synchronize),
-        "Host diagnostics subscription must return a Disposable",
+        'Host diagnostics subscription must return a Disposable',
       ),
     };
     Object.freeze(this);

@@ -1,4 +1,4 @@
-import type { SynchronousResult } from "./async-result.js";
+import type { SynchronousResult } from './async-result.js';
 
 export interface CancellationSignal {
   readonly aborted: boolean;

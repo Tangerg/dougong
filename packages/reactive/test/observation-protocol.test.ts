@@ -1,9 +1,9 @@
-import { setImmediate } from "node:timers/promises";
-import { createCancellation } from "dougong";
-import { expect, it, vi } from "vitest";
-import { expectCollected } from "../../../shared/test-support/garbage";
-import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { bridge, computed, observe, signal, type ObservationOwner, type Readable } from "../src";
+import { setImmediate } from 'node:timers/promises';
+import { createCancellation } from 'dougong';
+import { expect, it, vi } from 'vitest';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { ControlledReadable } from '../../../shared/test-support/controlled-readable';
+import { bridge, computed, observe, signal, type ObservationOwner, type Readable } from '../src';
 
 function disposable(dispose: () => void): Disposable {
   return { [Symbol.dispose]: dispose };
@@ -53,7 +53,7 @@ function manualLifetime(dispose: () => void | PromiseLike<void>): AsyncDisposabl
 
 // oxlint-disable-next-line unicorn/no-thenable -- Exercise a present, non-callable completion method.
 it.each([undefined, { then: 1 }])(
-  "rolls back a runner with an invalid completion %j",
+  'rolls back a runner with an invalid completion %j',
   async (result) => {
     const source = new ControlledReadable(0);
     const released = Promise.withResolvers<void>();
@@ -74,7 +74,7 @@ it.each([undefined, { then: 1 }])(
       },
     };
     expect(() => observe(owner, source, () => {})).toThrow(
-      "ObservationTask.result must be a PromiseLike",
+      'ObservationTask.result must be a PromiseLike',
     );
     await Promise.all([runnerReleased.promise, released.promise]);
     expect(source.subscriptionsDisposed).toBe(1);
@@ -82,7 +82,7 @@ it.each([undefined, { then: 1 }])(
   },
 );
 
-it("drains a Task handed back by a factory that closed the observation", async () => {
+it('drains a Task handed back by a factory that closed the observation', async () => {
   const base = manualOwner();
   let cleanup!: AsyncDisposable;
   let closing!: PromiseLike<void>;
@@ -106,8 +106,8 @@ it("drains a Task handed back by a factory that closed the observation", async (
   expect(releaseTask).toHaveBeenCalledOnce();
 });
 
-it.each([undefined, new Error("late subscription disposal failed")])(
-  "releases a subscription returned after observation disposal has already started (%s)",
+it.each([undefined, new Error('late subscription disposal failed')])(
+  'releases a subscription returned after observation disposal has already started (%s)',
   async (failure) => {
     const base = manualOwner();
     let cleanup!: AsyncDisposable;
@@ -130,7 +130,7 @@ it.each([undefined, new Error("late subscription disposal failed")])(
         return disposable(release);
       },
     };
-    expect(() => observe(owner, source, observer)).toThrow("Observation is not active");
+    expect(() => observe(owner, source, observer)).toThrow('Observation is not active');
     const result = await Promise.resolve(disposal).catch((error: unknown) => error);
     expect(result).toBe(failure);
     expect(release).toHaveBeenCalledOnce();
@@ -138,10 +138,10 @@ it.each([undefined, new Error("late subscription disposal failed")])(
   },
 );
 
-it("validates its public protocols before creating work", async () => {
+it('validates its public protocols before creating work', async () => {
   const unusedOwner = {} as ObservationOwner;
   expect(() => observe(unusedOwner, undefined as never, () => {})).toThrow(
-    "observe() expects a readable source",
+    'observe() expects a readable source',
   );
 
   const source: Readable<number> = {
@@ -149,10 +149,10 @@ it("validates its public protocols before creating work", async () => {
     subscribe: () => disposable(() => undefined),
   };
   expect(() => observe(unusedOwner, source, undefined as never)).toThrow(
-    "Observer must be a function",
+    'Observer must be a function',
   );
   expect(() => observe(unusedOwner, source, () => {})).toThrow(
-    "observe() expects an observation owner",
+    'observe() expects an observation owner',
   );
   expect(() =>
     observe(
@@ -160,13 +160,13 @@ it("validates its public protocols before creating work", async () => {
         defer: () => ({}) as unknown as AsyncDisposable,
         child: (_label) => manualLifetime(() => undefined),
         spawn: () => {
-          throw new Error("Unexpected background task");
+          throw new Error('Unexpected background task');
         },
       },
       source,
       () => {},
     ),
-  ).toThrow("ObservationOwner.defer() must return an AsyncDisposable");
+  ).toThrow('ObservationOwner.defer() must return an AsyncDisposable');
   expect(() =>
     observe(
       {
@@ -176,35 +176,35 @@ it("validates its public protocols before creating work", async () => {
           }),
         child: (_label) => ({ dispose() {} }) as unknown as AsyncDisposable,
         spawn: () => {
-          throw new Error("Unexpected background task");
+          throw new Error('Unexpected background task');
         },
       },
       source,
       () => {},
     ),
-  ).toThrow("ObservationOwner.child() must return an AsyncDisposable");
+  ).toThrow('ObservationOwner.child() must return an AsyncDisposable');
 
   const released = Promise.withResolvers<void>();
   const release = vi.fn<() => void>(released.resolve);
   const owner = manualOwner(release);
   expect(() =>
     observe(owner, { get: () => 1, subscribe: () => ({}) as Disposable }, () => {}),
-  ).toThrow("Readable.subscribe() must return a Disposable");
+  ).toThrow('Readable.subscribe() must return a Disposable');
   expect(release).not.toHaveBeenCalled();
   const malformedTaskOwner = {
     ...owner,
     spawn: () => ({ dispose() {}, result: Promise.resolve() }) as never,
   };
   expect(() => observe(malformedTaskOwner, source, () => {})).toThrow(
-    "ObservationOwner.spawn() must return an ObservationTask",
+    'ObservationOwner.spawn() must return an ObservationTask',
   );
   await released.promise;
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("aggregates failures from the source and current lifetime during disposal", async () => {
-  const subscriptionFailure = new Error("subscription cleanup failed");
-  const lifetimeFailure = new Error("lifetime cleanup failed");
+it('aggregates failures from the source and current lifetime during disposal', async () => {
+  const subscriptionFailure = new Error('subscription cleanup failed');
+  const lifetimeFailure = new Error('lifetime cleanup failed');
   const owner = manualOwner(() => {
     throw lifetimeFailure;
   });
@@ -225,7 +225,7 @@ it("aggregates failures from the source and current lifetime during disposal", a
   expect((failure as AggregateError).errors).toEqual([subscriptionFailure, lifetimeFailure]);
 });
 
-it("detaches its owner cleanup after stopping", async () => {
+it('detaches its owner cleanup after stopping', async () => {
   const source = new ControlledReadable(1);
   const detached = Promise.withResolvers<void>();
   const ownedCleanups = new Set<AsyncDisposable>();
@@ -252,31 +252,31 @@ it("detaches its owner cleanup after stopping", async () => {
   const handle = observe(owner, source, () => undefined);
   expect(ownedCleanups.size).toBe(1);
 
-  source.getError = new Error("read failed");
+  source.getError = new Error('read failed');
   source.notify();
   await detached.promise;
   expect(ownedCleanups.size).toBe(0);
   await handle[Symbol.asyncDispose]();
 });
 
-it("surfaces a synchronous failure while creating the owned drain task", async () => {
+it('surfaces a synchronous failure while creating the owned drain task', async () => {
   const source = new ControlledReadable(1);
   const disposed = Promise.withResolvers<void>();
   const release = vi.fn<() => void>(disposed.resolve);
   const owner = {
     ...manualOwner(release),
     spawn: () => {
-      throw new Error("owner spawn failed");
+      throw new Error('owner spawn failed');
     },
   } satisfies ObservationOwner;
 
-  expect(() => observe(owner, source, () => {})).toThrow("owner spawn failed");
+  expect(() => observe(owner, source, () => {})).toThrow('owner spawn failed');
   expect(source.subscriptionsDisposed).toBe(1);
   await disposed.promise;
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("coalesces invalidations behind one live replacement task", async () => {
+it('coalesces invalidations behind one live replacement task', async () => {
   const source = new ControlledReadable(0);
   const barrier = Promise.withResolvers<void>();
   const releasing = Promise.withResolvers<void>();
@@ -286,7 +286,7 @@ it("coalesces invalidations behind one live replacement task", async () => {
     releasing.resolve();
     return barrier.promise;
   });
-  const spawn = vi.spyOn(owner, "spawn");
+  const spawn = vi.spyOn(owner, 'spawn');
   const observation = observe(owner, source, (value) => {
     values.push(value);
     if (value === 20) delivered.resolve();
@@ -308,8 +308,8 @@ it("coalesces invalidations behind one live replacement task", async () => {
   await observation[Symbol.asyncDispose]();
 });
 
-it("joins an ongoing failed child release when the caller closes during replacement", async () => {
-  const failure = new Error("child release failed");
+it('joins an ongoing failed child release when the caller closes during replacement', async () => {
+  const failure = new Error('child release failed');
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   const release = vi.fn<() => Promise<void>>(async () => {
@@ -331,15 +331,15 @@ it("joins an ongoing failed child release when the caller closes during replacem
   expect(observer.mock.calls).toEqual([[1, expect.anything()]]);
 });
 
-it.each(["throw", "async"] as const)(
-  "keeps read, cancellation subscription and child errors when a custom disposer fails (%s)",
+it.each(['throw', 'async'] as const)(
+  'keeps read, cancellation subscription and child errors when a custom disposer fails (%s)',
   async (mode) => {
     const source = new ControlledReadable(1);
-    const readFailure = new Error("read failed");
-    const listenerFailure = new Error("cancellation listener still active");
-    const childFailure = new Error("child release failed");
+    const readFailure = new Error('read failed');
+    const listenerFailure = new Error('cancellation listener still active');
+    const childFailure = new Error('child release failed');
     const release = vi.fn<() => void>(() => {
-      if (mode === "async") return Promise.reject(listenerFailure);
+      if (mode === 'async') return Promise.reject(listenerFailure);
       throw listenerFailure;
     });
     const base = manualOwner(() => {
@@ -364,9 +364,9 @@ it.each(["throw", "async"] as const)(
     const handle = observe(owner, source, () => undefined);
     source.getError = readFailure;
     source.notify();
-    const protocolFailure = new TypeError("Symbol.dispose must be synchronous");
+    const protocolFailure = new TypeError('Symbol.dispose must be synchronous');
     await expect(result).rejects.toMatchObject({
-      errors: [readFailure, mode === "throw" ? listenerFailure : protocolFailure, childFailure],
+      errors: [readFailure, mode === 'throw' ? listenerFailure : protocolFailure, childFailure],
     });
     expect(release).toHaveBeenCalledOnce();
     expect(source.subscriptionsDisposed).toBe(1);
@@ -374,8 +374,8 @@ it.each(["throw", "async"] as const)(
   },
 );
 
-it("still releases the child after its drain task fails to close", async () => {
-  const failure = new Error("drain teardown failed");
+it('still releases the child after its drain task fails to close', async () => {
+  const failure = new Error('drain teardown failed');
   const released = vi.fn<() => void>();
   const base = manualOwner(released);
   const owner: ObservationOwner = {
@@ -398,8 +398,8 @@ it("still releases the child after its drain task fails to close", async () => {
   expect(released).toHaveBeenCalledOnce();
 });
 
-it("closes local work even when the owner rejects before invoking its callback", async () => {
-  const failure = new Error("unregister failed");
+it('closes local work even when the owner rejects before invoking its callback', async () => {
+  const failure = new Error('unregister failed');
   const released = vi.fn<() => void>();
   const source = new ControlledReadable(1);
   const unregister = vi.fn<() => Promise<never>>(async () => {
@@ -434,9 +434,9 @@ it("closes local work even when the owner rejects before invoking its callback",
   expect(unregister).toHaveBeenCalledOnce();
 });
 
-it("retains independent child and registration failures on one close receipt", async () => {
-  const childFailure = new Error("child failed");
-  const ownerFailure = new Error("release failed");
+it('retains independent child and registration failures on one close receipt', async () => {
+  const childFailure = new Error('child failed');
+  const ownerFailure = new Error('release failed');
   const owner = manualOwner(() => {
     throw childFailure;
   });
@@ -459,7 +459,7 @@ it("retains independent child and registration failures on one close receipt", a
 it.each([true, false])(
   "only coalesces the owner's failure when it joins cleanup (joined %s)",
   async (joined) => {
-    const failure = new Error("same failure");
+    const failure = new Error('same failure');
     const handle = observe(
       {
         ...manualOwner(() => {
@@ -485,10 +485,10 @@ it.each([true, false])(
   },
 );
 
-it("unwinds the initial child and subscription if owner rollback throws", async () => {
+it('unwinds the initial child and subscription if owner rollback throws', async () => {
   const source = new ControlledReadable(1);
-  const failure = new Error("observer failed");
-  const ownerFailure = new Error("registration failed");
+  const failure = new Error('observer failed');
+  const ownerFailure = new Error('registration failed');
   const released = Promise.withResolvers<void>();
   const owner = {
     ...manualOwner(released.resolve),
@@ -506,12 +506,12 @@ it("unwinds the initial child and subscription if owner rollback throws", async 
   await released.promise;
 });
 
-it.each(["bridge", "observe"] as const)(
-  "reports every synchronous failure while rolling back %s attachment",
+it.each(['bridge', 'observe'] as const)(
+  'reports every synchronous failure while rolling back %s attachment',
   async (connect) => {
-    const readFailure = new Error("read failed");
-    const unsubscribeFailure = new Error("unsubscribe failed");
-    const registrationFailure = new Error("unregister failed");
+    const readFailure = new Error('read failed');
+    const unsubscribeFailure = new Error('unsubscribe failed');
+    const registrationFailure = new Error('unregister failed');
     const released = Promise.withResolvers<void>();
     const unsubscribe = vi.fn<() => void>(() => {
       throw unsubscribeFailure;
@@ -535,20 +535,20 @@ it.each(["bridge", "observe"] as const)(
     };
 
     expect(() =>
-      connect === "bridge" ? bridge(owner, source) : observe(owner, source, () => {}),
+      connect === 'bridge' ? bridge(owner, source) : observe(owner, source, () => {}),
     ).toThrow(
       expect.objectContaining({ errors: [readFailure, unsubscribeFailure, registrationFailure] }),
     );
     expect(unregister).toHaveBeenCalledOnce();
-    if (connect === "observe") await released.promise;
+    if (connect === 'observe') await released.promise;
     await expect(Promise.resolve().then(cleanup)).rejects.toBe(unsubscribeFailure);
     expect(unsubscribe).toHaveBeenCalledOnce();
   },
 );
 
-it("reports both registration and synchronous rollback failures on observation construction", () => {
-  const sourceFailure = new Error("subscribe failed");
-  const cleanupFailure = new Error("owner release failed");
+it('reports both registration and synchronous rollback failures on observation construction', () => {
+  const sourceFailure = new Error('subscribe failed');
+  const cleanupFailure = new Error('owner release failed');
   const source = new ControlledReadable(1);
   source.subscribeError = sourceFailure;
   const owner: ObservationOwner = {
@@ -564,7 +564,7 @@ it("reports both registration and synchronous rollback failures on observation c
   );
 });
 
-it("runs an observer without handing its caller the internal mutation binding", async () => {
+it('runs an observer without handing its caller the internal mutation binding', async () => {
   const owner = manualOwner();
   let receiver: unknown = null;
   const stop = observe(owner, signal(0)[0], function (this: unknown) {
@@ -577,8 +577,8 @@ it("runs an observer without handing its caller the internal mutation binding", 
   }
 });
 
-it.each(["child", "read"] as const)(
-  "does not invoke a replacement observer after its %s supplier cancels the task",
+it.each(['child', 'read'] as const)(
+  'does not invoke a replacement observer after its %s supplier cancels the task',
   async (boundary) => {
     const controller = createCancellation();
     const [input, setInput] = signal(0);
@@ -589,7 +589,7 @@ it.each(["child", "read"] as const)(
     const owner: ObservationOwner = {
       ...base,
       child() {
-        if (released && boundary === "child") controller.abort();
+        if (released && boundary === 'child') controller.abort();
         return manualLifetime(() => {
           released++;
         });
@@ -608,8 +608,8 @@ it.each(["child", "read"] as const)(
     };
     const source = {
       get() {
-        if (controller.signal.aborted) throw new Error("Read after cancellation");
-        if (released && boundary === "read") controller.abort();
+        if (controller.signal.aborted) throw new Error('Read after cancellation');
+        if (released && boundary === 'read') controller.abort();
         return input.get();
       },
       subscribe: input.subscribe,
@@ -626,8 +626,8 @@ it.each(["child", "read"] as const)(
   },
 );
 
-it("joins the same owner release for concurrent and repeated observation shutdown", async () => {
-  const failure = new Error("registration release failed");
+it('joins the same owner release for concurrent and repeated observation shutdown', async () => {
+  const failure = new Error('registration release failed');
   const base = manualOwner();
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
@@ -659,7 +659,7 @@ it("joins the same owner release for concurrent and repeated observation shutdow
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("does not create a drain after the initial observer closes its owner", async () => {
+it('does not create a drain after the initial observer closes its owner', async () => {
   const base = manualOwner();
   let stop!: () => unknown;
   let closing!: Promise<unknown>;
@@ -683,13 +683,13 @@ it("does not create a drain after the initial observer closes its owner", async 
         closing = Promise.resolve(stop());
       },
     ),
-  ).toThrow("Observation is not active");
+  ).toThrow('Observation is not active');
   await closing;
   expect(spawned).not.toHaveBeenCalled();
   expect(source.subscriptionsDisposed).toBe(1);
 });
 
-it("joins a replacement child returned after its factory closes the observation", async () => {
+it('joins a replacement child returned after its factory closes the observation', async () => {
   const originalRelease = vi.fn<() => void>();
   const replacementRelease = vi.fn<() => void>();
   const base = manualOwner(originalRelease);
@@ -735,7 +735,7 @@ it("joins a replacement child returned after its factory closes the observation"
   expect(replacementRelease).toHaveBeenCalledOnce();
 });
 
-it("keeps a terminal observation handle without retaining the external registration", async () => {
+it('keeps a terminal observation handle without retaining the external registration', async () => {
   function attach() {
     const base = manualOwner();
     let reference!: WeakRef<AsyncDisposable>;
@@ -759,23 +759,23 @@ it("keeps a terminal observation handle without retaining the external registrat
   await handle[Symbol.asyncDispose]();
 });
 
-it("rejects observation in a calculation before capturing any owner or readable methods", () => {
+it('rejects observation in a calculation before capturing any owner or readable methods', () => {
   const owner = manualOwner();
   const source = new ControlledReadable(1);
-  const defer = vi.spyOn(owner, "defer");
-  const read = vi.spyOn(source, "get");
-  const subscribe = vi.spyOn(source, "subscribe");
+  const defer = vi.spyOn(owner, 'defer');
+  const read = vi.spyOn(source, 'get');
+  const subscribe = vi.spyOn(source, 'subscribe');
   const observer = vi.fn<() => void>();
   const derived = computed(() => observe(owner, source, observer));
-  expect(() => derived.get()).toThrow("cannot start an observation");
+  expect(() => derived.get()).toThrow('cannot start an observation');
   expect(defer).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
   expect(subscribe).not.toHaveBeenCalled();
   expect(observer).not.toHaveBeenCalled();
 });
 
-it.each(["value", "error"] as const)(
-  "starts only the settled observation when its initial %s is superseded inside get",
+it.each(['value', 'error'] as const)(
+  'starts only the settled observation when its initial %s is superseded inside get',
   async (outcome) => {
     const source = new ControlledReadable(0);
     const seen: number[] = [];
@@ -785,7 +785,7 @@ it.each(["value", "error"] as const)(
       if (current < 5000) {
         source.value++;
         source.notify();
-        if (outcome === "error") throw undefined;
+        if (outcome === 'error') throw undefined;
       }
       return current;
     });
@@ -806,7 +806,7 @@ it.each(["value", "error"] as const)(
   },
 );
 
-it("preserves the live child when a superseded read returns a different value", async () => {
+it('preserves the live child when a superseded read returns a different value', async () => {
   const source = new ControlledReadable(0);
   const seen: number[] = [];
   const read = Promise.withResolvers<void>();
@@ -847,9 +847,9 @@ it("preserves the live child when a superseded read returns a different value", 
   }
 });
 
-it("consumes notifications during release without a redundant read after replacement", async () => {
+it('consumes notifications during release without a redundant read after replacement', async () => {
   const source = new ControlledReadable(0);
-  const get = vi.spyOn(source, "get");
+  const get = vi.spyOn(source, 'get');
   const seen: number[] = [];
   const released = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();

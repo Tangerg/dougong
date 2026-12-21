@@ -1,25 +1,25 @@
-import { armDeadline, type ScheduleDeadline } from "../primitives/deadline.js";
+import { armDeadline, type ScheduleDeadline } from '../primitives/deadline.js';
 import {
   Cancellation,
   requireCancellationSignal,
   type CancellationSignal,
-} from "../primitives/cancellation.js";
-import { DougongError, lifetimeDisposedCode } from "../errors/dougong-error.js";
-import type { ErrorSnapshot } from "../errors/recorded-failure.js";
-import { assertTrimmedText } from "../primitives/text.js";
+} from '../primitives/cancellation.js';
+import { DougongError, lifetimeDisposedCode } from '../errors/dougong-error.js';
+import type { ErrorSnapshot } from '../errors/recorded-failure.js';
+import { assertTrimmedText } from '../primitives/text.js';
 import {
   assertSynchronous,
   observeCompletion,
   onPromiseSettlement,
   runDeferred,
-} from "../primitives/async-result.js";
-import { batchSnapshotNotifications } from "../observation/snapshot-view.js";
+} from '../primitives/async-result.js';
+import { batchSnapshotNotifications } from '../observation/snapshot-view.js';
 import type {
   LifetimePhase,
   LifetimeSnapshot,
   ObligationKind,
   UnresolvedObligation,
-} from "./lifetime-diagnostics.js";
+} from './lifetime-diagnostics.js';
 import {
   CleanupRecord,
   PublicationRecord,
@@ -32,9 +32,9 @@ import {
   type CleanupKind,
   type CleanupProtocol,
   type Task,
-} from "./obligations.js";
-import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from "./release-failure.js";
-import type { Awaitable, Publication, Resource } from "./resource.js";
+} from './obligations.js';
+import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from './release-failure.js';
+import type { Awaitable, Publication, Resource } from './resource.js';
 
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
 
@@ -72,8 +72,8 @@ interface LifetimeBinding {
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
   readonly report: (error: unknown) => void;
-  readonly joinedFailure: LifetimeOptions["joinedFailure"];
-  readonly unjoinedFailure: LifetimeOptions["unjoinedFailure"];
+  readonly joinedFailure: LifetimeOptions['joinedFailure'];
+  readonly unjoinedFailure: LifetimeOptions['unjoinedFailure'];
   readonly changed: (() => void) | undefined;
 }
 
@@ -91,8 +91,8 @@ export class Lifetime {
   #retiredSignal: CancellationSignal | undefined;
   #published = false;
   #cachedSnapshot: LifetimeSnapshot | undefined;
-  #childSnapshots: LifetimeSnapshot["children"] | undefined;
-  #unresolved: LifetimeSnapshot["unresolved"] | undefined = empty;
+  #childSnapshots: LifetimeSnapshot['children'] | undefined;
+  #unresolved: LifetimeSnapshot['unresolved'] | undefined = empty;
   #children: Set<Lifetime> | undefined;
   #cleanups: Set<CleanupRecord> | undefined;
   #interrupts: Set<CleanupRecord> | undefined;
@@ -104,14 +104,14 @@ export class Lifetime {
   #settlement: PromiseWithResolvers<ReleaseOutcome> | undefined;
   #binding: LifetimeBinding | undefined;
   #operations: { targets: WeakMap<() => object, object> | undefined } | undefined;
-  #phase: LifetimePhase = "active";
+  #phase: LifetimePhase = 'active';
   #sequence = 0;
   #completion: Promise<ReleaseOutcome> | undefined;
   #receipt: Promise<void> | undefined;
   #deadlineFailure: ReleaseFailure | undefined;
 
   constructor(options: LifetimeOptions, parent?: Lifetime) {
-    assertTrimmedText(options.label, "Lifetime label");
+    assertTrimmedText(options.label, 'Lifetime label');
     this.#label = options.label;
     this.#binding = {
       controller: new Cancellation(),
@@ -160,7 +160,7 @@ export class Lifetime {
     const operations = (this.#operations ??= { targets: new WeakMap() });
     const read = (): T => {
       const current = operations.targets?.get(read);
-      if (!current) throw new DougongError(lifetimeDisposedCode, "Lifetime is closed");
+      if (!current) throw new DougongError(lifetimeDisposedCode, 'Lifetime is closed');
       return current as T;
     };
     operations.targets!.set(read, target);
@@ -174,7 +174,7 @@ export class Lifetime {
     // for its entire live generation, regardless of nesting depth.
     const owner = Lifetime.#contexts.get(context);
     if (!owner || owner.#root !== this)
-      throw new TypeError("Lifetime owner must belong to the current scope tree");
+      throw new TypeError('Lifetime owner must belong to the current scope tree');
     owner.#requireActive();
     return owner;
   }
@@ -208,7 +208,7 @@ export class Lifetime {
     return this.#join.promise;
   }
   get acceptsWork() {
-    return this.#phase === "active";
+    return this.#phase === 'active';
   }
   get published() {
     return this.#root.#published;
@@ -245,11 +245,11 @@ export class Lifetime {
     return this.#cachedSnapshot!;
   }
 
-  #projectUnresolved(): LifetimeSnapshot["unresolved"] {
+  #projectUnresolved(): LifetimeSnapshot['unresolved'] {
     const unresolved: UnresolvedObligation[] = [];
     const add = (
       id: number,
-      kind: Exclude<ObligationKind, "shutdown">,
+      kind: Exclude<ObligationKind, 'shutdown'>,
       error: ErrorSnapshot | undefined,
     ) => {
       if (error) unresolved.push(Object.freeze({ id, kind, error }));
@@ -259,9 +259,9 @@ export class Lifetime {
     for (const record of this.#interrupts ?? empty)
       add(record.id, record.kind, record.failure?.snapshot);
     for (const record of this.#publications ?? empty)
-      add(record.id, "publication", record.failure?.snapshot);
+      add(record.id, 'publication', record.failure?.snapshot);
     if (this.#deadlineFailure?.snapshot) {
-      unresolved.push(Object.freeze({ kind: "shutdown", error: this.#deadlineFailure.snapshot }));
+      unresolved.push(Object.freeze({ kind: 'shutdown', error: this.#deadlineFailure.snapshot }));
     }
     return Object.freeze(unresolved);
   }
@@ -273,20 +273,20 @@ export class Lifetime {
   }
 
   #adopt(resource: Resource) {
-    return this.#own(claimResource(resource), "cleanup");
+    return this.#own(claimResource(resource), 'cleanup');
   }
 
   defer(cleanup: Cleanup): AsyncDisposable {
     this.#requireActive();
-    if (typeof cleanup !== "function") throw new TypeError("Cleanup must be a function");
-    const record = this.#own(cleanup, "cleanup");
+    if (typeof cleanup !== 'function') throw new TypeError('Cleanup must be a function');
+    const record = this.#own(cleanup, 'cleanup');
     return markControlHandle(Object.freeze({ [Symbol.asyncDispose]: () => record.dispose() }));
   }
 
   // Admission precedes acquiring the reference the cleanup releases.
   registerSynchronousCleanup(acquire: () => Cleanup): Disposable {
     this.#requireActive();
-    const record = this.#own(acquire(), "cleanup", "synchronous");
+    const record = this.#own(acquire(), 'cleanup', 'synchronous');
     return markControlHandle(
       Object.freeze({ [Symbol.dispose]: () => record.disposeSynchronously() }),
     );
@@ -294,8 +294,8 @@ export class Lifetime {
 
   interrupt(callback: Cleanup): Disposable {
     this.#requireActive();
-    if (typeof callback !== "function") throw new TypeError("Interrupt must be a function");
-    const record = this.#own(callback, "interrupt");
+    if (typeof callback !== 'function') throw new TypeError('Interrupt must be a function');
+    const record = this.#own(callback, 'interrupt');
     return markControlHandle(Object.freeze({ [Symbol.dispose]: () => record.forget() }));
   }
 
@@ -348,7 +348,7 @@ export class Lifetime {
 
   #admitTask(task: unknown) {
     this.#requireActive();
-    if (typeof task !== "function") throw new TypeError("Task must be a function");
+    if (typeof task !== 'function') throw new TypeError('Task must be a function');
     return (this.#tasks ??= new Set());
   }
 
@@ -369,7 +369,7 @@ export class Lifetime {
 
   acquire<T>(factory: (signal: CancellationSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
     this.#requireActive();
-    if (typeof factory !== "function") throw new TypeError("Acquisition must be a function");
+    if (typeof factory !== 'function') throw new TypeError('Acquisition must be a function');
     const acquisitions = (this.#acquisitions ??= new Set());
     const completion = runDeferred<T>(() => factory(this.signal)).then(
       async (resource): Promise<Awaited<T>> => {
@@ -394,10 +394,10 @@ export class Lifetime {
     return completion;
   }
 
-  stage<T extends Publication>(create: (withdraw: () => void) => T): T["handle"] {
+  stage<T extends Publication>(create: (withdraw: () => void) => T): T['handle'] {
     this.#requireActive();
     const publications = (this.#publications ??= new Set());
-    const record: PublicationRecord<T["handle"]> = new PublicationRecord(++this.#sequence, create, {
+    const record: PublicationRecord<T['handle']> = new PublicationRecord(++this.#sequence, create, {
       detach: () => publications.delete(record),
       changed: () => this.#changed(),
       releaseFailed: this.#releaseFailed,
@@ -414,7 +414,7 @@ export class Lifetime {
 
   async borrow<T>(callback: () => Awaitable<T>): Promise<Awaited<T>> {
     this.#requireActive();
-    if (typeof callback !== "function") throw new TypeError("Borrow callback must be a function");
+    if (typeof callback !== 'function') throw new TypeError('Borrow callback must be a function');
     const release = this.#hold();
     try {
       this.#changed();
@@ -436,7 +436,7 @@ export class Lifetime {
         release();
         report(error);
       });
-      if (pending) throw new TypeError("Borrow callback must be synchronous");
+      if (pending) throw new TypeError('Borrow callback must be synchronous');
       return result;
     } finally {
       if (!pending) release();
@@ -454,7 +454,7 @@ export class Lifetime {
     const handle = Object.freeze({
       entry,
       get value() {
-        if (!binding) throw new DougongError(lifetimeDisposedCode, "Lease has been released");
+        if (!binding) throw new DougongError(lifetimeDisposedCode, 'Lease has been released');
         return binding.value;
       },
       [Symbol.dispose]() {
@@ -481,8 +481,8 @@ export class Lifetime {
   }
 
   #seal() {
-    if (this.#phase !== "active") return;
-    this.#phase = "sealed";
+    if (this.#phase !== 'active') return;
+    this.#phase = 'sealed';
     this.#invalidateSnapshot();
   }
 
@@ -547,7 +547,7 @@ export class Lifetime {
   }
 
   #beginShutdown(errors: ReleaseFailure[]) {
-    this.#phase = "disposing";
+    this.#phase = 'disposing';
     this.#invalidateSnapshot();
     const schedule = this.#binding!.shutdownDeadline;
     const completion = schedule && Promise.withResolvers<ReleaseOutcome>();
@@ -561,7 +561,7 @@ export class Lifetime {
         return this.#finishShutdown(errors, disarm);
       })
       .then(settlement.resolve, (error: unknown) => {
-        this.#phase = "quarantined";
+        this.#phase = 'quarantined';
         this.#changed();
         settlement.resolve(new ReleaseFailure(error));
       });
@@ -569,7 +569,7 @@ export class Lifetime {
 
   #armShutdown(schedule: ScheduleDeadline, complete: (failure: ReleaseFailure) => void) {
     const fail = (failure: unknown) => {
-      this.#phase = "quarantined";
+      this.#phase = 'quarantined';
       const { parent, unjoinedFailure } = this.#binding!;
       // Parents await actual child settlement. Only a root's deadline has a waiting Engine.
       this.#deadlineFailure = new ReleaseFailure(failure, this.#failureRecorded);
@@ -585,8 +585,8 @@ export class Lifetime {
       return armDeadline(schedule, () =>
         fail(
           new DougongError(
-            "SHUTDOWN_TIMEOUT",
-            "Lifetime shutdown did not complete before its deadline",
+            'SHUTDOWN_TIMEOUT',
+            'Lifetime shutdown did not complete before its deadline',
           ),
         ),
       );
@@ -635,7 +635,7 @@ export class Lifetime {
     try {
       disarm?.();
     } catch (error) {
-      this.#phase = "quarantined";
+      this.#phase = 'quarantined';
       this.#deadlineFailure = new ReleaseFailure(error, this.#failureRecorded);
       this.#releaseFailed(this.#deadlineFailure);
       errors.push(this.#deadlineFailure);
@@ -643,11 +643,11 @@ export class Lifetime {
     // Cleanup can outlive a deadline. Revoke before observers see either terminal result.
     if (this.#operations) this.#operations.targets = undefined;
     if (errors.length) {
-      this.#phase = "quarantined";
+      this.#phase = 'quarantined';
       this.#changed();
       return ReleaseFailure.group(errors);
     }
-    this.#phase = "disposed";
+    this.#phase = 'disposed';
     const binding = this.#binding!;
     this.#binding = undefined;
     this.#cachedSnapshot = undefined;
@@ -661,9 +661,9 @@ export class Lifetime {
     for (const record of reverseSnapshot(this.#publications)) record.withdraw();
   }
 
-  #own(cleanup: Cleanup, kind: CleanupKind, protocol: CleanupProtocol = "asynchronous") {
+  #own(cleanup: Cleanup, kind: CleanupKind, protocol: CleanupProtocol = 'asynchronous') {
     const records =
-      kind === "cleanup" ? (this.#cleanups ??= new Set()) : (this.#interrupts ??= new Set());
+      kind === 'cleanup' ? (this.#cleanups ??= new Set()) : (this.#interrupts ??= new Set());
     const record: CleanupRecord = new CleanupRecord(++this.#sequence, kind, {
       cleanup,
       protocol,
@@ -703,7 +703,7 @@ export class Lifetime {
   #reportError(error: unknown) {
     const binding = this.#binding;
     if (binding)
-      assertSynchronous(binding.report(error), "Lifetime error reporters must be synchronous");
+      assertSynchronous(binding.report(error), 'Lifetime error reporters must be synchronous');
   }
 
   readonly #releaseFailed = (failure: ReleaseFailure) => {
@@ -718,7 +718,7 @@ export class Lifetime {
     this.#changed();
   };
 
-  #recordFailure(failure: ReleaseFailure, notify: LifetimeOptions["unjoinedFailure"]) {
+  #recordFailure(failure: ReleaseFailure, notify: LifetimeOptions['unjoinedFailure']) {
     if (notify) notify(failure.claim()!);
     else if (this.#binding?.joinedFailure) this.#binding.joinedFailure(failure);
     else failure.record();
@@ -727,7 +727,7 @@ export class Lifetime {
   #requireActive(): LifetimeBinding {
     const binding = this.#binding;
     if (!this.acceptsWork || !binding) {
-      throw new DougongError(lifetimeDisposedCode, "Lifetime is closed to new work");
+      throw new DougongError(lifetimeDisposedCode, 'Lifetime is closed to new work');
     }
     return binding;
   }

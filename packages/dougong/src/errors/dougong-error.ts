@@ -1,30 +1,30 @@
-import type { CancellationSignal } from "../primitives/cancellation.js";
-import { DiagnosticData } from "./diagnostic-data.js";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { captureValidationIssues, type ValidationIssue } from "./validation-issues.js";
-import { assertTrimmedText } from "../primitives/text.js";
+import type { CancellationSignal } from '../primitives/cancellation.js';
+import { DiagnosticData } from './diagnostic-data.js';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { captureValidationIssues, type ValidationIssue } from './validation-issues.js';
+import { assertTrimmedText } from '../primitives/text.js';
 
-if (typeof Error.isError !== "function")
-  throw new Error("Unsupported JavaScript runtime: Error.isError is required");
+if (typeof Error.isError !== 'function')
+  throw new Error('Unsupported JavaScript runtime: Error.isError is required');
 
-const configurationInvalidCode = "CONFIGURATION_INVALID";
-export const contributionUnavailableCode = "CONTRIBUTION_UNAVAILABLE";
-export const hostQuarantinedCode = "HOST_QUARANTINED";
-export const lifetimeDisposedCode = "LIFETIME_DISPOSED";
-export const transitionFailedCode = "TRANSITION_FAILED";
+const configurationInvalidCode = 'CONFIGURATION_INVALID';
+export const contributionUnavailableCode = 'CONTRIBUTION_UNAVAILABLE';
+export const hostQuarantinedCode = 'HOST_QUARANTINED';
+export const lifetimeDisposedCode = 'LIFETIME_DISPOSED';
+export const transitionFailedCode = 'TRANSITION_FAILED';
 
 // One schema serves both strict construction and lenient diagnostic recording.
 const detailKinds = Object.freeze({
-  outcome: "outcome",
-  phase: "text",
-  installation: "text",
-  contract: "text",
-  dependencyPath: "path",
-  affectedInstallations: "path",
-  stateRevision: "revision",
-  expectedRevision: "revision",
+  outcome: 'outcome',
+  phase: 'text',
+  installation: 'text',
+  contract: 'text',
+  dependencyPath: 'path',
+  affectedInstallations: 'path',
+  stateRevision: 'revision',
+  expectedRevision: 'revision',
 } as const);
-const outcomes = Object.freeze(["rejected", "restored", "quarantined"] as const);
+const outcomes = Object.freeze(['rejected', 'restored', 'quarantined'] as const);
 
 type DetailField = keyof typeof detailKinds;
 
@@ -41,17 +41,17 @@ export type ErrorDetails = {
 
 function readDetail(field: DetailField, raw: unknown, data: DiagnosticData) {
   switch (detailKinds[field]) {
-    case "outcome":
+    case 'outcome':
       return outcomes.find((outcome) => outcome === raw);
-    case "text":
-      return typeof raw === "string" ? data.text(raw) : undefined;
-    case "revision":
-      return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
-    case "path": {
+    case 'text':
+      return typeof raw === 'string' ? data.text(raw) : undefined;
+    case 'revision':
+      return typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
+    case 'path': {
       if (!Array.isArray(raw)) return undefined;
       const path: string[] = [];
       for (const item of data.items(raw)) {
-        if (typeof item !== "string") return undefined;
+        if (typeof item !== 'string') return undefined;
         path.push(data.text(item));
       }
       return Object.freeze(path);
@@ -88,7 +88,7 @@ export function projectDetails(source: object, data: DiagnosticData): ErrorDetai
 }
 
 export class DougongError<Code extends string = string> extends Error {
-  override name = "DougongError";
+  override name = 'DougongError';
   readonly code: Code;
   readonly details: ErrorDetails;
 
@@ -97,29 +97,29 @@ export class DougongError<Code extends string = string> extends Error {
     message: string,
     options?: ErrorOptions & { readonly details?: ErrorDetails },
   ) {
-    assertTrimmedText(code, "DougongError code");
-    if (typeof message !== "string") throw new TypeError("DougongError message must be a string");
+    assertTrimmedText(code, 'DougongError code');
+    if (typeof message !== 'string') throw new TypeError('DougongError message must be a string');
     super(message, options);
     this.code = code;
     const details = options?.details;
     if (
-      details !== undefined &&
-      (!details || typeof details !== "object" || Array.isArray(details))
+      details !== undefined
+      && (!details || typeof details !== 'object' || Array.isArray(details))
     )
-      throw new TypeError("Error details must be an object");
+      throw new TypeError('Error details must be an object');
     this.details = captureDetails(details ?? {});
   }
 }
 
 export function quarantinedHost(revision: number) {
-  return new DougongError(hostQuarantinedCode, "Host execution is permanently quarantined", {
-    details: { outcome: "quarantined", stateRevision: revision },
+  return new DougongError(hostQuarantinedCode, 'Host execution is permanently quarantined', {
+    details: { outcome: 'quarantined', stateRevision: revision },
   });
 }
 
 // Only an own data property records the cause supplied when the Error was created.
 function ownCause(error: Error): unknown {
-  return Object.getOwnPropertyDescriptor(error, "cause")?.value;
+  return Object.getOwnPropertyDescriptor(error, 'cause')?.value;
 }
 
 export function isCancellationReason(signal: CancellationSignal, error: unknown) {
@@ -128,7 +128,7 @@ export function isCancellationReason(signal: CancellationSignal, error: unknown)
   if (Object.is(error, reason)) return true;
   try {
     return (
-      Error.isError(error) && Object.is(ownCause(error), reason) && error.name === "AbortError"
+      Error.isError(error) && Object.is(ownCause(error), reason) && error.name === 'AbortError'
     );
   } catch {
     // An unreadable rejection still belongs to the failing operation.
@@ -142,11 +142,11 @@ export function isRestoredCancellation(signal: CancellationSignal, error: unknow
   if (!signal.aborted) return false;
   try {
     return (
-      Error.isError(error) &&
-      error instanceof DougongError &&
-      error.code === transitionFailedCode &&
-      error.details.outcome === "restored" &&
-      isCancellationReason(signal, ownCause(error))
+      Error.isError(error)
+      && error instanceof DougongError
+      && error.code === transitionFailedCode
+      && error.details.outcome === 'restored'
+      && isCancellationReason(signal, ownCause(error))
     );
   } catch {
     return false;
@@ -154,7 +154,7 @@ export function isRestoredCancellation(signal: CancellationSignal, error: unknow
 }
 
 export class ConfigurationValidationError extends DougongError<typeof configurationInvalidCode> {
-  override name = "ConfigurationValidationError";
+  override name = 'ConfigurationValidationError';
   readonly issues: ReadonlyArray<ValidationIssue>;
 
   constructor(
@@ -164,7 +164,7 @@ export class ConfigurationValidationError extends DougongError<typeof configurat
     const snapshot = captureValidationIssues(issues);
     super(
       configurationInvalidCode,
-      `Invalid Plugin configuration:\n${snapshot.map((issue) => `  - ${issue.message}`).join("\n")}`,
+      `Invalid Plugin configuration:\n${snapshot.map((issue) => `  - ${issue.message}`).join('\n')}`,
       options,
     );
     this.issues = snapshot;

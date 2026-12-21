@@ -1,15 +1,15 @@
-import type { ScheduleDeadline } from "../primitives/deadline.js";
-import type { CancellationSignal } from "../primitives/cancellation.js";
-import type { ChangeSet, Group, Installation } from "../composition/declarations.js";
-import type { InstanceMetadata } from "../composition/plugin.js";
-import type { Logger } from "../observation/logger.js";
-import type { Service, OptionalService, ExtensionPoint } from "../contracts/contracts.js";
-import type { ContributionView } from "../contributions/contribution-view.js";
-import type { SnapshotView } from "../observation/snapshot-view.js";
-import type { HostSnapshot, HostStatus } from "../inspection/diagnostics.js";
-import type { Awaitable } from "../lifetime/resource.js";
-import type { Plan } from "../composition/plan.js";
-import type { SynchronousResult } from "../primitives/async-result.js";
+import type { ScheduleDeadline } from '../primitives/deadline.js';
+import type { CancellationSignal } from '../primitives/cancellation.js';
+import type { ChangeSet, Group, Installation } from '../composition/declarations.js';
+import type { InstanceMetadata } from '../composition/plugin.js';
+import type { Logger } from '../observation/logger.js';
+import type { Service, OptionalService, ExtensionPoint } from '../contracts/contracts.js';
+import type { ContributionView } from '../contributions/contribution-view.js';
+import type { SnapshotView } from '../observation/snapshot-view.js';
+import type { HostSnapshot, HostStatus } from '../inspection/diagnostics.js';
+import type { Awaitable } from '../lifetime/resource.js';
+import type { Plan } from '../composition/plan.js';
+import type { SynchronousResult } from '../primitives/async-result.js';
 
 export interface HostLogRecord {
   readonly level: keyof Logger;

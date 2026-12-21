@@ -1,15 +1,15 @@
-import type { CancellationSignal } from "../primitives/cancellation.js";
-import { DougongError } from "../errors/dougong-error.js";
-import { InstallationGraph, type InstallationSet } from "./installation-graph.js";
-import { validatePluginConfiguration } from "./configuration.js";
-import type { ChangeOperation } from "./change-set.js";
-import type { Group } from "./declarations.js";
+import type { CancellationSignal } from '../primitives/cancellation.js';
+import { DougongError } from '../errors/dougong-error.js';
+import { InstallationGraph, type InstallationSet } from './installation-graph.js';
+import { validatePluginConfiguration } from './configuration.js';
+import type { ChangeOperation } from './change-set.js';
+import type { Group } from './declarations.js';
 import {
   installationIds,
   type PluginSource,
   type InstallationRecord,
   type StagedInstallationDeclaration,
-} from "./installation.js";
+} from './installation.js';
 import {
   describeImpact,
   type DeclarationSnapshot,
@@ -17,10 +17,10 @@ import {
   type CompiledChange,
   type PlanReport,
   type PreparedTransition,
-} from "./plan.js";
+} from './plan.js';
 
-const changeConflictCode = "CHANGE_CONFLICT";
-const groupUncommittedCode = "GROUP_UNCOMMITTED";
+const changeConflictCode = 'CHANGE_CONFLICT';
+const groupUncommittedCode = 'GROUP_UNCOMMITTED';
 
 export interface CompositionState extends InstallationSet {
   readonly revision: number;
@@ -29,7 +29,7 @@ export interface CompositionState extends InstallationSet {
 
 // Planning sees whether the committed graph runs, never how execution reached that state.
 interface ChangeRequest {
-  readonly current: CompositionState & { readonly phase: "running" | "stopped" };
+  readonly current: CompositionState & { readonly phase: 'running' | 'stopped' };
   readonly operations: ReadonlyArray<ChangeOperation>;
   readonly validity: CancellationSignal;
 }
@@ -51,10 +51,10 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
     ? await draft.resolve(graph, validity)
     : current.declarations;
   const affected = current.graph.affectedByTransitionTo(graph, draft.edits.keys());
-  const running = current.phase === "running";
+  const running = current.phase === 'running';
   const previousLayers = running ? current.graph.layersFor(affected) : [];
   const transition: PreparedTransition = Object.freeze({
-    intent: "change",
+    intent: 'change',
     groups: draft.groups,
     graph,
     declarations,
@@ -105,14 +105,14 @@ class CompositionDraft {
   apply(operation: ChangeOperation): PlanOperation {
     const { kind } = operation;
     switch (kind) {
-      case "group":
-      case "removeGroup": {
+      case 'group':
+      case 'removeGroup': {
         const { group } = operation;
-        if (kind === "group") this.#createGroup(group, operation.parent);
+        if (kind === 'group') this.#createGroup(group, operation.parent);
         else this.#removeGroup(group);
         return { kind, id: group.id, parentId: group.parentId };
       }
-      case "install": {
+      case 'install': {
         const { installation, declaration } = operation;
         this.#install(installation, declaration);
         return {
@@ -122,12 +122,12 @@ class CompositionDraft {
           after: describeDeclaration(declaration),
         };
       }
-      case "configure":
-      case "replace": {
+      case 'configure':
+      case 'replace': {
         const record = operation.installation;
         const previous = this.#declared(record);
         const before = describeDeclaration(previous);
-        if (kind === "configure") {
+        if (kind === 'configure') {
           this.edits.set(
             record,
             Object.freeze({
@@ -141,7 +141,7 @@ class CompositionDraft {
         this.edits.set(record, operation.declaration);
         return { kind, id: record.id, before, after: describeDeclaration(operation.declaration) };
       }
-      case "remove": {
+      case 'remove': {
         const record = operation.installation;
         const previous = this.#declared(record);
         this.edits.set(record, null);
@@ -159,7 +159,7 @@ class CompositionDraft {
       if (this.#committed.groups.get(group.id) !== group)
         throw new DougongError(
           changeConflictCode,
-          "Group creation conflicts with ancestor removal: " + group.id,
+          'Group creation conflicts with ancestor removal: ' + group.id,
         );
       this.#writableGroups().delete(group.id);
       for (const child of children.get(group.id) ?? []) this.#removedGroups.add(child);
@@ -168,7 +168,7 @@ class CompositionDraft {
       if (declaration !== null && record.group && this.#removedGroups.has(record.group))
         throw new DougongError(
           changeConflictCode,
-          "Installation change conflicts with Group removal: " + record.id,
+          'Installation change conflicts with Group removal: ' + record.id,
         );
     }
     for (const record of this.#committed.graph.membersOf(this.#removedGroups))
@@ -177,22 +177,22 @@ class CompositionDraft {
 
   #createGroup(group: Group, parent: Group | undefined) {
     if (this.groups.has(group.id))
-      throw new DougongError("GROUP_CONFLICT", "Group id is already installed: " + group.id);
+      throw new DougongError('GROUP_CONFLICT', 'Group id is already installed: ' + group.id);
     this.#requireGroup(parent);
     this.#writableGroups().set(group.id, group);
   }
 
   #removeGroup(group: Group) {
     if (this.#committed.groups.get(group.id) !== group)
-      throw new DougongError(groupUncommittedCode, "Group is not committed: " + group.id);
+      throw new DougongError(groupUncommittedCode, 'Group is not committed: ' + group.id);
     this.#removedGroups.add(group);
   }
 
   #install(record: InstallationRecord, declaration: StagedInstallationDeclaration) {
     if (this.#committed.graph.byId.has(record.id) || this.#addedIds.has(record.id))
       throw new DougongError(
-        "INSTALLATION_CONFLICT",
-        "Installation id is already installed: " + record.id,
+        'INSTALLATION_CONFLICT',
+        'Installation id is already installed: ' + record.id,
       );
     this.#requireGroup(record.group);
     this.#addedIds.add(record.id);
@@ -203,8 +203,8 @@ class CompositionDraft {
     const declaration = this.#committed.declarations.get(record);
     if (!declaration)
       throw new DougongError(
-        "INSTALLATION_UNCOMMITTED",
-        "Installation is not committed: " + record.id,
+        'INSTALLATION_UNCOMMITTED',
+        'Installation is not committed: ' + record.id,
       );
     return declaration;
   }
@@ -212,19 +212,19 @@ class CompositionDraft {
   // Edges are immutable. Authenticate a new edge before IDs can be used for subtree traversal.
   #requireGroup(group: Group | undefined) {
     if (group && this.groups.get(group.id) !== group)
-      throw new DougongError(groupUncommittedCode, "Group is not committed: " + group.id);
+      throw new DougongError(groupUncommittedCode, 'Group is not committed: ' + group.id);
   }
 }
 
 function describeChange(
-  current: ChangeRequest["current"],
+  current: ChangeRequest['current'],
   operations: ReadonlyArray<PlanOperation>,
   transition: PreparedTransition | null,
   changed: Iterable<InstallationRecord>,
 ): PlanReport {
   const candidate = transition ?? current;
   const affected = transition?.affected ?? new Set<InstallationRecord>();
-  const running = current.phase === "running";
+  const running = current.phase === 'running';
   const candidates = running
     ? (transition?.candidateLayers.flat() ?? [])
     : Array.from(changed).filter((record) => candidate.graph.has(record));
@@ -238,7 +238,7 @@ function describeChange(
     impact: describeImpact(current, candidate, affected),
     stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
     candidates: Object.freeze({
-      action: running ? "prepare" : "declare",
+      action: running ? 'prepare' : 'declare',
       installations: Object.freeze(
         candidates.map((record) =>
           Object.freeze({ id: record.id, origin: candidate.declarations.get(record)!.origin }),

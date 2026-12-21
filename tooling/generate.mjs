@@ -1,32 +1,32 @@
-import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { format, resolveConfig } from "prettier";
-import { validRange } from "semver";
-import workspace from "../package.json" with { type: "json" };
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { format, resolveConfig } from 'prettier';
+import { validRange } from 'semver';
+import workspace from '../package.json' with { type: 'json' };
 import {
   publishedDirectories,
   supportedBrowsers,
   workspaceSourceEntrypoints,
-} from "./packages.mjs";
+} from './packages.mjs';
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = fileURLToPath(new URL('../', import.meta.url));
 const flags = process.argv.slice(2);
-if (flags.length > 1 || (flags.length && flags[0] !== "--check")) {
-  throw new Error("Usage: pnpm generate [--check]");
+if (flags.length > 1 || (flags.length && flags[0] !== '--check')) {
+  throw new Error('Usage: pnpm generate [--check]');
 }
 
 // Validate every source before updating any generated copy.
 const node = workspace.engines?.node;
 if (!node || validRange(node) === null)
-  throw new Error("Expected a Node range in package.json engines.node");
+  throw new Error('Expected a Node range in package.json engines.node');
 const changes = primitiveChanges();
 for (const directory of publishedDirectories) {
   await projectJson(`${directory}/package.json`, (manifest) => {
     manifest.engines = { ...manifest.engines, node };
   });
 }
-await projectJson("tsconfig.base.json", ({ compilerOptions }) => {
+await projectJson('tsconfig.base.json', ({ compilerOptions }) => {
   compilerOptions.paths = Object.fromEntries(
     [...workspaceSourceEntrypoints(root)].map(([specifier, source]) => [
       specifier,
@@ -35,24 +35,24 @@ await projectJson("tsconfig.base.json", ({ compilerOptions }) => {
   );
 });
 
-const runtimePath = "engineering/runtimes.md";
+const runtimePath = 'engineering/runtimes.md';
 const runtimes = [
-  "<!-- Generated from package.json by pnpm generate. -->",
-  "",
+  '<!-- Generated from package.json by pnpm generate. -->',
+  '',
   `- Node.js \`${node}\``,
   ...supportedBrowsers().map(({ browser, minimum }) => `- ${browser} ≥ ${minimum}`),
-  "",
-].join("\n");
+  '',
+].join('\n');
 const runtimeFile = join(root, runtimePath);
-if (!existsSync(runtimeFile) || readFileSync(runtimeFile, "utf8") !== runtimes) {
+if (!existsSync(runtimeFile) || readFileSync(runtimeFile, 'utf8') !== runtimes) {
   changes.push({ path: runtimePath, generated: runtimes });
 }
 
-if (flags[0] === "--check") {
+if (flags[0] === '--check') {
   if (changes.length) {
     console.error(
-      "Generated files are stale. Run pnpm generate.\n" +
-        changes.map(({ path }) => path).join("\n"),
+      'Generated files are stale. Run pnpm generate.\n'
+        + changes.map(({ path }) => path).join('\n'),
     );
     process.exitCode = 1;
   }
@@ -66,7 +66,7 @@ if (flags[0] === "--check") {
 
 async function projectJson(path, project) {
   const filepath = join(root, path);
-  const data = JSON.parse(readFileSync(filepath, "utf8"));
+  const data = JSON.parse(readFileSync(filepath, 'utf8'));
   const current = JSON.stringify(data);
   project(data);
   const projected = JSON.stringify(data);
@@ -78,18 +78,18 @@ async function projectJson(path, project) {
 function primitiveChanges() {
   const changes = [];
   const sources = new Map(
-    readdirSync(join(root, "shared/runtime-primitives"))
-      .filter((name) => name.endsWith(".ts"))
-      .map((name) => [name, readFileSync(join(root, "shared/runtime-primitives", name), "utf8")]),
+    readdirSync(join(root, 'shared/runtime-primitives'))
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => [name, readFileSync(join(root, 'shared/runtime-primitives', name), 'utf8')]),
   );
   // Each independent package ships its own copy. The source marker identifies the files we own.
-  for (const directory of ["packages/dougong/src/primitives", "packages/reactive/src"]) {
+  for (const directory of ['packages/dougong/src/primitives', 'packages/reactive/src']) {
     const existing = new Set(
-      readdirSync(join(root, directory)).filter((name) => name.endsWith(".ts")),
+      readdirSync(join(root, directory)).filter((name) => name.endsWith('.ts')),
     );
     for (const filename of new Set([...sources.keys(), ...existing])) {
       const path = `${directory}/${filename}`;
-      const current = existing.has(filename) ? readFileSync(join(root, path), "utf8") : undefined;
+      const current = existing.has(filename) ? readFileSync(join(root, path), 'utf8') : undefined;
       const source = sources.get(filename);
       const marker = `// Generated from shared/runtime-primitives/${filename}.`;
       if (current !== undefined && current.split(/\r?\n/, 1)[0] !== marker) {

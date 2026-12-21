@@ -1,13 +1,13 @@
-import type { ErrorSnapshot } from "../errors/recorded-failure.js";
+import type { ErrorSnapshot } from '../errors/recorded-failure.js';
 
-export type LifetimePhase = "active" | "sealed" | "disposing" | "disposed" | "quarantined";
-export type ObligationKind = "cleanup" | "interrupt" | "publication" | "shutdown";
+export type LifetimePhase = 'active' | 'sealed' | 'disposing' | 'disposed' | 'quarantined';
+export type ObligationKind = 'cleanup' | 'interrupt' | 'publication' | 'shutdown';
 
 export type UnresolvedObligation = {
   readonly error: ErrorSnapshot;
 } & (
-  | { readonly kind: Exclude<ObligationKind, "shutdown">; readonly id: number }
-  | { readonly kind: "shutdown"; readonly id?: never }
+  | { readonly kind: Exclude<ObligationKind, 'shutdown'>; readonly id: number }
+  | { readonly kind: 'shutdown'; readonly id?: never }
 );
 
 export interface LifetimeSnapshot {

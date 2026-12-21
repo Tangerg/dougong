@@ -1,5 +1,5 @@
-import type { Instance, InstanceEnvironment } from "./instance.js";
-import { ReleaseFailure, type ReleaseOutcome } from "../lifetime/release-failure.js";
+import type { Instance, InstanceEnvironment } from './instance.js';
+import { ReleaseFailure, type ReleaseOutcome } from '../lifetime/release-failure.js';
 
 interface Retirement {
   readonly receipt: Promise<ReleaseOutcome>;
@@ -10,9 +10,9 @@ interface Retirement {
 // its providers alive while independent branches continue to release.
 export class Retirements {
   readonly #retirements = new WeakMap<Instance, Retirement>();
-  readonly #reportReleaseFailure: InstanceEnvironment["unjoinedFailure"];
+  readonly #reportReleaseFailure: InstanceEnvironment['unjoinedFailure'];
 
-  constructor(reportReleaseFailure: InstanceEnvironment["unjoinedFailure"]) {
+  constructor(reportReleaseFailure: InstanceEnvironment['unjoinedFailure']) {
     this.#reportReleaseFailure = reportReleaseFailure;
   }
 
@@ -25,7 +25,7 @@ export class Retirements {
         pending.push(current.receipt.then(() => undefined));
         continue;
       }
-      if (instance.lifetime.phase === "disposed") continue;
+      if (instance.lifetime.phase === 'disposed') continue;
       const retirement = this.#retire(instance);
       this.#retirements.set(instance, retirement);
       pending.push(retirement.receipt);
@@ -49,14 +49,14 @@ export class Retirements {
         const dependents = consumers.map((consumer) => this.#retirements.get(consumer));
         void Promise.all(dependents.map((dependent) => dependent?.receipt)).then(() => {
           // A failed receipt cannot hold the quarantine report open until actual work settles.
-          if (consumers.some((consumer) => consumer.lifetime.phase !== "disposed")) deferReceipt();
+          if (consumers.some((consumer) => consumer.lifetime.phase !== 'disposed')) deferReceipt();
         });
         await Promise.allSettled(
           consumers.map(
             (consumer, index) => dependents[index]?.settled ?? consumer.lifetime.settled,
           ),
         );
-        if (consumers.some((consumer) => consumer.lifetime.phase !== "disposed")) return;
+        if (consumers.some((consumer) => consumer.lifetime.phase !== 'disposed')) return;
       }
 
       const busy = instance.lifetime.busy;

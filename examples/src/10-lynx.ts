@@ -1,8 +1,8 @@
-import { createHost, definePlugin, type ContributionView } from "dougong";
-import { extensionPoint, service } from "dougong/contracts";
-import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
-import { actionActivation, type ActionDeclaration } from "./action-declaration.ts";
-import { expectFailure, type ExampleResult } from "./example.ts";
+import { createHost, definePlugin, type ContributionView } from 'dougong';
+import { extensionPoint, service } from 'dougong/contracts';
+import { createPlatform, memoryLoader, allowPermissions } from '@dougongjs/platform';
+import { actionActivation, type ActionDeclaration } from './action-declaration.ts';
+import { expectFailure, type ExampleResult } from './example.ts';
 
 interface Filesystem {
   read(path: string): Promise<string>;
@@ -12,8 +12,8 @@ interface WorkspaceState {
   readonly root: string;
 }
 type Command = ActionDeclaration & { readonly run: () => Promise<string> };
-const explorerName = "examples.lynx.explorer";
-const openExplorer = Object.freeze({ id: "explorer.open", title: "Open Explorer" });
+const explorerName = 'examples.lynx.explorer';
+const openExplorer = Object.freeze({ id: 'explorer.open', title: 'Open Explorer' });
 const explorerActions: ReadonlyArray<ActionDeclaration> = Object.freeze([openExplorer]);
 interface Panel {
   readonly title: string;
@@ -23,13 +23,13 @@ interface CommandCatalog {
   run(id: string): Promise<string>;
 }
 
-const FILESYSTEM = service<Filesystem>("examples/lynx/filesystem");
-const COMMAND_CATALOG = service<CommandCatalog>("examples/lynx/command-catalog");
-const COMMANDS = extensionPoint<Command>("examples/lynx/commands");
-const PANELS = extensionPoint<Panel>("examples/lynx/panels");
+const FILESYSTEM = service<Filesystem>('examples/lynx/filesystem');
+const COMMAND_CATALOG = service<CommandCatalog>('examples/lynx/command-catalog');
+const COMMANDS = extensionPoint<Command>('examples/lynx/commands');
+const PANELS = extensionPoint<Panel>('examples/lynx/panels');
 const workspaceState = (workspace: string) =>
   service<WorkspaceState>(`examples/lynx/workspaces/${encodeURIComponent(workspace)}/state`);
-const mainWorkspace: WorkspaceState = Object.freeze({ id: "main", root: "/workspace" });
+const mainWorkspace: WorkspaceState = Object.freeze({ id: 'main', root: '/workspace' });
 const workspaceGroupId = `workspace-${mainWorkspace.id}`;
 const MAIN_WORKSPACE = workspaceState(mainWorkspace.id);
 
@@ -55,21 +55,21 @@ function explorerPlugin(title: string, relativePath: string) {
           ...action,
           run: () => dependencies.filesystem.read(`${dependencies.workspace.root}/${relativePath}`),
         });
-      contributions.add(PANELS, "explorer", { title });
+      contributions.add(PANELS, 'explorer', { title });
     },
   });
 }
 
 export async function lynxScenario(): Promise<ExampleResult> {
   let workspacePanels!: ContributionView<Panel>;
-  let workspaceRoot = "";
+  let workspaceRoot = '';
   const filesystem = definePlugin({
-    name: "examples.lynx.adapter.filesystem",
+    name: 'examples.lynx.adapter.filesystem',
     provides: { filesystem: FILESYSTEM },
     setup: () => ({ filesystem: { read: async (path: string) => `contents:${path}` } }),
   });
   const catalog = definePlugin({
-    name: "examples.lynx.command-catalog",
+    name: 'examples.lynx.command-catalog',
     requires: { commands: COMMANDS },
     provides: { catalog: COMMAND_CATALOG },
     setup({ dependencies }) {
@@ -97,35 +97,35 @@ export async function lynxScenario(): Promise<ExampleResult> {
     },
   });
   const state = definePlugin({
-    name: "examples.lynx.workspace-state",
+    name: 'examples.lynx.workspace-state',
     provides: { workspace: MAIN_WORKSPACE },
     setup: () => ({ workspace: mainWorkspace }),
   });
   const shell = definePlugin({
-    name: "examples.lynx.workspace-shell",
+    name: 'examples.lynx.workspace-shell',
     requires: { panels: PANELS, workspace: MAIN_WORKSPACE },
     setup({ dependencies }) {
       workspacePanels = dependencies.panels;
       workspaceRoot = dependencies.workspace.root;
     },
   });
-  await using host = createHost({ name: "lynx-example" });
+  await using host = createHost({ name: 'lynx-example' });
   const initial = host.change();
   const workspace = initial.group(workspaceGroupId);
-  initial.install("filesystem", { plugin: filesystem });
-  initial.install("catalog", { plugin: catalog });
-  initial.install("workspace-state", { plugin: state }, workspace);
-  initial.install("workspace-shell", { plugin: shell }, workspace);
+  initial.install('filesystem', { plugin: filesystem });
+  initial.install('catalog', { plugin: catalog });
+  initial.install('workspace-state', { plugin: state }, workspace);
+  initial.install('workspace-shell', { plugin: shell }, workspace);
   await host.apply(await host.plan(initial));
   await host.start();
   await using platform = createPlatform({
-    id: "workspace-extensions",
+    id: 'workspace-extensions',
     host,
-    apiVersion: "1.0.0",
-    authorize: allowPermissions(["filesystem:read"]),
+    apiVersion: '1.0.0',
+    authorize: allowPermissions(['filesystem:read']),
     load: memoryLoader([
-      ["explorer-v1", explorerPlugin("Explorer", "README.md")],
-      ["explorer-v2", explorerPlugin("Files", "GUIDE.md")],
+      ['explorer-v1', explorerPlugin('Explorer', 'README.md')],
+      ['explorer-v2', explorerPlugin('Files', 'GUIDE.md')],
     ]),
   });
   const artifact = (version: string, reference: string) =>
@@ -135,22 +135,22 @@ export async function lynxScenario(): Promise<ExampleResult> {
         name: explorerName,
         version,
         activation: explorerActions.map(actionActivation),
-        permissions: ["filesystem:read"],
+        permissions: ['filesystem:read'],
       },
       reference,
     });
-  const [explorer] = await platform.select([artifact("1.0.0", "explorer-v1")]);
+  const [explorer] = await platform.select([artifact('1.0.0', 'explorer-v1')]);
   const before = await host.use(
     COMMAND_CATALOG,
     async (commands) => (await commands.list()).length,
   );
   await platform.activate(actionActivation(openExplorer));
   const firstOutput = await host.use(COMMAND_CATALOG, (commands) => commands.run(openExplorer.id));
-  await platform.select([artifact("1.1.0", "explorer-v2")]);
+  await platform.select([artifact('1.1.0', 'explorer-v2')]);
   await platform.activate([explorer]);
   const secondOutput = await host.use(COMMAND_CATALOG, (commands) => commands.run(openExplorer.id));
   const panel = workspacePanels.get()[0];
-  if (panel === undefined) throw new Error("Explorer did not publish its workspace panel");
+  if (panel === undefined) throw new Error('Explorer did not publish its workspace panel');
   const panelTitle = await workspacePanels.use(panel, (value) => value.title);
 
   await platform[Symbol.asyncDispose]();
@@ -161,11 +161,11 @@ export async function lynxScenario(): Promise<ExampleResult> {
     COMMAND_CATALOG,
     async (commands) => (await commands.list()).length,
   );
-  const closedView = await expectFailure("LIFETIME_DISPOSED", workspacePanels.get);
+  const closedView = await expectFailure('LIFETIME_DISPOSED', workspacePanels.get);
   return {
-    title: "Lynx: a domain catalog, workspace ownership and updates in place",
+    title: 'Lynx: a domain catalog, workspace ownership and updates in place',
     facts: [
-      "Command uniqueness belongs to CommandCatalog; invocation borrows the contributing Instance.",
+      'Command uniqueness belongs to CommandCatalog; invocation borrows the contributing Instance.',
       `The workspace shell bound to '${workspaceRoot}' with ${before} executable commands before activation.`,
       `An update retained the Registration identity while replacing its implementation: '${firstOutput}' → '${secondOutput}', panel now '${panelTitle}'.`,
       "A root-level catalog saw the Group's consumers and external contributions without implicit scope lookup.",

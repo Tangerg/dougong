@@ -1,7 +1,7 @@
-import { contractId, type Event } from "../contracts/contracts.js";
-import { DougongError } from "../errors/dougong-error.js";
-import type { Lifetime, LifetimeContext } from "../lifetime/lifetime.js";
-import type { Publication } from "../lifetime/resource.js";
+import { contractId, type Event } from '../contracts/contracts.js';
+import { DougongError } from '../errors/dougong-error.js';
+import type { Lifetime, LifetimeContext } from '../lifetime/lifetime.js';
+import type { Publication } from '../lifetime/resource.js';
 
 export type EventListener<T> = (payload: T) => unknown;
 export type EventArguments<T> = [T] extends [void] ? [payload?: T] : [payload: T];
@@ -66,19 +66,19 @@ export class EventHub {
     const binding = owner.bind({ owner, hub: this });
     return Object.freeze<EventOperations>({
       on(token, listener, lifetime) {
-        if (typeof listener !== "function")
-          throw new TypeError("Event listener must be a function");
-        const id = contractId(token, "event");
+        if (typeof listener !== 'function')
+          throw new TypeError('Event listener must be a function');
+        const id = contractId(token, 'event');
         const scope = binding();
         return scope.hub.stage(id, listener, scope.owner.resolveOwner(lifetime));
       },
       async emit(token, ...payload) {
-        const id = contractId(token, "event");
+        const id = contractId(token, 'event');
         const scope = binding();
         if (!scope.owner.resolveOwner().published) {
           throw new DougongError(
-            "EVENT_BEFORE_COMMIT",
-            "Candidate setup cannot emit into the committed event graph",
+            'EVENT_BEFORE_COMMIT',
+            'Candidate setup cannot emit into the committed event graph',
           );
         }
         await scope.hub.emit(id, payload[0]);
@@ -109,7 +109,7 @@ export class EventHub {
     const listeners = [...(this.#listeners.get(eventId) ?? [])];
     const results = await Promise.allSettled(listeners.map((listener) => listener.invoke(payload)));
     const errors = results.flatMap((result) =>
-      result.status === "rejected" ? [result.reason] : [],
+      result.status === 'rejected' ? [result.reason] : [],
     );
     if (errors.length) throw new AggregateError(errors, `Event '${eventId}' listeners failed`);
   }

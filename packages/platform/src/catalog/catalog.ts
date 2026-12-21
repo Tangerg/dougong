@@ -1,6 +1,6 @@
-import { captureArtifact, type Artifact, type ArtifactInput } from "../artifacts/artifact.js";
-import { PlatformError } from "../errors/platform-error.js";
-import { artifactDuplicateCode, artifactUnavailableCode } from "../errors/error-codes.js";
+import { captureArtifact, type Artifact, type ArtifactInput } from '../artifacts/artifact.js';
+import { PlatformError } from '../errors/platform-error.js';
+import { artifactDuplicateCode, artifactUnavailableCode } from '../errors/error-codes.js';
 
 export interface Catalog<Reference> {
   readonly add: (input: ArtifactInput<Reference>) => Artifact<Reference>;
@@ -59,7 +59,7 @@ export class ArtifactCatalog<Reference> {
 
   assertAvailable(artifact: Artifact<Reference>) {
     if (!this.#available.has(artifact)) {
-      throw new PlatformError(artifactUnavailableCode, "Artifact is not available in this Catalog");
+      throw new PlatformError(artifactUnavailableCode, 'Artifact is not available in this Catalog');
     }
   }
 

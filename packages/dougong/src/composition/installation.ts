@@ -4,15 +4,15 @@ import type {
   InstallationDeclaration,
   InstallationOrigin,
   InstallationState,
-} from "./declarations.js";
-import { requireCapturedPlugin, type CapturedPlugin } from "./plugin.js";
+} from './declarations.js';
+import { requireCapturedPlugin, type CapturedPlugin } from './plugin.js';
 import {
   capturePlainRecord,
   recordFields,
   captureConfiguration,
   captureConfigurationRecord,
   type ConfigurationValue,
-} from "../primitives/data-capture.js";
+} from '../primitives/data-capture.js';
 
 export interface PluginSource {
   readonly plugin: CapturedPlugin;
@@ -32,20 +32,20 @@ export function installationIds(records: Iterable<InstallationRecord>): Readonly
 }
 
 const declarationFields = recordFields<InstallationDeclaration>()(
-  "plugin",
-  "configuration",
-  "origin",
+  'plugin',
+  'configuration',
+  'origin',
 );
 
 export function captureInstallationDeclaration(value: unknown): StagedInstallationDeclaration {
-  const { plugin, configuration, origin } = capturePlainRecord(value, "Installation declaration", {
+  const { plugin, configuration, origin } = capturePlainRecord(value, 'Installation declaration', {
     fields: declarationFields,
   });
   return Object.freeze({
     plugin: requireCapturedPlugin(plugin),
     configurationInput: captureConfiguration(configuration),
     origin:
-      origin === undefined ? undefined : captureConfigurationRecord(origin, "Installation origin"),
+      origin === undefined ? undefined : captureConfigurationRecord(origin, 'Installation origin'),
   });
 }
 
@@ -54,20 +54,20 @@ export interface InstallationReader {
   originOf(record: InstallationRecord): InstallationOrigin | undefined;
 }
 
-type InstallationProjection = Pick<Installation, "status" | "origin"> | InstallationReader;
-const removed = { status: "removed", origin: undefined } as const;
+type InstallationProjection = Pick<Installation, 'status' | 'origin'> | InstallationReader;
+const removed = { status: 'removed', origin: undefined } as const;
 
 // Pending identities share only an inert status cell, never the Host or a candidate declaration.
 export class PendingInstallations {
   readonly origin = undefined;
-  #status: "pending" | "removed" = "pending";
+  #status: 'pending' | 'removed' = 'pending';
 
   get status() {
     return this.#status;
   }
 
   retire() {
-    this.#status = "removed";
+    this.#status = 'removed';
   }
 }
 
@@ -116,12 +116,12 @@ export class InstallationRecord {
 
   get status(): InstallationState {
     const source = this.#projection;
-    return "status" in source ? source.status : source.statusOf(this);
+    return 'status' in source ? source.status : source.statusOf(this);
   }
 
   get origin(): InstallationOrigin | undefined {
     const source = this.#projection;
-    return "origin" in source ? source.origin : source.originOf(this);
+    return 'origin' in source ? source.origin : source.originOf(this);
   }
 
   projectFrom(projection: InstallationProjection) {

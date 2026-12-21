@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+import assert from 'node:assert/strict';
 import {
   captureConfiguration,
   createHost,
@@ -6,10 +6,10 @@ import {
   type AnyPlugin,
   type Host,
   type LifetimeContext,
-} from "dougong";
-import { event, extensionPoint, service } from "dougong/contracts";
-import { allowPermissions, createPlatform, memoryLoader } from "@dougongjs/platform";
-import { batch, computed, signal } from "@dougongjs/reactive";
+} from 'dougong';
+import { event, extensionPoint, service } from 'dougong/contracts';
+import { allowPermissions, createPlatform, memoryLoader } from '@dougongjs/platform';
+import { batch, computed, signal } from '@dougongjs/reactive';
 
 // Large enough that per-item work which grows with the item count dominates the result.
 const count = 2000;
@@ -52,7 +52,7 @@ async function measureGroupChanges(host: Host, groupPairs: number) {
   const groupMilliseconds = await measure(async () => {
     for (let i = 0; i < groupPairs; i++) {
       const create = host.change();
-      const group = create.group("empty");
+      const group = create.group('empty');
       const created = await host.apply(await host.plan(create));
       assert.equal(created.affectedInstallations.length, 0);
       const remove = host.change();
@@ -62,7 +62,7 @@ async function measureGroupChanges(host: Host, groupPairs: number) {
     }
   });
   assert.equal(host.stateRevision, revision + 2 * groupPairs);
-  assert.equal(host.group("empty"), undefined);
+  assert.equal(host.group('empty'), undefined);
   return groupMilliseconds;
 }
 
@@ -80,7 +80,7 @@ async function measureObservedReplacements(host: Host, replacements: number) {
   let committed = before;
   using _subscription = host.diagnostics.subscribe(() => {
     const snapshot = host.diagnostics.get();
-    if (snapshot.status === "changing") changing = snapshot;
+    if (snapshot.status === 'changing') changing = snapshot;
     else committed = snapshot;
   });
   const elapsed = await measure(async () => {
@@ -89,7 +89,7 @@ async function measureObservedReplacements(host: Host, replacements: number) {
       change.replace(target, { plugin, origin: { revision } });
       const result = await host.apply(await host.plan(change));
       assert.deepEqual(result.affectedInstallations, [target.id]);
-      assert.equal(changing.installations[0]!.status, "changing");
+      assert.equal(changing.installations[0]!.status, 'changing');
       assert.equal(changing.stateRevision, before.stateRevision + revision - 1);
       assert.equal(committed.stateRevision, before.stateRevision + revision);
       assert.equal(committed.installations[0]!.origin?.revision, revision);
@@ -101,9 +101,9 @@ async function measureObservedReplacements(host: Host, replacements: number) {
 }
 
 async function measureHost() {
-  await using host = createHost({ name: "benchmark-scale" });
+  await using host = createHost({ name: 'benchmark-scale' });
   const change = host.change();
-  for (const [id, plugin] of independentPlugins("installation")) change.install(id, { plugin });
+  for (const [id, plugin] of independentPlugins('installation')) change.install(id, { plugin });
   const started = performance.now();
   const plan = await host.plan(change);
   const planMilliseconds = performance.now() - started;
@@ -139,31 +139,31 @@ async function measureHost() {
 }
 
 async function measureActivation() {
-  await using host = createHost({ name: "benchmark-activation" });
+  await using host = createHost({ name: 'benchmark-activation' });
   await host.start();
-  const plugins = independentPlugins("registration");
+  const plugins = independentPlugins('registration');
   await using platform = createPlatform({
-    id: "benchmark",
+    id: 'benchmark',
     host,
-    apiVersion: "1.0.0",
+    apiVersion: '1.0.0',
     authorize: allowPermissions([]),
     load: memoryLoader(plugins),
   });
   const registrations = await platform.select(
     plugins.map(([reference, plugin]) =>
       platform.catalog.add({
-        revision: "1",
-        manifest: { name: plugin.name, version: "1.0.0", activation: ["startup", reference] },
+        revision: '1',
+        manifest: { name: plugin.name, version: '1.0.0', activation: ['startup', reference] },
         reference,
       }),
     ),
   );
-  const activationMilliseconds = await measure(() => platform.activate("startup"));
+  const activationMilliseconds = await measure(() => platform.activate('startup'));
   const repeatedActivations = 120;
   const registration = registrations.at(-1)!;
   const original = registration.selectedArtifact;
   const update = platform.catalog.add({
-    revision: "2",
+    revision: '2',
     reference: original.reference,
     manifest: { ...original.origin.manifest },
   });
@@ -182,7 +182,7 @@ async function measureActivation() {
       const { selections } = platform.preview(original.reference);
       assert.equal(selections.length, 1);
       assert.equal(selections[0]!.registrationId, registration.id);
-      assert.equal(selections[0]!.action, "reuse");
+      assert.equal(selections[0]!.action, 'reuse');
       assert.equal(await platform.activate(original.reference), undefined);
     }
   });
@@ -198,7 +198,7 @@ async function measureActivation() {
     const registration = registrations[Math.floor(notifications / 2) % registrations.length]!;
     const snapshot = platform.diagnostics.get().registrations[registration.name];
     assert.equal(snapshot, registration.snapshot);
-    assert.equal(snapshot?.status, notifications % 2 === 0 ? "activating" : "installed");
+    assert.equal(snapshot?.status, notifications % 2 === 0 ? 'activating' : 'installed');
     notifications++;
   });
   const observedReuseMilliseconds = await measure(reactivate);
@@ -246,18 +246,18 @@ export function benchmarkConfiguration(items: number, snapshots: number) {
   return performance.now() - started;
 }
 
-export async function benchmarkScopedListeners(scopeCount: number, shape: "siblings" | "chain") {
-  await using host = createHost({ name: "benchmark-scopes" });
-  const probe = event<void>("examples/benchmark/probe");
-  const result = service<() => Promise<number>>("examples/benchmark/scoped-result");
+export async function benchmarkScopedListeners(scopeCount: number, shape: 'siblings' | 'chain') {
+  await using host = createHost({ name: 'benchmark-scopes' });
+  const probe = event<void>('examples/benchmark/probe');
+  const result = service<() => Promise<number>>('examples/benchmark/scoped-result');
   const plugin = definePlugin({
-    name: "examples.benchmark.scopes",
+    name: 'examples.benchmark.scopes',
     provides: { result },
     setup({ events, lifetime }) {
       let parent: LifetimeContext = lifetime;
       const children = Array.from({ length: scopeCount }, () => {
-        const child = parent.child("item");
-        if (shape === "chain") parent = child;
+        const child = parent.child('item');
+        if (shape === 'chain') parent = child;
         return child;
       });
       let delivered = 0;
@@ -277,7 +277,7 @@ export async function benchmarkScopedListeners(scopeCount: number, shape: "sibli
     },
   });
   const change = host.change();
-  change.install("scopes", { plugin });
+  change.install('scopes', { plugin });
   await host.apply(await host.plan(change));
   await host.start();
   return await host.use(result, (read) => read());
@@ -288,15 +288,15 @@ export async function benchmarkLifetimeDiagnostics(
   cleanups: number,
   borrows: number,
 ) {
-  await using host = createHost({ name: "benchmark-diagnostics" });
-  const value = service<number>("examples/benchmark/borrow");
+  await using host = createHost({ name: 'benchmark-diagnostics' });
+  const value = service<number>('examples/benchmark/borrow');
   const change = host.change();
-  change.install("provider", {
+  change.install('provider', {
     plugin: definePlugin({
-      name: "examples.benchmark.diagnostics",
+      name: 'examples.benchmark.diagnostics',
       provides: { value },
       setup({ lifetime }) {
-        for (let i = 0; i < scopes; i++) lifetime.child("item");
+        for (let i = 0; i < scopes; i++) lifetime.child('item');
         for (let i = 0; i < cleanups; i++) lifetime.defer(() => undefined);
         return { value: 1 };
       },
@@ -435,18 +435,18 @@ export function benchmarkStableProjection(width: number, writes: number) {
 }
 
 export function benchmarkBatchedWrites(
-  topology: "signal" | "independent" | "shared",
+  topology: 'signal' | 'independent' | 'shared',
   width: number,
   batches: number,
   writes: number,
 ) {
   const [input, setInput] = signal(0);
-  const shared = topology === "shared" ? computed(() => input.get() * 2) : undefined;
+  const shared = topology === 'shared' ? computed(() => input.get() * 2) : undefined;
   let notifications = 0;
   let checksum = 0;
   const subscriptions = Array.from({ length: width }, (_, index) => {
     const output =
-      topology === "signal"
+      topology === 'signal'
         ? input
         : computed(() => (shared ? shared.get() : input.get() * 2) + index);
     return output.subscribe(() => {
@@ -464,22 +464,22 @@ export function benchmarkBatchedWrites(
   for (const subscription of subscriptions) subscription[Symbol.dispose]();
   assert.equal(notifications, width * batches);
   const meanInput = (writes * (batches + 1)) / 2;
-  const meanOutput = topology === "signal" ? meanInput : meanInput * 2 + (width - 1) / 2;
+  const meanOutput = topology === 'signal' ? meanInput : meanInput * 2 + (width - 1) / 2;
   assert.equal(checksum, width * batches * meanOutput);
   return elapsed;
 }
 
 export async function benchmarkContributionUpdates(entryCount: number, updateCount: number) {
-  await using host = createHost({ name: "benchmark-contributions" });
-  const point = extensionPoint<number>("examples/benchmark/items");
-  const update = service<(value: number) => void>("examples/benchmark/update");
+  await using host = createHost({ name: 'benchmark-contributions' });
+  const point = extensionPoint<number>('examples/benchmark/items');
+  const update = service<(value: number) => void>('examples/benchmark/update');
   const change = host.change();
-  change.install("producer", {
+  change.install('producer', {
     plugin: definePlugin({
-      name: "examples.benchmark.contributions",
+      name: 'examples.benchmark.contributions',
       provides: { update },
       setup({ contributions }) {
-        const active = contributions.add(point, "active", 0);
+        const active = contributions.add(point, 'active', 0);
         for (let index = 1; index < entryCount; index++) contributions.add(point, String(index), 0);
         return { update: active.update };
       },
@@ -503,7 +503,7 @@ export async function benchmarkContributionUpdates(entryCount: number, updateCou
   assert.notEqual(view.get(), before);
   assert.deepEqual(view.get(), before);
   assert.equal(
-    await view.use({ installation: "producer", key: "active" }, (value) => value),
+    await view.use({ installation: 'producer', key: 'active' }, (value) => value),
     updateCount,
   );
   return elapsed;

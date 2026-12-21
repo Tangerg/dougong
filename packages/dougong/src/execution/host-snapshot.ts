@@ -1,18 +1,18 @@
-import type { Group } from "../composition/declarations.js";
-import type { ErrorSnapshot } from "../errors/recorded-failure.js";
+import type { Group } from '../composition/declarations.js';
+import type { ErrorSnapshot } from '../errors/recorded-failure.js';
 import type {
   InstallationRecord,
   ResolvedInstallationDeclaration,
-} from "../composition/installation.js";
+} from '../composition/installation.js';
 import type {
   GroupSnapshot,
   HostSnapshot,
   HostStatus,
   InstallationSnapshot,
-} from "../inspection/diagnostics.js";
-import type { InstallationSet } from "../composition/installation-graph.js";
-import type { CommittedState, HealthyState, QuarantinedGraph } from "./committed-state.js";
-import type { Instance } from "./instance.js";
+} from '../inspection/diagnostics.js';
+import type { InstallationSet } from '../composition/installation-graph.js';
+import type { CommittedState, HealthyState, QuarantinedGraph } from './committed-state.js';
+import type { Instance } from './instance.js';
 
 // Everything a snapshot may read. The Engine owns each fact; this module only projects them.
 export interface ExecutionFacts {
@@ -25,23 +25,23 @@ export interface ExecutionFacts {
 }
 
 type InstallationExecution =
-  | { readonly status: "running" | "changing"; readonly instance: Instance }
-  | { readonly status: "stopped" | "changing" | "quarantined"; readonly instance: undefined };
+  | { readonly status: 'running' | 'changing'; readonly instance: Instance }
+  | { readonly status: 'stopped' | 'changing' | 'quarantined'; readonly instance: undefined };
 
-export function installationStatus<Phase extends HealthyState["phase"]>(
+export function installationStatus<Phase extends HealthyState['phase']>(
   record: InstallationRecord,
   phase: Phase,
-  changing: ExecutionFacts["changing"],
-): Phase | "changing" {
-  return changing?.has(record) ? "changing" : phase;
+  changing: ExecutionFacts['changing'],
+): Phase | 'changing' {
+  return changing?.has(record) ? 'changing' : phase;
 }
 
 function installationExecution(
   record: InstallationRecord,
   state: HealthyState,
-  changing: ExecutionFacts["changing"],
+  changing: ExecutionFacts['changing'],
 ): InstallationExecution {
-  if (state.phase === "running") {
+  if (state.phase === 'running') {
     return {
       status: installationStatus(record, state.phase, changing),
       instance: state.instances.get(record)!,
@@ -57,7 +57,7 @@ export function projectQuarantinedGraph({
   const installations: InstallationSnapshot[] = [];
   declarations.forEach((declaration, record) => {
     installations.push(
-      projectInstallation(record, declaration, { status: "quarantined", instance: undefined }),
+      projectInstallation(record, declaration, { status: 'quarantined', instance: undefined }),
     );
   });
   return Object.freeze({
@@ -69,11 +69,11 @@ export function projectQuarantinedGraph({
 
 function projectInstallations(
   state: CommittedState,
-  changing: ExecutionFacts["changing"],
+  changing: ExecutionFacts['changing'],
   previous: ReadonlyArray<InstallationSnapshot> | undefined,
   changed: ReadonlySet<InstallationRecord> | undefined,
 ): ReadonlyArray<InstallationSnapshot> {
-  if (state.phase === "quarantined") return reuse(previous, state.graph.installations);
+  if (state.phase === 'quarantined') return reuse(previous, state.graph.installations);
   if (!previous || !changed) {
     const projections: InstallationSnapshot[] = [];
     state.declarations.forEach((declaration, record) => {
@@ -116,9 +116,9 @@ function projectGroups(state: CommittedState, previous: HostSnapshot | undefined
   return reuse(previous?.groups, groups);
 }
 
-type UnresolvedInstance = HostSnapshot["unresolved"][number];
+type UnresolvedInstance = HostSnapshot['unresolved'][number];
 const noUnresolvedInstances = Object.freeze([]);
-const unresolvedSnapshots = new WeakMap<UnresolvedInstance["lifetime"], UnresolvedInstance>();
+const unresolvedSnapshots = new WeakMap<UnresolvedInstance['lifetime'], UnresolvedInstance>();
 
 function unresolvedSnapshot(instance: Instance) {
   const lifetime = instance.lifetime.snapshot();
@@ -153,20 +153,20 @@ export function projectHostSnapshot(
     groups: projectGroups(state, previous),
     bindings: state.graph.bindings,
     unresolved:
-      state.phase === "quarantined"
+      state.phase === 'quarantined'
         ? reuse(previous?.unresolved, Array.from(facts.owned, unresolvedSnapshot))
         : noUnresolvedInstances,
-    error: state.phase === "quarantined" ? state.failures.snapshot : facts.failure,
+    error: state.phase === 'quarantined' ? state.failures.snapshot : facts.failure,
   };
   if (
-    previous?.name === next.name &&
-    previous.status === next.status &&
-    previous.stateRevision === next.stateRevision &&
-    previous.installations === next.installations &&
-    previous.groups === next.groups &&
-    previous.bindings === next.bindings &&
-    previous.unresolved === next.unresolved &&
-    previous.error === next.error
+    previous?.name === next.name
+    && previous.status === next.status
+    && previous.stateRevision === next.stateRevision
+    && previous.installations === next.installations
+    && previous.groups === next.groups
+    && previous.bindings === next.bindings
+    && previous.unresolved === next.unresolved
+    && previous.error === next.error
   )
     return previous;
   return Object.freeze(next);
@@ -184,9 +184,9 @@ function projectInstallation(
   const prior = installationSnapshots.get(declaration);
   const lifetime = instance?.lifetime.snapshot();
   if (
-    prior?.status === status &&
-    prior.generation === instance?.generation &&
-    prior.lifetime === lifetime
+    prior?.status === status
+    && prior.generation === instance?.generation
+    && prior.lifetime === lifetime
   )
     return prior;
   const description = {

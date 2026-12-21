@@ -18,11 +18,11 @@ const capturedContainers = new WeakSet<object>();
 
 function isCapturedValue(value: unknown): value is ConfigurationValue {
   return (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value)) ||
-    (typeof value === "object" && capturedContainers.has(value))
+    value === null
+    || typeof value === 'string'
+    || typeof value === 'boolean'
+    || (typeof value === 'number' && Number.isFinite(value))
+    || (typeof value === 'object' && capturedContainers.has(value))
   );
 }
 
@@ -51,7 +51,7 @@ export function recordFields<T extends object>() {
   return <const Keys extends readonly (RecordField<T> & string)[]>(
     ...keys: Keys & {
       readonly [Index in keyof Keys]: DefiniteField<Keys[Index]>;
-    } & (number extends Keys["length"]
+    } & (number extends Keys['length']
         ? never
         : Exclude<RecordField<T>, Keys[number]> extends never
           ? unknown
@@ -62,7 +62,7 @@ export function recordFields<T extends object>() {
 // Declarations and configuration are plain data: a class instance, Map or Date would lose its state.
 // An Object.prototype from another realm still ends its prototype chain directly.
 function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const prototype: object | null = Object.getPrototypeOf(value);
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
@@ -147,7 +147,7 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
   const copies = new Map<object, object>();
   const stack: CaptureFrame[] = [];
   const captureContainer = (value: unknown, path: string) => {
-    if (value === null || typeof value !== "object")
+    if (value === null || typeof value !== 'object')
       throw new TypeError(`Unsupported configuration value at ${path}`);
     const previous = copies.get(value);
     if (previous) {
@@ -165,7 +165,7 @@ export function captureConfiguration(input: unknown): ConfigurationValue | undef
     stack.push(frame);
     return frame.target;
   };
-  const root = captureContainer(input, "configuration");
+  const root = captureContainer(input, 'configuration');
   while (stack.length) {
     const frame = stack[stack.length - 1]!;
     const index = frame.next++;
@@ -194,7 +194,7 @@ export function captureConfigurationRecord(
   label: string,
 ): Readonly<Record<string, ConfigurationValue>> {
   const captured = captureConfiguration(input);
-  if (captured === null || typeof captured !== "object" || Array.isArray(captured))
+  if (captured === null || typeof captured !== 'object' || Array.isArray(captured))
     throw new TypeError(`${label} must be a data record`);
   return captured as Readonly<Record<string, ConfigurationValue>>;
 }

@@ -3,22 +3,22 @@ import {
   type ErrorSnapshot,
   type Installation,
   type InstallationSnapshot,
-} from "dougong";
+} from 'dougong';
 import {
   matchesArtifact,
   readArtifactOrigin,
   type Artifact,
   type ArtifactOrigin,
-} from "../artifacts/artifact.js";
-import { PlatformError } from "../errors/platform-error.js";
-import { activationFailedCode, registrationUnavailableCode } from "../errors/error-codes.js";
-import { createModuleLoader } from "./loading.js";
+} from '../artifacts/artifact.js';
+import { PlatformError } from '../errors/platform-error.js';
+import { activationFailedCode, registrationUnavailableCode } from '../errors/error-codes.js';
+import { createModuleLoader } from './loading.js';
 
-type ActiveExecution = Exclude<InstallationSnapshot["status"], "quarantined">;
+type ActiveExecution = Exclude<InstallationSnapshot['status'], 'quarantined'>;
 
 function committedStatus(installation: Installation | undefined) {
   const status = installation?.status;
-  return status === "pending" || status === "removed" ? undefined : status;
+  return status === 'pending' || status === 'removed' ? undefined : status;
 }
 
 // Outside installed and quarantined, the Core execution and its committed origin vary together.
@@ -28,21 +28,21 @@ type ExecutionProjection =
 
 // Independently of the execution, the Platform status determines which failure it reports.
 type SelectionProgress =
-  | { readonly status: "selected"; readonly error: undefined }
-  | { readonly status: "failed"; readonly error: ErrorSnapshot }
-  | { readonly status: "activating" | "removing"; readonly error: ErrorSnapshot | undefined };
+  | { readonly status: 'selected'; readonly error: undefined }
+  | { readonly status: 'failed'; readonly error: ErrorSnapshot }
+  | { readonly status: 'activating' | 'removing'; readonly error: ErrorSnapshot | undefined };
 
 type RegistrationStateSnapshot =
   | {
-      readonly status: "installed";
+      readonly status: 'installed';
       readonly activeOrigin: ArtifactOrigin;
       readonly execution: ActiveExecution;
       readonly error: undefined;
     }
   | {
-      readonly status: "quarantined";
+      readonly status: 'quarantined';
       readonly activeOrigin: ArtifactOrigin | undefined;
-      readonly execution: "quarantined";
+      readonly execution: 'quarantined';
       readonly error: ErrorSnapshot | undefined;
     }
   | (ExecutionProjection & SelectionProgress);
@@ -58,7 +58,7 @@ export type RegistrationSnapshot = {
 
 export interface RegistrationPort<Reference> {
   readonly boundNames: WeakMap<Installation, string>;
-  readonly operation: (selection: Selection<Reference>) => "activating" | "removing" | undefined;
+  readonly operation: (selection: Selection<Reference>) => 'activating' | 'removing' | undefined;
 }
 
 // Attempts capture this exact revision and its failure. Reselection supersedes the attempts
@@ -93,7 +93,7 @@ export class Selection<Reference> {
   static recordFailure<Reference>(pending: readonly Selection<Reference>[], error: unknown) {
     const failure = Error.isError(error)
       ? error
-      : new PlatformError(activationFailedCode, "Activation failed with a non-Error value", {
+      : new PlatformError(activationFailedCode, 'Activation failed with a non-Error value', {
           cause: error,
         });
     if (pending.length) {
@@ -103,9 +103,9 @@ export class Selection<Reference> {
     return failure;
   }
 
-  get action(): "install" | "update" | "reuse" {
-    if (matchesArtifact(this.registration.activeOrigin, this.artifact.origin)) return "reuse";
-    return this.registration.installation ? "update" : "install";
+  get action(): 'install' | 'update' | 'reuse' {
+    if (matchesArtifact(this.registration.activeOrigin, this.artifact.origin)) return 'reuse';
+    return this.registration.installation ? 'update' : 'install';
   }
 }
 
@@ -210,12 +210,12 @@ export class RegistrationRecord<Reference> {
     const selectedOrigin = state.selection.artifact.origin;
     const projection = this.#projectState(state);
     if (
-      previous &&
-      previous.selectionRevision === state.selection.revision &&
-      previous.activeOrigin === projection.activeOrigin &&
-      previous.status === projection.status &&
-      previous.execution === projection.execution &&
-      previous.error === projection.error
+      previous
+      && previous.selectionRevision === state.selection.revision
+      && previous.activeOrigin === projection.activeOrigin
+      && previous.status === projection.status
+      && previous.execution === projection.execution
+      && previous.error === projection.error
     )
       return previous;
     return (state.snapshot = Object.freeze({
@@ -232,22 +232,22 @@ export class RegistrationRecord<Reference> {
     const { error } = selection;
     const execution = committedStatus(state.installation);
     const activeOrigin = this.activeOrigin;
-    if (execution === "quarantined")
-      return { activeOrigin, execution, status: "quarantined", error };
+    if (execution === 'quarantined')
+      return { activeOrigin, execution, status: 'quarantined', error };
     const projection =
       execution === undefined
         ? { activeOrigin: undefined, execution }
         : { activeOrigin, execution };
     const operation = state.port.operation(selection);
     if (operation) return { ...projection, status: operation, error };
-    if (error) return { ...projection, status: "failed", error };
+    if (error) return { ...projection, status: 'failed', error };
     if (
-      activeOrigin &&
-      execution !== undefined &&
-      matchesArtifact(activeOrigin, selection.artifact.origin)
+      activeOrigin
+      && execution !== undefined
+      && matchesArtifact(activeOrigin, selection.artifact.origin)
     )
-      return { activeOrigin, execution, status: "installed", error: undefined };
-    return { ...projection, status: "selected", error: undefined };
+      return { activeOrigin, execution, status: 'installed', error: undefined };
+    return { ...projection, status: 'selected', error: undefined };
   }
 
   #requireSelected() {

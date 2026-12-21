@@ -1,6 +1,6 @@
-import { createHost, definePlugin } from "dougong";
-import { optional, service, type Service } from "dougong/contracts";
-import type { ExampleResult } from "./example.ts";
+import { createHost, definePlugin } from 'dougong';
+import { optional, service, type Service } from 'dougong/contracts';
+import type { ExampleResult } from './example.ts';
 
 interface WorkspaceStore {
   readonly workspace: string;
@@ -9,8 +9,8 @@ interface WorkspaceStore {
 
 const workspaceStore = (workspace: string) =>
   service<WorkspaceStore>(`examples/workspaces/${encodeURIComponent(workspace)}/store`);
-const alphaWorkspaceId = "alpha";
-const betaWorkspaceId = "beta";
+const alphaWorkspaceId = 'alpha';
+const betaWorkspaceId = 'beta';
 const ALPHA_STORE = workspaceStore(alphaWorkspaceId);
 const BETA_STORE = workspaceStore(betaWorkspaceId);
 
@@ -34,34 +34,34 @@ function readerPlugin(name: string, token: Service<WorkspaceStore>, trace: strin
 
 export async function contractsAndGroups(): Promise<ExampleResult> {
   const trace: string[] = [];
-  await using host = createHost({ name: "contracts-groups" });
+  await using host = createHost({ name: 'contracts-groups' });
   const initial = host.change();
   const alpha = initial.group(alphaWorkspaceId);
   const beta = initial.group(betaWorkspaceId);
   const alphaProvider = initial.install(
-    "alpha-store",
+    'alpha-store',
     {
-      plugin: storePlugin("examples.workspaces.alpha.store", ALPHA_STORE, alphaWorkspaceId),
+      plugin: storePlugin('examples.workspaces.alpha.store', ALPHA_STORE, alphaWorkspaceId),
       configuration: 1,
     },
     alpha,
   );
   const betaProvider = initial.install(
-    "beta-store",
+    'beta-store',
     {
-      plugin: storePlugin("examples.workspaces.beta.store", BETA_STORE, betaWorkspaceId),
+      plugin: storePlugin('examples.workspaces.beta.store', BETA_STORE, betaWorkspaceId),
       configuration: 1,
     },
     beta,
   );
   initial.install(
-    "alpha-reader",
-    { plugin: readerPlugin("examples.workspaces.alpha.reader", ALPHA_STORE, trace) },
+    'alpha-reader',
+    { plugin: readerPlugin('examples.workspaces.alpha.reader', ALPHA_STORE, trace) },
     alpha,
   );
   initial.install(
-    "beta-reader",
-    { plugin: readerPlugin("examples.workspaces.beta.reader", BETA_STORE, trace) },
+    'beta-reader',
+    { plugin: readerPlugin('examples.workspaces.beta.reader', BETA_STORE, trace) },
     beta,
   );
   await host.apply(await host.plan(initial));
@@ -84,10 +84,10 @@ export async function contractsAndGroups(): Promise<ExampleResult> {
   const betaSurvived = await host.use(BETA_STORE, (store) => store.version);
 
   return {
-    title: "One shape, many identities, and who owns which subtree",
+    title: 'One shape, many identities, and who owns which subtree',
     facts: [
       `Two identities resolve to different Service values = ${alphaWorkspace !== betaWorkspace}.`,
-      `At startup the readers observed ${atStartup.join(", ")}.`,
+      `At startup the readers observed ${atStartup.join(', ')}.`,
       `One Plan explained ${plan.report.impact.length} affected Installations and published ${versions}.`,
       `Removing /alpha removed its installation subtree; ALPHA_STORE available = ${alphaAvailable}.`,
       `Ownership is structural, not transitive: /beta kept serving version ${betaSurvived}.`,

@@ -10,8 +10,8 @@ import {
   benchmarkScale,
   benchmarkScopedListeners,
   benchmarkStableProjection,
-} from "./scale-benchmark.ts";
-import { benchmarkLeafPlans, benchmarkStartup } from "./startup-benchmark.ts";
+} from './scale-benchmark.ts';
+import { benchmarkLeafPlans, benchmarkStartup } from './startup-benchmark.ts';
 
 const startup = await benchmarkStartup();
 console.log(`${startup.plugins} plugins × ${startup.delayMilliseconds} ms setup`);
@@ -65,9 +65,9 @@ console.log(
 );
 
 const scopes = 4000;
-const registration = await benchmarkScopedListeners(scopes, "siblings");
+const registration = await benchmarkScopedListeners(scopes, 'siblings');
 console.log(`${scopes} child Lifetimes, one listener each: ${registration.toFixed(2)} ms`);
-const nested = await benchmarkScopedListeners(scopes, "chain");
+const nested = await benchmarkScopedListeners(scopes, 'chain');
 console.log(`${scopes} nested Lifetimes, one listener each: ${nested.toFixed(2)} ms`);
 
 const borrows = 600;
@@ -119,7 +119,7 @@ const width = 500;
 const batches = 40;
 const writes = 500;
 console.log(`${batches} batches of ${writes} writes to ${width} subscribers`);
-for (const topology of ["signal", "independent", "shared"] as const) {
+for (const topology of ['signal', 'independent', 'shared'] as const) {
   const propagation = benchmarkBatchedWrites(topology, width, batches, writes);
   console.log(`  ${topology}: ${propagation.toFixed(2)} ms`);
 }

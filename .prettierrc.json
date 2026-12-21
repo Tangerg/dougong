@@ -1,11 +1,12 @@
 {
   "semi": true,
-  "singleQuote": false,
+  "singleQuote": true,
   "trailingComma": "all",
   "tabWidth": 2,
   "useTabs": false,
   "printWidth": 100,
   "arrowParens": "always",
+  "experimentalOperatorPosition": "start",
   "endOfLine": "lf",
   "bracketSpacing": true
 }

@@ -1,8 +1,8 @@
-import { setImmediate } from "node:timers/promises";
-import { type CancellationSignal, createCancellation } from "dougong";
-import { expect, it, vi } from "vitest";
-import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { observe, signal, type ObservationOwner, type ObservationTask } from "../src";
+import { setImmediate } from 'node:timers/promises';
+import { type CancellationSignal, createCancellation } from 'dougong';
+import { expect, it, vi } from 'vitest';
+import { ControlledReadable } from '../../../shared/test-support/controlled-readable';
+import { observe, signal, type ObservationOwner, type ObservationTask } from '../src';
 
 function ownerWithChildren(child: () => AsyncDisposable): ObservationOwner {
   return {
@@ -28,8 +28,8 @@ function ownerWithChildren(child: () => AsyncDisposable): ObservationOwner {
   };
 }
 
-it.each([undefined, new Error("child release failed")])(
-  "closes a cancelled observation whose scheduler skipped dispatch (%s)",
+it.each([undefined, new Error('child release failed')])(
+  'closes a cancelled observation whose scheduler skipped dispatch (%s)',
   async (failure) => {
     const source = new ControlledReadable(0);
     const closing = Promise.withResolvers<void>();
@@ -72,7 +72,7 @@ it.each([undefined, new Error("child release failed")])(
 );
 
 it.each([false, true])(
-  "releases its subscription and child when an earlier listener returns false (before start: %s)",
+  'releases its subscription and child when an earlier listener returns false (before start: %s)',
   async (beforeStart) => {
     const releaseChild = vi.fn<() => void>();
     const unsubscribe = vi.fn<() => void>();
@@ -126,8 +126,8 @@ it.each([false, true])(
   },
 );
 
-it("shares a failed cancellation cleanup with later observation disposal", async () => {
-  const failure = new Error("cancelled child release failed");
+it('shares a failed cancellation cleanup with later observation disposal', async () => {
+  const failure = new Error('cancelled child release failed');
   const releaseChild = vi.fn<() => never>(() => {
     throw failure;
   });
@@ -150,7 +150,7 @@ it("shares a failed cancellation cleanup with later observation disposal", async
   expect(releaseChild).toHaveBeenCalledOnce();
 });
 
-it("releases observation resources when its task owner supplies an invalid signal", async () => {
+it('releases observation resources when its task owner supplies an invalid signal', async () => {
   const releaseChild = vi.fn<() => void>();
   const unsubscribe = vi.fn<() => void>();
   const base = ownerWithChildren(() => ({

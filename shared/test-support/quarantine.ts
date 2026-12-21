@@ -1,4 +1,4 @@
-import type { Host } from "dougong";
+import type { Host } from 'dougong';
 
 // Subscribe before unblocking late work. The Host seals diagnostics after the final notification.
 export async function whenQuarantineRetains(host: Host, installations: readonly string[]) {
@@ -6,9 +6,9 @@ export async function whenQuarantineRetains(host: Host, installations: readonly 
   using _subscription = host.diagnostics.subscribe(() => {
     const { status, unresolved } = host.diagnostics.get();
     if (
-      status === "quarantined" &&
-      unresolved.length === installations.length &&
-      unresolved.every((entry, index) => entry.installation === installations[index])
+      status === 'quarantined'
+      && unresolved.length === installations.length
+      && unresolved.every((entry, index) => entry.installation === installations[index])
     )
       reached.resolve();
   });

@@ -1,7 +1,7 @@
-import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { ConfigurationValidationError, createHost, definePlugin, describePlugin } from "dougong";
-import { optional, service } from "dougong/contracts";
-import { expectFailure, type ExampleResult } from "./example.ts";
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { ConfigurationValidationError, createHost, definePlugin, describePlugin } from 'dougong';
+import { optional, service } from 'dougong/contracts';
+import { expectFailure, type ExampleResult } from './example.ts';
 
 interface Cache {
   readonly capacity: number;
@@ -19,21 +19,21 @@ interface CacheConfiguration {
   readonly capacity: number;
 }
 
-const CACHE = service<Cache>("examples/configuration/cache");
-const AUDIT = service<Audit>("examples/configuration/audit");
+const CACHE = service<Cache>('examples/configuration/cache');
+const AUDIT = service<Audit>('examples/configuration/audit');
 
 const cacheConfigurationSchema: StandardSchemaV1<CacheOptions, CacheConfiguration> = {
-  "~standard": {
+  '~standard': {
     version: 1,
-    vendor: "dougong-examples",
+    vendor: 'dougong-examples',
     validate(value) {
-      if (value !== undefined && (typeof value !== "object" || value === null)) {
-        return { issues: [{ message: "cache configuration must be an object" }] };
+      if (value !== undefined && (typeof value !== 'object' || value === null)) {
+        return { issues: [{ message: 'cache configuration must be an object' }] };
       }
-      const capacity = value && "capacity" in value ? value.capacity : 64;
-      if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1) {
+      const capacity = value && 'capacity' in value ? value.capacity : 64;
+      if (typeof capacity !== 'number' || !Number.isInteger(capacity) || capacity < 1) {
         return {
-          issues: [{ message: "capacity must be a positive integer", path: ["capacity"] }],
+          issues: [{ message: 'capacity must be a positive integer', path: ['capacity'] }],
         };
       }
       return { value: { capacity } };
@@ -47,7 +47,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   let auditReleases = 0;
 
   const cachePlugin = definePlugin({
-    name: "examples.configuration.cache",
+    name: 'examples.configuration.cache',
     configuration: cacheConfigurationSchema,
     provides: { cache: CACHE },
     setup: (_context, configuration) => {
@@ -61,7 +61,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   const startsAfterDescription = cacheStarts;
 
   const auditPlugin = definePlugin({
-    name: "examples.configuration.audit",
+    name: 'examples.configuration.audit',
     requires: { cache: CACHE },
     provides: { audit: AUDIT },
     setup(context) {
@@ -71,18 +71,18 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
     },
   });
 
-  const socketFailure = new Error("exporter could not open its socket");
+  const socketFailure = new Error('exporter could not open its socket');
   const exporterPlugin = definePlugin({
-    name: "examples.configuration.exporter",
+    name: 'examples.configuration.exporter',
     requires: { audit: AUDIT },
     setup() {
       throw socketFailure;
     },
   });
 
-  await using host = createHost({ name: "configuration-failure" });
+  await using host = createHost({ name: 'configuration-failure' });
   const initial = host.change();
-  const cacheInstallation = initial.install("cache", {
+  const cacheInstallation = initial.install('cache', {
     plugin: cachePlugin,
     configuration: { capacity: 128 },
   });
@@ -95,7 +95,7 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
     const invalid = host.change();
     invalid.configure(cacheInstallation, { capacity: 0 });
     await host.plan(invalid);
-    throw new Error("The invalid configuration was accepted");
+    throw new Error('The invalid configuration was accepted');
   } catch (error) {
     if (!(error instanceof ConfigurationValidationError)) throw error;
     issues = error.issues.map((issue) => issue.message);
@@ -103,22 +103,22 @@ export async function configurationAndFailure(): Promise<ExampleResult> {
   const afterInvalidConfiguration = await host.use(CACHE, (cache) => cache.capacity);
 
   const change = host.change();
-  change.install("audit", { plugin: auditPlugin });
-  change.install("exporter", { plugin: exporterPlugin });
+  change.install('audit', { plugin: auditPlugin });
+  change.install('exporter', { plugin: exporterPlugin });
   const plan = await host.plan(change);
-  const failure = await expectFailure("TRANSITION_FAILED", () => host.apply(plan));
-  if (failure.details.outcome !== "restored" || failure.cause !== socketFailure) throw failure;
+  const failure = await expectFailure('TRANSITION_FAILED', () => host.apply(plan));
+  if (failure.details.outcome !== 'restored' || failure.cause !== socketFailure) throw failure;
 
   const afterRollback = await host.use(CACHE, (cache) => cache.capacity);
   const status = host.status;
   const auditPublished = await host.use(optional(AUDIT), (audit) => audit !== undefined);
 
   return {
-    title: "A rejected declaration and a failed setup",
+    title: 'A rejected declaration and a failed setup',
     facts: [
       `The declaration produced ${serializedDescription.length} bytes of JSON for docs and agents, configuration schema '${descriptor.configuration.status}', with ${startsAfterDescription} setup calls.`,
       `The cache started with a validated capacity of ${running}.`,
-      `The invalid update was rejected with ${issues.join("; ")}, before any Instance stopped.`,
+      `The invalid update was rejected with ${issues.join('; ')}, before any Instance stopped.`,
       `The running cache never moved: capacity ${afterInvalidConfiguration} → ${afterRollback}.`,
       `Core reported ${failure.code} with outcome '${failure.details.outcome}'. The audit Instance started ${auditStarts} time and was released ${auditReleases} time.`,
       `Rollback is undone work, not skipped work — AUDIT published = ${auditPublished}, Host status '${status}'.`,

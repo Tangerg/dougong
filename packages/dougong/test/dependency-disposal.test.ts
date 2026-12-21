@@ -1,75 +1,75 @@
-import { setImmediate } from "node:timers/promises";
-import { expect, it, vi } from "vitest";
-import { type ChangeSet, createHost, definePlugin, type ChildLifetime } from "../src/index";
-import { optional, service, type Service } from "dougong/contracts";
-import { installPlugin, stagePlugin } from "../../../shared/test-support/plugins";
-import { whenQuarantineRetains } from "../../../shared/test-support/quarantine";
-import { errorTree } from "../../../shared/test-support/error-tree";
+import { setImmediate } from 'node:timers/promises';
+import { expect, it, vi } from 'vitest';
+import { type ChangeSet, createHost, definePlugin, type ChildLifetime } from '../src/index';
+import { optional, service, type Service } from 'dougong/contracts';
+import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
+import { whenQuarantineRetains } from '../../../shared/test-support/quarantine';
+import { errorTree } from '../../../shared/test-support/error-tree';
 
 it("releases independent branches, retains failed consumers' providers and reports each failure once", async () => {
-  const root = service<number>("release/root");
-  const middle = service<number>("release/middle");
-  const independent = service<number>("release/independent");
+  const root = service<number>('release/root');
+  const middle = service<number>('release/middle');
+  const independent = service<number>('release/independent');
   const released: string[] = [];
   const host = createHost();
   const initial = host.change();
   stagePlugin(initial, {
-    name: "root",
+    name: 'root',
     provides: { root },
     setup({ lifetime }) {
       lifetime.defer(() => {
-        released.push("root");
+        released.push('root');
       });
       return { root: 1 };
     },
   });
   stagePlugin(initial, {
-    name: "independent-provider",
+    name: 'independent-provider',
     provides: { independent },
     setup({ lifetime }) {
       lifetime.defer(() => {
-        released.push("independent-provider");
+        released.push('independent-provider');
       });
       return { independent: 2 };
     },
   });
   stagePlugin(initial, {
-    name: "middle",
+    name: 'middle',
     requires: { root },
     provides: { middle },
     setup({ dependencies, lifetime }) {
       lifetime.defer(() => {
-        released.push("middle");
+        released.push('middle');
       });
       return { middle: dependencies.root };
     },
   });
   stagePlugin(initial, {
-    name: "independent-consumer",
+    name: 'independent-consumer',
     requires: { independent },
     setup({ lifetime }) {
       lifetime.defer(() => {
-        released.push("independent-consumer");
+        released.push('independent-consumer');
       });
     },
   });
-  const consumerFailure = new Error("consumer cleanup failed");
-  const standaloneFailure = new Error("standalone cleanup failed");
+  const consumerFailure = new Error('consumer cleanup failed');
+  const standaloneFailure = new Error('standalone cleanup failed');
   stagePlugin(initial, {
-    name: "failed-consumer",
+    name: 'failed-consumer',
     requires: { middle },
     setup({ lifetime }) {
       lifetime.defer(() => {
-        released.push("failed-consumer");
+        released.push('failed-consumer');
         throw consumerFailure;
       });
     },
   });
   stagePlugin(initial, {
-    name: "failed-standalone",
+    name: 'failed-standalone',
     setup({ lifetime }) {
       lifetime.defer(() => {
-        released.push("failed-standalone");
+        released.push('failed-standalone');
         throw standaloneFailure;
       });
     },
@@ -77,36 +77,36 @@ it("releases independent branches, retains failed consumers' providers and repor
   await host.apply(await host.plan(initial));
   await host.start();
   const error = await host.stop().catch((error: unknown) => error);
-  expect(error).toMatchObject({ code: "HOST_QUARANTINED" });
+  expect(error).toMatchObject({ code: 'HOST_QUARANTINED' });
   for (const failure of [consumerFailure, standaloneFailure])
     expect(errorTree(error).filter((cause) => cause === failure)).toHaveLength(1);
   expect(released.toSorted()).toEqual([
-    "failed-consumer",
-    "failed-standalone",
-    "independent-consumer",
-    "independent-provider",
+    'failed-consumer',
+    'failed-standalone',
+    'independent-consumer',
+    'independent-provider',
   ]);
-  expect(released.indexOf("independent-consumer")).toBeLessThan(
-    released.indexOf("independent-provider"),
+  expect(released.indexOf('independent-consumer')).toBeLessThan(
+    released.indexOf('independent-provider'),
   );
   expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    "root",
-    "failed-standalone",
-    "middle",
-    "failed-consumer",
+    'root',
+    'failed-standalone',
+    'middle',
+    'failed-consumer',
   ]);
-  await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
+  await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
   expect(released).toHaveLength(4);
 });
 
-it("retains the previous optional binding after removal fails and drains unaffected instances", async () => {
-  const value = service<number>("release/optional");
+it('retains the previous optional binding after removal fails and drains unaffected instances', async () => {
+  const value = service<number>('release/optional');
   const releaseProvider = vi.fn<() => void>();
   const releaseUnrelated = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
   stagePlugin(initial, {
-    name: "provider",
+    name: 'provider',
     provides: { value },
     setup({ lifetime }) {
       lifetime.defer(releaseProvider);
@@ -114,17 +114,17 @@ it("retains the previous optional binding after removal fails and drains unaffec
     },
   });
   stagePlugin(initial, {
-    name: "consumer",
+    name: 'consumer',
     requires: { value: optional(value) },
     setup({ dependencies, lifetime }) {
       lifetime.defer(() => {
         expect(dependencies.value).toBe(1);
-        throw new Error("old consumer failed");
+        throw new Error('old consumer failed');
       });
     },
   });
   stagePlugin(initial, {
-    name: "unrelated",
+    name: 'unrelated',
     setup({ lifetime }) {
       lifetime.defer(releaseUnrelated);
     },
@@ -132,25 +132,25 @@ it("retains the previous optional binding after removal fails and drains unaffec
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.remove(host.installation("provider")!);
+  change.remove(host.installation('provider')!);
   const plan = await host.plan(change);
   expect(plan.report.bindings.after[0]?.provider).toBeUndefined();
   await expect(host.apply(plan)).rejects.toMatchObject({
-    details: { outcome: "quarantined", phase: "stop" },
+    details: { outcome: 'quarantined', phase: 'stop' },
   });
   expect(releaseProvider).not.toHaveBeenCalled();
   expect(releaseUnrelated).toHaveBeenCalledOnce();
   expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    "provider",
-    "consumer",
+    'provider',
+    'consumer',
   ]);
 });
 
 it("retains a failed candidate's actual provider generation instead of its previous binding", async () => {
-  const { originalService, replacementService, providers } = switchableProviders("release");
+  const { originalService, replacementService, providers } = switchableProviders('release');
   const releaseOld = vi.fn<() => void>();
   const releaseNew = vi.fn<() => never>(() => {
-    throw new Error("new cleanup failed");
+    throw new Error('new cleanup failed');
   });
   const host = createHost();
   const initial = host.change();
@@ -158,30 +158,30 @@ it("retains a failed candidate's actual provider generation instead of its previ
   stagePlugin(
     initial,
     {
-      name: "old",
+      name: 'old',
       requires: { originalService },
       setup({ lifetime }) {
         lifetime.defer(releaseOld);
       },
     },
-    "consumer",
+    'consumer',
   );
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.replace(host.installation("consumer")!, {
+  change.replace(host.installation('consumer')!, {
     plugin: definePlugin({
-      name: "new",
+      name: 'new',
       requires: { replacementService },
       setup({ dependencies, lifetime }) {
         expect(dependencies.replacementService).toBe(2);
         lifetime.defer(releaseNew);
-        throw new Error("new setup failed");
+        throw new Error('new setup failed');
       },
     }),
   });
   await expect(host.apply(await host.plan(change))).rejects.toMatchObject({
-    details: { outcome: "quarantined", phase: "prepare" },
+    details: { outcome: 'quarantined', phase: 'prepare' },
   });
   expect(releaseOld).toHaveBeenCalledOnce();
   expect(releaseNew).toHaveBeenCalledOnce();
@@ -192,19 +192,19 @@ it("retains a failed candidate's actual provider generation instead of its previ
       .get()
       .unresolved.map(({ installation, generation }) => ({ installation, generation })),
   ).toEqual([
-    { installation: "replacement-provider", generation: 1 },
-    { installation: "consumer", generation: 2 },
+    { installation: 'replacement-provider', generation: 1 },
+    { installation: 'consumer', generation: 2 },
   ]);
 });
 
-it("drains independent startup candidates after a failed candidate cannot release", async () => {
-  const value = service<number>("release/startup");
+it('drains independent startup candidates after a failed candidate cannot release', async () => {
+  const value = service<number>('release/startup');
   const providerRelease = vi.fn<() => void>();
   const independentRelease = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
   stagePlugin(initial, {
-    name: "provider",
+    name: 'provider',
     provides: { value },
     setup({ lifetime }) {
       lifetime.defer(providerRelease);
@@ -212,43 +212,43 @@ it("drains independent startup candidates after a failed candidate cannot releas
     },
   });
   stagePlugin(initial, {
-    name: "independent",
+    name: 'independent',
     setup({ lifetime }) {
       lifetime.defer(independentRelease);
     },
   });
   stagePlugin(initial, {
-    name: "consumer",
+    name: 'consumer',
     requires: { value },
     setup({ lifetime }) {
       lifetime.defer(() => {
-        throw new Error("startup cleanup failed");
+        throw new Error('startup cleanup failed');
       });
-      throw new Error("startup failed");
+      throw new Error('startup failed');
     },
   });
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({
-    details: { outcome: "quarantined", phase: "prepare" },
+    details: { outcome: 'quarantined', phase: 'prepare' },
   });
   expect(independentRelease).toHaveBeenCalledOnce();
   expect(providerRelease).not.toHaveBeenCalled();
   expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    "provider",
-    "consumer",
+    'provider',
+    'consumer',
   ]);
 });
 
-it("uses restored declarations when restoration cleanup retains a dependency", async () => {
-  const { originalService, replacementService, providers } = switchableProviders("release/restore");
+it('uses restored declarations when restoration cleanup retains a dependency', async () => {
+  const { originalService, replacementService, providers } = switchableProviders('release/restore');
   const releaseIndependent = vi.fn<() => void>();
-  const restorationFailure = new Error("restored cleanup failed");
+  const restorationFailure = new Error('restored cleanup failed');
   let attempts = 0;
   const host = createHost();
   const initial = host.change();
   providers.install(initial);
   stagePlugin(initial, {
-    name: "independent",
+    name: 'independent',
     setup({ lifetime }) {
       lifetime.defer(releaseIndependent);
     },
@@ -256,32 +256,32 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
   stagePlugin(
     initial,
     {
-      name: "old",
+      name: 'old',
       requires: { originalService },
       setup({ lifetime }) {
         if (++attempts === 1) return;
         lifetime.defer(() => {
           throw restorationFailure;
         });
-        throw new Error("restored setup failed");
+        throw new Error('restored setup failed');
       },
     },
-    "consumer",
+    'consumer',
   );
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.replace(host.installation("consumer")!, {
+  change.replace(host.installation('consumer')!, {
     plugin: definePlugin({
-      name: "new",
+      name: 'new',
       requires: { replacementService },
       setup() {
-        throw new Error("candidate failed");
+        throw new Error('candidate failed');
       },
     }),
   });
   const error = await host.apply(await host.plan(change)).catch((error: unknown) => error);
-  expect(error).toMatchObject({ details: { outcome: "quarantined", phase: "restore" } });
+  expect(error).toMatchObject({ details: { outcome: 'quarantined', phase: 'restore' } });
   expect(errorTree(error).filter((cause) => cause === restorationFailure)).toHaveLength(1);
   expect(providers.releaseOriginal).not.toHaveBeenCalled();
   expect(providers.releaseReplacement).toHaveBeenCalledOnce();
@@ -291,21 +291,21 @@ it("uses restored declarations when restoration cleanup retains a dependency", a
       .get()
       .unresolved.map(({ installation, generation }) => ({ installation, generation })),
   ).toEqual([
-    { installation: "original-provider", generation: 1 },
-    { installation: "consumer", generation: 3 },
+    { installation: 'original-provider', generation: 1 },
+    { installation: 'consumer', generation: 3 },
   ]);
 });
 
-it("drains a borrower after its callback receives quarantine without releasing its providers early", async () => {
-  const provider = service<number>("release/busy-provider");
-  const consumer = service<number>("release/busy-consumer");
+it('drains a borrower after its callback receives quarantine without releasing its providers early', async () => {
+  const provider = service<number>('release/busy-provider');
+  const consumer = service<number>('release/busy-consumer');
   const releaseProvider = vi.fn<() => void>();
   const releaseConsumer = vi.fn<() => void>();
   const releaseIndependent = vi.fn<() => void>();
   const host = createHost();
   const initial = host.change();
   stagePlugin(initial, {
-    name: "provider",
+    name: 'provider',
     provides: { provider },
     setup({ lifetime }) {
       lifetime.defer(releaseProvider);
@@ -313,7 +313,7 @@ it("drains a borrower after its callback receives quarantine without releasing i
     },
   });
   stagePlugin(initial, {
-    name: "consumer",
+    name: 'consumer',
     requires: { provider },
     provides: { consumer },
     setup({ dependencies, lifetime }) {
@@ -322,25 +322,25 @@ it("drains a borrower after its callback receives quarantine without releasing i
     },
   });
   stagePlugin(initial, {
-    name: "independent",
+    name: 'independent',
     setup({ lifetime }) {
       lifetime.defer(releaseIndependent);
     },
   });
   stagePlugin(initial, {
-    name: "failure",
+    name: 'failure',
     setup({ lifetime }) {
       lifetime.defer(() => {
-        throw new Error("stop failed");
+        throw new Error('stop failed');
       });
     },
   });
   await host.apply(await host.plan(initial));
   await host.start();
   const change = host.change();
-  change.remove(host.installation("failure")!);
+  change.remove(host.installation('failure')!);
   const plan = await host.plan(change);
-  const drained = whenQuarantineRetains(host, ["failure"]);
+  const drained = whenQuarantineRetains(host, ['failure']);
   const error = await host.use(consumer, async (value) => {
     expect(value).toBe(1);
     const failure = await host.apply(plan).catch((error: unknown) => error);
@@ -348,21 +348,21 @@ it("drains a borrower after its callback receives quarantine without releasing i
     expect(releaseProvider).not.toHaveBeenCalled();
     expect(releaseConsumer).not.toHaveBeenCalled();
     expect(new Set(host.diagnostics.get().unresolved.map((entry) => entry.installation))).toEqual(
-      new Set(["provider", "consumer", "failure"]),
+      new Set(['provider', 'consumer', 'failure']),
     );
     return failure;
   });
-  expect(error).toMatchObject({ details: { outcome: "quarantined", phase: "stop" } });
+  expect(error).toMatchObject({ details: { outcome: 'quarantined', phase: 'stop' } });
   await drained;
   expect(releaseConsumer).toHaveBeenCalledOnce();
   expect(releaseProvider).toHaveBeenCalledOnce();
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual(["failure"]);
-  await expect(host.stop()).rejects.toMatchObject({ code: "HOST_QUARANTINED" });
+  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual(['failure']);
+  await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
   expect(releaseConsumer).toHaveBeenCalledOnce();
   expect(releaseProvider).toHaveBeenCalledOnce();
 });
 
-it("joins an already running shutdown without retrying it or quarantining successful release", async () => {
+it('joins an already running shutdown without retrying it or quarantining successful release', async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   const cleanup = vi.fn<() => Promise<void>>(async () => {
@@ -372,9 +372,9 @@ it("joins an already running shutdown without retrying it or quarantining succes
   let child!: ChildLifetime;
   const host = createHost();
   await installPlugin(host, {
-    name: "plugin",
+    name: 'plugin',
     setup(context) {
-      child = context.lifetime.child("plugin-owned");
+      child = context.lifetime.child('plugin-owned');
       child.defer(cleanup);
     },
   });
@@ -386,19 +386,19 @@ it("joins an already running shutdown without retrying it or quarantining succes
   try {
     await setImmediate();
     expect(settled).not.toHaveBeenCalled();
-    expect(host.status).toBe("stopping");
+    expect(host.status).toBe('stopping');
   } finally {
     resume.resolve();
     await selfDisposal;
     await stopping;
   }
-  expect(host.status).toBe("stopped");
+  expect(host.status).toBe('stopped');
   expect(cleanup).toHaveBeenCalledOnce();
   expect(host.diagnostics.get().unresolved).toEqual([]);
 });
 
-it("starts independent shutdown branches while protecting a provider until its last consumer finishes", async () => {
-  const value = service<number>("stop/value");
+it('starts independent shutdown branches while protecting a provider until its last consumer finishes', async () => {
+  const value = service<number>('stop/value');
   const waiting = Promise.withResolvers<void>();
   const independent = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -406,32 +406,32 @@ it("starts independent shutdown branches while protecting a provider until its l
   const host = createHost();
   const initial = host.change();
   stagePlugin(initial, {
-    name: "provider",
+    name: 'provider',
     provides: { value },
     setup({ lifetime }) {
       lifetime.defer(() => {
-        order.push("provider");
+        order.push('provider');
       });
       return { value: 1 };
     },
   });
   stagePlugin(initial, {
-    name: "independent",
+    name: 'independent',
     setup({ lifetime }) {
       lifetime.defer(() => {
-        order.push("independent");
+        order.push('independent');
         independent.resolve();
       });
     },
   });
   stagePlugin(initial, {
-    name: "consumer",
+    name: 'consumer',
     requires: { value },
     setup({ lifetime }) {
       lifetime.defer(async () => {
         waiting.resolve();
         await release.promise;
-        order.push("consumer");
+        order.push('consumer');
       });
     },
   });
@@ -440,12 +440,12 @@ it("starts independent shutdown branches while protecting a provider until its l
   const stopping = host.stop();
   try {
     await Promise.all([waiting.promise, independent.promise]);
-    expect(order).toEqual(["independent"]);
+    expect(order).toEqual(['independent']);
   } finally {
     release.resolve();
     await stopping;
   }
-  expect(order).toEqual(["independent", "consumer", "provider"]);
+  expect(order).toEqual(['independent', 'consumer', 'provider']);
 });
 
 // A consumer can move its binding between these providers; each release is recorded separately.
@@ -478,8 +478,8 @@ function switchableProviders(prefix: string) {
       releaseOriginal,
       releaseReplacement,
       install(change: ChangeSet) {
-        provider(change, "original-provider", originalService, 1, releaseOriginal);
-        provider(change, "replacement-provider", replacementService, 2, releaseReplacement);
+        provider(change, 'original-provider', originalService, 1, releaseOriginal);
+        provider(change, 'replacement-provider', replacementService, 2, releaseReplacement);
       },
     },
   };

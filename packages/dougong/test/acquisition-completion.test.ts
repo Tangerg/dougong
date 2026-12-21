@@ -1,25 +1,25 @@
-import { expect, it, vi } from "vitest";
-import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { createHost, definePlugin, type CancellationSignal } from "../src/index";
-import { optional, service } from "dougong/contracts";
-import { Lifetime } from "../src/lifetime/lifetime";
-import { stagePlugin } from "../../../shared/test-support/plugins";
+import { expect, it, vi } from 'vitest';
+import { decoratedReceipt } from '../../../shared/test-support/decorated-receipt';
+import { createHost, definePlugin, type CancellationSignal } from '../src/index';
+import { optional, service } from 'dougong/contracts';
+import { Lifetime } from '../src/lifetime/lifetime';
+import { stagePlugin } from '../../../shared/test-support/plugins';
 
 interface StorageResource extends Disposable {
   flush(): void;
 }
 
-it.each(["stop", "update", "remove"] as const)(
-  "delivers an admitted acquisition before its provider is cancelled during %s",
+it.each(['stop', 'update', 'remove'] as const)(
+  'delivers an admitted acquisition before its provider is cancelled during %s',
   async (operation) => {
-    const storage = service<{ begin(): void; flush(): Promise<void> }>("acquisition/storage");
+    const storage = service<{ begin(): void; flush(): Promise<void> }>('acquisition/storage');
     const opening = Promise.withResolvers<StorageResource>();
     const consumerEntered = Promise.withResolvers<void>();
     const trace: string[] = [];
     const signals: CancellationSignal[] = [];
     const report = vi.fn<(error: unknown) => void>();
     const provider = definePlugin({
-      name: "provider",
+      name: 'provider',
       provides: { storage },
       setup({ lifetime }) {
         signals.push(lifetime.signal);
@@ -34,7 +34,7 @@ it.each(["stop", "update", "remove"] as const)(
             async flush() {
               if (!result) return;
               const outcome = await result;
-              if ("error" in outcome) throw outcome.error;
+              if ('error' in outcome) throw outcome.error;
               outcome.flush();
             },
           },
@@ -43,27 +43,27 @@ it.each(["stop", "update", "remove"] as const)(
     });
     const host = createHost({ onError: report });
     const initial = host.change();
-    initial.install("provider", { plugin: provider });
+    initial.install('provider', { plugin: provider });
     stagePlugin(initial, {
-      name: "consumer",
+      name: 'consumer',
       requires: { storage: optional(storage) },
       setup({ lifetime, dependencies }) {
         lifetime.defer(async () => {
           if (!dependencies.storage) return;
-          trace.push("consumer cleanup entered");
+          trace.push('consumer cleanup entered');
           consumerEntered.resolve();
           await dependencies.storage.flush();
-          trace.push("consumer cleanup complete");
+          trace.push('consumer cleanup complete');
         });
       },
     });
     await host.apply(await host.plan(initial));
     const resource: StorageResource = {
       flush() {
-        trace.push("resource flushed");
+        trace.push('resource flushed');
       },
       [Symbol.dispose]() {
-        trace.push("resource released");
+        trace.push('resource released');
       },
     };
     try {
@@ -72,10 +72,10 @@ it.each(["stop", "update", "remove"] as const)(
       const signal = signals[0]!;
       const revision = host.stateRevision;
       const change = host.change();
-      if (operation === "update")
-        change.replace(host.installation("provider")!, { plugin: provider });
-      if (operation === "remove") change.remove(host.installation("provider")!);
-      const transition = operation === "stop" ? host.stop() : host.apply(await host.plan(change));
+      if (operation === 'update')
+        change.replace(host.installation('provider')!, { plugin: provider });
+      if (operation === 'remove') change.remove(host.installation('provider')!);
+      const transition = operation === 'stop' ? host.stop() : host.apply(await host.plan(change));
       const result = transition.then(
         () => undefined,
         (error: unknown) => error,
@@ -85,13 +85,13 @@ it.each(["stop", "update", "remove"] as const)(
       opening.resolve(resource);
       expect(await result).toBeUndefined();
       expect(trace).toEqual([
-        "consumer cleanup entered",
-        "resource flushed",
-        "consumer cleanup complete",
-        "resource released",
+        'consumer cleanup entered',
+        'resource flushed',
+        'consumer cleanup complete',
+        'resource released',
       ]);
       expect(signal.aborted).toBe(true);
-      expect(host.status).toBe(operation === "stop" ? "stopped" : "running");
+      expect(host.status).toBe(operation === 'stop' ? 'stopped' : 'running');
       expect(host.stateRevision).toBe(revision + 1);
       expect(host.diagnostics.get().unresolved).toEqual([]);
       expect(report).not.toHaveBeenCalled();
@@ -102,9 +102,9 @@ it.each(["stop", "update", "remove"] as const)(
   },
 );
 
-it("seals new work while delivering an already admitted acquisition to its Task", async () => {
+it('seals new work while delivering an already admitted acquisition to its Task', async () => {
   const report = vi.fn<(error: unknown) => void>();
-  const owner = new Lifetime({ label: "owner", report });
+  const owner = new Lifetime({ label: 'owner', report });
   const entered = Promise.withResolvers<void>();
   const opening = Promise.withResolvers<Disposable>();
   const release = vi.fn<() => void>();
@@ -119,14 +119,14 @@ it("seals new work while delivering an already admitted acquisition to its Task"
     await entered.promise;
     owner.block();
     const factory = vi.fn<() => Disposable>(() => resource);
-    expect(() => owner.acquire(factory)).toThrow("closed to new work");
-    expect(() => owner.spawn(factory)).toThrow("closed to new work");
+    expect(() => owner.acquire(factory)).toThrow('closed to new work');
+    expect(() => owner.spawn(factory)).toThrow('closed to new work');
     expect(factory).not.toHaveBeenCalled();
     expect(owner.signal.aborted).toBe(false);
     opening.resolve(resource);
     expect(await task.result).toBe(resource);
     expect(owner.snapshot()).toMatchObject({
-      phase: "sealed",
+      phase: 'sealed',
       cleanups: 1,
       acquisitions: 0,
       tasks: 0,
@@ -142,8 +142,8 @@ it("seals new work while delivering an already admitted acquisition to its Task"
 
 it("preserves a factory's independent AbortError instead of treating its name as cancellation", async () => {
   const report = vi.fn<(error: unknown) => void>();
-  const owner = new Lifetime({ label: "owner", report });
-  const failure = new DOMException("independent factory failure", "AbortError");
+  const owner = new Lifetime({ label: 'owner', report });
+  const failure = new DOMException('independent factory failure', 'AbortError');
   const task = owner.spawn(() => owner.acquire(() => Promise.reject(failure)));
   try {
     await expect(task.result).rejects.toBe(failure);
@@ -155,9 +155,9 @@ it("preserves a factory's independent AbortError instead of treating its name as
   }
 });
 
-it("reclaims a genuinely cancelled acquisition once with its original cancellation reason", async () => {
+it('reclaims a genuinely cancelled acquisition once with its original cancellation reason', async () => {
   const report = vi.fn<(error: unknown) => void>();
-  const owner = new Lifetime({ label: "owner", report });
+  const owner = new Lifetime({ label: 'owner', report });
   const entered = Promise.withResolvers<CancellationSignal>();
   const opening = Promise.withResolvers<Disposable>();
   const release = vi.fn<() => void>();
@@ -176,5 +176,5 @@ it("reclaims a genuinely cancelled acquisition once with its original cancellati
   await stopping;
   expect(release).toHaveBeenCalledOnce();
   expect(report).not.toHaveBeenCalled();
-  expect(owner.snapshot()).toMatchObject({ phase: "disposed", cleanups: 0, acquisitions: 0 });
+  expect(owner.snapshot()).toMatchObject({ phase: 'disposed', cleanups: 0, acquisitions: 0 });
 });

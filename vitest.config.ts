@@ -1,14 +1,14 @@
 /// <reference types="vitest/config" />
 
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
-import typeScriptConfiguration from "./tsconfig.base.json" with { type: "json" };
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+import typeScriptConfiguration from './tsconfig.base.json' with { type: 'json' };
 
-const sourceRoot = fileURLToPath(new URL("./", import.meta.url));
+const sourceRoot = fileURLToPath(new URL('./', import.meta.url));
 const aliases = Object.entries(typeScriptConfiguration.compilerOptions.paths).map(
   ([specifier, [target]]) => ({
-    find: new RegExp(`^${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+    find: new RegExp(`^${specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
     replacement: resolve(sourceRoot, target!),
   }),
 );
@@ -20,29 +20,29 @@ export default defineConfig({
   },
 
   test: {
-    include: ["packages/*/test/**/*.test.ts", "examples/test/**/*.test.ts"],
+    include: ['packages/*/test/**/*.test.ts', 'examples/test/**/*.test.ts'],
 
     // V8 flags require forked workers for the GC boundary used by retention tests.
-    pool: "forks",
-    execArgv: ["--expose-gc"],
+    pool: 'forks',
+    execArgv: ['--expose-gc'],
 
     restoreMocks: true,
 
     coverage: {
       enabled: true,
-      provider: "v8",
-      include: ["packages/*/src/**"],
+      provider: 'v8',
+      include: ['packages/*/src/**'],
       // Package floors prevent one layer from masking another layer's coverage regression.
       // #region coverage-floors
       thresholds: {
-        "packages/dougong/src/**": { statements: 93, functions: 96, branches: 86, lines: 96 },
-        "packages/platform/src/**": {
+        'packages/dougong/src/**': { statements: 93, functions: 96, branches: 86, lines: 96 },
+        'packages/platform/src/**': {
           statements: 97,
           functions: 100,
           branches: 92,
           lines: 99,
         },
-        "packages/reactive/src/**": { statements: 96, functions: 100, branches: 89, lines: 99 },
+        'packages/reactive/src/**': { statements: 96, functions: 100, branches: 89, lines: 99 },
       },
       // #endregion coverage-floors
     },

@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { parse, validRange } from "semver";
-import { publishedDirectories } from "./packages.mjs";
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { parse, validRange } from 'semver';
+import { publishedDirectories } from './packages.mjs';
 
-const stableChannel = "latest";
+const stableChannel = 'latest';
 
 export function releaseChannel(version) {
   const parsed = parse(version);
@@ -25,24 +25,24 @@ if (import.meta.main) {
   const channel = releaseChannel(version);
   const filters = publishedDirectories.map((directory) => {
     const path = `${directory}/package.json`;
-    const actual = JSON.parse(readFileSync(path, "utf8")).version;
+    const actual = JSON.parse(readFileSync(path, 'utf8')).version;
     if (actual !== version) throw new Error(`${path} declares ${actual}, expected ${version}`);
     return `--filter=./${directory}`;
   });
   // Recursive pnpm rebuilds npm's arguments for each tarball. npm reads provenance from its environment.
   execFileSync(
-    "pnpm",
+    'pnpm',
     [
       ...filters,
-      "publish",
-      "--recursive",
-      "--access=public",
-      "--no-git-checks",
+      'publish',
+      '--recursive',
+      '--access=public',
+      '--no-git-checks',
       `--tag=${channel}`,
     ],
     {
-      stdio: "inherit",
-      env: { ...process.env, NPM_CONFIG_PROVENANCE: "true" },
+      stdio: 'inherit',
+      env: { ...process.env, NPM_CONFIG_PROVENANCE: 'true' },
     },
   );
 }

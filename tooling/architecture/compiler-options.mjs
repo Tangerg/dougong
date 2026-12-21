@@ -1,5 +1,5 @@
-import { dirname, resolve } from "node:path";
-import typescript from "typescript";
+import { dirname, resolve } from 'node:path';
+import typescript from 'typescript';
 
 export function compilerOptions(configurationFile, overrides) {
   const path = resolve(configurationFile);
@@ -14,8 +14,8 @@ export function compilerOptions(configurationFile, overrides) {
   if (configuration.errors.length)
     throw new Error(
       configuration.errors
-        .map((error) => typescript.flattenDiagnosticMessageText(error.messageText, "\n"))
-        .join("\n"),
+        .map((error) => typescript.flattenDiagnosticMessageText(error.messageText, '\n'))
+        .join('\n'),
     );
   return configuration.options;
 }

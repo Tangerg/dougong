@@ -1,89 +1,89 @@
-import { setImmediate } from "node:timers/promises";
-import { createCancellation } from "../src/index";
-import { describe, expect, it } from "vitest";
-import { expectCollected } from "../../../shared/test-support/garbage";
-import { decoratedReceipt } from "../../../shared/test-support/decorated-receipt";
-import { SerialQueue } from "../src/advanced";
+import { setImmediate } from 'node:timers/promises';
+import { createCancellation } from '../src/index';
+import { describe, expect, it } from 'vitest';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { decoratedReceipt } from '../../../shared/test-support/decorated-receipt';
+import { SerialQueue } from '../src/advanced';
 
-describe("SerialQueue", () => {
+describe('SerialQueue', () => {
   it("runs the next command only after the operation's native receipt settles", async () => {
     const queue = new SerialQueue();
     const write = Promise.withResolvers<string>();
     const committed: string[] = [];
-    const first = queue.run(() => decoratedReceipt(write.promise, "submitted"));
-    const next = queue.run(() => committed.push("next"));
+    const first = queue.run(() => decoratedReceipt(write.promise, 'submitted'));
+    const next = queue.run(() => committed.push('next'));
     await setImmediate();
     try {
       expect(committed).toEqual([]);
     } finally {
-      write.resolve("committed");
+      write.resolve('committed');
       await next;
     }
-    expect(await first).toBe("committed");
-    expect(committed).toEqual(["next"]);
+    expect(await first).toBe('committed');
+    expect(committed).toEqual(['next']);
   });
 
-  it("accepts synchronous operations but refuses ambiguous input", async () => {
+  it('accepts synchronous operations but refuses ambiguous input', async () => {
     const queue = new SerialQueue();
 
     expect(() => queue.run(undefined as never)).toThrowError(
-      new TypeError("SerialQueue operation must be a function"),
+      new TypeError('SerialQueue operation must be a function'),
     );
     expect(() => queue.run(() => 1, null as never)).toThrow(TypeError);
     await expect(queue.run(() => 1)).resolves.toEqual(1);
   });
 
-  it("isolates caller results while continuing after a failed operation", async () => {
+  it('isolates caller results while continuing after a failed operation', async () => {
     const queue = new SerialQueue();
     const trace: string[] = [];
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const failure = new Error("first failed");
+    const failure = new Error('first failed');
 
     const first = queue.run(async () => {
-      trace.push("first:start");
+      trace.push('first:start');
       await blocked;
-      trace.push("first:end");
+      trace.push('first:end');
       throw failure;
     });
     const firstSettled = queue.settled();
     const second = queue.run(async () => {
-      trace.push("second");
+      trace.push('second');
       return 2;
     });
     const settled = queue.settled();
 
     await Promise.resolve();
-    expect(trace).toEqual(["first:start"]);
+    expect(trace).toEqual(['first:start']);
     release();
 
     await expect(first).rejects.toBe(failure);
     await expect(firstSettled).resolves.toBeUndefined();
     await expect(second).resolves.toEqual(2);
     await expect(settled).resolves.toBeUndefined();
-    expect(trace).toEqual(["first:start", "first:end", "second"]);
+    expect(trace).toEqual(['first:start', 'first:end', 'second']);
   });
-  it("does not give the settlement observer control of subsequent commands", async () => {
+  it('does not give the settlement observer control of subsequent commands', async () => {
     const queue = new SerialQueue();
     const blocked = Promise.withResolvers<void>();
     const trace: string[] = [];
     const first = queue.run(async () => {
       await blocked.promise;
-      trace.push("first");
+      trace.push('first');
     });
     const observed = queue.settled();
-    Object.defineProperty(observed, "constructor", {
+    Object.defineProperty(observed, 'constructor', {
       get() {
-        throw new Error("caller-owned observer");
+        throw new Error('caller-owned observer');
       },
     });
     try {
-      const second = queue.run(() => trace.push("second"));
+      const second = queue.run(() => trace.push('second'));
       blocked.resolve();
       await second;
-      expect(trace).toEqual(["first", "second"]);
+      expect(trace).toEqual(['first', 'second']);
     } finally {
       blocked.resolve();
       await first;
@@ -91,7 +91,7 @@ describe("SerialQueue", () => {
   });
 });
 
-it("cancels only queued work and retains the position of later commands", async () => {
+it('cancels only queued work and retains the position of later commands', async () => {
   const queue = new SerialQueue();
   const controller = createCancellation();
   const entered = Promise.withResolvers<void>();
@@ -106,15 +106,15 @@ it("cancels only queued work and retains the position of later commands", async 
     called = true;
   }, controller.signal);
   const trace: string[] = [];
-  const last = queue.run(() => trace.push("last"));
-  controller.abort("retired");
+  const last = queue.run(() => trace.push('last'));
+  controller.abort('retired');
   try {
-    await expect(cancelled).rejects.toBe("retired");
+    await expect(cancelled).rejects.toBe('retired');
     await expect(
       queue.run(() => {
         called = true;
       }, controller.signal),
-    ).rejects.toBe("retired");
+    ).rejects.toBe('retired');
     expect(called).toBe(false);
     expect(trace).toEqual([]);
   } finally {
@@ -123,10 +123,10 @@ it("cancels only queued work and retains the position of later commands", async 
     await last;
   }
   expect(called).toBe(false);
-  expect(trace).toEqual(["last"]);
+  expect(trace).toEqual(['last']);
 });
 
-it("drops a withdrawn command and its rejection reason while the queue is stalled", async () => {
+it('drops a withdrawn command and its rejection reason while the queue is stalled', async () => {
   const queue = new SerialQueue();
   const first = Promise.withResolvers<void>();
   const running = queue.run(() => first.promise);
@@ -147,13 +147,13 @@ it("drops a withdrawn command and its rejection reason while the queue is stalle
   }
 });
 
-it("withdraws a queued command even if an earlier listener returns false", async () => {
+it('withdraws a queued command even if an earlier listener returns false', async () => {
   const queue = new SerialQueue();
   const controller = createCancellation();
   controller.signal.onAbort(() => false);
   const calls: string[] = [];
-  const result = queue.run(() => calls.push("cancelled"), controller.signal);
-  controller.abort("withdrawn");
-  await expect(result).rejects.toBe("withdrawn");
+  const result = queue.run(() => calls.push('cancelled'), controller.signal);
+  controller.abort('withdrawn');
+  await expect(result).rejects.toBe('withdrawn');
   expect(calls).toEqual([]);
 });

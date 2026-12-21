@@ -2,23 +2,23 @@ import {
   contributionUnavailableCode,
   DougongError,
   lifetimeDisposedCode,
-} from "../errors/dougong-error.js";
+} from '../errors/dougong-error.js';
 import {
   batchSnapshotNotifications,
   invokeSnapshotSubscriber,
-} from "../observation/snapshot-view.js";
-import { captureSynchronousDisposer } from "../primitives/disposal-runtime.js";
-import { synchronousValues } from "../primitives/synchronous-iteration.js";
-import { rejectInvalidResult, type SynchronousResult } from "../primitives/async-result.js";
-import { combineFailures } from "../primitives/failures.js";
-import { captureReadable } from "../primitives/readable.js";
-import { copyDenseArray } from "../primitives/data-capture.js";
-import { assertContributionEntry, type ContributionEntry } from "./contribution-entry.js";
+} from '../observation/snapshot-view.js';
+import { captureSynchronousDisposer } from '../primitives/disposal-runtime.js';
+import { synchronousValues } from '../primitives/synchronous-iteration.js';
+import { rejectInvalidResult, type SynchronousResult } from '../primitives/async-result.js';
+import { combineFailures } from '../primitives/failures.js';
+import { captureReadable } from '../primitives/readable.js';
+import { copyDenseArray } from '../primitives/data-capture.js';
+import { assertContributionEntry, type ContributionEntry } from './contribution-entry.js';
 import type {
   ContributionLease,
   ContributionView,
   RetainedContribution,
-} from "./contribution-view.js";
+} from './contribution-view.js';
 
 export interface RetainedContributions<T> extends Disposable {
   readonly get: () => ReadonlyArray<RetainedContribution<T>>;
@@ -27,19 +27,19 @@ export interface RetainedContributions<T> extends Disposable {
 type ContributionSelection<T> = (
   contributions: ReadonlyArray<RetainedContribution<T>>,
 ) => Iterable<RetainedContribution<T>>;
-type ContributionSelectionSource<T> = Pick<ContributionView<T>, "get" | "subscribe" | "retain">;
+type ContributionSelectionSource<T> = Pick<ContributionView<T>, 'get' | 'subscribe' | 'retain'>;
 
 function captureSelectionSource<T>(source: ContributionSelectionSource<T>) {
-  const { get, subscribe } = captureReadable(source, "retainContributions()");
+  const { get, subscribe } = captureReadable(source, 'retainContributions()');
   const retain = source.retain;
-  if (typeof retain !== "function")
-    throw new TypeError("Contribution source must implement retain");
+  if (typeof retain !== 'function')
+    throw new TypeError('Contribution source must implement retain');
   return {
     subscribe,
     get(): readonly ContributionEntry[] {
       const snapshot = get();
       if (!Array.isArray(snapshot))
-        rejectInvalidResult(snapshot, "Contribution source entries must be an array");
+        rejectInvalidResult(snapshot, 'Contribution source entries must be an array');
       return snapshot;
     },
     retain: (entry: ContributionEntry) => Reflect.apply(retain, source, [entry]),
@@ -59,8 +59,8 @@ function projectContribution<T>(
   return Object.freeze({
     entry,
     get value() {
-      if (!("value" in borrowed))
-        throw new DougongError(lifetimeDisposedCode, "Contribution lease has been released");
+      if (!('value' in borrowed))
+        throw new DougongError(lifetimeDisposedCode, 'Contribution lease has been released');
       return borrowed.value;
     },
   });
@@ -75,7 +75,7 @@ class RetainedSelection<T> {
 
   read<Result>(current: () => SelectionBinding<T, Result>) {
     const snapshot = current().source.get();
-    const entries = copyDenseArray(snapshot, "Contribution source entries");
+    const entries = copyDenseArray(snapshot, 'Contribution source entries');
     // Host diagnostics can trigger a publication. Expose the complete set of borrows.
     batchSnapshotNotifications(() => {
       for (const entry of entries) {
@@ -88,13 +88,13 @@ class RetainedSelection<T> {
     const { select } = current();
     const selected = synchronousValues(
       select(Object.freeze([...this.#leases.keys()])),
-      "Contribution selection must be synchronous",
+      'Contribution selection must be synchronous',
     );
     const kept = new Set<RetainedContribution<T>>();
     for (const row of selected) {
       current();
       if (!this.#leases.has(row) || kept.has(row))
-        throw new TypeError("Contribution selection must return distinct offered contributions");
+        throw new TypeError('Contribution selection must return distinct offered contributions');
       kept.add(row);
     }
     if (kept.size !== this.#leases.size) this.#release(kept);
@@ -108,7 +108,7 @@ class RetainedSelection<T> {
   #add(entry: ContributionEntry, lease: ContributionLease<T>) {
     const release = captureSynchronousDisposer(
       lease,
-      "ContributionView.retain() must return a disposable lease",
+      'ContributionView.retain() must return a disposable lease',
     );
     // Own the lease before either getter can run application code.
     const borrowed: BorrowedValue<T> = Object.create(null);
@@ -124,13 +124,13 @@ class RetainedSelection<T> {
   releaseAfterFailure(error: unknown) {
     return combineFailures(
       [error, ...this.#returnLeases()],
-      "Contribution selection and release failed",
+      'Contribution selection and release failed',
     );
   }
 
   #release(kept?: ReadonlySet<RetainedContribution<T>>, unsubscribe?: () => void) {
     const errors = this.#returnLeases(kept, unsubscribe);
-    if (errors.length) throw combineFailures(errors, "Contribution release failed");
+    if (errors.length) throw combineFailures(errors, 'Contribution release failed');
   }
 
   #returnLeases(kept?: ReadonlySet<RetainedContribution<T>>, unsubscribe?: () => void) {
@@ -161,7 +161,7 @@ class RetainedSelection<T> {
 function supersededSelection() {
   return new DougongError(
     contributionUnavailableCode,
-    "Contribution source changed during selection",
+    'Contribution source changed during selection',
   );
 }
 
@@ -179,9 +179,9 @@ export function retainContributions<T, Result>(
   select: ContributionSelection<T>,
   onChange: () => SynchronousResult<Result>,
 ): RetainedContributions<T> {
-  if (typeof select !== "function") throw new TypeError("Contribution selector must be a function");
-  if (typeof onChange !== "function")
-    throw new TypeError("Contribution change listener must be a function");
+  if (typeof select !== 'function') throw new TypeError('Contribution selector must be a function');
+  if (typeof onChange !== 'function')
+    throw new TypeError('Contribution change listener must be a function');
   const captured = captureSelectionSource(source);
   let binding: SelectionBinding<T, Result> | undefined = {
     source: captured,
@@ -211,7 +211,7 @@ export function retainContributions<T, Result>(
   }
 
   function requireOpen() {
-    if (!binding) throw new DougongError(lifetimeDisposedCode, "Retained contributions are closed");
+    if (!binding) throw new DougongError(lifetimeDisposedCode, 'Retained contributions are closed');
     return binding;
   }
 
@@ -220,7 +220,7 @@ export function retainContributions<T, Result>(
       const current = requireOpen();
       if (current.selection?.values) return current.selection.values;
       if (current.selection)
-        throw new TypeError("Cannot read retained contributions while selecting");
+        throw new TypeError('Cannot read retained contributions while selecting');
 
       // A selector can publish or close the reader. Its leases belong to the reader
       // from the first borrow, even before a selection has been returned.

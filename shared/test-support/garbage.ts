@@ -1,11 +1,11 @@
-import { setImmediate } from "node:timers/promises";
-import { expect } from "vitest";
+import { setImmediate } from 'node:timers/promises';
+import { expect } from 'vitest';
 
 const collectionPasses = 8;
 
 function requireCollector(): () => void {
   const collect = globalThis.gc;
-  if (!collect) throw new TypeError("Retention tests require Node.js --expose-gc");
+  if (!collect) throw new TypeError('Retention tests require Node.js --expose-gc');
   return collect;
 }
 
@@ -31,5 +31,5 @@ export async function expectCollected(
     Object.entries(references).flatMap(([name, reference]) => (reference.deref() ? [name] : []));
   for (let pass = 0; pass < collectionPasses && survivors().length; pass++)
     await collectPass(collect);
-  expect(survivors(), "objects still reachable").toEqual([]);
+  expect(survivors(), 'objects still reachable').toEqual([]);
 }

@@ -1,6 +1,6 @@
 type WithoutCallableThen<T> = T extends object
-  ? "then" extends keyof T
-    ? Extract<T["then"], (...arguments_: never[]) => unknown> extends never
+  ? 'then' extends keyof T
+    ? Extract<T['then'], (...arguments_: never[]) => unknown> extends never
       ? T
       : never
     : T
@@ -29,7 +29,7 @@ export async function runDeferred<T>(operation: () => T): Promise<Awaited<T>> {
 // reject reflection and still expose a valid value through its getter.
 function mayHaveThen(value: object) {
   try {
-    return "then" in value;
+    return 'then' in value;
   } catch {
     return true;
   }
@@ -40,7 +40,7 @@ export function observeCompletion(
   fulfilled: (value: unknown) => void,
   rejected: (reason: unknown) => void = fulfilled,
 ): boolean {
-  if (value === null || (typeof value !== "object" && typeof value !== "function")) return false;
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return false;
   // Native settlement also works for foreign Promises and bypasses SDK decorations.
   if (mayHaveThen(value)) {
     try {
@@ -51,7 +51,7 @@ export function observeCompletion(
     }
   }
   const then = (value as { readonly then?: unknown }).then;
-  if (typeof then !== "function") return false;
+  if (typeof then !== 'function') return false;
   // Adopt the method we inspected. A second property read can expose a different outcome.
   void Promise.resolve()
     .then(

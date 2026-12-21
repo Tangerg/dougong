@@ -1,10 +1,10 @@
-import type { Host, SnapshotView } from "dougong";
-import { batchSnapshotNotifications, SnapshotPublisher } from "dougong/advanced";
-import type { ActivationPlan } from "./plan.js";
-import type { RegistrationRecord, RegistrationSnapshot, Selection } from "./registration.js";
-import { HostObservation } from "./host-observation.js";
+import type { Host, SnapshotView } from 'dougong';
+import { batchSnapshotNotifications, SnapshotPublisher } from 'dougong/advanced';
+import type { ActivationPlan } from './plan.js';
+import type { RegistrationRecord, RegistrationSnapshot, Selection } from './registration.js';
+import { HostObservation } from './host-observation.js';
 
-export type PlatformStatus = "active" | "disposing" | "disposed";
+export type PlatformStatus = 'active' | 'disposing' | 'disposed';
 
 export interface PlatformSnapshot {
   readonly id: string;
@@ -13,7 +13,7 @@ export interface PlatformSnapshot {
   readonly registrations: Readonly<Partial<Record<string, RegistrationSnapshot>>>;
 }
 
-type PlatformFacts = Pick<PlatformSnapshot, "id" | "apiVersion" | "status">;
+type PlatformFacts = Pick<PlatformSnapshot, 'id' | 'apiVersion' | 'status'>;
 
 export class PlatformDiagnostics<Reference> implements Disposable {
   readonly view: SnapshotView<PlatformSnapshot>;
@@ -34,7 +34,7 @@ export class PlatformDiagnostics<Reference> implements Disposable {
       host.reportError,
     );
     this.#observation = new HostObservation(host, () => {
-      if (platform.status !== "disposed") this.publishBefore(checkPlacement);
+      if (platform.status !== 'disposed') this.publishBefore(checkPlacement);
     });
     this.view = diagnosticView(this.#publisher.view, this.#observation);
   }
@@ -104,7 +104,7 @@ export class PlatformDiagnostics<Reference> implements Disposable {
 // A retained view must not capture its owner's constructor scope after the binding is detached.
 function diagnosticView<T>(
   view: SnapshotView<T>,
-  binding: Pick<HostObservation, "synchronize">,
+  binding: Pick<HostObservation, 'synchronize'>,
 ): SnapshotView<T> {
   const get = () => {
     binding.synchronize();
@@ -113,7 +113,7 @@ function diagnosticView<T>(
   return Object.freeze({
     get,
     subscribe(listener: () => void) {
-      if (typeof listener !== "function") return view.subscribe(listener);
+      if (typeof listener !== 'function') return view.subscribe(listener);
       let previous = get();
       return view.subscribe(() => {
         const current = get();

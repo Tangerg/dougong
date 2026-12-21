@@ -1,6 +1,6 @@
-import assert from "node:assert/strict";
-import { createHost, definePlugin, type Host } from "dougong";
-import { service, type Service } from "dougong/contracts";
+import assert from 'node:assert/strict';
+import { createHost, definePlugin, type Host } from 'dougong';
+import { service, type Service } from 'dougong/contracts';
 
 const plugins = 20;
 const delayMilliseconds = 20;
@@ -23,7 +23,7 @@ async function measure(operation: () => Promise<unknown>) {
 }
 
 async function measureIndependent() {
-  await using host = createHost({ name: "benchmark-independent" });
+  await using host = createHost({ name: 'benchmark-independent' });
   const initial = host.change();
   for (let index = 0; index < plugins; index++) {
     initial.install(`independent-${index}`, {
@@ -69,13 +69,13 @@ async function installChain(host: Host, length: number, latency: number) {
 }
 
 async function measureChained() {
-  await using host = createHost({ name: "benchmark-chained" });
+  await using host = createHost({ name: 'benchmark-chained' });
   await installChain(host, plugins, delayMilliseconds);
   return await measure(() => host.start());
 }
 
 export async function benchmarkLeafPlans(depth: number, iterations: number) {
-  await using host = createHost({ name: "benchmark-planning" });
+  await using host = createHost({ name: 'benchmark-planning' });
   await installChain(host, depth, 0);
   await host.start();
   const last = depth - 1;
@@ -91,7 +91,7 @@ export async function benchmarkLeafPlans(depth: number, iterations: number) {
       change.replace(leaf, { ...replacement, origin: { revision } });
       const { report } = await host.plan(change);
       assert.deepEqual(report.stopOrder, [leaf.id]);
-      assert.equal(report.candidates.action, "prepare");
+      assert.equal(report.candidates.action, 'prepare');
       assert.deepEqual(report.candidates.installations, [
         { id: leaf.id, origin: { __proto__: null, revision } },
       ]);

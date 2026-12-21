@@ -1,8 +1,8 @@
-import { setImmediate } from "node:timers/promises";
-import { describe, expect, it, vi } from "vitest";
-import { expectCollected } from "../../../shared/test-support/garbage";
-import { ControlledReadable } from "../../../shared/test-support/controlled-readable";
-import { bridge, batch, computed, signal, type BridgeOwner, type Readable } from "../src";
+import { setImmediate } from 'node:timers/promises';
+import { describe, expect, it, vi } from 'vitest';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { ControlledReadable } from '../../../shared/test-support/controlled-readable';
+import { bridge, batch, computed, signal, type BridgeOwner, type Readable } from '../src';
 
 class Owner implements BridgeOwner, AsyncDisposable {
   readonly #releases: Array<() => unknown> = [];
@@ -21,42 +21,42 @@ class Owner implements BridgeOwner, AsyncDisposable {
   }
 }
 
-describe("Readable bridge", () => {
-  it.each(["defer", "subscribe"])(
-    "rejects an asynchronous %s handle without leaking its rejection",
+describe('Readable bridge', () => {
+  it.each(['defer', 'subscribe'])(
+    'rejects an asynchronous %s handle without leaking its rejection',
     async (operation) => {
       await using owner = new Owner();
-      const late = () => Promise.reject(new Error("late registration failure")) as never;
+      const late = () => Promise.reject(new Error('late registration failure')) as never;
       const get = vi.fn<() => number>();
-      const subscribe = vi.fn<Readable<number>["subscribe"]>(late);
+      const subscribe = vi.fn<Readable<number>['subscribe']>(late);
       expect(() =>
-        bridge(operation === "defer" ? { defer: late } : owner, { get, subscribe }),
+        bridge(operation === 'defer' ? { defer: late } : owner, { get, subscribe }),
       ).toThrow(
-        operation === "defer"
-          ? "BridgeOwner.defer() must return an AsyncDisposable"
-          : "Readable.subscribe() must return a Disposable",
+        operation === 'defer'
+          ? 'BridgeOwner.defer() must return an AsyncDisposable'
+          : 'Readable.subscribe() must return a Disposable',
       );
-      expect(subscribe).toHaveBeenCalledTimes(operation === "defer" ? 0 : 1);
+      expect(subscribe).toHaveBeenCalledTimes(operation === 'defer' ? 0 : 1);
       expect(get).not.toHaveBeenCalled();
     },
   );
 
-  it.each(["defer", "subscribe"])(
-    "releases a late %s handle using the protocol of the failed registration",
+  it.each(['defer', 'subscribe'])(
+    'releases a late %s handle using the protocol of the failed registration',
     async (operation) => {
       await using owner = new Owner();
       const pending = Promise.withResolvers<Disposable & AsyncDisposable>();
       const late = () => pending.promise as never;
       const released: string[] = [];
       expect(() =>
-        bridge(operation === "defer" ? { defer: late } : owner, { get: () => 1, subscribe: late }),
+        bridge(operation === 'defer' ? { defer: late } : owner, { get: () => 1, subscribe: late }),
       ).toThrow(TypeError);
       pending.resolve({
         [Symbol.dispose]() {
-          released.push("subscribe");
+          released.push('subscribe');
         },
         async [Symbol.asyncDispose]() {
-          released.push("defer");
+          released.push('defer');
         },
       });
       await pending.promise;
@@ -64,20 +64,20 @@ describe("Readable bridge", () => {
     },
   );
 
-  it("reports a subscription whose synchronous disposer returns a Promise", async () => {
+  it('reports a subscription whose synchronous disposer returns a Promise', async () => {
     const owner = new Owner();
     bridge(owner, {
       get: () => 1,
-      subscribe: () => ({ [Symbol.dispose]: () => Promise.reject(new Error("late release")) }),
+      subscribe: () => ({ [Symbol.dispose]: () => Promise.reject(new Error('late release')) }),
     });
     await expect(owner[Symbol.asyncDispose]()).rejects.toThrow(
-      "Symbol.dispose must be synchronous",
+      'Symbol.dispose must be synchronous',
     );
   });
 
-  it("tracks a signal created by an independently loaded reactive copy", async () => {
+  it('tracks a signal created by an independently loaded reactive copy', async () => {
     vi.resetModules();
-    const foreign = await import("../src/signals");
+    const foreign = await import('../src/signals');
     const [source, setSource] = foreign.signal(1);
     const owner = new Owner();
     const local = bridge(owner, source);
@@ -86,12 +86,12 @@ describe("Readable bridge", () => {
     setSource(2);
     expect(derived.get()).toBe(4);
     await owner[Symbol.asyncDispose]();
-    expect(() => local.get()).toThrow("disposed");
-    expect(() => derived.get()).toThrow("disposed");
+    expect(() => local.get()).toThrow('disposed');
+    expect(() => derived.get()).toThrow('disposed');
   });
 
   it("uses only the subscription's disposal protocol and rejects terminal access", async () => {
-    const [signalSource, setSignalSource] = signal({ id: "a" });
+    const [signalSource, setSignalSource] = signal({ id: 'a' });
     const disposed = vi.fn<() => void>();
     let sourceSubscription!: Disposable;
     const source: Readable<{ id: string }> = {
@@ -111,24 +111,24 @@ describe("Readable bridge", () => {
     const owner = new Owner();
     const local = bridge(owner, source);
     expect(local.get()).toBe(signalSource.get());
-    expect("set" in local).toBe(false);
+    expect('set' in local).toBe(false);
     const changed = vi.fn<() => void>();
     const subscription = local.subscribe(changed);
     expect(changed).not.toHaveBeenCalled();
-    setSignalSource({ id: "b" });
+    setSignalSource({ id: 'b' });
     expect(changed).toHaveBeenCalledOnce();
     subscription[Symbol.dispose]();
     subscription[Symbol.dispose]();
     sourceSubscription[Symbol.dispose] = () => undefined;
     await owner[Symbol.asyncDispose]();
     await owner[Symbol.asyncDispose]();
-    setSignalSource({ id: "c" });
+    setSignalSource({ id: 'c' });
     expect(changed).toHaveBeenCalledOnce();
     expect(disposed).toHaveBeenCalledOnce();
-    expect(() => local.subscribe(() => undefined)).toThrow("disposed");
+    expect(() => local.subscribe(() => undefined)).toThrow('disposed');
   });
 
-  it("captures a value changed while subscribe attaches without replaying to callers", async () => {
+  it('captures a value changed while subscribe attaches without replaying to callers', async () => {
     let value = 1;
     const owner = new Owner();
     const local = bridge(owner, {
@@ -146,7 +146,7 @@ describe("Readable bridge", () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
-  it("does not notify for equal source values", async () => {
+  it('does not notify for equal source values', async () => {
     let notify!: () => void;
     const owner = new Owner();
     const local = bridge(owner, {
@@ -163,7 +163,7 @@ describe("Readable bridge", () => {
     await owner[Symbol.asyncDispose]();
   });
 
-  it("releases a subscription returned after reentrant owner disposal", () => {
+  it('releases a subscription returned after reentrant owner disposal', () => {
     let release!: () => unknown;
     const owner = {
       defer(cleanup: () => unknown) {
@@ -180,15 +180,15 @@ describe("Readable bridge", () => {
           return { [Symbol.dispose]: disposed };
         },
       }),
-    ).toThrow("disposed");
+    ).toThrow('disposed');
     expect(disposed).toHaveBeenCalledOnce();
   });
 
-  it("reports disposal failures while clearing the value and observers", async () => {
-    const failure = new Error("cannot unsubscribe");
+  it('reports disposal failures while clearing the value and observers', async () => {
+    const failure = new Error('cannot unsubscribe');
     async function closeBridge() {
       const owner = new Owner();
-      const source = new ControlledReadable("value");
+      const source = new ControlledReadable('value');
       const local = bridge(owner, {
         get: () => source.get(),
         subscribe(listener) {
@@ -207,49 +207,49 @@ describe("Readable bridge", () => {
     }
     const { local, source } = await closeBridge();
     await expectCollected({ source });
-    expect(() => local.get()).toThrow("disposed");
+    expect(() => local.get()).toThrow('disposed');
   });
 
-  it("aggregates notification and subscription disposal errors", async () => {
+  it('aggregates notification and subscription disposal errors', async () => {
     const owner = new Owner();
     const local = bridge(owner, {
-      get: () => "value",
+      get: () => 'value',
       subscribe: () => ({
         [Symbol.dispose]() {
-          throw new Error("release");
+          throw new Error('release');
         },
       }),
     });
     local.subscribe(() => {
-      throw new Error("observer");
+      throw new Error('observer');
     });
     await expect(owner[Symbol.asyncDispose]()).rejects.toThrow(AggregateError);
   });
 
-  it("cleans a subscription when the post-attachment read fails", () => {
+  it('cleans a subscription when the post-attachment read fails', () => {
     const disposed = vi.fn<() => void>();
     expect(() =>
       bridge(new Owner(), {
         get() {
-          throw new Error("read failed");
+          throw new Error('read failed');
         },
         subscribe: () => ({ [Symbol.dispose]: disposed }),
       }),
-    ).toThrow("read failed");
+    ).toThrow('read failed');
     expect(disposed).toHaveBeenCalledOnce();
   });
-  it("validates owner and readable protocols before subscribing", () => {
-    expect(() => bridge(undefined as never, signal(0)[0])).toThrow("resource owner");
-    expect(() => bridge(new Owner(), undefined as never)).toThrow("readable source");
-    expect(() => bridge(new Owner(), { get: () => 0 } as never)).toThrow("readable source");
-    expect(() => bridge({ defer: () => ({}) } as never, signal(0)[0])).toThrow("AsyncDisposable");
+  it('validates owner and readable protocols before subscribing', () => {
+    expect(() => bridge(undefined as never, signal(0)[0])).toThrow('resource owner');
+    expect(() => bridge(new Owner(), undefined as never)).toThrow('readable source');
+    expect(() => bridge(new Owner(), { get: () => 0 } as never)).toThrow('readable source');
+    expect(() => bridge({ defer: () => ({}) } as never, signal(0)[0])).toThrow('AsyncDisposable');
     expect(() => bridge(new Owner(), { get: () => 0, subscribe: () => ({}) } as never)).toThrow(
-      "Disposable",
+      'Disposable',
     );
   });
 
-  it("does not subscribe after an owner closes during registration", () => {
-    const subscribe = vi.fn<Readable<number>["subscribe"]>();
+  it('does not subscribe after an owner closes during registration', () => {
+    const subscribe = vi.fn<Readable<number>['subscribe']>();
     expect(() =>
       bridge(
         {
@@ -260,11 +260,11 @@ describe("Readable bridge", () => {
         },
         { get: () => 0, subscribe },
       ),
-    ).toThrow("disposed");
+    ).toThrow('disposed');
     expect(subscribe).not.toHaveBeenCalled();
   });
 
-  it("ignores late source notifications after revocation", async () => {
+  it('ignores late source notifications after revocation', async () => {
     const owner = new Owner();
     let notify!: () => void;
     let reads = 0;
@@ -284,10 +284,10 @@ describe("Readable bridge", () => {
     expect(reads).toBe(before);
   });
 
-  it("preserves both attachment and cleanup failures", async () => {
+  it('preserves both attachment and cleanup failures', async () => {
     const owner = new Owner();
-    const readFailure = new Error("read");
-    const releaseFailure = new Error("release");
+    const readFailure = new Error('read');
+    const releaseFailure = new Error('release');
     expect(() =>
       bridge(owner, {
         get() {
@@ -304,7 +304,7 @@ describe("Readable bridge", () => {
   });
 });
 
-it("cannot revive the last bridge value if a foreign read revokes its owner", () => {
+it('cannot revive the last bridge value if a foreign read revokes its owner', () => {
   let close!: () => unknown;
   let notify!: () => void;
   let revoking = false;
@@ -333,12 +333,12 @@ it("cannot revive the last bridge value if a foreign read revokes its owner", ()
   );
   revoking = true;
   notify();
-  expect(() => local.get()).toThrow("disposed");
+  expect(() => local.get()).toThrow('disposed');
   expect(released).toHaveBeenCalledOnce();
 });
 
-it("keeps a failed late subscription release in the owner completion during reentrant attachment", async () => {
-  const error = new Error("late unsubscribe failed");
+it('keeps a failed late subscription release in the owner completion during reentrant attachment', async () => {
+  const error = new Error('late unsubscribe failed');
   let stop!: () => unknown;
   let finishing!: Promise<unknown>;
   const release = vi.fn<() => never>(() => {
@@ -367,7 +367,7 @@ it("keeps a failed late subscription release in the owner completion during reen
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("refuses to return an already revoked bridge when the post-attachment read closes its owner", async () => {
+it('refuses to return an already revoked bridge when the post-attachment read closes its owner', async () => {
   let revoke!: () => unknown;
   let closing!: Promise<unknown>;
   let attached = false;
@@ -393,13 +393,13 @@ it("refuses to return an already revoked bridge when the post-attachment read cl
         return { [Symbol.dispose]: released };
       },
     }),
-  ).toThrow("Readable bridge has been disposed");
+  ).toThrow('Readable bridge has been disposed');
   await closing;
   expect(released).toHaveBeenCalledOnce();
 });
 
 it.each([0, 2])(
-  "does not let a superseded foreign read overwrite a nested value of %s",
+  'does not let a superseded foreign read overwrite a nested value of %s',
   async (latest) => {
     const owner = new Owner();
     let value = 0;
@@ -437,7 +437,7 @@ it.each([
   { reentrant: true, enclosingBatch: false },
   { reentrant: true, enclosingBatch: true },
 ])(
-  "propagates subscriber failures with reentrancy $reentrant and enclosing batch $enclosingBatch",
+  'propagates subscriber failures with reentrancy $reentrant and enclosing batch $enclosingBatch',
   async ({ reentrant, enclosingBatch }) => {
     const owner = new Owner();
     let value = 0;
@@ -458,7 +458,7 @@ it.each([
         return { [Symbol.dispose]() {} };
       },
     });
-    const failures = [new Error("first subscriber"), new Error("second subscriber")];
+    const failures = [new Error('first subscriber'), new Error('second subscriber')];
     const observed: number[] = [];
     const subscriptions = failures.map((failure) =>
       local.subscribe(() => {
@@ -483,13 +483,13 @@ it.each([
   },
 );
 
-it("does not replace a newer value with an obsolete getter failure", async () => {
+it('does not replace a newer value with an obsolete getter failure', async () => {
   const owner = new Owner();
   let value = 0;
   let notify!: () => void;
   let nested = false;
-  const obsoleteFailure = new Error("obsolete source read");
-  const subscriberFailure = new Error("subscriber");
+  const obsoleteFailure = new Error('obsolete source read');
+  const subscriberFailure = new Error('subscriber');
   const local = bridge(owner, {
     get() {
       if (nested) {
@@ -516,8 +516,8 @@ it("does not replace a newer value with an obsolete getter failure", async () =>
   await owner[Symbol.asyncDispose]();
 });
 
-it.each(["native", "structural"] as const)(
-  "rejects a %s asynchronous subscriber result after a reentrant foreign read",
+it.each(['native', 'structural'] as const)(
+  'rejects a %s asynchronous subscriber result after a reentrant foreign read',
   async (protocol) => {
     const owner = new Owner();
     let notify!: () => void;
@@ -538,26 +538,26 @@ it.each(["native", "structural"] as const)(
         return { [Symbol.dispose]() {} };
       },
     });
-    const failure = new Error("asynchronous subscriber");
+    const failure = new Error('asynchronous subscriber');
     const then = vi.fn<(_resolve: (value: void) => void, reject: (error: unknown) => void) => void>(
       (_resolve, reject) => reject(failure),
     );
     // oxlint-disable-next-line unicorn/no-thenable -- The regression must cross the structural asynchronous result boundary.
     const structural = { then };
     const subscriber: () => void = () =>
-      protocol === "native" ? Promise.reject(failure) : structural;
+      protocol === 'native' ? Promise.reject(failure) : structural;
     const subscription = local.subscribe(subscriber);
     nested = true;
-    expect(notify).toThrow("Signal subscribers must be synchronous");
+    expect(notify).toThrow('Signal subscribers must be synchronous');
     expect(local.get()).toBe(2);
     await setImmediate();
-    expect(then).toHaveBeenCalledTimes(protocol === "structural" ? 1 : 0);
+    expect(then).toHaveBeenCalledTimes(protocol === 'structural' ? 1 : 0);
     subscription[Symbol.dispose]();
     await owner[Symbol.asyncDispose]();
   },
 );
 
-it("delivers terminal subscriber failures after a foreign getter revokes its owner", () => {
+it('delivers terminal subscriber failures after a foreign getter revokes its owner', () => {
   let close!: () => unknown;
   let notify!: () => void;
   let closing = false;
@@ -584,9 +584,9 @@ it("delivers terminal subscriber failures after a foreign getter revokes its own
       },
     },
   );
-  const failure = new Error("terminal subscriber");
+  const failure = new Error('terminal subscriber');
   const subscriber = vi.fn<() => never>(() => {
-    expect(() => local.get()).toThrow("disposed");
+    expect(() => local.get()).toThrow('disposed');
     throw failure;
   });
   local.subscribe(subscriber);
@@ -600,12 +600,12 @@ it("delivers terminal subscriber failures after a foreign getter revokes its own
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("projects a source read failure and notifies recovery even when the recovered value is unchanged", async () => {
+it('projects a source read failure and notifies recovery even when the recovered value is unchanged', async () => {
   const [revision, setRevision] = signal(0);
-  const failure = new Error("unavailable");
+  const failure = new Error('unavailable');
   const source = computed(() => {
     if (revision.get() === 1) throw failure;
-    return "ready";
+    return 'ready';
   });
   const owner = new Owner();
   const local = bridge(owner, source);
@@ -623,13 +623,13 @@ it("projects a source read failure and notifies recovery even when the recovered
   setRevision(1);
   expect(() => local.get()).toThrow(failure);
   setRevision(2);
-  expect(seen).toEqual([failure, "ready"]);
+  expect(seen).toEqual([failure, 'ready']);
   subscription[Symbol.dispose]();
   await owner[Symbol.asyncDispose]();
 });
 
-it.each(["batch", "subscriber"] as const)(
-  "delivers terminal invalidation once during a %s and permits explicit withdrawal",
+it.each(['batch', 'subscriber'] as const)(
+  'delivers terminal invalidation once during a %s and permits explicit withdrawal',
   (boundary) => {
     let close!: () => unknown;
     const local = bridge(
@@ -645,7 +645,7 @@ it.each(["batch", "subscriber"] as const)(
       },
       signal(1)[0],
     );
-    const notified = vi.fn<() => void>(() => expect(() => local.get()).toThrow("disposed"));
+    const notified = vi.fn<() => void>(() => expect(() => local.get()).toThrow('disposed'));
     const withdrawn = vi.fn<() => void>();
     local.subscribe(notified);
     const subscription = local.subscribe(withdrawn);
@@ -653,7 +653,7 @@ it.each(["batch", "subscriber"] as const)(
       close();
       subscription[Symbol.dispose]();
     };
-    if (boundary === "batch") batch(stop);
+    if (boundary === 'batch') batch(stop);
     else {
       const [trigger, setTrigger] = signal(false);
       using _subscription = trigger.subscribe(stop);
@@ -664,7 +664,7 @@ it.each(["batch", "subscriber"] as const)(
   },
 );
 
-it("detaches computed dependants even while the application retains a terminal bridge", async () => {
+it('detaches computed dependants even while the application retains a terminal bridge', async () => {
   const owner = new Owner();
   const local = bridge(owner, signal(1)[0]);
   function attach() {
@@ -676,10 +676,10 @@ it("detaches computed dependants even while the application retains a terminal b
   const observer = attach();
   await owner[Symbol.asyncDispose]();
   await expectCollected({ observer });
-  expect(() => local.get()).toThrow("disposed");
+  expect(() => local.get()).toThrow('disposed');
 });
 
-it("attaches once after subscription, including when a batch creates the bridge", async () => {
+it('attaches once after subscription, including when a batch creates the bridge', async () => {
   const owner = new Owner();
   let subscribed = false;
   const get = vi.fn<() => number>(() => {
@@ -703,7 +703,7 @@ it("attaches once after subscription, including when a batch creates the bridge"
   await owner[Symbol.asyncDispose]();
 });
 
-it("coalesces foreign snapshots and revokes a pending projection immediately", () => {
+it('coalesces foreign snapshots and revokes a pending projection immediately', () => {
   let value = 0;
   let notify!: () => void;
   let close!: () => unknown;
@@ -742,25 +742,25 @@ it("coalesces foreign snapshots and revokes a pending projection immediately", (
     value = 2;
     notify();
     close();
-    expect(() => local.get()).toThrow("disposed");
-    expect(() => observed.get()).toThrow("disposed");
+    expect(() => local.get()).toThrow('disposed');
+    expect(() => observed.get()).toThrow('disposed');
   });
   expect(changed).toHaveBeenCalledOnce();
-  expect(() => local.get()).toThrow("disposed");
+  expect(() => local.get()).toThrow('disposed');
 });
 
-it("rejects bridge construction in a calculation before touching the owner or source", () => {
-  const defer = vi.fn<BridgeOwner["defer"]>();
+it('rejects bridge construction in a calculation before touching the owner or source', () => {
+  const defer = vi.fn<BridgeOwner['defer']>();
   const get = vi.fn<() => number>();
-  const source = { get, subscribe: vi.fn<Readable<number>["subscribe"]>() };
+  const source = { get, subscribe: vi.fn<Readable<number>['subscribe']>() };
   const view = computed(() => bridge({ defer }, source));
-  expect(() => view.get()).toThrow("cannot create a bridge");
+  expect(() => view.get()).toThrow('cannot create a bridge');
   expect(defer).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalled();
   expect(source.subscribe).not.toHaveBeenCalled();
 });
 
-it("blocks bridge effects while calculating and leaves the owner in control", () => {
+it('blocks bridge effects while calculating and leaves the owner in control', () => {
   let close!: () => unknown;
   let notify!: () => void;
   const get = vi.fn<() => number>(() => 7);
@@ -785,9 +785,9 @@ it("blocks bridge effects while calculating and leaves the owner in control", ()
     },
   );
   const listener = vi.fn<() => void>();
-  expect(() => computed(() => local.subscribe(listener)).get()).toThrow("cannot subscribe");
-  expect(() => computed(() => notify()).get()).toThrow("cannot refresh a bridge");
-  expect(() => computed(() => close()).get()).toThrow("cannot dispose a bridge");
+  expect(() => computed(() => local.subscribe(listener)).get()).toThrow('cannot subscribe');
+  expect(() => computed(() => notify()).get()).toThrow('cannot refresh a bridge');
+  expect(() => computed(() => close()).get()).toThrow('cannot dispose a bridge');
   expect(get).toHaveBeenCalledOnce();
   expect(release).not.toHaveBeenCalled();
   expect(local.get()).toBe(7);
@@ -796,7 +796,7 @@ it("blocks bridge effects while calculating and leaves the owner in control", ()
   expect(listener).not.toHaveBeenCalled();
 });
 
-it("settles synchronous source invalidations without nesting foreign reads", async () => {
+it('settles synchronous source invalidations without nesting foreign reads', async () => {
   const owner = new Owner();
   let notify!: () => void;
   let value = 0;
