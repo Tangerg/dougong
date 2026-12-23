@@ -239,16 +239,11 @@ class Engine implements Host, Roster {
       this.isAvailable(instance),
     );
     // Comes first, because whoever sees the new state can already wait for this.
-    this.#aftermath = this.#stopAfterwards(remaining);
+    this.#aftermath = this.#release(remaining).then((late) => {
+      for (const { installation, error } of late) this.#environment.report(installation, error);
+    });
     this.#finish({ ...state, phase: 'quarantined', instances: new Map() }, failures);
     return this.#quarantineError();
-  }
-
-  async #stopAfterwards(instances: readonly Instance[]) {
-    // Everyone sees the new state before anything stops.
-    await undefined;
-    for (const { installation, error } of await this.#release(instances))
-      this.#environment.report(installation, error);
   }
 
   #finish(state: State, failures: readonly Failure[] = []) {
