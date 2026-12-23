@@ -62,8 +62,13 @@ export interface ContributionView<T> extends Readable<readonly ContributionEntry
   readonly use: <Result>(
     entry: Pick<ContributionEntry<T>, 'installation' | 'key'>,
     callback: (value: T) => Result,
-  ) => Result;
+  ) => Borrowed<Result>;
 }
+
+// What the callback of a borrower returned. If that has to be awaited, the borrower gets a Promise
+// of it and the callback has only finished when this settles.
+export type Borrowed<Result> =
+  Result extends PromiseLike<unknown> ? Promise<Awaited<Result>> : Result;
 
 export interface Contribution<T> {
   readonly update: (value: T) => void;

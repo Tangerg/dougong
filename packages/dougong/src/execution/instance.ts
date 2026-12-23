@@ -2,6 +2,7 @@ import type { Declaration } from '../composition/edits.js';
 import { DougongError } from '../errors.js';
 import { Lifetime, register, type LifetimeContext } from '../lifetime/lifetime.js';
 import type {
+  Borrowed,
   ContributionView,
   InstanceMetadata,
   Logger,
@@ -79,16 +80,16 @@ export class Instance {
     });
   }
 
-  // Lends out something this Instance owns. If the borrower returns a Promise, the loan lasts until
-  // it settles, and the Lifetime that owns the thing waits for it.
-  borrow<Result>(owner: LifetimeContext, use: () => Result): Result {
+  // Lends out something this Instance owns. If the borrower gets a Promise, the loan lasts until it
+  // settles, and the Lifetime that owns the thing waits for it.
+  borrow<Result>(owner: LifetimeContext, use: () => Result): Borrowed<Result> {
     this.#borrowed++;
     const end = () => {
       this.#borrowed--;
     };
-    let result: Result;
+    let result: Borrowed<Result>;
     try {
-      result = use();
+      result = adopt(use());
     } catch (error) {
       end();
       throw error;
@@ -98,7 +99,7 @@ export class Instance {
       return result;
     }
     const joined = owner.signal.aborted ? result : owner.track(() => result);
-    return joined.finally(end) as Result;
+    return joined.finally(end) as Borrowed<Result>;
   }
 
   snapshot(): InstanceSnapshot {
@@ -189,4 +190,11 @@ export class Instance {
       error: write('error'),
     };
   }
+}
+
+// Gives a borrower a Promise of whatever `await` would wait for. That need not be a Promise already:
+// one from another realm has another constructor, and a lazy query only begins when it is awaited.
+export function adopt<Result>(result: Result): Borrowed<Result> {
+  const then = (result as Partial<PromiseLike<unknown>> | null | undefined)?.then;
+  return (typeof then === 'function' ? Promise.resolve(result) : result) as Borrowed<Result>;
 }

@@ -21,7 +21,7 @@ const title = host.use(Settings, (settings) => settings.title);
 const results = await host.use(Search, (search) => search.query("dougong"));
 ```
 
-`host.use` 把 Service 交给回调，返回回调的结果。回调返回 Promise 时，借用持续到它结束。借用期间，会停止提供者的变更以 [`HOST_BUSY`](../reference/errors.md) 拒绝。
+`host.use` 把 Service 交给回调，返回回调的结果。回调返回 Promise 或其他可以等待的对象时，得到的是它的 Promise，借用持续到它结束。借用期间，会停止提供者的变更以 [`HOST_BUSY`](../reference/errors.md) 拒绝。
 
 不要把 Service 留到回调之外，提供者可能随时被替换。Service 不可用时抛出 `SERVICE_UNAVAILABLE`；用 `optional(Search)` 借用时，运行中的 Host 没有提供者会传入 `undefined`。
 

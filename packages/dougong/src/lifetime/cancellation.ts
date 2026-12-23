@@ -1,9 +1,9 @@
-// Tells the end that someone asked for from a failure.
+// Tells the end that someone asked for from a failure. Many APIs wrap the reason in an AbortError of
+// their own, which can come from another realm and is therefore recognized by its name.
 export function isCancellationReason(signal: AbortSignal, error: unknown): boolean {
-  return (
-    signal.aborted
-    && (error === signal.reason || (error instanceof Error && error.name === 'AbortError'))
-  );
+  if (!signal.aborted) return false;
+  const name = (error as { readonly name?: unknown } | null | undefined)?.name;
+  return error === signal.reason || name === 'AbortError';
 }
 
 // Stops waiting when the signal aborts. The work itself only stops if it observes the signal.

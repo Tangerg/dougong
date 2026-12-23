@@ -27,6 +27,7 @@ export {
   type Provisions,
 } from './plugin/plugin.js';
 export type {
+  Borrowed,
   Contribution,
   ContributionEntry,
   ContributionOperations,

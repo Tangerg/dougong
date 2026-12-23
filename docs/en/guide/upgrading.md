@@ -6,6 +6,7 @@ Upgrade all Dougong packages of an application to the same version, and then run
 
 | Before | Now |
 | --- | --- |
+| If the callback of `use` returns something else than a Promise that can be awaited, `use` returns it unchanged | It returns a Promise of it, and the loan lasts until that settles |
 | Declarations follow later changes of the objects they came from | They are recorded in `install` and `replace` |
 
 ## From 0.24 and earlier

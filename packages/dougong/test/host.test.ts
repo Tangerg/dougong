@@ -1,4 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import {
   configure,
@@ -11,7 +12,7 @@ import {
   type Host,
   type PluginContext,
 } from 'dougong';
-import { extensionPoint, optional, service } from 'dougong/contracts';
+import { event, extensionPoint, optional, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Database = service<string>('host/database');
@@ -352,6 +353,77 @@ describe('one command at a time', () => {
     finish.resolve();
     await expect(borrowing).resolves.toBe('database');
     await host.stop();
+  });
+});
+
+describe('a result that has to be awaited', () => {
+  const Refresh = event<void>('host/refresh');
+
+  function foreignPromise(): PromiseWithResolvers<string> {
+    return runInNewContext('Promise.withResolvers()');
+  }
+
+  // Like a database query, it begins when somebody awaits it. A second time would run it again.
+  function lazyQuery() {
+    const { promise, resolve } = Promise.withResolvers<string>();
+    let begun = false;
+    const query: PromiseLike<string> = {
+      // oxlint-disable-next-line unicorn/no-thenable -- This is what makes it a query.
+      then(onfulfilled, onrejected) {
+        if (begun) throw new Error('The query ran twice');
+        begun = true;
+        return promise.then(onfulfilled, onrejected);
+      },
+    };
+    return { promise: query, resolve };
+  }
+
+  it.each([
+    ['a Promise of another realm', foreignPromise],
+    ['a lazy query', lazyQuery],
+  ])('keeps its Plugin in use until then: %s', async (_, open) => {
+    let events!: PluginContext['events'];
+    let refreshing: PromiseLike<string> | undefined;
+    const owner = recorded([], 'owner', {
+      provides: { database: Database },
+      start(context) {
+        ({ events } = context);
+        events.on(Refresh, () => refreshing);
+        context.contributions.add(Commands, 'query', 'Query');
+      },
+    });
+    const host = await runningHost(installAll([owner]));
+    const query = { installation: 'owner', key: 'query' };
+    const borrowers = [
+      (rows: PromiseLike<string>) => host.use(Database, () => rows),
+      (rows: PromiseLike<string>) => host.contributions(Commands).use(query, () => rows),
+      (rows: PromiseLike<string>) => {
+        refreshing = rows;
+        return events.emit(Refresh);
+      },
+    ];
+    for (const borrow of borrowers) {
+      const { promise, resolve } = open();
+      const borrowing = borrow(promise);
+      await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_BUSY' });
+      resolve('rows');
+      await borrowing;
+    }
+    await host.stop();
+  });
+
+  it.each([foreignPromise, lazyQuery])('arrives as a Promise', async (open) => {
+    const host = await runningHost(
+      installAll([recorded([], 'database', { provides: { database: Database } })]),
+    );
+    // Nobody owns the missing Service, but its borrower gets the same.
+    for (const service of [optional(Database), optional(Search)]) {
+      const { promise, resolve } = open();
+      const rows = host.use(service, () => promise);
+      expect(rows).toBeInstanceOf(Promise);
+      resolve('rows');
+      await expect(rows).resolves.toBe('rows');
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { isCancellationReason, waitForResult } from 'dougong';
 
@@ -15,6 +16,8 @@ describe('isCancellationReason', () => {
     expect(wrapped).not.toBe(reason);
     expect(isCancellationReason(controller.signal, reason)).toBe(true);
     expect(isCancellationReason(controller.signal, wrapped)).toBe(true);
+    const foreign = runInNewContext(`Object.assign(new Error(), { name: 'AbortError' })`);
+    expect(isCancellationReason(controller.signal, foreign)).toBe(true);
     for (const failure of [new Error('other'), undefined])
       expect(isCancellationReason(controller.signal, failure)).toBe(false);
   });

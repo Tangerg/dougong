@@ -15,7 +15,7 @@ import { isCancellationReason, waitForResult } from '../lifetime/cancellation.js
 import type { ContributionView } from '../plugin/context.js';
 import { Contributions } from './contributions.js';
 import type { Host, HostOptions, HostSnapshot } from './host.js';
-import { Instance, type InstanceEnvironment, type Instances } from './instance.js';
+import { adopt, Instance, type InstanceEnvironment, type Instances } from './instance.js';
 
 // Everything that is true of the Host. Each transition replaces it as a whole.
 interface State extends Composition {
@@ -114,7 +114,7 @@ class Engine implements Host {
     const state = this.#state();
     const provider = state.graph.providerOf(id);
     if (kind === 'optional' && provider === undefined && state.phase === 'running')
-      return callback(undefined as never);
+      return adopt(callback(undefined as never));
     const instance = provider === undefined ? undefined : availableIn(state).get(provider);
     if (!instance)
       throw new DougongError('SERVICE_UNAVAILABLE', `Service '${id}' is not available`, {

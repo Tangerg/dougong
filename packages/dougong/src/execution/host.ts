@@ -5,7 +5,7 @@ import type { Plan } from '../composition/plan.js';
 import type { ExtensionPoint, OptionalService, Service } from '../contracts.js';
 import type { Failure } from '../errors.js';
 import type { LifetimeSnapshot } from '../lifetime/lifetime.js';
-import type { ContributionView, InstanceMetadata, Logger } from '../plugin/context.js';
+import type { Borrowed, ContributionView, InstanceMetadata, Logger } from '../plugin/context.js';
 
 export interface HostOptions {
   readonly name?: string;
@@ -33,8 +33,11 @@ export interface Host {
   // Passes the Service to the callback and returns its result. Until the callback has finished, no
   // command can stop the providing Instance.
   readonly use: {
-    <T, Result>(service: Service<T>, callback: (value: T) => Result): Result;
-    <T, Result>(service: OptionalService<T>, callback: (value: T | undefined) => Result): Result;
+    <T, Result>(service: Service<T>, callback: (value: T) => Result): Borrowed<Result>;
+    <T, Result>(
+      service: OptionalService<T>,
+      callback: (value: T | undefined) => Result,
+    ): Borrowed<Result>;
   };
   readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
   readonly diagnostics: Readable<HostSnapshot>;
