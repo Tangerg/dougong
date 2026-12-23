@@ -1,0 +1,130 @@
+import { expect, it } from 'vitest';
+import {
+  createHost,
+  definePlugin,
+  install,
+  replace,
+  waitForResult,
+  type PluginContext,
+} from 'dougong';
+import { event, extensionPoint, service } from 'dougong/contracts';
+import { expectCollected } from '../../../shared/test-support/garbage';
+import { change, runningHost, runningPlugin } from '../../../shared/test-support/hosts';
+
+const Provided = service<object>('memory/provided');
+const Longlived = service<object>('memory/long-lived');
+const Panels = extensionPoint<object>('memory/panels');
+const Changed = event<object>('memory/changed');
+
+// Creates an object that a test can only see through the reference it leaves.
+function tracked(references: Record<string, WeakRef<object>>, name: string) {
+  const value = { name };
+  references[name] = new WeakRef(value);
+  return value;
+}
+
+it('lets go of everything a replaced Instance held while the Host keeps running', async () => {
+  const references: Record<string, WeakRef<object>> = {};
+  const subject = () => {
+    const hold = (name: string) => tracked(references, name);
+    return definePlugin({
+      name: 'subject',
+      requires: { provider: Longlived, panels: Panels },
+      provides: { provided: Provided },
+      setup(context) {
+        const { dependencies, lifetime, events, contributions } = context;
+        references['context'] = new WeakRef(context);
+        const [listener, subscriber, cleanup] = [
+          hold('listener'),
+          hold('subscriber'),
+          hold('cleanup'),
+        ];
+        events.on(Changed, () => listener);
+        dependencies.panels.subscribe(() => subscriber);
+        lifetime.defer(() => cleanup);
+        contributions.add(Panels, 'panel', hold('contribution'));
+        return { provided: hold('service') };
+      },
+    });
+  };
+  const provider = definePlugin({
+    name: 'provider',
+    provides: { provider: Longlived },
+    setup: () => ({ provider: {} }),
+  });
+  const consumer = definePlugin({
+    name: 'consumer',
+    requires: { provided: Provided },
+    setup() {},
+  });
+  const host = await runningHost([
+    install('provider', { plugin: provider }),
+    install('subject', { plugin: subject() }),
+    install('consumer', { plugin: consumer }),
+  ]);
+  const { signal } = new AbortController();
+  const panels = host.contributions(Panels);
+  panels.subscribe(() => panels.get());
+  const before = host.diagnostics.get();
+  const plan = await host.plan(
+    [
+      replace('subject', {
+        plugin: definePlugin({
+          name: 'successor',
+          provides: { provided: Provided },
+          setup: () => ({ provided: {} }),
+        }),
+      }),
+    ],
+    signal,
+  );
+  await host.apply(plan, signal);
+  await expectCollected(references);
+
+  // What an application may keep did not hold anything back.
+  expect([before.status, plan.changes.length, signal.aborted, panels.get()]).toEqual([
+    'running',
+    2,
+    false,
+    [],
+  ]);
+  await host.stop();
+});
+
+it('lets go of what a running Plugin has finished with', async () => {
+  const { host, context } = await runningPlugin();
+  const references: Record<string, WeakRef<object>> = {};
+  await (async ({ lifetime, events, contributions }: PluginContext) => {
+    const hold = (name: string) => tracked(references, name);
+    const [task, listener, value, cleanup] = [
+      hold('task'),
+      hold('listener'),
+      hold('value'),
+      hold('cleanup'),
+    ];
+    await lifetime.track(() => hold('result'));
+    await waitForResult(lifetime.signal, () => hold('awaited'));
+    await lifetime.spawn(() => task)();
+    events.on(Changed, () => listener)();
+    contributions.add(Panels, 'panel', value).remove();
+    const child = lifetime.child('window');
+    references['child'] = new WeakRef(child);
+    child.defer(() => cleanup);
+    await child.dispose();
+  })(context);
+  await expectCollected(references);
+  await host.stop();
+});
+
+it('is not kept alive by the signal of its caller', async () => {
+  const { signal } = new AbortController();
+  const references: Record<string, WeakRef<object>> = {};
+  await (async () => {
+    const host = createHost();
+    references['host'] = new WeakRef(host);
+    await change(host, install('plugin', { plugin: { name: 'plugin', setup() {} } }));
+    await host.start(signal);
+  })();
+  await expectCollected(references);
+  expect(signal.aborted).toBe(false);
+});

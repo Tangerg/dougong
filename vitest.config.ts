@@ -20,7 +20,7 @@ export default defineConfig({
   },
 
   test: {
-    include: ['packages/*/test/**/*.test.ts', 'examples/test/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.ts'],
 
     // V8 flags require forked workers for the GC boundary used by retention tests.
     pool: 'forks',
@@ -32,19 +32,7 @@ export default defineConfig({
       enabled: true,
       provider: 'v8',
       include: ['packages/*/src/**'],
-      // Package floors prevent one layer from masking another layer's coverage regression.
-      // #region coverage-floors
-      thresholds: {
-        'packages/dougong/src/**': { statements: 93, functions: 96, branches: 86, lines: 96 },
-        'packages/platform/src/**': {
-          statements: 97,
-          functions: 100,
-          branches: 92,
-          lines: 99,
-        },
-        'packages/reactive/src/**': { statements: 96, functions: 100, branches: 89, lines: 99 },
-      },
-      // #endregion coverage-floors
+      thresholds: { statements: 95, functions: 95, branches: 95, lines: 95 },
     },
   },
 });

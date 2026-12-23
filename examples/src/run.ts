@@ -1,20 +1,14 @@
-import { runAllExamples, type ExampleStage } from './suite.ts';
+// Runs every example and compares what it prints with the comment at its end.
+import { equal } from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-const stages: Record<ExampleStage, string> = {
-  atoms: 'Stage 1 · Atoms — one primitive at a time',
-  composition: 'Stage 2 · Composition — the primitives working together',
-  applications: 'Stage 3 · Applications — what a complete product actually looks like',
-};
-const headingWidth = 72;
-const headingSeparator = '='.repeat(headingWidth);
-
-let current: ExampleStage | undefined;
-for (const result of await runAllExamples()) {
-  if (result.stage !== current) {
-    current = result.stage;
-    console.log(`\n${headingSeparator}\n${stages[current]}\n${headingSeparator}`);
-  }
-  console.log(`\n${result.id}  ${result.title}`);
-  console.log(`    new: ${result.introduces.join(', ')}`);
-  for (const fact of result.facts) console.log(`  - ${fact}`);
+const examples = readdirSync(import.meta.dirname).filter((file) => /^\d/.test(file));
+for (const file of examples.toSorted()) {
+  const path = join(import.meta.dirname, file);
+  const output = execFileSync(process.execPath, [path], { encoding: 'utf8' });
+  console.log(`\n${file}\n${output.trimEnd()}`);
+  const [, promised = ''] = readFileSync(path, 'utf8').split('// Output:\n');
+  equal(output, promised.replaceAll(/^\/\/ /gm, ''), `${file} prints something else`);
 }

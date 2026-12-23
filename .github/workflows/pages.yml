@@ -6,11 +6,9 @@ on:
     paths:
       - '.github/workflows/pages.yml'
       - 'docs/**'
-      - 'engineering/runtimes.md'
       - 'packages/dougong/README.md'
       - 'package.json'
       - 'pnpm-lock.yaml'
-      - 'vitest.config.ts'
   workflow_dispatch:
 
 permissions:

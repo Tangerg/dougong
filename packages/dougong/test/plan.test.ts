@@ -1,0 +1,160 @@
+import { describe, expect, it, vi } from 'vitest';
+import { configure, createHost, definePlugin, install, remove, replace } from 'dougong';
+import { optional, service } from 'dougong/contracts';
+import { change, runningHost } from '../../../shared/test-support/hosts';
+
+const Clock = service<{ readonly name: string }>('plan/clock');
+const Store = service<string>('plan/store');
+
+const clock = (name = 'clock') =>
+  definePlugin({ name, provides: { clock: Clock }, setup: () => ({ clock: { name } }) });
+const reader = definePlugin({ name: 'reader', requires: { clock: Clock }, setup() {} });
+const bystander = definePlugin({ name: 'bystander', setup() {} });
+
+describe('a composition that cannot run', () => {
+  const setup = vi.fn<() => never>();
+  const cyclic = [
+    { name: 'outside', requires: { store: Store }, setup },
+    { name: 'left', requires: { clock: Clock }, provides: { store: Store }, setup },
+    { name: 'right', requires: { store: Store }, provides: { clock: Clock }, setup },
+  ] as const;
+
+  it.each([
+    {
+      code: 'SERVICE_MISSING',
+      edits: [install('reader', { plugin: reader })],
+      details: { contract: 'plan/clock', installations: ['reader'] },
+    },
+    {
+      code: 'SERVICE_CONFLICT',
+      edits: [install('one', { plugin: clock() }), install('two', { plugin: clock() })],
+      details: { contract: 'plan/clock', installations: ['one', 'two'] },
+    },
+    {
+      code: 'SERVICE_CYCLE',
+      edits: cyclic.map((plugin) => install(plugin.name, { plugin })),
+      details: { installations: ['left', 'right', 'left'] },
+    },
+    {
+      code: 'INSTALLATION_CONFLICT',
+      edits: [install('same', { plugin: bystander }), install('same', { plugin: bystander })],
+      details: { installations: ['same'] },
+    },
+    {
+      code: 'INSTALLATION_MISSING',
+      edits: [configure('unknown', 1)],
+      details: { installations: ['unknown'] },
+    },
+  ])('is refused with $code', async ({ code, edits, details }) => {
+    const host = createHost();
+    await expect(host.plan(edits)).rejects.toMatchObject({ code, details });
+    expect(host.diagnostics.get()).toMatchObject({ revision: 0, installations: [] });
+    expect(setup).not.toHaveBeenCalled();
+  });
+});
+
+it('applies edits in order and shows their combined effect', async () => {
+  const host = await runningHost([
+    install('clock', { plugin: clock() }),
+    install('reader', { plugin: reader }),
+    install('bystander', { plugin: bystander }),
+  ]);
+
+  const plan = await host.plan([
+    remove('clock'),
+    install('new clock', { plugin: clock('new clock') }),
+    install('temporary', { plugin: bystander }),
+    remove('temporary'),
+    replace('bystander', { plugin: bystander, origin: { release: 2 } }),
+  ]);
+  expect(plan).toEqual({
+    revision: host.diagnostics.get().revision,
+    changes: [
+      { installation: 'clock', kind: 'removed' },
+      { installation: 'new clock', kind: 'installed' },
+      { installation: 'bystander', kind: 'updated' },
+      { installation: 'reader', kind: 'restarted' },
+    ],
+    bindings: [{ installation: 'reader', contract: 'plan/clock', provider: 'new clock' }],
+  });
+
+  expect(host.use(Clock, ({ name }) => name)).toBe('clock');
+  await host.apply(plan);
+  expect(host.use(Clock, ({ name }) => name)).toBe('new clock');
+  // A replaced Installation keeps its place.
+  expect(host.diagnostics.get().installations).toMatchObject([
+    { id: 'reader' },
+    { id: 'bystander', origin: { release: 2 } },
+    { id: 'new clock' },
+  ]);
+});
+
+it('binds an optional Service again whenever its provider appears or leaves', async () => {
+  const seen: unknown[] = [];
+  const consumer = definePlugin({
+    name: 'consumer',
+    requires: { clock: optional(Clock) },
+    setup: ({ dependencies }) => void seen.push(dependencies.clock?.name),
+  });
+  const host = await runningHost([install('consumer', { plugin: consumer })]);
+  expect(host.diagnostics.get().bindings).toEqual([
+    { installation: 'consumer', contract: 'plan/clock', provider: undefined },
+  ]);
+  await change(host, install('clock', { plugin: clock() }));
+  await change(host, remove('clock'));
+  expect(seen).toEqual([undefined, 'clock', undefined]);
+});
+
+it('belongs to one Host and to the commit it was made for', async () => {
+  const host = await runningHost([]);
+  const first = await host.plan([install('first', { plugin: bystander })]);
+  const second = await host.plan([install('second', { plugin: bystander })]);
+  await host.apply(first);
+
+  for (const plan of [first, second, { ...(await host.plan([])) }])
+    await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_STALE' });
+  await expect(createHost().apply(await host.plan([]))).rejects.toMatchObject({
+    code: 'PLAN_STALE',
+  });
+  expect(host.diagnostics.get().installations).toHaveLength(1);
+});
+
+it('is refused when the Host changes while it is still being validated', async () => {
+  const validation = Promise.withResolvers<{ value: string }>();
+  const slow = definePlugin<string>({
+    name: 'slow',
+    configuration: {
+      '~standard': { version: 1, vendor: 'test', validate: () => validation.promise },
+    },
+    setup() {},
+  });
+  const host = await runningHost([]);
+  const planning = host.plan([install('slow', { plugin: slow, configuration: '' })]);
+  await change(host, install('fast', { plugin: bystander }));
+  validation.resolve({ value: '' });
+  await expect(planning).rejects.toMatchObject({ code: 'PLAN_STALE' });
+});
+
+it('stops waiting for a validator when the caller cancels', async () => {
+  const stuck = definePlugin<string>({
+    name: 'stuck',
+    configuration: {
+      '~standard': { version: 1, vendor: 'test', validate: () => new Promise(() => {}) },
+    },
+    setup() {},
+  });
+  const controller = new AbortController();
+  const planning = createHost().plan(
+    [install('stuck', { plugin: stuck, configuration: '' })],
+    controller.signal,
+  );
+  controller.abort(new Error('the user left'));
+  await expect(planning).rejects.toThrow('the user left');
+});
+
+it('commits nothing when the edits cancel each other out', async () => {
+  const host = await runningHost([install('bystander', { plugin: bystander })]);
+  const before = host.diagnostics.get();
+  await change(host, install('temporary', { plugin: bystander }), remove('temporary'));
+  expect(host.diagnostics.get()).toBe(before);
+});

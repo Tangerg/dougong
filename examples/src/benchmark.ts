@@ -1,130 +1,141 @@
+import { performance } from 'node:perf_hooks';
+import { computed, signal } from '@dougongjs/reactive';
+import { createPlatform } from '@dougongjs/platform';
 import {
-  benchmarkBatchedWrites,
-  benchmarkBranchSwitches,
-  benchmarkConfiguration,
-  benchmarkContributionUpdates,
-  benchmarkConvergingBranches,
-  benchmarkLifetimeDiagnostics,
-  benchmarkObservedReads,
-  benchmarkRepeatedReads,
-  benchmarkScale,
-  benchmarkScopedListeners,
-  benchmarkStableProjection,
-} from './scale-benchmark.ts';
-import { benchmarkLeafPlans, benchmarkStartup } from './startup-benchmark.ts';
+  createHost,
+  definePlugin,
+  install,
+  remove,
+  replace,
+  type Edit,
+  type PluginContext,
+} from 'dougong';
+import { event, extensionPoint, service } from 'dougong/contracts';
 
-const startup = await benchmarkStartup();
-console.log(`${startup.plugins} plugins × ${startup.delayMilliseconds} ms setup`);
-console.log(`  independent topology: ${startup.independentMilliseconds.toFixed(1)} ms`);
-console.log(`  dependency chain:     ${startup.chainedMilliseconds.toFixed(1)} ms`);
+const Items = extensionPoint<number>('benchmark/items');
+const Tick = event<void>('benchmark/tick');
+const serviceOf = (index: number) => service<number>(`benchmark/${index}`);
 
-const depth = 4096;
-const plans = 128;
-const planning = await benchmarkLeafPlans(depth, plans);
-console.log(
-  `${plans} leaf replacement plans on a chain of ${depth} plugins: ${planning.toFixed(2)} ms`,
-);
+const results: Record<string, Record<string, string>> = {};
 
-const scale = await benchmarkScale();
-console.log(`${scale.count} independent plugins`);
-console.log(`  Host plan:            ${scale.planMilliseconds.toFixed(2)} ms`);
-console.log(`  Host apply (planned): ${scale.installMilliseconds.toFixed(2)} ms`);
-console.log(`  Host start:           ${scale.startMilliseconds.toFixed(1)} ms`);
-console.log(`  Host stop:            ${scale.stopMilliseconds.toFixed(1)} ms`);
-console.log(
-  `  ${scale.replacements} single-installation replacements with diagnostics: ${scale.observedReplacementMilliseconds.toFixed(2)} ms`,
-);
-console.log(`  Platform activation:  ${scale.activationMilliseconds.toFixed(1)} ms`);
-console.log(
-  `  ${scale.repeatedActivations} single-registration updates at the same version: ${scale.updateMilliseconds.toFixed(2)} ms`,
-);
-console.log(
-  `  ${scale.repeatedActivations} previews and reactivations by event name: ${scale.eventReuseMilliseconds.toFixed(2)} ms`,
-);
-console.log(
-  `  ${scale.repeatedActivations} single-registration reactivations: ${scale.reuseMilliseconds.toFixed(2)} ms`,
-);
-console.log(
-  `  ${scale.repeatedActivations} single-registration reactivations with diagnostics: ${scale.observedReuseMilliseconds.toFixed(2)} ms`,
-);
-console.log(
-  `  ${scale.repeatedActivations} empty activations with diagnostics: ${scale.observedEmptyActivationMilliseconds.toFixed(2)} ms`,
-);
-console.log(
-  `  ${scale.groupPairs} empty Group create/remove pairs: ${scale.groupMilliseconds.toFixed(2)} ms`,
-);
-console.log(
-  `  ${scale.groupPairs} empty Group create/remove pairs with diagnostics: ${scale.observedGroupMilliseconds.toFixed(2)} ms`,
-);
+// The median of several rounds, in milliseconds.
+async function measure<T>(
+  column: string,
+  name: string,
+  operation: (input: T) => unknown,
+  prepare: () => T | Promise<T>,
+  rounds = 15,
+) {
+  const times: number[] = [];
+  for (let round = 0; round < rounds; round++) {
+    const input = await prepare();
+    const started = performance.now();
+    await operation(input);
+    times.push(performance.now() - started);
+  }
+  const median = times.toSorted((a, b) => a - b)[rounds >> 1]!;
+  (results[name] ??= {})[column] = median.toFixed(3);
+}
 
-const settings = 10000;
-const snapshots = 50;
-const capture = benchmarkConfiguration(settings, snapshots);
-console.log(
-  `${snapshots} configuration snapshots of ${settings} numbers: ${capture.toFixed(2)} ms`,
-);
-
-const scopes = 4000;
-const registration = await benchmarkScopedListeners(scopes, 'siblings');
-console.log(`${scopes} child Lifetimes, one listener each: ${registration.toFixed(2)} ms`);
-const nested = await benchmarkScopedListeners(scopes, 'chain');
-console.log(`${scopes} nested Lifetimes, one listener each: ${nested.toFixed(2)} ms`);
-
-const borrows = 600;
-for (const [children, cleanups] of [
-  [0, 0],
-  [0, 10000],
-  [1600, 0],
-] as const) {
-  const elapsed = await benchmarkLifetimeDiagnostics(children, cleanups, borrows);
-  console.log(
-    `${borrows} observed borrows with ${children} children and ${cleanups} cleanups: ${elapsed.toFixed(2)} ms`,
+for (const count of [100, 2000]) {
+  const column = `${count} plugins`;
+  let context!: PluginContext;
+  // Chains of ten: every Plugin but the first of a chain needs the one before it.
+  const plugins = Array.from({ length: count }, (_, index) =>
+    definePlugin({
+      name: `plugin-${index}`,
+      requires: index % 10 ? { previous: serviceOf(index - 1) } : {},
+      provides: { own: serviceOf(index) },
+      setup(value) {
+        context = value;
+        value.contributions.add(Items, 'item', index);
+        if (index % 20 === 0) value.events.on(Tick, () => {});
+        return { own: index };
+      },
+    }),
   );
+  const installed = async () => {
+    const host = createHost();
+    const edits = plugins.map((plugin, index) => install(`${index}`, { plugin }));
+    await host.apply(await host.plan(edits));
+    return host;
+  };
+  const running = async () => {
+    const host = await installed();
+    await host.start();
+    return host;
+  };
+  await measure(column, 'install all', installed, () => {});
+  await measure(column, 'start', (host) => host.start(), installed);
+  await measure(column, 'stop', (host) => host.stop(), running);
+
+  const host = await running();
+  const items = host.contributions(Items);
+  items.subscribe(() => items.get());
+  const change = async (...edits: readonly Edit[]) => host.apply(await host.plan(edits));
+  const last = { plugin: plugins[count - 1]! };
+  const extra = { plugin: { name: 'extra', setup() {} } };
+  await measure(
+    column,
+    'replace one',
+    () => change(replace(`${count - 1}`, last)),
+    () => {},
+  );
+  await measure(
+    column,
+    'install and remove one',
+    async () => {
+      await change(install('extra', extra));
+      await change(remove('extra'));
+    },
+    () => {},
+  );
+  await measure(
+    column,
+    'emit an event',
+    () => context.events.emit(Tick),
+    () => {},
+  );
+  const contribution = context.contributions.add(Items, 'moving', 0);
+  await measure(column, 'update a contribution', contribution.update, () => performance.now());
+  await measure(
+    column,
+    'borrow a Service',
+    () => host.use(serviceOf(5), (value) => value),
+    () => {},
+  );
+
+  const platform = createPlatform({
+    id: 'platform',
+    host: await running(),
+    apiVersion: '1.0.0',
+    load: (name: string) => ({ name, setup() {} }),
+  });
+  const artifact = (name: string, revision: string) => ({
+    revision,
+    manifest: { name, version: '1.0.0' },
+    reference: name,
+  });
+  platform.select(...plugins.map(({ name }) => artifact(name, '1')));
+  await measure(
+    column,
+    'deliver all',
+    () => platform.deliver({ event: 'startup' }),
+    () => {},
+    1,
+  );
+  await measure(
+    column,
+    'deliver an update',
+    () => platform.deliver({ install: ['plugin-0'] }),
+    () => platform.select(artifact('plugin-0', `${performance.now()}`)),
+  );
+
+  const [source, setSource] = signal(0);
+  for (let index = 0; index < count; index++) {
+    const derived = computed(() => source.get() + index);
+    derived.subscribe(() => derived.get());
+  }
+  await measure(column, 'write a signal with a view each', setSource, () => performance.now());
 }
-
-const inputs = 2000;
-const reads = 20000;
-const cachedReads = benchmarkObservedReads(inputs, reads);
-console.log(
-  `${reads} cached reads of ${inputs} inputs after unrelated writes: ${cachedReads.toFixed(2)} ms`,
-);
-
-const recalculations = 100;
-const repeatedReads = benchmarkRepeatedReads(inputs, recalculations);
-console.log(
-  `${recalculations} recalculations with repeated reads of ${inputs} inputs: ${repeatedReads.toFixed(2)} ms`,
-);
-
-const switches = 1000;
-const switching = benchmarkBranchSwitches(inputs, switches);
-console.log(
-  `${switches} switches between branches sharing ${inputs} inputs: ${switching.toFixed(2)} ms`,
-);
-
-const branches = 200;
-const changes = 10;
-const converging = benchmarkConvergingBranches(branches, changes);
-console.log(
-  `${changes} writes through ${branches} branches shared by ${branches} outputs: ${converging.toFixed(2)} ms`,
-);
-
-const projections = 2000;
-const evenWrites = 300;
-const stable = benchmarkStableProjection(projections, evenWrites);
-console.log(
-  `${evenWrites} writes preserving parity for ${projections} derived subscribers: ${stable.toFixed(2)} ms`,
-);
-
-const width = 500;
-const batches = 40;
-const writes = 500;
-console.log(`${batches} batches of ${writes} writes to ${width} subscribers`);
-for (const topology of ['signal', 'independent', 'shared'] as const) {
-  const propagation = benchmarkBatchedWrites(topology, width, batches, writes);
-  console.log(`  ${topology}: ${propagation.toFixed(2)} ms`);
-}
-
-const entries = 6000;
-const updates = 12000;
-const publication = await benchmarkContributionUpdates(entries, updates);
-console.log(`${updates} updates to one of ${entries} contributions: ${publication.toFixed(2)} ms`);
+console.table(results);

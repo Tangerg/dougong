@@ -1,55 +1,59 @@
-import { createHost, definePlugin, type ChildLifetime } from 'dougong';
-import { whenAborted, type ExampleResult } from './example.ts';
+// A Lifetime owns what a Plugin opens. It ends the work first and then closes in reverse order.
+import { once } from 'node:events';
+import { createHost, definePlugin, install, type LifetimeContext } from 'dougong';
+import { service } from 'dougong/contracts';
 
-export async function lifetimeOwnership(): Promise<ExampleResult> {
-  const trace: string[] = [];
-  let session!: ChildLifetime;
-
-  const editorPlugin = definePlugin({
-    name: 'examples.lifetime.editor',
-    setup(context) {
-      // The window depends on the index, so teardown must close the window first.
-      trace.push('open:index');
-      context.lifetime.defer(() => trace.push('close:index'));
-      trace.push('open:window');
-      context.lifetime.defer(() => trace.push('close:window'));
-
-      trace.push('open:session');
-      session = context.lifetime.child('session');
-      session.defer(() => trace.push('close:session'));
-      session.spawn(async (signal) => {
-        await whenAborted(signal);
-        trace.push('cancel:session-watcher');
-      });
-
-      context.lifetime.spawn(async (signal) => {
-        await whenAborted(signal);
-        trace.push('cancel:editor-watcher');
-      });
-    },
-  });
-
-  await using host = createHost({ name: 'lifetime' });
-  const initial = host.change();
-  initial.install('editor', { plugin: editorPlugin });
-  await host.apply(await host.plan(initial));
-  await host.start();
-  const acquired = [...trace];
-
-  await session[Symbol.asyncDispose]();
-  const afterSession = trace.slice(acquired.length);
-
-  await host.stop();
-  const afterStop = trace.slice(acquired.length + afterSession.length);
-
-  return {
-    title: 'Structured ownership: cleanups, child Lifetimes and tasks',
-    facts: [
-      `Setup acquired ${acquired.join(' → ')}.`,
-      `Disposing the child released only its own subtree: ${afterSession.join(' → ')}.`,
-      `Stopping released the rest in reverse: ${afterStop.join(' → ')}.`,
-      'The window was opened after the index and closed before it — teardown mirrors construction.',
-      'No task polled a flag: spawn() hands it a CancellationSignal that the owning Lifetime aborts.',
-    ],
-  };
+interface Documents {
+  open(name: string): () => Promise<void>;
 }
+const Documents = service<Documents>('examples/documents');
+
+function open(lifetime: LifetimeContext, name: string) {
+  console.log(`open ${name}`);
+  lifetime.defer(() => console.log(`close ${name}`));
+}
+
+const editor = definePlugin({
+  name: 'editor',
+  provides: { documents: Documents },
+  setup({ lifetime }) {
+    // The window shows the index, so the index closes last.
+    open(lifetime, 'index');
+    open(lifetime, 'window');
+    lifetime.spawn(async (signal) => {
+      console.log('watch the disk');
+      await once(signal, 'abort');
+      console.log('stop watching');
+    });
+    return {
+      documents: {
+        // Each document has a Lifetime of its own, which can end before the editor does.
+        open(name) {
+          const document = lifetime.child(name);
+          open(document, name);
+          return document.dispose;
+        },
+      },
+    };
+  },
+});
+
+const host = createHost();
+await host.apply(await host.plan([install('editor', { plugin: editor })]));
+await host.start();
+const close = host.use(Documents, (documents) => documents.open('notes.md'));
+host.use(Documents, (documents) => documents.open('todo.md'));
+await close();
+await host.stop();
+
+// Output:
+// open index
+// open window
+// watch the disk
+// open notes.md
+// open todo.md
+// close notes.md
+// close todo.md
+// stop watching
+// close window
+// close index

@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { parse, validRange } from 'semver';
-import { publishedDirectories } from './packages.mjs';
+import { publishedDirectories, readManifest } from './packages.mjs';
 
 const stableChannel = 'latest';
 
@@ -24,9 +23,8 @@ if (import.meta.main) {
   const version = process.argv[2];
   const channel = releaseChannel(version);
   const filters = publishedDirectories.map((directory) => {
-    const path = `${directory}/package.json`;
-    const actual = JSON.parse(readFileSync(path, 'utf8')).version;
-    if (actual !== version) throw new Error(`${path} declares ${actual}, expected ${version}`);
+    const { name, version: actual } = readManifest(directory);
+    if (actual !== version) throw new Error(`${name} declares ${actual}, expected ${version}`);
     return `--filter=./${directory}`;
   });
   execFileSync(

@@ -2,75 +2,93 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],
   "rules": {
+    "import/no-cycle": "error",
     "unicorn/no-useless-spread": "off",
     "typescript/no-this-alias": "off",
     "typescript/consistent-type-imports": "error",
     "typescript/no-explicit-any": "error",
-    "vitest/expect-expect": [
-      "warn",
-      {
-        "assertFunctionNames": ["expect*"]
-      }
-    ],
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/expect-expect": ["warn", { "assertFunctionNames": ["expect*"] }],
     "typescript/ban-ts-comment": [
       "error",
-      {
-        "ts-expect-error": true,
-        "ts-ignore": true,
-        "ts-nocheck": true,
-        "ts-check": false
-      }
+      { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": false }
     ]
   },
   "overrides": [
     {
-      "files": ["packages/*/src/**", "shared/runtime-primitives/**"],
+      "files": ["packages/*/src/**"],
       "rules": {
         "import/no-nodejs-modules": "error",
-        "no-console": "error",
-        "no-restricted-properties": [
-          "error",
-          {
-            "object": "Date",
-            "property": "now",
-            "message": "Library policy receives time explicitly."
-          },
-          {
-            "object": "performance",
-            "property": "now",
-            "message": "Library policy receives time explicitly."
-          },
-          {
-            "object": "Math",
-            "property": "random",
-            "message": "Library policy receives randomness explicitly."
-          }
-        ]
+        "no-console": "error"
       }
     },
     {
-      "files": ["packages/*/src/**", "shared/runtime-primitives/**", "examples/src/**"],
+      "files": ["packages/*/src/**", "examples/src/**"],
       "rules": {
-        "import/extensions": [
+        "import/extensions": ["error", "always", { "ignorePackages": true }]
+      }
+    },
+    {
+      "files": ["packages/reactive/src/**"],
+      "rules": {
+        "no-restricted-imports": [
           "error",
-          "always",
-          {
-            "ignorePackages": true
-          }
+          { "patterns": [{ "regex": "^[^.]", "message": "Reactive depends on nothing." }] }
         ]
       }
     },
     {
-      "files": ["packages/*/test/**", "examples/test/**", "shared/test-support/**"],
+      "files": ["packages/dougong/src/*.ts"],
+      "excludeFiles": ["packages/dougong/src/index.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "regex": "^\\./", "message": "Errors and contracts come first." }] }
+        ]
+      }
+    },
+    {
+      "files": ["packages/dougong/src/lifetime/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
-            "paths": [
+            "patterns": [
               {
-                "name": "vitest",
-                "importNames": ["expectTypeOf"],
-                "message": "Compile-only assertions belong in public-api.types.ts."
+                "regex": "/(plugin|composition|execution)/",
+                "message": "The order is lifetime, plugin, composition, execution."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/dougong/src/plugin/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "/(composition|execution)/",
+                "message": "The order is lifetime, plugin, composition, execution."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/dougong/src/composition/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "/execution/",
+                "message": "The order is lifetime, plugin, composition, execution."
               }
             ]
           }
@@ -80,15 +98,9 @@
     {
       "files": ["**/public-api.types.ts"],
       "rules": {
-        "no-restricted-imports": "off",
         "typescript/ban-ts-comment": [
           "error",
-          {
-            "ts-expect-error": false,
-            "ts-ignore": true,
-            "ts-nocheck": true,
-            "ts-check": false
-          }
+          { "ts-expect-error": false, "ts-ignore": true, "ts-nocheck": true, "ts-check": false }
         ]
       }
     }

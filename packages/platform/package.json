@@ -19,9 +19,6 @@
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json"
   },
-  "dependencies": {
-    "dougong": "workspace:*"
-  },
   "description": "Artifact selection, admission and lazy activation compiled into Dougong plans.",
   "license": "MIT",
   "author": "Dougong contributors",
@@ -45,9 +42,14 @@
   "publishConfig": {
     "access": "public"
   },
+  "peerDependencies": {
+    "@dougongjs/reactive": "workspace:*",
+    "dougong": "workspace:*"
+  },
   "devDependencies": {
+    "@dougongjs/reactive": "workspace:*",
     "@types/semver": "^7.8.0",
-    "semver": "^7.8.6",
-    "zod": "^4.6.7"
+    "dougong": "workspace:*",
+    "semver": "^7.8.6"
   }
 }

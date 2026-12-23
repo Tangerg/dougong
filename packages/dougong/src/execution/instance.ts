@@ -1,175 +1,202 @@
-import type { ScheduleDeadline } from '../primitives/deadline.js';
-import type { CancellationSignal } from '../primitives/cancellation.js';
-import { DougongError, isCancellationReason } from '../errors/dougong-error.js';
-import type { HostOptions } from './host-api.js';
-import type { EventHub } from '../events/event-hub.js';
-import type { ContributionRegistry } from '../contributions/contribution-registry.js';
-import { Lifetime } from '../lifetime/lifetime.js';
-import { Publications } from '../lifetime/publications.js';
-import type { ErrorSnapshot } from '../errors/recorded-failure.js';
-import type { InstallationSet, InstallationTable } from '../composition/installation-graph.js';
-import type { InstallationRecord } from '../composition/installation.js';
-import type { InstanceSnapshot } from '../inspection/diagnostics.js';
-import type { InstanceContext, PluginContractDescriptor } from '../composition/plugin.js';
-import { plainRecordEntries } from '../primitives/data-capture.js';
-import type { Awaitable } from '../lifetime/resource.js';
-import { createScopedLogger } from './scoped-logger.js';
+import type { Declaration } from '../composition/edits.js';
+import { DougongError } from '../errors.js';
+import { Lifetime, register, type LifetimeContext } from '../lifetime/lifetime.js';
+import type {
+  ContributionView,
+  InstanceMetadata,
+  Logger,
+  PluginContext,
+} from '../plugin/context.js';
+import type { AnyPlugin } from '../plugin/plugin.js';
+import type { Contributions } from './contributions.js';
+import type { Events } from './events.js';
+import type { HostLogRecord, HostOptions, InstanceSnapshot } from './host.js';
 
-export interface PreparationScope extends InstallationSet {
-  readonly instances: InstallationTable<Instance>;
+// Which Instances others can reach at the moment. The Engine decides.
+export interface Roster {
+  readonly isAvailable: (instance: Instance) => boolean;
+  // Keeps what belongs to available Instances, in declaration order.
+  readonly arrange: <Item extends { readonly instance: Instance }>(items: Iterable<Item>) => Item[];
 }
 
+// What an Instance needs from its Host.
 export interface InstanceEnvironment {
   readonly hostName: string;
   readonly log: HostOptions['log'];
-  readonly events: EventHub;
-  readonly contributions: ContributionRegistry;
-  readonly shutdownDeadline: ScheduleDeadline | undefined;
-  readonly report: (error: unknown) => void;
-  readonly releaseFailed: (instance: Instance, reason: unknown) => ErrorSnapshot;
-  readonly changed: (instance: Instance) => void;
+  readonly report: (installation: string, error: unknown) => void;
+  readonly events: Events;
+  readonly contributions: (point: string) => Contributions;
+  readonly isCommitted: (instance: Instance) => boolean;
 }
 
+// One execution of an Installation, from its setup until it has released everything.
 export class Instance {
-  readonly installation: InstallationRecord;
+  readonly id: string;
   readonly generation: number;
   readonly lifetime: Lifetime;
-  readonly publications = new Publications();
-  // The actual bindings of this generation decide what may stop. Every bound Service adds its
-  // provider here and one to that provider's count, so a provider retains none of its consumers.
-  readonly providers: Instance[] = [];
-  consumers = 0;
-  releasing = false;
+  readonly services = new Map<string, unknown>();
   readonly #environment: InstanceEnvironment;
-  #services: ReadonlyMap<string, unknown> | undefined;
-  #snapshot: InstanceSnapshot | undefined;
+  readonly #providers = new Set<Instance>();
+  readonly #consumers = new Set<Instance>();
+  #borrowed = 0;
+  #released: Promise<boolean> | undefined;
 
-  constructor(
-    installation: InstallationRecord,
-    environment: InstanceEnvironment,
-    generation: number,
-  ) {
-    this.installation = installation;
+  constructor(id: string, generation: number, environment: InstanceEnvironment) {
+    this.id = id;
     this.generation = generation;
+    this.lifetime = new Lifetime(`${id}@${generation}`, (error) => environment.report(id, error));
     this.#environment = environment;
-    this.lifetime = new Lifetime({
-      label: `${installation.id}@${generation}`,
-      report: environment.report,
-      releaseFailed: (reason) => environment.releaseFailed(this, reason),
-      changed: () => environment.changed(this),
-      shutdownDeadline: environment.shutdownDeadline,
-    });
   }
 
-  get snapshot(): InstanceSnapshot {
-    const lifetime = this.lifetime.snapshot();
-    if (this.#snapshot?.lifetime !== lifetime)
-      this.#snapshot = Object.freeze({
-        installation: this.installation.id,
-        generation: this.generation,
-        lifetime,
-      });
-    return this.#snapshot!;
+  // Someone is using what this Instance owns, so no command may stop it.
+  get busy() {
+    return this.#borrowed > 0;
   }
 
-  prepare(scope: PreparationScope): Promise<void> {
-    const declaration = scope.declarations.get(this.installation)!;
-    const { contracts, setup } = declaration.plugin;
-    const dependencies = this.#resolveDependencies(scope, contracts);
-    const environment = this.#environment;
-    const metadata = Object.freeze({
-      hostName: environment.hostName,
-      installationId: this.installation.id,
-      pluginName: contracts.name,
-      generation: this.generation,
-      groupId: this.installation.groupId,
-    });
-    const context: InstanceContext = Object.freeze({
-      dependencies,
-      lifetime: this.lifetime.createContext(),
-      events: environment.events.scope(this.lifetime, this.publications),
-      contributions: environment.contributions.scope(
-        this.lifetime,
-        this.publications,
-        this.installation.id,
-      ),
-      metadata,
-      logger: createScopedLogger(environment.log, metadata, this.lifetime),
-    });
-    return this.lifetime.track(async (signal) => {
-      const output = await setup(context, declaration.configuration);
-      signal.throwIfAborted();
-      this.#provide(output, signal, contracts.provides);
-    });
-  }
-
-  #resolveDependencies(
-    { graph, instances }: PreparationScope,
-    { requires }: PluginContractDescriptor,
-  ) {
-    const dependencies: Record<string, unknown> = Object.create(null);
-    for (const { alias, id: contract, kind } of requires) {
-      if (kind === 'extensionPoint') {
-        dependencies[alias] = this.#environment.contributions.view(contract, this.lifetime);
-      } else {
-        const provider = graph.providerOf(contract);
-        dependencies[alias] = provider
-          ? instances.get(provider)!.#bindService(contract, this)
-          : undefined;
+  setup(
+    { plugin, configuration }: Declaration,
+    providerOf: (contract: string) => Instance | undefined,
+  ): Promise<void> {
+    return this.lifetime.track(async () => {
+      const context = this.#context(plugin, providerOf);
+      // Its own copy, so nothing this execution changes reaches the next one.
+      const output = await plugin.setup(context as never, structuredClone(configuration) as never);
+      const services = (output ?? {}) as Readonly<Record<string, unknown>>;
+      for (const [alias, { id: contract }] of Object.entries(plugin.provides ?? {})) {
+        if (!(alias in services))
+          throw new DougongError(
+            'PROVIDES_INVALID',
+            `The setup of '${plugin.name}' did not return '${alias}'`,
+            { details: { contract, installations: [this.id] } },
+          );
+        this.services.set(contract, services[alias]);
       }
-    }
-    return Object.freeze(dependencies);
+    });
   }
 
-  // Setup output is plugin data: capture the declared aliases once, then publish them together.
-  #provide(
-    output: unknown,
-    signal: CancellationSignal,
-    provides: PluginContractDescriptor['provides'],
-  ) {
-    const invalidOutput = (message: string, options?: ErrorOptions) =>
-      new DougongError('PROVIDES_INVALID', message, {
-        ...options,
-        details: { installation: this.installation.id },
-      });
-    if (!provides.length) {
-      if (output !== undefined)
-        throw invalidOutput('Plugin without provisions must return undefined');
-      return;
-    }
-    let unclaimed: Map<string, unknown>;
+  // Lends out something this Instance owns. If the borrower returns a Promise, the loan lasts until
+  // it settles, and the Lifetime that owns the thing waits for it.
+  borrow<Result>(owner: LifetimeContext, use: () => Result): Result {
+    this.#borrowed++;
+    const end = () => {
+      this.#borrowed--;
+    };
+    let result: Result;
     try {
-      unclaimed = new Map(plainRecordEntries(output, 'Provided Services'));
-    } catch (cause) {
-      if (isCancellationReason(signal, cause)) throw signal.reason;
-      throw invalidOutput('Plugin returned invalid or unreadable provided Services', { cause });
+      result = use();
+    } catch (error) {
+      end();
+      throw error;
     }
-    let missing: string | undefined;
-    const services = new Map<string, unknown>();
-    for (const { alias, id } of provides) {
-      const value = unclaimed.get(alias);
-      if (unclaimed.delete(alias)) services.set(id, value);
-      else missing ??= alias;
+    if (!(result instanceof Promise)) {
+      end();
+      return result;
     }
-    if (unclaimed.size)
-      throw invalidOutput(`Plugin provided undeclared Service '${unclaimed.keys().next().value}'`);
-    if (missing !== undefined) throw invalidOutput('Plugin did not provide ' + missing);
-    // A getter may cancel the attempt. Finish validating its result before deciding to publish.
-    signal.throwIfAborted();
-    this.#services = services;
+    const joined = owner.signal.aborted ? result : owner.track(() => result);
+    return joined.finally(end) as Result;
   }
 
-  #bindService(serviceId: string, consumer: Instance) {
-    consumer.providers.push(this);
-    this.consumers++;
-    return this.#services!.get(serviceId);
+  // Stops the consumers first. Resolves to false if one of them still holds something, because it
+  // may still use this Instance. Rejects if this Instance could not release everything.
+  release(): Promise<boolean> {
+    return (this.#released ??= this.#release());
   }
 
-  use<T, Result>(serviceId: string, callback: (value: T) => Awaitable<Result>) {
-    return this.lifetime.borrow(() => callback(this.#services!.get(serviceId) as T));
+  snapshot(): InstanceSnapshot {
+    return {
+      installation: this.id,
+      generation: this.generation,
+      lifetime: this.lifetime.snapshot(),
+    };
   }
 
-  useSync<T, Result>(serviceId: string, callback: (value: T) => Result) {
-    return this.lifetime.borrowSync(() => callback(this.#services!.get(serviceId) as T));
+  async #release() {
+    const consumers = Array.from(this.#consumers, (consumer) =>
+      consumer.release().catch(() => false),
+    );
+    if ((await Promise.all(consumers)).includes(false)) return false;
+    await this.lifetime.dispose();
+    for (const provider of this.#providers) provider.#consumers.delete(this);
+    return true;
+  }
+
+  #context(
+    { name, requires = {} }: AnyPlugin,
+    providerOf: (contract: string) => Instance | undefined,
+  ): PluginContext {
+    const { hostName, events, contributions } = this.#environment;
+    const dependencies: Record<string, unknown> = {};
+    for (const [alias, { kind, id }] of Object.entries(requires))
+      dependencies[alias] =
+        kind === 'extensionPoint' ? this.#view(id) : this.#bind(id, providerOf(id));
+    const metadata: InstanceMetadata = Object.freeze({
+      hostName,
+      installationId: this.id,
+      pluginName: name,
+      generation: this.generation,
+    });
+    return {
+      dependencies: dependencies as PluginContext['dependencies'],
+      lifetime: this.lifetime,
+      events: {
+        on: ({ id }, receive, owner = this.lifetime) =>
+          register(owner, () => events.listen(id, { instance: this, owner, receive })),
+        emit: ({ id }, ...[payload]) => this.#emit(id, payload),
+      },
+      contributions: {
+        add: ({ id }, key, value, owner = this.lifetime) =>
+          contributions(id).add(this, key, value, owner),
+      },
+      logger: this.#logger(metadata),
+      metadata,
+    };
+  }
+
+  #bind(contract: string, provider: Instance | undefined) {
+    if (!provider) return undefined;
+    this.#providers.add(provider);
+    provider.#consumers.add(this);
+    return provider.services.get(contract);
+  }
+
+  // The view that everyone shares, except that these subscriptions belong to this Instance.
+  #view(point: string): ContributionView<unknown> {
+    const { view } = this.#environment.contributions(point);
+    return {
+      ...view,
+      subscribe: (listener) =>
+        register(this.lifetime, () =>
+          view.subscribe(() => {
+            try {
+              listener();
+            } catch (error) {
+              this.#environment.report(this.id, error);
+            }
+          }),
+        ),
+    };
+  }
+
+  async #emit(event: string, payload: unknown) {
+    if (!this.#environment.isCommitted(this))
+      throw new DougongError(
+        'INSTANCE_NOT_RUNNING',
+        `'${this.id}' can only emit '${event}' while it is running`,
+        { details: { contract: event, installations: [this.id] } },
+      );
+    await this.#environment.events.emit(event, payload);
+  }
+
+  #logger(instance: InstanceMetadata): Logger {
+    const write =
+      (level: HostLogRecord['level']) =>
+      (message: unknown, ...details: unknown[]) =>
+        this.#environment.log?.({ level, message, details, instance });
+    return {
+      debug: write('debug'),
+      info: write('info'),
+      warn: write('warn'),
+      error: write('error'),
+    };
   }
 }

@@ -1,12 +1,13 @@
-import { readdirSync } from 'node:fs';
+import { globSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress';
 
 const repository = 'https://github.com/Tangerg/dougong';
 const site = 'https://tangerg.github.io/dougong/';
 
 const summary = {
-  zh: '纯 JavaScript/TypeScript 的能力组合与结构化生命周期内核。',
-  en: 'A capability composition and structured lifetime kernel for JavaScript/TypeScript.',
+  zh: '把 TypeScript 应用拆成插件，管理它们的依赖、变更和资源。',
+  en: 'Divides a TypeScript application into plugins and manages their dependencies, changes and resources.',
 };
 
 function social(locale: string, description: string, url: string): HeadConfig[] {
@@ -27,77 +28,39 @@ type Locale = 'zh' | 'en';
 type Title = Readonly<Record<Locale, string>>;
 type Page = readonly [route: string, title: Title];
 
-function versions(directory: string, page: RegExp): string[] {
-  return readdirSync(new URL(`../${directory}/`, import.meta.url))
-    .flatMap((file) => page.exec(file)?.[1] ?? [])
-    .sort((left, right) => right.localeCompare(left, 'en', { numeric: true }));
-}
-
-const migrations = versions('guide', /^migrating-to-([\d.]+)\.md$/);
-const releases = versions('reference', /^release-([\d.]+)\.md$/);
-
-// Both locales share one route inventory and order; only their titles are translated.
+// Both languages have the same pages in the same order.
 const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyArray<Page> }> = [
   {
     title: { zh: '指南', en: 'Guide' },
     pages: [
       ['guide/getting-started', { zh: '快速开始', en: 'Getting started' }],
-      ['guide/upgrading', { zh: '升级指南', en: 'Upgrading' }],
-      ...migrations.map((version): Page => [
-        `guide/migrating-to-${version}`,
-        { zh: `迁移到 ${version}.0`, en: `Migrating to ${version}.0` },
-      ]),
       ['guide/concepts', { zh: '核心概念', en: 'Core concepts' }],
       ['guide/writing-plugins', { zh: '编写插件', en: 'Writing plugins' }],
-      ['guide/application-code', { zh: '应用代码消费', en: 'Application code' }],
+      ['guide/application-code', { zh: '在应用中使用', en: 'Using a Host' }],
       ['guide/lifetime', { zh: '生命周期与资源', en: 'Lifetime and resources' }],
-      ['guide/transactions', { zh: '事务与变更', en: 'Transactions and change' }],
+      ['guide/transactions', { zh: '变更与失败', en: 'Changes and failures' }],
       ['guide/reactive', { zh: '响应式状态', en: 'Reactive state' }],
-      ['guide/platform', { zh: '外部插件分发', en: 'External plugin delivery' }],
+      ['guide/platform', { zh: '加载外部插件', en: 'Loading external plugins' }],
+      ['guide/upgrading', { zh: '升级指南', en: 'Upgrading' }],
     ],
   },
   {
     title: { zh: '参考', en: 'Reference' },
     pages: [
-      ['reference/core-api', { zh: 'Core API 参考', en: 'Core API reference' }],
-      ['reference/architecture', { zh: '架构与设计理由', en: 'Architecture and rationale' }],
-      ['reference/platform', { zh: 'Platform 规范', en: 'Platform specification' }],
+      ['reference/core-api', { zh: 'Core API', en: 'Core API' }],
       ['reference/errors', { zh: '错误码', en: 'Error codes' }],
-      ['reference/guards', { zh: '仓库检查与发布', en: 'Repository checks and releases' }],
-      ...releases.map((version): Page => [
-        `reference/release-${version}`,
-        { zh: `${version} 发布说明`, en: `${version} release notes` },
-      ]),
-    ],
-  },
-  {
-    title: { zh: '示例', en: 'Examples' },
-    pages: [
-      ['examples', { zh: '可执行示例', en: 'Runnable examples' }],
-      ['examples#stage-1', { zh: '第一段 · 原子', en: 'Stage 1 · Atoms' }],
-      ['examples#stage-2', { zh: '第二段 · 组合', en: 'Stage 2 · Composition' }],
-      ['examples#stage-3', { zh: '第三段 · 完整应用', en: 'Stage 3 · Applications' }],
+      ['examples', { zh: '示例', en: 'Examples' }],
     ],
   },
 ];
 
-// The inventory above is the only navigation source, so every page must appear in it exactly once.
-const listed = sections.flatMap(({ pages }) =>
-  pages.flatMap(([route]) => (route.includes('#') ? [] : [route])),
-);
-for (const prefix of ['', 'en/']) {
-  const root = new URL(`../${prefix}`, import.meta.url);
-  const pages = ['', 'guide/', 'reference/'].flatMap((directory) =>
-    readdirSync(new URL(directory, root))
-      .filter((file) => file.endsWith('.md') && directory + file !== 'index.md')
-      .map((file) => directory + file.slice(0, -'.md'.length)),
-  );
-  const unlisted = pages.filter((page) => !listed.includes(page));
-  const missing = listed.filter((page) => !pages.includes(page));
-  if (unlisted.length || missing.length || new Set(listed).size !== listed.length)
-    throw new Error(
-      `docs/${prefix} navigation must list each page once; unlisted: ${unlisted.join(', ') || 'none'}; missing: ${missing.join(', ') || 'none'}`,
-    );
+// VitePress does not notice a page that is missing here or in one of the languages.
+const listed = sections.flatMap(({ pages }) => pages.map(([route]) => `${route}.md`));
+for (const directory of ['../', '../en/']) {
+  const cwd = new URL(directory, import.meta.url);
+  const written = globSync(['*.md', 'guide/*.md', 'reference/*.md'], { cwd });
+  if (!isDeepStrictEqual(written.toSorted(), [...listed, 'index.md'].toSorted()))
+    throw new Error(`The navigation and the pages in docs/${directory.slice(3)} differ`);
 }
 
 function sidebar(locale: Locale): DefaultTheme.SidebarItem[] {

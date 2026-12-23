@@ -1,21 +1,8 @@
 # Dougong
 
-Declare plugin dependencies in TypeScript. The Host starts plugins in dependency order and releases their resources when you stop or replace them.
+Dougong divides a TypeScript application into plugins. A plugin declares what it needs and what it provides. The Host starts plugins in dependency order, and closes what they opened when it stops or replaces them. A change either takes effect as a whole or leaves everything as it was.
 
-## Work with plugins
-
-- [Getting started](./guide/getting-started.md) · [Core concepts](./guide/concepts.md) · [Runnable examples](./examples.md)
-- [Writing plugins](./guide/writing-plugins.md) · [Borrowing capabilities in an application](./guide/application-code.md)
-- [Managing lifetimes and resources](./guide/lifetime.md) · [Planning and applying changes](./guide/transactions.md)
-- [Reactive state](./guide/reactive.md) · [Delivering external plugins](./guide/platform.md)
-
-## Reference
-
-- [Architecture and rationale](./reference/architecture.md) · [Core API](./reference/core-api.md) · [Platform API](./reference/platform.md)
-- [Error codes](./reference/errors.md) · [Repository checks and releases](./reference/guards.md)
-
-## Upgrading
-
-- [Upgrade guide](./guide/upgrading.md)
-- [0.24.1 release notes](./reference/release-0.24.1.md)
-- [0.24.0 release notes and migration](./reference/release-0.24.0.md)
+- [Getting started](./guide/getting-started.md) · [Core concepts](./guide/concepts.md) · [Examples](./examples.md)
+- [Writing plugins](./guide/writing-plugins.md) · [Using a Host](./guide/application-code.md) · [Lifetime and resources](./guide/lifetime.md) · [Changes and failures](./guide/transactions.md)
+- [Reactive state](./guide/reactive.md) · [Loading external plugins](./guide/platform.md)
+- [Core API](./reference/core-api.md) · [Error codes](./reference/errors.md) · [Upgrading](./guide/upgrading.md)

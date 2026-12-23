@@ -1,74 +1,102 @@
-# 外部插件交付
+# 加载外部插件
 
-Platform 组合 Dougong 的公开 API，负责发行物的发现、选择、加载、准入与激活。Catalog 拥有不可变的 Artifact，Registration 拥有选择，实际运行的来源直接读取 Core Installation 的 `origin`。
+`@dougongjs/platform` 安装不随应用打包的插件。应用选择每个插件的版本，Platform 在需要时授权、加载并安装到 Host。
+
+```sh
+npm install @dougongjs/platform @dougongjs/reactive
+```
 
 ```ts
-import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
+import { allowPermissions, createPlatform, importPlugin } from "@dougongjs/platform";
 
 const platform = createPlatform({
-  id: "editor-plugins",
+  id: "extensions",
   host,
-  apiVersion: "1.0.0",
-  load: memoryLoader([["formatter-module", formatter]]),
-  authorize: allowPermissions(["workspace:read"]),
-});
-const artifact = platform.catalog.add({
-  revision: "formatter-content-1",
-  manifest: {
-    name: formatter.name,
-    version: "1.0.0",
-    permissions: ["workspace:read"],
-    activation: ["command:format"],
-  },
-  reference: "formatter-module",
-});
-const [registration] = await platform.select([artifact]);
-const preview = platform.preview([registration]);
-await platform.activate("command:format");
-await platform[Symbol.asyncDispose]();
-```
-
-Manifest 的 `dependencies` 以 Registration 名称为键、semver 范围为值，例如 `{ formatter: "^1.0.0" }`。
-
-## 预览与激活
-
-查看 Catalog、选择和预览都不执行插件代码。`preview` 只检查声明数据中的发行依赖；准入、模块验证、配置验证与 Core 绑定都在激活时执行。懒激活之前没有可执行的占位，应用根据 Manifest 展示可发现的信息。
-
-授权发生在两个边界：模块求值之前的 `load`，以及 Core 规划完成、提交之前的 `activate`。一次激活并发加载全部 Artifact，再并发授权，第一个失败结束其余等待。需要逐个询问用户的 Authorizer 应自行串行化。取消激活会结束对加载器、验证器和授权器的等待；进入 `host.apply` 后，调用方收到的是 Core 的实际结果。
-
-## 更新与移除
-
-更新时添加新的 Artifact 修订再选择它。选择可以领先于执行：`registration.selectedArtifact` 是选择，`registration.snapshot?.activeOrigin` 是 Core 实际提交的来源，替换失败时两者可能不同。
-
-```ts
-const [selected] = await platform.select([nextArtifact]);
-await platform.activate([selected, another], { remove: [obsolete] });
-```
-
-关联的目标放在一次 `select([first, second])` 中提交，Platform 先验证整组再改变选择。同一次的增、改、删编译成一笔 Core Plan；只移除时写 `platform.activate([], { remove: [obsolete] })`。从 Catalog 撤回 Artifact 只影响发现，不会移除已选择或运行的能力。`platform.registrations()` 列出当前句柄，应用无需另建名称到句柄的映射。
-
-## 加载 ES 模块
-
-内置 `importPlugin` 只接受字符串模块定位值。创建 Artifact 时读取 `url.href`，要改变加载目标就添加新的修订：
-
-```ts
-import { createPlatform, importPlugin } from "@dougongjs/platform";
-
-const importedPlugins = createPlatform({
-  id: "imported-plugins",
-  host,
-  apiVersion: "1.0.0",
+  apiVersion: "1.2.0",
   load: importPlugin,
+  authorize: allowPermissions("files:write"),
 });
-const artifact = importedPlugins.catalog.add({
-  revision: "formatter-content-1",
-  manifest: { name: "formatter", version: "1.0.0" },
-  reference: new URL("./formatter.js", import.meta.url).href,
+
+platform.select({
+  revision: "sha256-4f1c9a",
+  manifest: {
+    name: "exporter",
+    version: "1.0.0",
+    activation: ["command:export"],
+    permissions: ["files:write"],
+  },
+  reference: "https://plugins.example/exporter-1.0.0.js",
 });
+await platform.deliver({ event: "command:export" });
 ```
 
-模块缓存仍遵循原生 import。同一 realm 中的 `importPlugin` 不是权限沙箱；运行不可信代码需要进程、Worker 或 Wasm 执行器及其通信与终止协议。
+`createPlatform(options)` 的 `PlatformOptions`：
 
-## 从动作声明派生激活
+| 选项 | 含义 |
+| --- | --- |
+| `id` | Platform 的名称。它安装的 Installation id 是 `id/插件名` |
+| `host` | 安装到哪个 Host |
+| `apiVersion` | 应用提供给插件的 API 版本 |
+| `load(reference)` | `Loader`，返回插件声明。`importPlugin` 导入 ES 模块的默认导出 |
+| `authorize(artifact)` | `Authorizer`，拒绝时抛出错误。省略时，需要任何权限的插件都被拒绝 |
+| `configure(artifact)` | 安装或更新时给插件的配置 |
 
-示例 08 和 10 由应用的 `ActionDeclaration` 数据同时生成可发现元数据、贡献身份和 `actions.map(actionActivation)` 激活列表，触发器也调用 `actionActivation(action)`，不再手写重复的事件字符串。startup 策略、权限和版本范围是独立的交付事实，仍需显式声明。
+## Artifact
+
+一个 `Artifact` 是插件的一次构建，包含三部分：
+
+- `revision` 区分同名的构建。内容变了就要换，通常使用内容的哈希。
+- `manifest` 是加载前就能读取的说明，通常是模块旁的 JSON 文件。
+- `reference` 是 `load` 找到模块所需的内容，例如 URL。
+
+| `Manifest` 字段 | 省略时 | 含义 |
+| --- | --- | --- |
+| `name`、`version` | 必填 | 插件名和语义化版本 |
+| `apiVersion` | `"*"` | 适用的应用 API 版本范围 |
+| `activation` | `["startup"]` | 哪些事件需要它 |
+| `permissions` | `[]` | 需要的权限 |
+| `dependencies` | `{}` | 需要一起安装的插件及其版本范围 |
+
+`select` 接受 `ArtifactInput`，用 `defineManifest` 检查 `ManifestInput` 并补全省略的字段。构建工具可以提前调用 `defineManifest`。
+
+## 选择与交付
+
+`platform.select(...artifacts)` 决定以后安装哪个构建，每个名称一个。它只检查 Manifest 和 API 版本，不执行插件代码，也不改变 Host。`platform.deselect(...names)` 取消选择。
+
+`platform.deliver(delivery, signal?)` 让 Host 符合 `Delivery` 的描述：
+
+| 字段 | 交付之后 |
+| --- | --- |
+| `event` | 激活列表中有这个事件的插件都已安装 |
+| `install` | 这些插件都已安装 |
+| `remove` | 这些插件都没有安装，优先于前两项 |
+
+需要安装的插件连同依赖，都更新到选择的构建。已经符合时什么都不做，所以每次触发事件时直接调用即可。
+
+- **更新**：`select` 新的构建，在合适的时候 `deliver({ install: [name] })`。
+- **卸载**：`deselect(name)`，再 `deliver({ remove: [name] })`。
+- **预览**：`platform.preview(delivery)` 返回 `DeliveryPreview`，其中 `changes` 是将要发生的 `DeliveryChange`，`problems` 是无法满足的依赖 `DependencyProblem`。
+
+## 失败
+
+一次交付只有一次提交，要么全部生效，要么不变。授权或加载失败时以 `ARTIFACT_UNAVAILABLE` 拒绝，`details.failures` 列出每个失败的插件。如果一个插件失败不应该影响其他插件，就逐个交付：
+
+```ts
+const { changes } = platform.preview({ event: "startup" });
+await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [name] })));
+```
+
+- 一个 Artifact 只授权和加载一次。失败的在下次交付时重试。
+- 几次交付同时加载、依次提交。应用自己的命令恰好在提交时执行，后来的一方得到 `HOST_BUSY`。
+- `signal` 可以结束加载和等待。提交开始后，Host [恢复原状](./transactions.md#execution)。
+- 插件的 `setup` 不能等待交付，因为提交正在等待这个 `setup`。
+
+## 状态与配置
+
+`platform.diagnostics` 是一个 [`Readable`](./reactive.md#readable)，每个已选择或已安装的插件对应一个 `PluginSnapshot`：`name`、`installation`、`selected` 和 `installed`。`installed` 是 Host 中的 `ArtifactOrigin`，包含实际安装的 `revision` 和 `manifest`。运行状态和失败用 `installation` 在 `host.diagnostics` 中查找。
+
+`configure` 选项只在安装和更新时调用。之后修改设置使用 Core 的编辑：`host.plan([configure("extensions/exporter", settings)])`。
+
+## 权限不是沙箱
+
+授权发生在加载之前，`allowPermissions` 拒绝没有列出的权限。模块一旦加载，就拥有与应用相同的能力。不受信任的代码要放进[真正的隔离边界](./concepts.md#边界)。

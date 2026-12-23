@@ -1,78 +1,55 @@
-import { assertSynchronous, type SynchronousResult } from '../primitives/async-result.js';
-import { captureReadable, type Readable } from '../primitives/readable.js';
-import { SourceReader } from '../primitives/source-reader.js';
-import { Lifetime, type ChildLifetime, type LifetimeContext } from './lifetime.js';
-import { markControlHandle } from './obligations.js';
+import type { Readable } from '@dougongjs/reactive';
+import type { ChildLifetime, LifetimeContext } from './lifetime.js';
 
-export type Observer<T, Result = void> = (
-  value: T,
-  lifetime: ChildLifetime,
-) => SynchronousResult<Result>;
-
-// Each value of the source owns one child Lifetime, which ends before the next one begins.
-export function observe<T, Result = void>(
+// Gives each value of the source its own Lifetime. The previous one has ended before the next one
+// begins, so two values never hold the same resource. Values that arrive meanwhile are skipped. A
+// source or observer that fails ends the observation.
+export function observe<T>(
   lifetime: LifetimeContext,
   source: Readable<T>,
-  observer: Observer<T, Result>,
-): AsyncDisposable {
-  const owner = Lifetime.of(lifetime);
-  const { get, subscribe } = captureReadable(source, 'observe()');
-  if (typeof observer !== 'function') throw new TypeError('Observer must be a function');
-  const handle = owner.child('observation');
-  const scope = Lifetime.of(handle);
-  const reader = new SourceReader();
-  let current!: { readonly value: T; readonly lifetime: Lifetime };
+  observer: (value: T, lifetime: ChildLifetime) => void,
+): () => Promise<void> {
+  const scope = lifetime.child('observation');
+  let current: { readonly value: T; readonly lifetime: ChildLifetime };
   let replacing = false;
 
-  function read() {
-    const latest = reader.read(get, () => scope.acceptsWork);
-    if (latest?.outcome === 'error') throw latest.error;
-    return latest;
-  }
-
   function open() {
-    const child = scope.child('observed value');
-    // Creating the child can synchronously change the source.
-    const latest = read();
-    if (!latest) return;
-    current = { value: latest.value, lifetime: Lifetime.of(child) };
-    assertSynchronous(
-      observer(latest.value, child),
-      'Observers must be synchronous; use lifetime.spawn() for async work',
-    );
+    current = { value: source.get(), lifetime: scope.child('observed value') };
+    observer(current.value, current.lifetime);
   }
 
   async function replace() {
     try {
-      while (reader.dirty && scope.acceptsWork) {
-        const latest = read();
-        if (!latest || Object.is(latest.value, current.value)) continue;
-        // A failed release quarantines the Host, which closes this scope as well.
-        await current.lifetime.retire();
-        if (scope.acceptsWork) open();
+      while (!Object.is(source.get(), current.value)) {
+        await current.lifetime.dispose();
+        if (scope.signal.aborted) return;
+        open();
       }
+      replacing = false;
     } catch (error) {
-      void scope.retire();
+      end();
       throw error;
     }
-    replacing = false;
   }
 
-  function follow() {
-    reader.dirty = true;
-    // A sealed owner keeps its current value, because consumers can still need the resources.
-    if (replacing || !scope.acceptsWork) return;
-    replacing = true;
-    scope.spawn(replace);
+  // What cannot be released stays with the owner, which fails with the same error when it is disposed.
+  function end() {
+    scope.dispose().catch(() => {});
   }
 
   try {
-    scope.registerSynchronousCleanup(() => subscribe(follow));
+    // Subscribing before the first read leaves no gap in which a change could be missed.
+    scope.defer(
+      source.subscribe(() => {
+        if (replacing || scope.signal.aborted) return;
+        replacing = true;
+        scope.spawn(replace);
+      }),
+    );
     open();
   } catch (error) {
-    void scope.retire();
+    end();
     throw error;
   }
-  // A retained handle must not reach the source or the observer.
-  return markControlHandle(Object.freeze({ [Symbol.asyncDispose]: handle[Symbol.asyncDispose] }));
+  return scope.dispose;
 }

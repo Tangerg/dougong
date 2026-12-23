@@ -1,25 +1,35 @@
 import { expect, it } from 'vitest';
+import {
+  configure,
+  createHost,
+  install,
+  remove,
+  replace,
+  type AnyPlugin,
+  type DougongError,
+  type Edit,
+  type Plan,
+  type PluginContext,
+} from 'dougong';
 import { extensionPoint, optional, service } from 'dougong/contracts';
-import { capturePluginDeclaration } from '../src/advanced';
-import { createCancellation, createHost, type Plan, type PluginContext } from '../src/index';
 
-// Random changes drive a real Host. An independent model knows only what is declared and derives
-// who provides what, which generations restart and who must outlive whom. Every step compares both.
+// Random changes drive a real Host. An independent model knows only what is declared and derives who
+// provides what, who restarts and who must outlive whom. Every step compares both.
 const runs = 24;
 const stepsPerRun = 60;
 const ids = Array.from({ length: 10 }, (_, index) => `installation-${index}`);
 const contracts = Array.from({ length: 6 }, (_, index) => `random/service-${index}`);
-const generationsPoint = extensionPoint<Generation>('random/generations');
+const Generations = extensionPoint<Generation>('random/generations');
 
-interface Declaration {
+interface Declared {
   readonly id: string;
-  readonly origin: { readonly step: number };
+  readonly origin: number;
   readonly configuration: number;
   readonly provides: readonly string[];
   readonly requires: ReadonlyArray<{ readonly contract: string; readonly optional: boolean }>;
   readonly fails: 'setup' | 'cleanup' | undefined;
 }
-type Declarations = ReadonlyMap<string, Declaration>;
+type Declarations = ReadonlyMap<string, Declared>;
 
 // One execution of an Installation. Its consumers receive this object as every Service it provides.
 interface Generation {
@@ -88,22 +98,24 @@ function randomDeclaration(id: string, step: number, declared: Declarations, ran
     }));
   const fault = random(60);
   const fails = fault < 5 ? 'setup' : fault < 7 ? 'cleanup' : undefined;
-  return { id, origin: { step }, configuration: step, provides, requires, fails } as const;
+  return { id, origin: step, configuration: step, provides, requires, fails } as const;
 }
 
 async function compareRandomChanges(seed: number, count: (outcome: string) => void) {
   const random = randomSource(seed);
-  const host = createHost();
+  const reported: unknown[] = [];
+  const host = createHost({ onError: ({ error }) => void reported.push(error) });
+  const published = host.contributions(Generations);
   const generations: Generation[] = [];
   const violations: string[] = [];
   let thrown: Error[] = [];
   let declared: Declarations = new Map();
   let running = false;
-  let observer: Disposable | undefined;
+  let stopObserving: (() => void) | undefined;
   let step = 0;
 
   const pause = async () => {
-    for (let turns = random(6); turns; turns--) await Promise.resolve();
+    for (let turns = random(6); turns; turns--) await undefined;
   };
   const inPhase = (phase: Generation['phase']) =>
     generations.filter((item) => item.phase === phase);
@@ -113,62 +125,52 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     thrown.push(failure);
     throw failure;
   };
-  const instanceRow = ({ id, number }: Generation) =>
-    expect.objectContaining({ installation: id, generation: number });
   const requireProviders = ({ id, providers }: Generation, moment: string) => {
     for (const provider of Object.values(providers))
       if (provider && provider.phase !== 'ready')
         violations.push(`${id} found ${provider.id} ${provider.phase} ${moment}`);
   };
 
-  const pluginOf = ({ id, provides, requires, fails }: Declaration) =>
-    capturePluginDeclaration({
-      name: id,
-      requires: Object.fromEntries(
-        requires.map((item) => {
-          const token = service<Generation>(item.contract);
-          return [item.contract, item.optional ? optional(token) : token];
-        }),
-      ),
-      provides: Object.fromEntries(provides.map((contract) => [contract, service(contract)])),
-      async setup(context: PluginContext, configuration: number) {
-        const { lifetime, contributions, metadata } = context;
-        const providers = context.dependencies as Generation['providers'];
-        const generation: Generation = {
-          ...{ id, configuration, providers },
-          number: metadata.generation,
-          phase: 'preparing',
-        };
-        generations.push(generation);
-        requireProviders(generation, 'when its setup began');
-        lifetime.defer(async () => {
-          requireProviders(generation, 'when its cleanup began');
-          await pause();
-          requireProviders(generation, 'before its cleanup finished');
-          generation.phase = fails === 'cleanup' ? 'failed' : 'released';
-          if (fails === 'cleanup') fail(`${id} cannot release its resource`);
-        });
-        contributions.add(generationsPoint, 'generation', generation);
+  const pluginOf = ({ id, provides, requires, fails }: Declared): AnyPlugin => ({
+    name: id,
+    requires: Object.fromEntries(
+      requires.map((item) => {
+        const token = service<Generation>(item.contract);
+        return [item.contract, item.optional ? optional(token) : token];
+      }),
+    ),
+    provides: Object.fromEntries(provides.map((contract) => [contract, service(contract)])),
+    async setup(context: PluginContext, configuration: number) {
+      const { lifetime, contributions, metadata } = context;
+      const providers = context.dependencies as Generation['providers'];
+      const number = metadata.generation;
+      const generation: Generation = { id, number, configuration, providers, phase: 'preparing' };
+      generations.push(generation);
+      requireProviders(generation, 'when its setup began');
+      lifetime.defer(async () => {
+        requireProviders(generation, 'when its cleanup began');
         await pause();
-        if (fails === 'setup') fail(`${id} cannot start`);
-        generation.phase = 'ready';
-        return provides.length
-          ? Object.fromEntries(provides.map((contract) => [contract, generation]))
-          : undefined;
-      },
-    });
+        requireProviders(generation, 'before its cleanup finished');
+        generation.phase = fails === 'cleanup' ? 'failed' : 'released';
+        if (fails === 'cleanup') fail(`${id} cannot release its resource`);
+      });
+      contributions.add(Generations, 'generation', generation);
+      await pause();
+      if (fails === 'setup') fail(`${id} cannot start`);
+      generation.phase = 'ready';
+      return Object.fromEntries(provides.map((contract) => [contract, generation]));
+    },
+  });
 
-  // Skipped reads let several changes accumulate behind one snapshot.
+  // A view can be observed or not, and only ever shows Instances that are ready.
   function toggleObserver() {
     if (random(4)) return;
-    observer?.[Symbol.dispose]();
-    observer = observer
+    stopObserving?.();
+    stopObserving = stopObserving
       ? undefined
-      : host.diagnostics.subscribe(() => {
-          if (random(2)) return;
-          const { status, stateRevision } = host.diagnostics.get();
-          if (status !== host.status || stateRevision !== host.stateRevision)
-            violations.push(`${status} at ${stateRevision} was read while ${host.status}`);
+      : published.subscribe(() => {
+          for (const { value } of published.get())
+            if (value.phase !== 'ready') violations.push(`${value.id} was shown ${value.phase}`);
         });
   }
 
@@ -176,44 +178,44 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     const error = await (running ? host.stop() : host.start()).catch((reason: unknown) => reason);
     if (inPhase('failed').length) return error;
     const broken = [...declared.values()].some(({ fails }) => fails === 'setup');
-    if (!running && broken) expect(error).toMatchObject({ details: { outcome: 'restored' } });
+    if (!running && broken) expect(error).toMatchObject({ code: 'TRANSITION_FAILED' });
     else running = !running;
     return error;
   }
 
   async function change() {
-    const draft = host.change();
+    const edits: Edit[] = [];
     const next = new Map(declared);
     const targets = new Set(Array.from({ length: 1 + random(3) }, () => ids[random(ids.length)]!));
     for (const id of targets) {
       const current = next.get(id);
-      const installation = current && host.installation(id)!;
       const intent = random(6);
-      if (installation && intent === 0) {
-        draft.configure(installation, step);
+      if (current && intent === 0) {
+        edits.push(configure(id, step));
         next.set(id, { ...current, configuration: step });
-      } else if (installation && intent === 1) {
-        draft.remove(installation);
+      } else if (current && intent === 1) {
+        edits.push(remove(id));
         next.delete(id);
       } else {
         const declaration = randomDeclaration(id, step, next, random);
         const { configuration, origin } = declaration;
-        const source = { plugin: pluginOf(declaration), configuration, origin };
-        if (installation) draft.replace(installation, source);
-        else draft.install(id, source);
+        const edit = current ? replace : install;
+        edits.push(edit(id, { plugin: pluginOf(declaration), configuration, origin }));
         next.set(id, declaration);
       }
     }
     const rejection = rejectionOf(next);
-    const plan = await host.plan(draft).catch((reason: unknown) => reason);
+    const plan = await host.plan(edits).catch((reason: unknown) => reason);
     if (rejection) {
       count(rejection);
       expect(plan).toMatchObject({ code: rejection });
       return undefined;
     }
+    const affected = running ? affectedBy(targets, [declared, next]) : targets;
+    expect(new Set((plan as Plan).changes.map((item) => item.installation))).toEqual(affected);
 
     const before = ready();
-    const cancellation = random(8) ? undefined : createCancellation();
+    const cancellation = random(8) ? undefined : new AbortController();
     const applying = host
       .apply(plan as Plan, cancellation?.signal)
       .catch((reason: unknown) => reason);
@@ -224,8 +226,7 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     }
     const result = await applying;
     if (inPhase('failed').length) return result;
-    const committed = !Error.isError(result);
-    const affected = affectedBy(targets, [declared, next]);
+    const committed = result === undefined;
     const broken = [...affected].some((id) => next.get(id)?.fails === 'setup');
     count(committed ? 'committed' : cancellation ? 'cancelled' : 'restored');
     if (!cancellation) expect(committed).toBe(!running || !broken);
@@ -233,15 +234,9 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     const after = ready();
     for (const [id, generation] of before) {
       if (!affected.has(id)) expect(after.get(id)).toBe(generation);
-      else if (committed) expect(after.get(id)).not.toBe(generation);
+      else expect(after.get(id)).not.toBe(generation);
     }
     return result;
-  }
-
-  function requireProvidersFirst(ordered: readonly string[]) {
-    for (const [index, id] of ordered.entries())
-      for (const { contract } of declared.get(id)!.requires)
-        expect(ordered.slice(index)).not.toContain(providerOf(declared, contract));
   }
 
   function verify() {
@@ -253,63 +248,50 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
       for (const { contract } of declaration.requires)
         expect(providers[contract]).toBe(live.get(providerOf(declared, contract)!));
     }
-    const published = host.contributions(generationsPoint).get();
-    const publishers = published.map(({ installation }) => installation);
-    expect(publishers.toSorted()).toEqual([...live.keys()].toSorted());
-    requireProvidersFirst(publishers);
-
-    if (!random(3)) return;
     const status = running ? 'running' : 'stopped';
-    const snapshot = host.diagnostics.get();
-    expect(snapshot.status).toBe(status);
-    expect(snapshot.installations).toEqual(
-      Array.from(declared.values(), ({ id, origin, provides }) =>
-        expect.objectContaining({
-          ...{ id, status, origin, generation: live.get(id)?.number },
-          plugin: expect.objectContaining({
-            provides: provides.map((contract) => ({ alias: contract, id: contract })),
-          }),
-        }),
-      ),
+    const expected = [...declared.values()];
+    expect(published.get().map(({ value }) => value)).toEqual(
+      running ? expected.map(({ id }) => live.get(id)) : [],
     );
-    expect(host.instances.get()).toEqual(inPhase('ready').map(instanceRow));
-    const bindings = Map.groupBy(snapshot.bindings, ({ installation }) => installation);
-    requireProvidersFirst([...bindings.keys()]);
-    for (const { id, requires } of declared.values())
-      expect(bindings.get(id) ?? []).toEqual(
-        requires.map((item) => ({
-          installation: id,
-          ...item,
-          provider: providerOf(declared, item.contract),
+    expect(host.diagnostics.get()).toMatchObject({
+      status,
+      installations: expected.map(({ id, origin }) => ({
+        ...{ id, status, origin, pluginName: id },
+        generation: live.get(id)?.number,
+      })),
+      bindings: expected.flatMap(({ id, requires }) =>
+        requires.map(({ contract }) => ({
+          ...{ installation: id, contract },
+          provider: providerOf(declared, contract),
         })),
-      );
+      ),
+    });
+    expect(new Set(host.inspect().map((item) => item.installation))).toEqual(new Set(live.keys()));
   }
 
-  // Whatever a plugin threw during a command reaches the caller of that command, once.
+  // Whatever a Plugin throws has one receiver: the caller of the command, or onError once it is over.
   function verifyFailures(outcome: unknown) {
-    if (!thrown.length) return;
-    const cause = Error.isError(outcome) && outcome.cause;
-    const received = cause instanceof AggregateError ? cause.errors : [cause];
+    const failures = (outcome as DougongError | undefined)?.details?.failures ?? [];
+    const received = [...failures.map(({ error }) => error), ...reported];
     expect(received).toHaveLength(thrown.length);
     expect(new Set(received)).toEqual(new Set(thrown));
   }
 
-  // A failed consumer keeps its providers. Every other generation has been released.
-  function verifyQuarantine(error: unknown) {
+  // A failed consumer keeps its providers. Every other generation is released.
+  async function verifyQuarantine(error: unknown) {
     count('quarantined');
     expect(error).toMatchObject({ code: 'HOST_QUARANTINED' });
-    const recorded = host.diagnostics.get().error?.errors?.map(({ message }) => message);
-    expect(recorded?.toSorted()).toEqual(thrown.map(({ message }) => message).toSorted());
+    await host.stop();
+    verifyFailures(error);
     const retained = new Set(inPhase('failed'));
     for (const { providers } of retained)
       for (const provider of Object.values(providers)) if (provider) retained.add(provider);
-    expect(generations.filter((item) => item.phase !== 'released')).toEqual(
-      expect.arrayContaining([...retained]),
+    const held = host.inspect().map((item) => `${item.installation}@${item.generation}`);
+    expect(held.toSorted()).toEqual(
+      Array.from(retained, ({ id, number }) => `${id}@${number}`).toSorted(),
     );
     expect(inPhase('released')).toHaveLength(generations.length - retained.size);
-    expect(host.instances.get()).toEqual(
-      generations.filter((item) => retained.has(item)).map(instanceRow),
-    );
+    expect(violations).toEqual([]);
   }
 
   try {
@@ -320,8 +302,9 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
       thrown = [];
       const outcome = await (changes ? change() : toggleExecution());
       expect(violations).toEqual([]);
+      if (inPhase('failed').length) return await verifyQuarantine(outcome);
+      expect(reported).toEqual([]);
       verifyFailures(outcome);
-      if (inPhase('failed').length) return verifyQuarantine(outcome);
       verify();
     }
     expect(inPhase('released')).toHaveLength(generations.length);
@@ -330,23 +313,13 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   }
 }
 
-// The default time limit suits a single scenario, not over a thousand changes on a busy machine.
-it(
-  'keeps the Host equal to an independent model across random changes',
-  { timeout: 30_000 },
-  async () => {
-    const outcomes = new Set<string>();
-    for (let seed = 1; seed <= runs; seed++)
-      await compareRandomChanges(seed, (outcome) => outcomes.add(outcome));
-    // The generator must keep reaching every way a change can end.
-    expect([...outcomes].toSorted()).toEqual([
-      'SERVICE_CONFLICT',
-      'SERVICE_CYCLE',
-      'SERVICE_MISSING',
-      'cancelled',
-      'committed',
-      'quarantined',
-      'restored',
-    ]);
-  },
-);
+it('agrees with an independent model through random changes', async () => {
+  const outcomes = new Map<string, number>();
+  const count = (outcome: string) => outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+  for (let seed = 1; seed <= runs; seed++) await compareRandomChanges(seed, count);
+  // Every kind of outcome has to occur, otherwise the comparison proves little.
+  expect([...outcomes.keys()].toSorted()).toEqual([
+    ...['SERVICE_CONFLICT', 'SERVICE_CYCLE', 'SERVICE_MISSING'],
+    ...['cancelled', 'committed', 'quarantined', 'restored'],
+  ]);
+});

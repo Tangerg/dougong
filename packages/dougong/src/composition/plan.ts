@@ -1,204 +1,103 @@
-import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
-import { DougongError } from '../errors/dougong-error.js';
-import { freezeAbortReason } from '../primitives/abort-reason.js';
-import type { BindingReport, InstallationSet } from './installation-graph.js';
-import { PendingInstallations, type InstallationRecord } from './installation.js';
-import type { Group, InstallationOrigin } from './declarations.js';
-import type { PluginContractDescriptor } from './plugin.js';
+import { DougongError } from '../errors.js';
+import type { Declaration, Declarations, Edit } from './edits.js';
+import { Graph, type Binding } from './graph.js';
 
-type ServiceProviderChange = { readonly contract: string } & (
-  | { readonly provider: string; readonly previousProvider?: string }
-  | { readonly provider?: never; readonly previousProvider: string }
-);
-
-export type InstallationImpact = { readonly installation: string } & (
-  | { readonly kind: 'installed' | 'updated' | 'removed' }
-  | { readonly kind: 'providerChanged'; readonly services: ReadonlyArray<ServiceProviderChange> }
-);
-export interface DeclarationSnapshot {
-  readonly plugin: PluginContractDescriptor;
-  readonly origin: InstallationOrigin | undefined;
-}
-export type PlanOperation =
-  | {
-      readonly kind: 'install';
-      readonly id: string;
-      readonly before: undefined;
-      readonly after: DeclarationSnapshot;
-    }
-  | {
-      readonly kind: 'replace' | 'configure';
-      readonly id: string;
-      readonly before: DeclarationSnapshot;
-      readonly after: DeclarationSnapshot;
-    }
-  | {
-      readonly kind: 'remove';
-      readonly id: string;
-      readonly before: DeclarationSnapshot;
-      readonly after: undefined;
-    }
-  | {
-      readonly kind: 'group' | 'removeGroup';
-      readonly id: string;
-      readonly parentId: string | undefined;
-    };
-export interface PlanReport {
-  readonly baseStateRevision: number;
-  readonly operations: ReadonlyArray<PlanOperation>;
-  readonly bindings: {
-    readonly before: ReadonlyArray<BindingReport>;
-    readonly after: ReadonlyArray<BindingReport>;
-  };
-  readonly impact: ReadonlyArray<InstallationImpact>;
-  readonly stopOrder: ReadonlyArray<string>;
-  readonly candidates: {
-    readonly action: 'declare' | 'prepare';
-    readonly installations: ReadonlyArray<{
-      readonly id: string;
-      readonly origin: InstallationOrigin | undefined;
-    }>;
-  };
-}
-export declare abstract class Plan {
-  protected readonly planIdentity: void;
-  readonly report: PlanReport;
-  readonly revisionSignal: CancellationSignal;
-}
-export interface PreparedTransition extends InstallationSet {
-  readonly intent: 'change' | 'start' | 'stop';
-  readonly groups: ReadonlyMap<string, Group>;
-  readonly affected: ReadonlySet<InstallationRecord>;
-  // Affected Installations with an Instance to stop and to prepare, each in its graph's order.
-  readonly predecessors: ReadonlyArray<InstallationRecord>;
-  readonly candidates: ReadonlyArray<InstallationRecord>;
+export interface PlannedChange {
+  readonly installation: string;
+  // A restarted Installation keeps its declaration while a provider of its Services changes.
+  readonly kind: 'installed' | 'updated' | 'removed' | 'restarted';
 }
 
-export interface CompiledChange {
-  readonly report: PlanReport;
-  readonly transition: PreparedTransition | null;
+// What applying the edits would do. Only the Host that made it can apply it.
+export interface Plan {
+  // The commit this plan was made for. Another commit makes it stale.
+  readonly revision: number;
+  readonly changes: readonly PlannedChange[];
+  readonly bindings: readonly Binding[];
 }
 
-export function stalePlan(expectedRevision: number, stateRevision: number) {
-  return new DougongError('PLAN_STALE', 'Host state changed during or after planning', {
-    details: { outcome: 'rejected', expectedRevision, stateRevision },
+export interface Composition {
+  readonly declarations: Declarations;
+  readonly graph: Graph;
+}
+
+// Where a command leads, and the Installations it stops and starts on the way.
+export interface Target extends Composition {
+  readonly running: boolean;
+  readonly affected: ReadonlySet<string>;
+}
+
+export async function compileTarget(
+  { declarations: current, graph: previous }: Composition,
+  edits: readonly Edit[],
+  running: boolean,
+): Promise<Target> {
+  const declarations = applyEdits(current, edits);
+  const affected = new Set(
+    edits.map(({ id }) => id).filter((id) => declarations.get(id) !== current.get(id)),
+  );
+  // Reports a missing Service or a cycle before it calls the validators of the application.
+  const graph = new Graph(declarations);
+  for (const id of affected) {
+    const declaration = declarations.get(id);
+    if (declaration) declarations.set(id, await validate(id, declaration));
+  }
+  // A consumer binds its Services once, so it restarts with every provider it had or gets.
+  if (running)
+    for (const id of affected)
+      for (const consumers of [previous.consumersOf(id), graph.consumersOf(id)])
+        for (const consumer of consumers) affected.add(consumer);
+  return { declarations, graph, running, affected };
+}
+
+export function describeTarget(
+  revision: number,
+  current: Declarations,
+  { declarations, graph, affected }: Target,
+): Plan {
+  const changes = Array.from(affected, (installation): PlannedChange => {
+    const before = current.get(installation);
+    const after = declarations.get(installation);
+    if (!before) return { installation, kind: 'installed' };
+    if (!after) return { installation, kind: 'removed' };
+    return { installation, kind: before === after ? 'restarted' : 'updated' };
   });
+  return { revision, changes, bindings: graph.bindings };
 }
 
-class PlanRevision {
-  readonly pending = new PendingInstallations();
-  readonly #controller = new Cancellation();
-  #entries: WeakMap<Plan, PreparedTransition | null> | DougongError = new WeakMap();
-
-  get signal() {
-    return this.#controller.signal;
-  }
-
-  get prepared() {
-    if (this.#entries instanceof DougongError) throw this.#entries;
-    return this.#entries;
-  }
-
-  retire(reason: DougongError) {
-    this.#entries = freezeAbortReason(reason);
-    this.pending.retire();
-    return () => this.#controller.abort(reason);
-  }
-}
-
-// Issuance survives revision retirement so stale and foreign Plans remain distinguishable.
-export class PlanAuthority {
-  readonly #issued = new WeakMap<Plan, 'issued' | 'consumed'>();
-  #current: PlanRevision | undefined;
-  readonly #unpublished = new Set<() => void>();
-
-  begin() {
-    return (this.#current ??= new PlanRevision());
-  }
-
-  issue({ report, transition }: CompiledChange, revision: PlanRevision): Plan {
-    const prepared = revision.prepared;
-    const plan = Object.freeze({
-      report,
-      revisionSignal: revision.signal,
-    } satisfies Readonly<Plan>) as Plan;
-    this.#issued.set(plan, 'issued');
-    prepared.set(plan, transition);
-    return plan;
-  }
-
-  read(plan: Plan, revision: number): PreparedTransition | null {
-    const issued = this.#issued.get(plan);
-    if (issued === undefined)
-      throw new DougongError('PLAN_FOREIGN', 'Plan was not issued by this Host');
-    if (issued === 'consumed')
-      throw new DougongError('PLAN_CONSUMED', 'Plan has already been consumed');
-    const prepared = this.#current?.prepared.get(plan);
-    if (prepared === undefined) {
-      this.consume(plan);
-      throw stalePlan(plan.report.baseStateRevision, revision);
+function applyEdits(current: Declarations, edits: readonly Edit[]) {
+  const declarations = new Map(current);
+  for (const edit of edits) {
+    const { id } = edit;
+    const installed = declarations.get(id);
+    if (edit.kind === 'install') {
+      if (installed)
+        throw new DougongError('INSTALLATION_CONFLICT', `'${id}' is already installed`, {
+          details: { installations: [id] },
+        });
+      declarations.set(id, edit.declaration);
+      continue;
     }
-    return prepared;
-  }
-
-  consume(plan: Plan) {
-    this.#issued.set(plan, 'consumed');
-    this.#current?.prepared.delete(plan);
-  }
-
-  // A shared rejection must remain authoritative after it reaches an individual caller.
-  invalidate(reason: DougongError) {
-    const revision = this.#current;
-    if (!revision) return;
-    this.#current = undefined;
-    this.#unpublished.add(revision.retire(reason));
-  }
-
-  // Invalidation precedes publication. An abort listener may read diagnostics or start a new Plan.
-  publish() {
-    for (const notify of this.#unpublished) {
-      this.#unpublished.delete(notify);
-      notify();
-    }
-  }
-}
-
-export function describeImpact(
-  previous: InstallationSet,
-  candidate: InstallationSet,
-  affected: ReadonlySet<InstallationRecord>,
-): ReadonlyArray<InstallationImpact> {
-  return Object.freeze(
-    Array.from(affected, (record): InstallationImpact => {
-      const installation = record.id;
-      const before = previous.declarations.get(record);
-      const after = candidate.declarations.get(record);
-      if (!after) return Object.freeze({ installation, kind: 'removed' });
-      if (!before) return Object.freeze({ installation, kind: 'installed' });
-      if (before !== after) return Object.freeze({ installation, kind: 'updated' });
-
-      // An indirect restart keeps its declaration but can cross several changed Service bindings.
-      const services: ServiceProviderChange[] = [];
-      for (const { id: contract } of after.plugin.serviceRequirements) {
-        const provider = candidate.graph.providerOf(contract);
-        const previousProvider = previous.graph.providerOf(contract);
-        if (provider && affected.has(provider)) {
-          services.push(
-            Object.freeze({
-              contract,
-              provider: provider.id,
-              ...(previousProvider && { previousProvider: previousProvider.id }),
-            }),
-          );
-        } else if (previousProvider && affected.has(previousProvider)) {
-          services.push(Object.freeze({ contract, previousProvider: previousProvider.id }));
-        }
-      }
-      return Object.freeze({
-        installation,
-        kind: 'providerChanged',
-        services: Object.freeze(services),
+    if (!installed)
+      throw new DougongError('INSTALLATION_MISSING', `'${id}' is not installed`, {
+        details: { installations: [id] },
       });
-    }),
+    if (edit.kind === 'replace') declarations.set(id, edit.declaration);
+    else if (edit.kind === 'remove') declarations.delete(id);
+    else declarations.set(id, { ...installed, configuration: edit.configuration });
+  }
+  return declarations;
+}
+
+async function validate(id: string, declaration: Declaration): Promise<Declaration> {
+  const schema = declaration.plugin.configuration;
+  if (!schema) return declaration;
+  const result = await schema['~standard'].validate(declaration.configuration);
+  if (!result.issues) return { ...declaration, configuration: structuredClone(result.value) };
+  const problems = result.issues.map(({ message }) => `  - ${message}`).join('\n');
+  throw new DougongError(
+    'CONFIGURATION_INVALID',
+    `The configuration of '${id}' is invalid:\n${problems}`,
+    { details: { installations: [id], issues: result.issues } },
   );
 }

@@ -6,12 +6,6 @@
   "engines": {
     "node": "^24.22.0 || >=26.10.0"
   },
-  "browserslist": [
-    "Chrome >= 119",
-    "Edge >= 119",
-    "Firefox >= 124",
-    "Safari >= 17.4"
-  ],
   "scripts": {
     "build": "pnpm --recursive --include-workspace-root=false run build",
     "typecheck": "pnpm --recursive --workspace-concurrency=1 --include-workspace-root=false exec tsc --noEmit -p . && tsc --noEmit -p tsconfig.test.json && tsc -p tsconfig.config.json",
@@ -22,18 +16,15 @@
     "format": "prettier --write --cache .",
     "format:check": "prettier --check --cache .",
     "knip": "knip",
-    "check:architecture": "node tooling/architecture/check-architecture.mjs",
     "check:docs": "node tooling/check-documentation.mjs",
     "examples": "pnpm build && pnpm --filter @dougongjs/examples example",
     "examples:benchmark": "pnpm build && pnpm --filter @dougongjs/examples benchmark",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
-    "check": "pnpm check:generated && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm knip && pnpm check:architecture && pnpm check:docs && pnpm build && pnpm check:consumer && pnpm docs:build",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm knip && pnpm check:docs && pnpm examples && pnpm check:consumer && pnpm docs:build",
     "release": "node tooling/release.mjs",
     "prepare": "husky",
-    "generate": "node tooling/generate.mjs",
-    "check:generated": "node tooling/generate.mjs --check",
     "check:consumer": "node tooling/consumer/check-consumer.mjs"
   },
   "devDependencies": {

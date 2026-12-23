@@ -1,64 +1,35 @@
-import { createHost, definePlugin, type AnyPlugin } from 'dougong';
-import { service } from 'dougong/contracts';
-import {
-  createPlatform,
-  memoryLoader,
-  type ArtifactInput,
-  type ManifestInput,
-  type Platform,
-  type PlatformSnapshot,
-} from '../src';
+import type { AnyPlugin, Host } from 'dougong';
+import { createPlatform, type ManifestInput, type PlatformOptions } from '@dougongjs/platform';
+import { runningHost } from '../../../shared/test-support/hosts';
 
-export const VALUE = service<{ value: number }>('platform-test/value');
-
-export function valuePlugin(name: string, value: number) {
-  return definePlugin({ name, provides: { value: VALUE }, setup: () => ({ value: { value } }) });
+// An Artifact whose module can be found under `name@revision`.
+export function build(name: string, revision = '1', manifest: Partial<ManifestInput> = {}) {
+  const version = `${revision}.0.0`;
+  return { revision, manifest: { name, version, ...manifest }, reference: `${name}@${revision}` };
 }
 
-export function emptyPlugin(name: string) {
-  return definePlugin({ name, setup() {} });
-}
-
-export function fixture(declarations: Iterable<readonly [string, AnyPlugin]> = []) {
-  const host = createHost();
+// Its modules declare Plugins that do nothing, except for the given ones.
+export async function runningPlatform({
+  modules = {},
+  ...options
+}: Partial<PlatformOptions<string>> & { readonly modules?: Record<string, unknown> } = {}) {
+  const host = options.host ? (options.host as Host) : await runningHost([]);
+  const load = (reference: string) => (reference in modules ? modules[reference] : idle(reference));
   const platform = createPlatform({
-    id: 'test',
-    host,
+    id: 'extensions',
     apiVersion: '1.0.0',
-    load: memoryLoader(declarations),
+    load,
+    ...options,
+    host,
   });
   return { host, platform };
 }
 
-export function rowOf(snapshot: PlatformSnapshot, name: string) {
-  return snapshot.registrations.find((registration) => registration.name === name);
+export function idle(name: string): AnyPlugin {
+  return { name, setup() {} };
 }
 
-export function add<Reference>(
-  platform: Platform<Reference>,
-  name: string,
-  reference: Reference,
-  version = '1.0.0',
-  options: Partial<ArtifactInput<Reference>> = {},
-) {
-  return platform.catalog.add({
-    revision: version,
-    manifest: { name, version },
-    reference,
-    ...options,
-  });
-}
-
-export async function select<Reference>(
-  platform: Platform<Reference>,
-  name: string,
-  reference: Reference,
-  manifest: Partial<ManifestInput> = {},
-) {
-  const [registration] = await platform.select([
-    add(platform, name, reference, manifest.version ?? '1.0.0', {
-      manifest: { name, version: '1.0.0', ...manifest },
-    }),
-  ]);
-  return registration;
+// The loaded modules of everything that is installed, in declaration order.
+export function installedModules(host: Pick<Host, 'diagnostics'>) {
+  return host.diagnostics.get().installations.map(({ pluginName }) => pluginName);
 }

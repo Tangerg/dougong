@@ -1,30 +1,20 @@
 import { defineConfig } from 'vite';
-import { sourceEntrypoints, supportedBrowsers } from './packages.mjs';
-
-const browserTargets = supportedBrowsers().map(
-  ({ browser, minimum }) => browser.toLowerCase() + minimum,
-);
+import { entrypointNames } from './packages.mjs';
 
 export function libraryBuild(manifest: {
-  readonly name: string;
   readonly exports: Readonly<Record<string, unknown>>;
   readonly dependencies?: Readonly<Record<string, string>>;
+  readonly peerDependencies?: Readonly<Record<string, string>>;
 }) {
-  const entries = Object.fromEntries(
-    sourceEntrypoints(manifest).map(({ name, source }) => [name, source]),
-  );
-  const dependencies = Object.keys(manifest.dependencies ?? {});
+  const entries = entrypointNames(manifest).map((name) => [name, `src/${name}.ts`]);
+  const dependencies = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
   return defineConfig({
     build: {
-      target: browserTargets,
-      lib: {
-        entry: entries,
-        formats: ['es'],
-        fileName: (_format, entry) => `${entry}.js`,
-      },
-      // A subpath is supplied by the same installed package as its root.
+      target: 'es2024',
+      lib: { entry: Object.fromEntries(entries), formats: ['es'] },
+      // An installed package supplies its subpaths as well.
       rollupOptions: {
-        external: (id) => dependencies.some((name) => id === name || id.startsWith(name + '/')),
+        external: (id) => dependencies.some((name) => id === name || id.startsWith(`${name}/`)),
       },
     },
   });

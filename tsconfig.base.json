@@ -3,7 +3,7 @@
     "target": "ES2024",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2024", "ESNext.Disposable", "ESNext.Error"],
+    "lib": ["ES2024", "WebWorker"],
     "strict": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
@@ -20,7 +20,6 @@
       "@dougongjs/reactive": ["./packages/reactive/src/index.ts"],
       "dougong": ["./packages/dougong/src/index.ts"],
       "dougong/contracts": ["./packages/dougong/src/contracts.ts"],
-      "dougong/advanced": ["./packages/dougong/src/advanced.ts"],
       "@dougongjs/platform": ["./packages/platform/src/index.ts"]
     }
   }

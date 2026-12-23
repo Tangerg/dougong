@@ -1,6 +1,6 @@
 # Reactive state
 
-`@dougongjs/reactive` provides signals, computed values and batched updates. It has no external dependencies and does not depend on a Host. `signal` returns a frozen pair containing a read-only `Signal` and its writer. Keep the writer with the state owner and share the signal directly. `computed` creates a lazy `Signal`, and `batch` groups writes. `get()` reads, and `subscribe(listener)` does not replay and returns a standard Disposable.
+`@dougongjs/reactive` provides observable values. It has no dependencies and works on its own.
 
 ```ts
 import { batch, computed, signal } from "@dougongjs/reactive";
@@ -8,51 +8,51 @@ import { batch, computed, signal } from "@dougongjs/reactive";
 const [origin, setOrigin] = signal("https://api.example");
 const [account, setAccount] = signal("alice");
 const endpoint = computed(() => `${origin.get()}/events/${account.get()}`);
-const subscription = endpoint.subscribe(() => console.log(endpoint.get()));
+
+const stop = endpoint.subscribe(() => console.log(endpoint.get()));
 batch(() => {
   setOrigin("https://edge.example");
   setAccount("bob");
 }); // https://edge.example/events/bob
-subscription[Symbol.dispose]();
+stop();
 ```
 
-Give a signal to [`observe`](./lifetime.md#observe) in Core when connections, tasks or other resources must be rebuilt for each value.
+- `signal(initial)` returns a value and its setter. The owner keeps the setter and shares only the value.
+- `computed(calculate, equals?)` derives a value from others. Without subscribers it is calculated when it is read, and with subscribers after a source has changed. A result that equals the previous one is not announced. The comparison is `Object.is` unless you pass another.
+- `batch(operation)` combines notifications. Writes take effect at once, and listeners run once when the outermost `batch` has ended.
 
-Callbacks passed to `batch`, `computed` and `subscribe` must complete synchronously. The types reject callbacks that return a Promise or thenable, and the runtime rejects them with a TypeError while observing the asynchronous result. Promises may be stored as data.
+A calculation must only calculate. Writing a signal in it throws a `TypeError`, and so does a value that depends on itself. Any other error it throws reaches whoever reads the value.
 
-## Signals
+## Readable {#readable}
 
-Outside batches and subscriber callbacks, a writer commits its value and delivers notifications synchronously. Inside `batch`, `get()` reads the last commit. Nested batches share one commit. When the outer callback exits, each source commits only its final write, in order of first write. An `Object.is` round trip skips even dependency invalidation. Subscriptions that join before commit receive the change.
+Everything that can be observed is a `Readable`:
 
-```ts
-const [count, setCount] = signal(0);
-batch(() => {
-  setCount(1);
-  setCount(2);
-  console.log(count.get()); // 0
-});
-console.log(count.get()); // 2
-```
+| Member | Purpose |
+| --- | --- |
+| `get()` | Returns the current value, and the same one until something changes |
+| `subscribe(listener)` | Calls `listener` after every change, never for the current value. Returns the function that ends the subscription |
 
-Subscribers in a round see the same committed signal values. Their writes commit together after the round. If the first subscriber writes 2 on seeing 1, both subscribers see 1 and then 2. Feedback writes must converge. A throwing batch callback still commits its writes. Delivery continues past subscriber failures, then throws the failure or an ordered `AggregateError` synchronously.
+`host.diagnostics`, `platform.diagnostics` and the views of extension points are also `Readable`. You can use them in `computed`, pass them to [`observe`](./lifetime.md#observe), or read them in React with `useSyncExternalStore(value.subscribe, value.get)`.
 
-A `computed` calculation can run repeatedly or never run. Keep it pure. Writing signals, subscribing, and creating, refreshing or disposing a bridge during calculation throw a `TypeError`. Subscribe outside the calculation and give the subscription to its owner, or use [`observe`](./lifetime.md#observe) to manage resources for each value.
+An error that a listener throws becomes an unhandled Promise rejection. It does not affect the writer or other listeners.
 
-An unobserved `computed` stays lazy. Each round commits all source writes and settles the observed graph before delivering callbacks. Source notifications precede derived notifications. Each computed node propagates a change to its direct dependents and subscribers only if its value or thrown error changes by `Object.is`. Failure and recovery each count as a change. A circular computation throws on read and can recover when an input breaks the cycle. Use events to record individual actions.
+## Bridging {#bridge}
 
-## Bridges
-
-`Readable<T>` is the structural `get()` plus `subscribe()` protocol. `bridge(source)` joins a source from another bundle, version copy or implementation to the local dependency graph, with no state shared globally across copies. It returns a `Signal` with a standard disposal method, and the caller releases it:
+`computed` only follows values that come from the same copy of `@dougongjs/reactive`. Connect any other source with `bridge`, such as a browser state or a value from another bundle:
 
 ```ts
 import { bridge, computed } from "@dougongjs/reactive";
 
-const remote = context.lifetime.use(bridge(readableFromAnotherBundle));
-const title = computed(() => `${query.get()}: ${remote.get()}`);
+const [online, close] = bridge({
+  get: () => navigator.onLine,
+  subscribe(listener) {
+    const controller = new AbortController();
+    addEventListener("online", listener, { signal: controller.signal });
+    addEventListener("offline", listener, { signal: controller.signal });
+    return () => controller.abort();
+  },
+});
+const status = computed(() => (online.get() ? "online" : "offline"));
 ```
 
-A bridge subscribes before reading its initial value. Updates follow local signal commit rules. A failing source read makes the local read throw the same error until the next successful read. If the source notifies during `get()`, the bridge discards that superseded value or error and reads again once the getter returns. The source must eventually allow a read without notifying.
-
-Disposal immediately revokes reads, cancels the external subscription and discards any pending value, even inside a batch. Existing subscriptions receive one terminal notification. `get` and `subscribe` throw afterward.
-
-A bridge captures the source's methods when it connects. To switch implementations, dispose the bridge and create another. The source's `subscribe` must return a synchronous `Disposable` immediately. If the first read fails, the caller gets the original error. If cancelling the external subscription also fails, the caller gets an `AggregateError` listing both in that order.
+`close` ends the subscription to the source. In a plugin, write `lifetime.defer(close)`.

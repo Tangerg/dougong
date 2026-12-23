@@ -1,74 +1,102 @@
-# External plugin delivery
+# Loading external plugins
 
-Platform composes Dougong's public API to discover, select, load, admit and activate delivered plugins. The Catalog owns immutable Artifacts, a Registration owns the selection, and the origin actually running is read directly from the Core Installation's `origin`.
+`@dougongjs/platform` installs plugins that are not bundled with the application. The application chooses a build of each plugin. When one is needed, the Platform authorizes it, loads it and installs it in the Host.
+
+```sh
+npm install @dougongjs/platform @dougongjs/reactive
+```
 
 ```ts
-import { createPlatform, memoryLoader, allowPermissions } from "@dougongjs/platform";
+import { allowPermissions, createPlatform, importPlugin } from "@dougongjs/platform";
 
 const platform = createPlatform({
-  id: "editor-plugins",
+  id: "extensions",
   host,
-  apiVersion: "1.0.0",
-  load: memoryLoader([["formatter-module", formatter]]),
-  authorize: allowPermissions(["workspace:read"]),
-});
-const artifact = platform.catalog.add({
-  revision: "formatter-content-1",
-  manifest: {
-    name: formatter.name,
-    version: "1.0.0",
-    permissions: ["workspace:read"],
-    activation: ["command:format"],
-  },
-  reference: "formatter-module",
-});
-const [registration] = await platform.select([artifact]);
-const preview = platform.preview([registration]);
-await platform.activate("command:format");
-await platform[Symbol.asyncDispose]();
-```
-
-Manifest `dependencies` maps Registration names to semver ranges, such as `{ formatter: "^1.0.0" }`.
-
-## Preview and activation
-
-Browsing the Catalog, selecting and previewing never execute plugin code. `preview` checks only the delivery dependencies in declaration data; admission, module validation, configuration validation and Core binding all happen during activation. Before lazy activation there is no executable placeholder, so the application presents discoverable information from the Manifest.
-
-Authorization happens at two boundaries: `load` before a module is evaluated, and `activate` after Core planning and before commit. One activation loads all its Artifacts concurrently and then authorizes them concurrently; the first failure ends the remaining waits. An Authorizer that asks the user one request at a time should serialize its own calls. Aborting an activation ends the waits on loaders, validators and authorizers; once it reaches `host.apply`, the caller receives Core's actual result.
-
-## Updates and removal
-
-To update, add a new Artifact revision and select it. Selection may run ahead of execution: `registration.selectedArtifact` is the choice and `registration.snapshot?.activeOrigin` is the origin Core actually committed, which can differ after a failed replacement.
-
-```ts
-const [selected] = await platform.select([nextArtifact]);
-await platform.activate([selected, another], { remove: [obsolete] });
-```
-
-Submit related targets in one `select([first, second])` call; Platform validates the whole set before changing the selection. Additions, updates and removals in one call compile to one Core Plan; for removal alone write `platform.activate([], { remove: [obsolete] })`. Withdrawing an Artifact from the Catalog only affects discovery and never removes selected or running capabilities. `platform.registrations()` lists the current handles, so the application needs no separate name-to-handle map.
-
-## Loading ES modules
-
-The built-in `importPlugin` accepts only string module specifiers. Read `url.href` when creating the Artifact, and add a new revision to change the load target:
-
-```ts
-import { createPlatform, importPlugin } from "@dougongjs/platform";
-
-const importedPlugins = createPlatform({
-  id: "imported-plugins",
-  host,
-  apiVersion: "1.0.0",
+  apiVersion: "1.2.0",
   load: importPlugin,
+  authorize: allowPermissions("files:write"),
 });
-const artifact = importedPlugins.catalog.add({
-  revision: "formatter-content-1",
-  manifest: { name: "formatter", version: "1.0.0" },
-  reference: new URL("./formatter.js", import.meta.url).href,
+
+platform.select({
+  revision: "sha256-4f1c9a",
+  manifest: {
+    name: "exporter",
+    version: "1.0.0",
+    activation: ["command:export"],
+    permissions: ["files:write"],
+  },
+  reference: "https://plugins.example/exporter-1.0.0.js",
 });
+await platform.deliver({ event: "command:export" });
 ```
 
-The module cache follows native import. `importPlugin` in the same realm is not a permission sandbox; running untrusted code requires a process, Worker or Wasm executor with its own communication and termination protocol.
+The `PlatformOptions` of `createPlatform(options)`:
 
-## Deriving activation from action declarations
+| Option | Meaning |
+| --- | --- |
+| `id` | The name of the Platform. Its Installations have the ids `id/plugin name` |
+| `host` | The Host that receives the plugins |
+| `apiVersion` | The version of the API that the application offers to plugins |
+| `load(reference)` | A `Loader` that returns the plugin declaration. `importPlugin` imports the default export of an ES module |
+| `authorize(artifact)` | An `Authorizer` that throws to refuse. Without it, plugins that need any permission are refused |
+| `configure(artifact)` | Returns the configuration when a plugin is installed or updated |
 
-Examples 08 and 10 derive discoverable metadata, contribution identities and the `actions.map(actionActivation)` activation list from the application's `ActionDeclaration` data, and triggers call `actionActivation(action)` instead of repeating handwritten event strings. Startup policy, permissions and version ranges are independent delivery facts and stay explicit.
+## Artifacts
+
+An `Artifact` is one build of a plugin and has three parts:
+
+- `revision` tells the builds of a name apart. Change it whenever the content changes. A hash of the content works well.
+- `manifest` describes the plugin before it is loaded, usually in a JSON file next to the module.
+- `reference` is what `load` needs to find the module, for example a URL.
+
+| `Manifest` field | If omitted | Meaning |
+| --- | --- | --- |
+| `name`, `version` | Required | The name of the plugin and its semantic version |
+| `apiVersion` | `"*"` | The versions of the application's API that it works with |
+| `activation` | `["startup"]` | The events that need it |
+| `permissions` | `[]` | The permissions it needs |
+| `dependencies` | `{}` | The plugins that have to be installed with it, and their version ranges |
+
+`select` takes an `ArtifactInput`. It uses `defineManifest` to check the `ManifestInput` and to fill in what is omitted. A build tool can call `defineManifest` earlier.
+
+## Selecting and delivering
+
+`platform.select(...artifacts)` decides which build to install from now on, one for each name. It only checks the manifest and the API version. It does not run plugin code or change the Host. `platform.deselect(...names)` withdraws the choice.
+
+`platform.deliver(delivery, signal?)` makes the Host match the `Delivery`:
+
+| Field | After the delivery |
+| --- | --- |
+| `event` | Every plugin that lists this event in its activation is installed |
+| `install` | These plugins are installed |
+| `remove` | These plugins are not installed. This takes precedence over the other two |
+
+The plugins to install are brought to the selected build together with their dependencies. If the Host already matches, nothing happens, so you can simply deliver whenever the event occurs.
+
+- **Update**: `select` the new build, and `deliver({ install: [name] })` when it suits you.
+- **Uninstall**: `deselect(name)`, then `deliver({ remove: [name] })`.
+- **Preview**: `platform.preview(delivery)` returns a `DeliveryPreview`. Its `changes` list each `DeliveryChange` that would be made, and its `problems` list each `DependencyProblem` that prevents the delivery.
+
+## Failures
+
+A delivery makes one commit. It takes effect as a whole or changes nothing. If an authorization or a load fails, it rejects with `ARTIFACT_UNAVAILABLE`, and `details.failures` lists every plugin that failed. If one failure should not hold back the others, deliver the plugins one by one:
+
+```ts
+const { changes } = platform.preview({ event: "startup" });
+await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [name] })));
+```
+
+- An Artifact is authorized and loaded once. If that failed, the next delivery tries again.
+- Several deliveries load at the same time and commit one after the other. If a command of the application meets a commit, whichever comes second is refused with `HOST_BUSY`.
+- The `signal` ends loading and waiting. Once the commit has begun, the Host [returns to its previous state](./transactions.md#execution).
+- The `setup` of a plugin must not wait for a delivery, because the commit waits for that `setup`.
+
+## State and configuration
+
+`platform.diagnostics` is a [`Readable`](./reactive.md#readable) with a `PluginSnapshot` for every plugin that is selected or installed: `name`, `installation`, `selected` and `installed`. `installed` is the `ArtifactOrigin` found in the Host, with the `revision` and `manifest` that are actually installed. Look up the `installation` in `host.diagnostics` for its status and failures.
+
+The `configure` option is only called to install or update. To change settings later, use the edit from Core: `host.plan([configure("extensions/exporter", settings)])`.
+
+## Permissions are not a sandbox
+
+Authorization comes before loading, and `allowPermissions` refuses every permission that is not listed. Once a module is loaded, it can do whatever the application can do. Put code you do not trust behind [a real boundary](./concepts.md#boundaries).

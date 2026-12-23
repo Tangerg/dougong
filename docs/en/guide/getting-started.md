@@ -1,42 +1,34 @@
 # Getting started
 
-Install Dougong in your application.
-
 ```sh
 npm install dougong
 ```
 
-This site tracks `main`. If you installed a release from npm, check the [upgrade guide](./upgrading.md) for version differences.
-
-This example starts a plugin, borrows its greeting Service synchronously to get `Hello, Dougong`, then stops the Host. [Example source](https://github.com/Tangerg/dougong/blob/main/packages/dougong/README.md)
+This application installs one plugin, borrows the Service it provides, and stops.
 
 <!--@include: ../../../packages/dougong/README.md#quickstart-->
 
-Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive` for signals, computed values and cross-copy bridges. Continue with [Core concepts](./concepts.md) and [Writing plugins](./writing-plugins.md).
+Continue with the [core concepts](./concepts.md) and [writing plugins](./writing-plugins.md), or run the [examples](../examples.md).
+
+## Optional packages
+
+| Package | Purpose |
+| --- | --- |
+| `@dougongjs/reactive` | Observable values, see [Reactive state](./reactive.md) |
+| `@dougongjs/platform` | Selects, authorizes and loads plugins that are not bundled with the application, see [Loading external plugins](./platform.md) |
+
+All packages share one version number. Upgrade them together.
 
 ## Runtime requirements
 
-A module that only declares contracts can import `dougong/contracts` with `lib: ["ES2022"]` and `types: []`. This entry loads no execution runtime.
+The packages are ES modules and run without a build step wherever ES2024 is supported:
 
-The packages ship as ESM and support Bundler and NodeNext module resolution. These are the [supported Node.js versions and browser build targets](https://github.com/Tangerg/dougong/blob/main/engineering/runtimes.md).
+- Node.js 24.22 or 26.10 and later
+- Chrome and Edge 119, Firefox 124, Safari 17.4 and later, and WebViews of these versions
 
-<!--@include: ../../../engineering/runtimes.md-->
+`Symbol.dispose` and `using` are not needed. A TypeScript project needs a declaration of `AbortSignal`, which comes with the `DOM` or `WebWorker` library or with `@types/node`.
 
-All five entry points work with `lib: ["ES2024", "ESNext.Disposable"]`, `types: []` and `skipLibCheck: false`. Execution needs neither DOM nor Node globals. Dougong owns cancellation. Applications connect [native I/O](./lifetime.md#native-io), [deadlines](./transactions.md#execution) and [logging](../reference/core-api.md#errors) when needed.
-
-All entry points except `dougong/contracts` require `Promise.withResolvers`, `Symbol.dispose` and `Symbol.asyncDispose`. Core, `dougong/advanced` and Platform also require native `Error.isError` to distinguish real errors from plain objects. Reactive runs independently.
-
-Browser build targets specify the syntax of the generated code. Check that the runtime provides the required standard APIs before importing a package. An entry point fails to load if a required API is missing. Dispose with the standard keys, for example `await host[Symbol.asyncDispose]()`.
-
-Run the examples from the repository root.
-
-```sh
-pnpm examples
-```
-
-## Native browser modules
-
-Bundlers such as Vite resolve each package's `exports` directly. When you host native modules yourself, publish each package's `dist/` directory and map the package entries with an import map before the first module script:
+To work without a bundler, serve the `dist` directory of each package and point an import map at the entry points:
 
 ```html
 <script type="importmap">
@@ -44,7 +36,6 @@ Bundlers such as Vite resolve each package's `exports` directly. When you host n
   "imports": {
     "dougong": "/vendor/dougong/dist/index.js",
     "dougong/contracts": "/vendor/dougong/dist/contracts.js",
-    "dougong/advanced": "/vendor/dougong/dist/advanced.js",
     "@dougongjs/reactive": "/vendor/reactive/dist/index.js",
     "@dougongjs/platform": "/vendor/platform/dist/index.js"
   }

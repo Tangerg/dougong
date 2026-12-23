@@ -1,300 +1,182 @@
 import { expect, it, vi } from 'vitest';
-import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
-import type { Event } from '../src/contracts/contracts';
-import { EventHub } from '../src/events/event-hub';
-import { type ChildLifetime, createHost, definePlugin, type PluginContext } from '../src/index';
-import { event, extensionPoint, service } from 'dougong/contracts';
-import { Lifetime } from '../src/lifetime/lifetime';
-import { Publications } from '../src/lifetime/publications';
+import {
+  createHost,
+  definePlugin,
+  install,
+  remove,
+  type EventOperations,
+  type LifetimeContext,
+} from 'dougong';
+import { event } from 'dougong/contracts';
+import { change, runningHost } from '../../../shared/test-support/hosts';
 
-function scope(hub = new EventHub(), report: (error: unknown) => void = () => undefined) {
-  const owner = new Lifetime({ label: 'test', report });
-  const publications = new Publications();
-  return { owner, publications, events: hub.scope(owner, publications) };
+const Opened = event<string>('events/opened');
+
+function listening(name: string, listener: (payload: string) => unknown) {
+  return definePlugin({ name, setup: ({ events }) => void events.on(Opened, listener) });
 }
 
-it('closes all descendant event entrances before cancellation and while tasks settle', async () => {
-  const ping = event<void>('boundary.ping');
-  const items = extensionPoint<number>('boundary.items');
-  const blocked = Promise.withResolvers<void>();
-  const aborted = Promise.withResolvers<void>();
-  let parent!: ChildLifetime;
-  let child!: ChildLifetime;
-  let emit!: () => Promise<void>;
-  const heard = vi.fn<() => void>();
-  const host = createHost();
-  const initial = host.change();
-  stagePlugin(
-    initial,
-    {
-      name: 'boundary.owner',
-      setup(context) {
-        parent = context.lifetime.child('parent');
-        child = parent.child('child').child('grandchild');
-        context.events.on(ping, heard, child);
-        context.contributions.add(items, 'item', 1, child);
-        parent.spawn((signal) => {
-          signal.onAbort(() => {
-            void emit();
-            aborted.resolve();
-          });
-          return blocked.promise;
-        });
-      },
+// Installs an emitter after the listeners and returns its operations.
+async function emitting(listeners: readonly ReturnType<typeof listening>[]) {
+  let context!: { readonly events: EventOperations; readonly lifetime: LifetimeContext };
+  const emitter = definePlugin({
+    name: 'emitter',
+    setup(value) {
+      context = value;
     },
-    'owner',
+  });
+  const host = await runningHost(
+    [...listeners, emitter].map((plugin) => install(plugin.name, { plugin })),
   );
-  stagePlugin(
-    initial,
-    {
-      name: 'boundary.emitter',
-      setup(context) {
-        emit = () => context.events.emit(ping);
-      },
-    },
-    'emitter',
-  );
-  await host.apply(await host.plan(initial));
-  await host.start();
-  const stopping = parent[Symbol.asyncDispose]();
-  try {
-    await emit();
-    await aborted.promise;
-    await emit();
-    expect(heard).not.toHaveBeenCalled();
-    expect(host.contributions(items).get().length).toBe(0);
-    expect(() => child.defer(() => undefined)).toThrow('closed');
-  } finally {
-    blocked.resolve();
-    await stopping;
-    await host.stop();
-  }
-});
+  return { host, ...context };
+}
 
-it('does not grant Event listeners the hub, root Lifetime, or detach authority as their receiver', async () => {
-  const notice = event<void>('authority/notice');
-  let retainedContext!: PluginContext<{}>;
-  let receiver: unknown = null;
-  await using host = createHost();
-  await installPlugin(host, {
-    name: 'owner',
-    setup(context) {
-      retainedContext = context;
-      context.events.on(notice, function (this: unknown) {
-        receiver = this;
-      });
-    },
-  });
-  await host.start();
-  await retainedContext.events.emit(notice);
-  expect(receiver).toBeUndefined();
-});
-
-it('broadcasts to available owners while a sealed listener waits for its dependent to stop', async () => {
-  const notice = event<void>('notice');
-  const value = service<number>('value');
-  const entered = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
-  const sealed = vi.fn<() => void>();
-  const available = vi.fn<() => void>();
-  let emit!: () => Promise<void>;
-  const host = createHost();
-  const initial = host.change();
-  stagePlugin(initial, {
-    name: 'listener',
-    provides: { value },
-    setup({ events }) {
-      events.on(notice, sealed);
-      return { value: 1 };
-    },
-  });
-  stagePlugin(initial, {
-    name: 'dependent',
-    requires: { value },
-    setup({ lifetime }) {
-      lifetime.defer(() => {
-        entered.resolve();
-        return resume.promise;
-      });
-    },
-  });
-  stagePlugin(initial, {
-    name: 'unrelated',
-    setup({ events }) {
-      events.on(notice, available);
-      emit = () => events.emit(notice);
-    },
-  });
-  await host.apply(await host.plan(initial));
-  await host.start();
-  const change = host.change();
-  change.remove(host.installation('listener')!);
-  change.remove(host.installation('dependent')!);
-  const removing = host.apply(await host.plan(change));
-  try {
-    await entered.promise;
-    await emit();
-    expect(sealed).not.toHaveBeenCalled();
-    expect(available).toHaveBeenCalledOnce();
-  } finally {
-    resume.resolve();
-    await removing;
-    await host.stop();
-  }
-});
-
-it('rejects unissued owners before either publication can escape to the root', async () => {
-  const notice = event<void>('notice');
-  const point = extensionPoint<number>('items');
-  await using host = createHost();
-  const initial = host.change();
-  initial.install('owner', {
-    plugin: definePlugin({
-      name: 'owner',
-      setup({ lifetime, events, contributions }) {
-        const child = lifetime.child('session');
-        for (const owner of [{ lifetime: child }, { ...child }, null]) {
-          expect(() => events.on(notice, () => undefined, owner as never)).toThrow(TypeError);
-          expect(() => contributions.add(point, 'item', 1, owner as never)).toThrow(TypeError);
-        }
-      },
+it('calls the listeners in declaration order and waits for all of them', async () => {
+  const steps: string[] = [];
+  const finish = Promise.withResolvers<void>();
+  const { events } = await emitting([
+    listening('first', async (payload) => {
+      steps.push(`first ${payload}`);
+      await finish.promise;
+      steps.push('finished');
     }),
-  });
-  await host.apply(await host.plan(initial));
-  await host.start();
-  expect(host.instances.get()[0]!.lifetime.publications).toBe(0);
+    listening('second', (payload) => steps.push(`second ${payload}`)),
+  ]);
+  const emission = events.emit(Opened, 'file');
+  expect(steps).toEqual(['first file', 'second file']);
+  finish.resolve();
+  await emission;
+  expect(steps.at(-1)).toBe('finished');
 });
 
-it('keeps an event receiver alive until its handler finishes', async () => {
-  const { owner, publications, events } = scope();
-  const work = event<void>('work');
-  const pending = Promise.withResolvers<void>();
-  let released = false;
-  owner.defer(() => {
-    released = true;
-  });
-  events.on(work, async () => {
-    await pending.promise;
-    expect(released).toBe(false);
-  });
-  publications.commit();
-  const delivery = events.emit(work);
-  expect(owner.busy).toBe(true);
-  pending.resolve();
-  await delivery;
-  await owner.stop();
-  expect(released).toBe(true);
+it('tells the emitter about every failure', async () => {
+  const errors = [new Error('first'), new Error('second')];
+  const last = vi.fn<() => void>();
+  const { events } = await emitting([
+    listening('first', () => {
+      throw errors[0];
+    }),
+    listening('second', () => Promise.reject(errors[1])),
+    listening('last', last),
+  ]);
+  await expect(events.emit(Opened, 'file')).rejects.toMatchObject({ errors });
+  expect(last).toHaveBeenCalledOnce();
 });
 
-it('does not publish candidate listeners and rejects candidate emission', async () => {
-  const hub = new EventHub();
-  const committed = scope(hub);
-  committed.publications.commit();
-  const { owner, publications, events } = scope(hub);
-  const notice = event<void>('candidate');
+it('reaches and accepts nobody who is not running', async () => {
+  const received: string[] = [];
+  const { host, events } = await emitting([
+    listening('listener', (payload) => received.push(payload)),
+  ]);
+  const starting = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const newcomer = definePlugin({
+    name: 'newcomer',
+    async setup(context) {
+      context.events.on(Opened, (payload) => received.push(`newcomer ${payload}`));
+      await expect(context.events.emit(Opened, 'early')).rejects.toMatchObject({
+        code: 'INSTANCE_NOT_RUNNING',
+        details: { contract: 'events/opened', installations: ['newcomer'] },
+      });
+      starting.resolve();
+      await finish.promise;
+    },
+  });
+  const changing = change(host, install('newcomer', { plugin: newcomer }), remove('listener'));
+  await starting.promise;
+  await events.emit(Opened, 'during');
+  finish.resolve();
+  await changing;
+  await events.emit(Opened, 'after');
+  expect(received).toEqual(['newcomer after']);
+
+  await host.stop();
+  await expect(events.emit(Opened, 'late')).rejects.toMatchObject({ code: 'INSTANCE_NOT_RUNNING' });
+});
+
+it('skips a listener that an earlier one removed', async () => {
+  const { events, lifetime } = await emitting([]);
+  const owned = vi.fn<() => void>();
+  const removed = vi.fn<() => void>();
+  const child = lifetime.child('window');
+  events.on(Opened, () => {
+    void child.dispose();
+    remove();
+  });
+  events.on(Opened, owned, child);
+  const remove = events.on(Opened, removed);
+  await events.emit(Opened, 'file');
+  expect(owned).not.toHaveBeenCalled();
+  expect(removed).not.toHaveBeenCalled();
+  expect(() => events.on(Opened, owned, child)).toThrow(
+    expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
+  );
+});
+
+it('skips a listener whose Plugin an earlier one is stopping', async () => {
+  const skipped = vi.fn<() => void>();
+  let begin!: () => void;
+  const { host, events } = await emitting([
+    listening('first', () => begin()),
+    listening('second', skipped),
+  ]);
+  const plan = await host.plan([remove('second')]);
+  let removal: Promise<void> | undefined;
+  begin = () => (removal = host.apply(plan));
+  await events.emit(Opened, 'file');
+  await removal;
+  expect(skipped).not.toHaveBeenCalled();
+});
+
+it('lets a listener close the Lifetime it belongs to', async () => {
+  const { events, lifetime } = await emitting([]);
+  const steps: string[] = [];
+  const child = lifetime.child('window');
+  child.defer(() => steps.push('closed'));
+  const close = async () => {
+    await child.dispose();
+    steps.push('listener');
+  };
+  events.on(Opened, close, child);
+  await events.emit(Opened, 'file');
+  expect(steps).toEqual(['closed', 'listener']);
+});
+
+it('holds the Instance of a listener until it has finished', async () => {
+  const finish = Promise.withResolvers<void>();
+  const { host, events } = await emitting([listening('listener', () => finish.promise)]);
+  const emission = events.emit(Opened, 'file');
+  await expect(change(host, remove('listener'))).rejects.toMatchObject({
+    code: 'HOST_BUSY',
+    details: { installations: ['listener'] },
+  });
+  // Others are free to change.
+  await change(host, install('other', { plugin: listening('other', () => {}) }));
+  finish.resolve();
+  await emission;
+  await change(host, remove('listener'));
+});
+
+it('has nothing to wait for when nobody listens', async () => {
+  const { events } = await emitting([]);
+  await expect(events.emit(event<string>('events/ignored'), 'file')).resolves.toBeUndefined();
+});
+
+it('needs no payload for an event without one', async () => {
+  const Closed = event<void>('events/closed');
   const listener = vi.fn<() => void>();
-  events.on(notice, listener);
-  await committed.events.emit(notice);
+  const plugin = definePlugin({
+    name: 'plugin',
+    provides: {},
+    setup({ events, lifetime }) {
+      events.on(Closed, listener);
+      lifetime.defer(() => events.emit(Closed));
+    },
+  });
+  const host = createHost();
+  await change(host, install('plugin', { plugin }));
+  await host.start();
+  await host.stop();
+  // The only listener was already leaving.
   expect(listener).not.toHaveBeenCalled();
-  await expect(events.emit(notice)).rejects.toMatchObject({ code: 'EVENT_BEFORE_COMMIT' });
-  publications.commit();
-  await events.emit(notice);
-  expect(listener).toHaveBeenCalledOnce();
-  await owner.stop();
-  await expect(events.emit(notice)).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
-  await committed.owner.stop();
-});
-
-it('validates the emitted token before rejecting candidate emission', async () => {
-  const { owner, events } = scope();
-  const mistaken = service<void>('mistaken-event') as unknown as Event<void>;
-  await expect(events.emit(mistaken)).rejects.toThrow(TypeError);
-  await owner.stop();
-});
-
-it('attributes explicit child event ownership to the child borrow', async () => {
-  const { owner, publications, events } = scope();
-  const child = owner.createContext().child('session');
-  const notice = event<void>('child-work');
-  const pending = Promise.withResolvers<void>();
-  let released = false;
-  child.defer(() => {
-    released = true;
-  });
-  events.on(notice, () => pending.promise, child);
-  publications.commit();
-  const delivery = events.emit(notice);
-  const closed = child[Symbol.asyncDispose]();
-  expect(owner.busy).toBe(true);
-  expect(released).toBe(false);
-  pending.resolve();
-  await delivery;
-  await closed;
-  expect(released).toBe(true);
-  await owner.stop();
-});
-
-it('delivers an event only to listeners registered when it was emitted and still registered', async () => {
-  const { owner, publications, events } = scope();
-  const notice = event<void>('reentrant');
-  const trace: string[] = [];
-  let withdrawn!: Disposable;
-  events.on(notice, () => {
-    trace.push('first');
-    withdrawn[Symbol.dispose]();
-    events.on(notice, () => trace.push('late'));
-  });
-  withdrawn = events.on(notice, () => trace.push('withdrawn'));
-  publications.commit();
-  await events.emit(notice);
-  expect(trace).toEqual(['first']);
-  await owner.stop();
-});
-
-it('rejects an event emitted by a cleanup, even when other owners listen', async () => {
-  const hub = new EventHub();
-  const listening = scope(hub);
-  const closing = scope(hub);
-  const notice = event<void>('closing');
-  const heard = vi.fn<() => void>();
-  listening.events.on(notice, heard);
-  closing.owner.defer(() => closing.events.emit(notice));
-  for (const { publications } of [listening, closing]) publications.commit();
-  await expect(closing.owner.stop()).rejects.toMatchObject({
-    errors: [{ code: 'LIFETIME_DISPOSED' }],
-  });
-  expect(heard).not.toHaveBeenCalled();
-  await listening.owner.stop();
-});
-
-it('does not report foreground event failures a second time', async () => {
-  const report = vi.fn<(error: unknown) => void>();
-  const { owner, publications, events } = scope(new EventHub(), report);
-  const notice = event<void>('failure');
-  const failure = new Error('listener failed');
-  events.on(notice, () => {
-    throw failure;
-  });
-  publications.commit();
-  await expect(events.emit(notice)).rejects.toMatchObject({ errors: [failure] });
-  expect(report).not.toHaveBeenCalled();
-  expect(owner.busy).toBe(false);
-  await owner.stop();
-});
-
-it('owns child event listeners independently of the parent', async () => {
-  const { owner, publications, events } = scope();
-  const child = owner.child('child');
-  const notice = event<string>('child-notice');
-  const rootListener = vi.fn<() => void>();
-  const childListener = vi.fn<() => void>();
-  events.on(notice, rootListener);
-  events.on(notice, childListener, child);
-  publications.commit();
-  await events.emit(notice, 'before');
-  await child[Symbol.asyncDispose]();
-  await events.emit(notice, 'after');
-  expect(rootListener.mock.calls).toEqual([['before'], ['after']]);
-  expect(childListener.mock.calls).toEqual([['before']]);
-  await owner.stop();
 });

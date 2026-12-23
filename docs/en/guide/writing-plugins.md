@@ -1,60 +1,98 @@
 # Writing plugins
 
-`definePlugin` accepts `name`, an optional Standard Schema `configuration`, `requires`, `provides` and `setup(context, configuration)`. The value returned by `setup` must match `provides` exactly.
-
 ```ts
 import { definePlugin } from "dougong";
-import { event, extensionPoint } from "dougong/contracts";
+import { event, extensionPoint, service } from "dougong/contracts";
 
-const COMMANDS = extensionPoint<{ title: string; run(): Promise<string> }>("editor/commands");
-const SAVED = event<{ file: string }>("editor/saved");
+interface Storage {
+  save(file: string): Promise<void>;
+}
+const Storage = service<Storage>("editor/storage");
+const Commands = extensionPoint<{ title: string; run(): Promise<void> }>("editor/commands");
+const Saved = event<{ file: string }>("editor/saved");
 
 const editor = definePlugin({
-  name: "editor.main",
-  requires: { storage: STORAGE, commands: COMMANDS },
-  setup({ dependencies, lifetime, events, contributions }) {
-    const session = lifetime.child("session");
-    session.defer(() => closeSession());
-    events.on(SAVED, ({ file }) => markSaved(file));
-    contributions.add(COMMANDS, "save", {
+  name: "editor",
+  requires: { storage: Storage },
+  setup({ dependencies, contributions, events, lifetime }) {
+    const window = openWindow();
+    lifetime.defer(() => window.close());
+    contributions.add(Commands, "save", {
       title: "Save",
-      run: () => dependencies.storage.save(),
+      async run() {
+        await dependencies.storage.save(window.file);
+        await events.emit(Saved, { file: window.file });
+      },
     });
   },
 });
 ```
 
-## Declarations
+`definePlugin` returns the declaration unchanged. It only helps TypeScript to infer the types. A declaration consists of:
 
-`requires` and `provides` are the only source of dependencies and provisions; setup's parameter annotations and return value cannot add undeclared contracts. Aliases must be definite string keys. The Promise protocol reserves `then`, so it cannot be a `provides` alias. Write an optional Service as `requires: { cache: optional(CACHE) }`; when nothing provides it, `context.dependencies.cache` is `undefined`.
+| Field | Meaning |
+| --- | --- |
+| `name` | The name that diagnostics and logs show |
+| `requires` | The Services and extension points it needs. The keys become the names in `dependencies` |
+| `provides` | The Services it provides. `setup` has to return a value for every key |
+| `configuration` | An optional schema for the configuration |
+| `setup(context, configuration)` | Starts the plugin. It can be asynchronous |
 
-Pass the value returned by `definePlugin` to `change.install` or `change.replace`. Spreading an object loses the captured declaration's identity, so rename with `definePlugin({ ...plugin, name: "renamed" })`. To choose an implementation dynamically, define complete Plugins and choose between them; do not combine separately chosen `provides` and `setup` values.
+## Contracts
+
+A Contract is identified by its kind and id. Two modules that create one with the same id have the same Contract, so begin the id with the name of your application or module. A Contract can share its name with its type, and a single import brings both.
+
+- `service<T>(id)` needs a provider. Without one the change is refused.
+- `optional(service)` gives `undefined` while there is no provider. The plugin restarts when one appears or leaves.
+- `extensionPoint<T>(id)` gives a [view](#contributions).
+- `event<T>(id)` is not listed in `requires`.
 
 ## Configuration {#configuration}
 
-Without a schema, installation input reaches `setup` unchanged. Declare one configuration type, such as `definePlugin<{ port: number }>(...)`. When input and output differ, use a Standard Schema to perform the conversion. Its input type determines the installation configuration and its output type determines the second argument to `setup`.
-
-A validator returns `{ value }` on success and `{ issues }` on failure. The `issues` array signals failure even when empty. Each issue has a string `message` and an optional `path` array of property keys or `{ key }` objects. Planning rejects a malformed result or issue with a `TypeError`.
-
-Configuration accepts plain records, dense arrays, strings, finite numbers, booleans and null. Capture reads each own enumerable string field once, omits record fields whose value is `undefined` and freezes the result. Class instances (including Map and Date), functions, symbol values, cycles, sparse arrays and `undefined` array elements are invalid.
-
-`captureConfiguration` reuses configuration subtrees captured by the same copy of Core. A shallow copy from `capturePlainRecord` or `captureDataArray` in `dougong/advanced` qualifies only when every member is a configuration primitive or an already captured configuration value. Core reads application-frozen inputs afresh.
-
-Keep resources in a Lifetime. Both input capture and schema output capture reject records or arrays that expose a `Symbol.dispose` or `Symbol.asyncDispose` key, without reading or invoking the release method. The schema runs once during planning. Start, restart and rollback all use the validated output, and `setup` receives a deeply read-only view.
-
-## Resources, events and contributions
-
-Give runtime resources to the Lifetime as you acquire them: standard resources to `lifetime.use`, cleanup functions to `lifetime.defer`, and asynchronous creation to `lifetime.acquire`. See [Lifetime and resources](./lifetime.md).
-
-Listeners and contributions belong to the current Instance by default and can also take a child Lifetime, for example `events.on(SAVED, listener, session)`; closing that subtree withdraws them. Listeners and contributions registered by a candidate Instance become visible only after the whole execution commits, and calling `events.emit` in a candidate setup fails with `EVENT_BEFORE_COMMIT`.
-
-`events.emit` skips listeners whose owner is sealed, waits for every invoked listener and aggregates their errors. Each call borrows the listener's owner. Hand work that should outlive the broadcast to a Task with `lifetime.spawn`.
-
-## Describing declarations for documentation and agents
+Configuration is data. Without a schema, annotate the second parameter of `setup` with its type. With a schema, you can use any library that implements [Standard Schema](https://standardschema.dev), for example Zod:
 
 ```ts
-const description = describePlugin(plugin);
-const serialized = JSON.stringify(description);
+const cache = definePlugin({
+  name: "cache",
+  configuration: z.object({ capacity: z.number().int().positive().default(64) }),
+  setup(_context, { capacity }) {},
+});
 ```
 
-`describePlugin` extracts aliases and contract identities from `requires` and `provides`; configuration that supports Standard JSON Schema can export its input and output schemas. Describing calls no validator and runs no plugin. Example 05 shows why a validator-only configuration reports `unavailable`.
+- `host.plan` validates and transforms the configuration. If it is invalid, the whole change is refused and running plugins are not affected.
+- The configuration is copied when it is declared, and every start receives a copy of its own. Changing one does not affect the next start.
+- Copies are made with `structuredClone`. A value that cannot be copied, such as a function, throws a `DataCloneError`. Pass functions and resources as Services.
+
+## Extension points {#contributions}
+
+`contributions.add(point, key, value)` adds an entry and returns an object to `update(value)` or `remove()` it. Within one extension point, an Installation can use each `key` once. The entry becomes visible when the start has succeeded, and disappears when the plugin stops.
+
+A plugin that requires an extension point receives a view of it:
+
+```ts
+const palette = definePlugin({
+  name: "palette",
+  requires: { commands: Commands },
+  setup({ dependencies: { commands } }) {
+    commands.subscribe(() => render(commands.get().map(({ value }) => value.title)));
+  },
+});
+```
+
+- `get()` returns the current entries in the order of installation. Each has an `installation`, a `key` and a `value`. The array stays the same until an entry changes.
+- `subscribe(listener)` calls the listener after every change and ends when the plugin stops.
+- `use(entry, callback)` runs contributed code, see [borrowing](./application-code.md#borrow).
+
+Read `value` directly to display it. To call a function in it, go through `use`, so that the plugin that contributed it cannot stop halfway.
+
+## Events
+
+`events.on(event, listener)` registers a listener and returns the function that removes it. The listener takes effect when the start has succeeded and ends when the plugin stops.
+
+`events.emit(event, payload)` calls all listeners in the order of installation and waits until every one has finished. If any of them fail, it rejects with an `AggregateError`, and the others are not affected. A plugin cannot emit before its own start has succeeded and gets `INSTANCE_NOT_RUNNING` if it tries.
+
+Listeners and contributions belong to the whole plugin by default. Pass a [child Lifetime](./lifetime.md) as the last argument to end them together with it.
+
+## Logging and metadata
+
+`logger` has the methods `debug`, `info`, `warn` and `error`, which write to the `log` option of `createHost`. `metadata` contains `hostName`, `installationId`, `pluginName` and `generation`. The `generation` tells the executions of one Installation apart.

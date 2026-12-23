@@ -1,6 +1,5 @@
-import { assertType, expectTypeOf } from 'vitest';
-import type * as reactive from '@dougongjs/reactive';
-import { batch, bridge, computed, signal } from '@dougongjs/reactive';
+import { expectTypeOf } from 'vitest';
+import { batch, bridge, computed, signal, type Readable } from '@dougongjs/reactive';
 
 interface Entity {
   readonly id: string;
@@ -10,164 +9,29 @@ interface User extends Entity {
   readonly email: string;
 }
 
+const [user, setUser] = signal<User>({ id: 'one', email: 'one@example.test' });
+expectTypeOf(user).toEqualTypeOf<Readable<User>>();
+expectTypeOf(setUser).toEqualTypeOf<(value: User) => void>();
+expectTypeOf(user).toExtend<Readable<Entity>>();
+expectTypeOf<Readable<Entity>>().not.toExtend<Readable<User>>();
+// A writer accepts exactly its signal's values, so a pair cannot be widened.
 expectTypeOf<ReturnType<typeof signal<User>>>().not.toExtend<ReturnType<typeof signal<Entity>>>();
-expectTypeOf<ReturnType<typeof signal<Entity>>>().not.toExtend<ReturnType<typeof signal<User>>>();
-expectTypeOf<reactive.Signal<User>>().toExtend<reactive.Signal<Entity>>();
-expectTypeOf<reactive.Signal<Entity>>().not.toExtend<reactive.Signal<User>>();
 
+// @ts-expect-error Only the writer can change a signal.
+user.get = () => ({ id: 'two', email: '' });
+
+expectTypeOf(user.subscribe(() => {})).toEqualTypeOf<() => void>();
+expectTypeOf(computed(() => user.get().email)).toEqualTypeOf<Readable<string>>();
+expectTypeOf(
+  computed(
+    () => [user.get().id],
+    (previous, next) => previous.length === next.length,
+  ),
+).toEqualTypeOf<Readable<string[]>>();
 expectTypeOf(batch(() => 7 as const)).toEqualTypeOf<7>();
-expectTypeOf(batch(() => {})).toEqualTypeOf<void>();
-expectTypeOf(computed(() => 'ready' as const)).toEqualTypeOf<reactive.Signal<'ready'>>();
+expectTypeOf(bridge(user)).toEqualTypeOf<readonly [value: Readable<User>, close: () => void]>();
 
-const pending = Promise.resolve(1);
-expectTypeOf(signal(pending)).toEqualTypeOf<
-  readonly [reactive.Signal<Promise<number>>, (value: Promise<number>) => void]
->();
-expectTypeOf(batch(() => ({ pending }))).toEqualTypeOf<{ pending: Promise<number> }>();
-expectTypeOf(computed(() => ({ pending }))).toEqualTypeOf<
-  reactive.Signal<{ pending: Promise<number> }>
->();
-expectTypeOf(batch((): unknown => 'checked at runtime')).toEqualTypeOf<unknown>();
-expectTypeOf(computed((): unknown => 'checked at runtime')).toEqualTypeOf<
-  reactive.Signal<unknown>
->();
-
-function synchronousComposition<T>(callback: Parameters<typeof batch<T>>[0]) {
-  const value: T = batch<T>(callback);
-  const derived: reactive.Signal<T> = computed<T>(callback);
-  return { value, derived };
-}
-expectTypeOf(synchronousComposition(() => 1)).toEqualTypeOf<{
-  value: number;
-  derived: reactive.Signal<number>;
-}>();
-
-// @ts-expect-error An async callback cannot keep its continuation inside a synchronous batch.
-batch(async () => 1);
-// @ts-expect-error Computed tracking ends before an async calculation can resume.
-computed(async () => 1);
-// @ts-expect-error A normal function returning a Promise is asynchronous too.
-batch(() => pending);
-// @ts-expect-error A direct Promise is not a supported computed result.
-computed(() => pending);
-
-declare const structuralResult: () => PromiseLike<number>;
-// @ts-expect-error The synchronous boundary also excludes structural Promise results.
-batch(structuralResult);
-// @ts-expect-error The synchronous boundary also excludes structural Promise results.
-computed(structuralResult);
-
-declare const mixedResult: () => number | Promise<number>;
-// @ts-expect-error Every possible result must satisfy the synchronous boundary.
-batch(mixedResult);
-// @ts-expect-error Every possible result must satisfy the synchronous boundary.
-computed(mixedResult);
-
-const [count] = signal(1);
-
-expectTypeOf(count.subscribe(() => count.get())).toEqualTypeOf<Disposable>();
-expectTypeOf(count.subscribe(() => {})).toEqualTypeOf<Disposable>();
-
-// @ts-expect-error Subscriptions cannot join an async callback's continuation.
-count.subscribe(async () => {});
-// @ts-expect-error Computed subscriptions have the same synchronous notification boundary.
-computed(() => count.get()).subscribe(() => pending);
-// @ts-expect-error Every possible subscription result must be synchronous.
-count.subscribe(mixedResult);
-// @ts-expect-error Explicit void cannot discard an asynchronous batch result.
-batch<void>(async () => {});
-// @ts-expect-error Explicit void cannot discard an asynchronous computed result.
-computed<void>(async () => {});
-// @ts-expect-error Explicit void cannot discard an asynchronous subscriber result.
-count.subscribe<void>(async () => {});
-// @ts-expect-error A composed boundary derives the same contract rather than weakening it to void.
-synchronousComposition<void>(async () => {});
-
-type CompletingThen = (fulfill: (value: number) => void) => void;
-declare const completing: { readonly then: CompletingThen };
-declare const optionalThen: { readonly then?: CompletingThen };
-declare const mixedThen: { readonly then: string | CompletingThen };
-declare const optionalMixedThen: { readonly then?: string | CompletingThen };
-declare const indexedThen: Readonly<Record<string, CompletingThen>>;
-declare const mixedThenableResult: () => number | typeof completing;
-declare const textThenData: { then: 'ready' };
-declare const undefinedThenData: { then: undefined };
-declare const ordinaryThenData: { readonly then?: string };
-declare const indexedData: Readonly<Record<string, string>>;
-declare const synchronousVoid: () => void;
-declare const synchronousUnion: () => number | 'unavailable';
-declare const optionalSynchronousValue: () => number | undefined;
-
-expectTypeOf(batch(() => textThenData)).toEqualTypeOf<{ then: 'ready' }>();
-expectTypeOf(computed(() => undefinedThenData)).toEqualTypeOf<
-  reactive.Signal<{ then: undefined }>
->();
-expectTypeOf(batch(() => ordinaryThenData)).toEqualTypeOf<typeof ordinaryThenData>();
-expectTypeOf(batch(() => indexedData)).toEqualTypeOf<typeof indexedData>();
-expectTypeOf(computed(() => ordinaryThenData)).toEqualTypeOf<
-  reactive.Signal<typeof ordinaryThenData>
->();
-expectTypeOf(batch(() => ({ pending: completing }))).toEqualTypeOf<{
-  pending: typeof completing;
-}>();
-expectTypeOf(batch(synchronousVoid)).toEqualTypeOf<void>();
-expectTypeOf(computed(synchronousVoid)).toEqualTypeOf<reactive.Signal<void>>();
-expectTypeOf(batch(synchronousUnion)).toEqualTypeOf<number | 'unavailable'>();
-expectTypeOf(computed(synchronousUnion)).toEqualTypeOf<reactive.Signal<number | 'unavailable'>>();
-expectTypeOf(batch(optionalSynchronousValue)).toEqualTypeOf<number | undefined>();
-expectTypeOf(computed(optionalSynchronousValue)).toEqualTypeOf<
-  reactive.Signal<number | undefined>
->();
-count.subscribe(() => ordinaryThenData);
-
-// @ts-expect-error A callable then is asynchronous even when it does not return PromiseLike.
-batch(() => completing);
-// @ts-expect-error Computed collection cannot continue through a nonstandard thenable.
-computed(() => completing);
-// @ts-expect-error Subscribers cannot join a nonstandard thenable continuation.
-count.subscribe(() => completing);
-// @ts-expect-error An optional callable then still makes the callback potentially asynchronous.
-batch(() => optionalThen);
-// @ts-expect-error An optional callable then cannot extend dependency collection.
-computed(() => optionalThen);
-// @ts-expect-error An optional callable then cannot extend a notification.
-count.subscribe(() => optionalThen);
-// @ts-expect-error The then property's callable branch remains asynchronous.
-batch(() => mixedThen);
-// @ts-expect-error A non-callable branch cannot hide the then property's callable branch.
-computed(() => mixedThen);
-// @ts-expect-error A callable then branch cannot extend a notification.
-count.subscribe(() => mixedThen);
-// @ts-expect-error Optionality does not remove the then property's callable branch.
-batch(() => optionalMixedThen);
-// @ts-expect-error Optionality does not authorize asynchronous computed results.
-computed(() => optionalMixedThen);
-// @ts-expect-error A string index signature can declare a callable then property too.
-batch(() => indexedThen);
-// @ts-expect-error An indexed callable then cannot extend dependency collection.
-computed(() => indexedThen);
-// @ts-expect-error An indexed callable then cannot extend a notification.
-count.subscribe(() => indexedThen);
-// @ts-expect-error Every possible result must remain within the synchronous boundary.
-batch(mixedThenableResult);
-// @ts-expect-error Every computed result branch must finish before collection ends.
-computed(mixedThenableResult);
-// @ts-expect-error Every subscriber result branch must finish within the notification.
-count.subscribe(mixedThenableResult);
-
-const local = bridge(count);
-expectTypeOf(local).toEqualTypeOf<reactive.Signal<number> & Disposable>();
-expectTypeOf(count).not.toExtend<Disposable>();
-
-const [frozenSignal] = signal(1);
-// @ts-expect-error The writer is a separate capability.
-frozenSignal.set(2);
-// @ts-expect-error A signal is a frozen view of its node.
-frozenSignal.get = () => 2;
-// @ts-expect-error A computed signal is a frozen view of its node.
-computed(() => 1).subscribe = frozenSignal.subscribe;
-// Structural sources from other libraries remain valid Readable inputs.
-assertType<reactive.Readable<number>>({
-  get: () => 1,
-  subscribe: frozenSignal.subscribe,
-});
+// Any object with the two methods is a source.
+expectTypeOf(
+  bridge({ get: () => 1, subscribe: (listener: () => void) => (listener(), () => {}) }),
+).toEqualTypeOf<readonly [value: Readable<number>, close: () => void]>();

@@ -18,16 +18,13 @@
     "./contracts": {
       "types": "./dist/contracts.d.ts",
       "import": "./dist/contracts.js"
-    },
-    "./advanced": {
-      "types": "./dist/advanced.d.ts",
-      "import": "./dist/advanced.js"
     }
   },
   "scripts": {
-    "build": "vite build && tsc"
+    "build": "vite build && tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@dougongjs/reactive": "workspace:*",
     "@standard-schema/spec": "^1.1.0"
   },
   "description": "Capability composition and structured lifetime kernel for JavaScript/TypeScript.",
