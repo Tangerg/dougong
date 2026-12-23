@@ -12,7 +12,7 @@
 - 一份捕获最多 256 个条目和 65,536 个 UTF-16 码元的文本，超出时根快照带 `truncated: true`。
 - `error` 与 `suppressed` 总是同时存在或同时缺省。
 
-Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().error?.errors`，共用一份额度。
+Host 隔离后，每个失败在 `host.diagnostics.get().error?.errors` 中各占一条，按发生顺序追加，共用一份额度。
 
 | 错误码 | 含义与处理 |
 | --- | --- |

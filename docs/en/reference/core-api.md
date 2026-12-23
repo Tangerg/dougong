@@ -41,7 +41,7 @@ Contract identity follows the token's `kind` and `id`. Tokens from other realms 
 | --- | --- |
 | `name` | A non-empty Host name without surrounding whitespace |
 | `log(record)` | Receives a `HostLogRecord`: level, message and business arguments, plus `instance` for plugin logs |
-| `onError(error)` | Receives asynchronous error reports; if it fails, `log` receives the original error and the reporting failure together |
+| `onError(error)` | Receives errors that cannot be returned to a caller; if it fails, `log` receives the original error and the reporting failure together |
 | `shutdownDeadline`, `restorationDeadline` | Independent `ScheduleDeadline` callbacks. See [Execution and results](../guide/transactions.md#execution) |
 
 `host.reportError` is an error reporter that can be passed directly. Operations on a Host, a ChangeSet and the plugin context are standalone functions that may be destructured or passed separately.

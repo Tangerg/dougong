@@ -12,6 +12,10 @@ The main branch contains these breaking changes.
   - Subscribe to `host.instances` to observe tasks, borrows or late cleanup.
 - `platform.diagnostics.get().registrations` is now an array like the Host snapshot instead of a record keyed by name. Look a row up with `find`, or read `registration.snapshot` when you hold the Registration.
 - A setup starts as soon as its own providers are ready instead of waiting for unrelated setups in the same batch. `bindings`, `candidates` and `stopOrder` in `plan.report`, and the contributions published by one start, now follow declaration order; only providers move ahead of their consumers.
+- Each failure is delivered once. A command's rejection carries every failure that occurs while it runs, and `onError` no longer receives them as well.
+  - After quarantine, `error.cause.errors` and `host.diagnostics.get().error.errors` hold one entry per failure instead of nesting them by Lifetime.
+  - A setup that fails after the quarantine report also reaches `onError` as `HOST_QUARANTINED`, with the original error as `cause`.
+  - `details.phase` is never `publish` any more.
 - Pass the return value of `createHost` as the `host` option of `createPlatform`. The Platform no longer checks the diagnostic subscription returned by a wrapped Host.
 
 ## Released versions

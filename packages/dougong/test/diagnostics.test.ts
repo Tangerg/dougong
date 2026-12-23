@@ -427,6 +427,8 @@ it('projects sealed descendants before resource withdrawal can notify observers'
     'owner',
   );
   await host.start();
+  // The notification must also replace a view that has already been read.
+  expect(host.instances.get()).toMatchObject([{ lifetime: { phase: 'active' } }]);
   const phases: string[] = [];
   const sample = () => {
     if (host.status !== 'stopping') return;

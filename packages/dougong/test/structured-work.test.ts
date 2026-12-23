@@ -79,11 +79,11 @@ describe('structured work boundaries', () => {
     const foreground = child.borrow(() => pending.promise);
     changed.mockClear();
     owner.block();
+    expect(changed).toHaveBeenCalledOnce();
     expect(owner.snapshot()).toMatchObject({
       phase: 'sealed',
       children: [{ phase: 'sealed', foreground: 1 }],
     });
-    expect(changed).not.toHaveBeenCalled();
     expect(abort).not.toHaveBeenCalled();
     expect(release).not.toHaveBeenCalled();
     await expect(child.borrow(() => undefined)).rejects.toThrow('closed');

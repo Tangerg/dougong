@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   createHost,
   definePlugin,
+  type ChildLifetime,
   type ContributionEntry,
   type HostSnapshot,
   type InstanceSnapshot,
@@ -158,4 +159,40 @@ it('delivers late shutdown progress before sealing observation without a new rev
     await vi.runAllTimersAsync();
     await stopping;
   }
+});
+
+it('ends observation once a quarantine without a command has released everything', async () => {
+  const alarms: Array<() => void> = [];
+  const armed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const reported = Promise.withResolvers<unknown>();
+  let session!: ChildLifetime;
+  const host = createHost({
+    shutdownDeadline(expire) {
+      alarms.push(expire);
+      armed.resolve();
+      return { [Symbol.dispose]() {} };
+    },
+    onError: reported.resolve,
+  });
+  await installPlugin(host, {
+    name: 'owner',
+    setup({ lifetime }) {
+      session = lifetime.child('session');
+      session.defer(() => release.promise);
+    },
+  });
+  const { diagnostics, instances } = host;
+  await host.start();
+  const closing = session[Symbol.asyncDispose]().catch((error: unknown) => error);
+  await armed.promise;
+  alarms[0]!();
+  const timeout = await closing;
+  release.resolve();
+  expect(await reported.promise).toMatchObject({ cause: { errors: [timeout] } });
+  await Promise.resolve();
+  expect(instances.get()).toEqual([]);
+  expect(diagnostics.get().error?.errors).toMatchObject([{ code: 'SHUTDOWN_TIMEOUT' }]);
+  expect(() => instances.subscribe(() => {})).toThrow('disposed');
+  expect(() => diagnostics.subscribe(() => {})).toThrow('disposed');
 });

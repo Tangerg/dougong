@@ -53,8 +53,6 @@ A scheduler may call `expire` before it returns. That expiry takes effect only a
 
 A deadline only ends the wait: the real obligations stay retained and the Host is quarantined. For an uncooperative restoration setup to end in a failure receipt, set both budgets.
 
-If an independent release failure triggers quarantine during preparation, the active start, change or restoration joins the same quarantine receipt. Once the shutdown wait expires, the command rejects even if setup is still pending. Independent preparation failures already observed are included in the command error. Later independent failures go to the Host error reporter.
-
 Application code can use a native timer or its own scheduler. A timer adapter must check the delay against the runtime's limits before starting the alarm.
 
 ```ts
@@ -78,6 +76,12 @@ const host = createHost({
 ## Application handling after quarantine {#quarantine}
 
 When cleanup or restoration fails and the Engine can no longer vouch for the whole execution graph, the Host becomes `quarantined`. **This is terminal for the whole Host: there is no way to lift quarantine, recover in place or retry cleanup automatically.** [Design rationale](../reference/architecture.md#quarantine)
+
+A quarantined Host keeps releasing whatever is still safe to release. Each failure is delivered once:
+
+- A command returns every failure that occurs while it runs. After the other releases finish or time out, it rejects with [`HOST_QUARANTINED`](../reference/errors.md). `cause.errors` lists each failure in the order it occurred, and `details.phase` says whether the command was interrupted at `stop`, `prepare` or `restore`.
+- When no command is running, `onError` receives the same report with `details.phase` `release`.
+- Failures that occur after the report go to `onError` one by one, each with its original error as `cause`.
 
 | After quarantine | Behavior |
 | --- | --- |

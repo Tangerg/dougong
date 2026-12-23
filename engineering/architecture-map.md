@@ -33,7 +33,6 @@ flowchart TD
     Setup -->|准备失败| Restore["清理候选，按旧声明和已验证配置重建"]
     Restore -->|恢复成功| Failed["旧声明继续服务，本次变更失败"]
     Stop -->|退出失败| Quarantine["隔离整个 Host，报告未完成义务"]
-    Commit -->|发布失败| Quarantine
     Restore -->|清理或恢复失败| Quarantine
 ```
 

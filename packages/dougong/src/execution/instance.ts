@@ -5,7 +5,7 @@ import type { HostOptions } from './host-api.js';
 import type { EventHub } from '../events/event-hub.js';
 import type { ContributionRegistry } from '../contributions/contribution-registry.js';
 import { Lifetime } from '../lifetime/lifetime.js';
-import { type ReleaseFailure } from '../lifetime/release-failure.js';
+import type { ErrorSnapshot } from '../errors/recorded-failure.js';
 import type { InstallationSet, InstallationTable } from '../composition/installation-graph.js';
 import type { InstallationRecord } from '../composition/installation.js';
 import type { InstanceSnapshot } from '../inspection/diagnostics.js';
@@ -25,24 +25,21 @@ export interface InstanceEnvironment {
   readonly contributions: ContributionRegistry;
   readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly report: (error: unknown) => void;
-  readonly joinedFailure: (failure: ReleaseFailure) => void;
-  readonly unjoinedFailure: (instance: Instance, failure: ReleaseFailure) => void;
+  readonly releaseFailed: (instance: Instance, reason: unknown) => ErrorSnapshot;
   readonly changed: (instance: Instance) => void;
 }
-
-interface ServiceBindings {
-  readonly values: ReadonlyMap<string, unknown>;
-  consumers?: Set<Instance>;
-}
-
-const noConsumers = Object.freeze([]);
 
 export class Instance {
   readonly installation: InstallationRecord;
   readonly generation: number;
   readonly lifetime: Lifetime;
+  // The actual bindings of this generation decide what may stop. Every bound Service adds its
+  // provider here and one to that provider's count, so a provider retains none of its consumers.
+  readonly providers: Instance[] = [];
+  consumers = 0;
+  releasing = false;
   readonly #environment: InstanceEnvironment;
-  #services: ServiceBindings | undefined;
+  #services: ReadonlyMap<string, unknown> | undefined;
   #snapshot: InstanceSnapshot | undefined;
 
   constructor(
@@ -56,8 +53,7 @@ export class Instance {
     this.lifetime = new Lifetime({
       label: `${installation.id}@${generation}`,
       report: environment.report,
-      joinedFailure: environment.joinedFailure,
-      unjoinedFailure: (failure) => environment.unjoinedFailure(this, failure),
+      releaseFailed: (reason) => environment.releaseFailed(this, reason),
       changed: () => environment.changed(this),
       shutdownDeadline: environment.shutdownDeadline,
     });
@@ -154,35 +150,20 @@ export class Instance {
     if (missing !== undefined) throw invalidOutput('Plugin did not provide ' + missing);
     // A getter may cancel the attempt. Finish validating its result before deciding to publish.
     signal.throwIfAborted();
-    this.#services = { values: services };
-    void this.lifetime.settled.then((failure) => {
-      if (!failure) this.#services = undefined;
-    });
-  }
-
-  captureConsumers(): readonly Instance[] {
-    const consumers = this.#services?.consumers;
-    return consumers?.size ? [...consumers] : noConsumers;
+    this.#services = services;
   }
 
   #bindService(serviceId: string, consumer: Instance) {
-    const services = this.#services!;
-    const consumers = (services.consumers ??= new Set<Instance>());
-    if (!consumers.has(consumer)) {
-      consumers.add(consumer);
-      // Only successful disposal discharges this generation's dependency on the provider.
-      void consumer.lifetime.settled.then((failure) => {
-        if (!failure) consumers.delete(consumer);
-      });
-    }
-    return services.values.get(serviceId);
+    consumer.providers.push(this);
+    this.consumers++;
+    return this.#services!.get(serviceId);
   }
 
   use<T, Result>(serviceId: string, callback: (value: T) => Awaitable<Result>) {
-    return this.lifetime.borrow(() => callback(this.#services!.values.get(serviceId) as T));
+    return this.lifetime.borrow(() => callback(this.#services!.get(serviceId) as T));
   }
 
   useSync<T, Result>(serviceId: string, callback: (value: T) => Result) {
-    return this.lifetime.borrowSync(() => callback(this.#services!.values.get(serviceId) as T));
+    return this.lifetime.borrowSync(() => callback(this.#services!.get(serviceId) as T));
   }
 }

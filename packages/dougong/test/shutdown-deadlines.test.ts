@@ -123,15 +123,22 @@ it.each([
       expect(releaseProvider).not.toHaveBeenCalled();
       release.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      expect(await transition).toMatchObject({ code: 'HOST_QUARANTINED' });
+      expect(await transition).toMatchObject({
+        code: 'HOST_QUARANTINED',
+        details: { phase: 'stop' },
+        cause: {
+          errors: finishBeforeRootDeadline
+            ? [{ code: 'SHUTDOWN_TIMEOUT' }]
+            : [{ code: 'SHUTDOWN_TIMEOUT' }, { code: 'SHUTDOWN_TIMEOUT' }],
+        },
+      });
       expect(host.status).toBe('quarantined');
       expect(host.stateRevision).toBe(revision + 1);
       expect(releaseChild).toHaveBeenCalledOnce();
       expect(releaseParent).toHaveBeenCalledOnce();
       expect(releaseProvider).toHaveBeenCalledOnce();
       expect(replacementSetup).not.toHaveBeenCalled();
-      expect(report).toHaveBeenCalledOnce();
-      expect(report.mock.calls[0]![0]).toMatchObject({ code: 'HOST_QUARANTINED' });
+      expect(report).not.toHaveBeenCalled();
       expect(host.instances.get()).toEqual([]);
       await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
       await expect(host.apply(replacement)).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
@@ -171,11 +178,15 @@ it('preserves a nested deadline even when its rejection resumes cleanup before t
       return error;
     });
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
-    expect(await closingChild).toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
-    expect(await stopping).toMatchObject({ code: 'HOST_QUARANTINED' });
+    const timeout = await closingChild;
+    expect(timeout).toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
+    expect(await stopping).toMatchObject({
+      code: 'HOST_QUARANTINED',
+      cause: { errors: [timeout] },
+    });
     expect(host.stateRevision).toBe(revision + 1);
     expect(host.instances.get()).toEqual([]);
-    expect(report).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
   } finally {
     release.resolve();
     await vi.runAllTimersAsync();
@@ -250,26 +261,25 @@ it.each(['before', 'after'] as const)(
     });
     await host.start();
     const stopping = host.stop().catch((error: unknown) => error);
+    const timeout = { code: 'SHUTDOWN_TIMEOUT' };
     try {
       if (order === 'before') fail.resolve();
       await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
-      expect(errorTree(await stopping)).toContainEqual(
-        expect.objectContaining({ code: 'SHUTDOWN_TIMEOUT' }),
-      );
+      expect(await stopping).toMatchObject({
+        cause: { errors: order === 'before' ? [failed, timeout] : [timeout] },
+      });
       if (order === 'after') fail.resolve();
       await started.promise;
       expect(host.instances.get()[0]?.lifetime.unresolved).toMatchObject([
         { kind: 'cleanup', error: { message: 'unreleased' } },
         { kind: 'shutdown' },
       ]);
-      expect(report).not.toHaveBeenCalled();
     } finally {
       fail.resolve();
       finish.resolve();
       await vi.runAllTimersAsync();
     }
-    expect(report).toHaveBeenCalledOnce();
-    expect(errorTree(report.mock.calls[0]![0])).toContain(failed);
+    expect(report.mock.calls).toMatchObject(order === 'before' ? [] : [[{ cause: failed }]]);
   },
 );
 

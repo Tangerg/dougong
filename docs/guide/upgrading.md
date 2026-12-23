@@ -12,6 +12,10 @@ main 分支包含以下不兼容改动。
   - 需要观察任务、借用或迟到清理时，订阅 `host.instances`。
 - `platform.diagnostics.get().registrations` 从按名称索引的记录改为数组，与 Host 快照一致。按名称读取改用 `find`，已持有 Registration 时直接读 `registration.snapshot`。
 - setup 在自己的提供者就绪后立即开始，不再等待同一批里无关的 setup。`plan.report` 的 `bindings`、`candidates`、`stopOrder` 和同一次启动发布的贡献改按声明顺序排列，只有提供者会提前到消费者之前。
+- 每个失败只交付一次。命令执行期间的失败都由该命令的拒绝携带，不再同时交给 `onError`。
+  - 隔离时，`error.cause.errors` 与 `host.diagnostics.get().error.errors` 中每个失败占一条，不再按 Lifetime 嵌套。
+  - 隔离报告之后才失败的 setup 也以 `HOST_QUARANTINED` 交给 `onError`，原错误在 `cause` 中。
+  - `details.phase` 不再出现 `publish`。
 - 传给 `createPlatform` 的 `host` 应是 `createHost` 的返回值。Platform 不再检查包装过的 Host 返回的诊断订阅。
 
 ## 已发布版本

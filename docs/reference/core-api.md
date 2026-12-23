@@ -41,7 +41,7 @@
 | --- | --- |
 | `name` | 非空且首尾无空白的 Host 名称 |
 | `log(record)` | 接收 `HostLogRecord`：级别、消息、业务参数，插件日志另带 `instance` |
-| `onError(error)` | 接收异步错误报告；它失败时，原错误与报告失败一起交给 `log` |
+| `onError(error)` | 接收无法返回给调用者的错误；它失败时，原错误与报告失败一起交给 `log` |
 | `shutdownDeadline`、`restorationDeadline` | 两个独立的 `ScheduleDeadline` 回调，见[执行和结果](../guide/transactions.md#execution) |
 
 `host.reportError` 是可以直接传递的错误报告函数。Host、ChangeSet 与插件上下文的操作都是独立函数，可以解构或单独传递。

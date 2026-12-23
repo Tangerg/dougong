@@ -103,12 +103,7 @@ it.each(['Error', 'undefined'] as const)(
   'retains a failed %s release when an owned subscription is the last observer',
   async (reason) => {
     const failure = reason === 'Error' ? new Error('Store release failed') : undefined;
-    const unjoinedFailure = vi.fn<(error: unknown) => void>();
-    const owner = new Lifetime({
-      label: 'failed-contribution-retention',
-      report() {},
-      unjoinedFailure,
-    });
+    const owner = new Lifetime({ label: 'failed-contribution-retention', report() {} });
     const release = vi.fn<() => void>(() => {
       throw failure;
     });
@@ -136,7 +131,6 @@ it.each(['Error', 'undefined'] as const)(
     const stopped = owner.stop();
     await expect(stopped).rejects.toMatchObject({ errors: [failure] });
     expect(owner.stop()).toBe(stopped);
-    expect(unjoinedFailure).not.toHaveBeenCalled();
     expect(owner.snapshot()).toMatchObject({ cleanups: 1, unresolved: [{ kind: 'cleanup' }] });
     await expect(async () => second[Symbol.dispose]()).rejects.toBe(failure);
     expect(release).toHaveBeenCalledOnce();

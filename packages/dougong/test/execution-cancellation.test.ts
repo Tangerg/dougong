@@ -149,17 +149,20 @@ describe('execution cancellation', () => {
     const cleaning = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     let returned = false;
+    let cancelledPhase: string | undefined;
     const cleanup = vi.fn<() => Promise<void>>(async () => {
       cleaning.resolve();
       await release.promise;
     });
     const host = createHost();
+    const readPhase = () => host.instances.get()[0]?.lifetime.phase;
     await installPlugin(host, {
       name: 'sample',
       async setup({ lifetime }) {
         lifetime.defer(cleanup);
         entered.resolve();
         await untilCancelled(lifetime.signal);
+        cancelledPhase = readPhase();
       },
     });
     const controller = createCancellation();
@@ -174,8 +177,10 @@ describe('execution cancellation', () => {
       },
     );
     await entered.promise;
+    expect(readPhase()).toBe('active');
     controller.abort();
     await cleaning.promise;
+    expect(cancelledPhase).toBe('sealed');
     expect(returned).toBe(false);
     expect(host.status).toBe('starting');
     release.resolve();
@@ -470,6 +475,9 @@ describe('execution restoration deadlines', () => {
     expect(failure).toMatchObject({
       code: 'HOST_QUARANTINED',
       details: { outcome: 'quarantined', phase: 'restore' },
+      cause: {
+        errors: [controller.signal.reason, restorationSignal.reason, { code: 'SHUTDOWN_TIMEOUT' }],
+      },
     });
     expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
     expect(host.status).toBe('quarantined');
@@ -485,6 +493,64 @@ describe('execution restoration deadlines', () => {
     expect(host.status).toBe('quarantined');
     expect(host.stateRevision).toBe(revision);
   });
+
+  it.each(['schedule', 'disarm', 'expiry'] as const)(
+    'reports a restoration that fails through its deadline (%s)',
+    async (stage) => {
+      const candidateFailure = new Error('candidate failed');
+      const deadlineFailure = new Error('deadline failed');
+      const releaseFailure = new Error('resource cannot close');
+      let starts = 0;
+      const host = createHost({
+        restorationDeadline(expire) {
+          if (stage === 'schedule') throw deadlineFailure;
+          if (stage === 'expiry') setTimeout(expire, restorationTimeoutMilliseconds);
+          return {
+            [Symbol.dispose]() {
+              if (stage === 'disarm') throw deadlineFailure;
+            },
+          };
+        },
+      });
+      await installPlugin(host, {
+        name: 'sample',
+        setup({ lifetime }) {
+          if (++starts === 1 || stage !== 'expiry') return undefined;
+          const resource = lifetime.defer(() => {
+            throw releaseFailure;
+          });
+          // The failed release can quarantine the Host before the command hears of the timeout.
+          return new Promise<void>((resolve) => {
+            lifetime.signal.onAbort(() => {
+              void resource[Symbol.asyncDispose]().then(resolve, () => resolve());
+            });
+          });
+        },
+      });
+      await host.start();
+      const change = host.change();
+      change.replace(host.installation('sample')!, {
+        plugin: definePlugin({
+          name: 'replacement',
+          setup() {
+            throw candidateFailure;
+          },
+        }),
+      });
+      const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds);
+      expect(await applying).toMatchObject({
+        code: 'HOST_QUARANTINED',
+        details: { phase: 'restore' },
+        cause: {
+          errors:
+            stage === 'expiry'
+              ? [candidateFailure, { name: 'TimeoutError' }, releaseFailure]
+              : [candidateFailure, deadlineFailure],
+        },
+      });
+    },
+  );
 
   it('does not apply the restoration budget to ordinary startup', async () => {
     const entered = Promise.withResolvers<CancellationSignal>();

@@ -51,23 +51,17 @@ describe('Lifetime diagnostic projections', () => {
     expect(lifetime.snapshot().children).toEqual([]);
   });
 
-  it('exposes a failed child cleanup to its release observer before it returns', async () => {
+  it('exposes a failed child cleanup as soon as its caller hears of it', async () => {
+    const root = createLifetime();
     const readFailures = () => root.snapshot().children[0]!.unresolved;
-    const observed: string[] = [];
-    const root: Lifetime = new Lifetime({
-      label: 'root',
-      report() {},
-      unjoinedFailure(failure) {
-        failure.record();
-        observed.push(...readFailures().map(({ error }) => error.message));
-      },
-    });
     const cleanup = root.child('worker').defer(() => {
       throw new Error('could not release');
     });
     const before = readFailures();
     await expect(cleanup[Symbol.asyncDispose]()).rejects.toThrow('could not release');
-    expect(observed).toEqual(['could not release']);
+    expect(readFailures()).toMatchObject([
+      { kind: 'cleanup', error: { message: 'could not release' } },
+    ]);
     expect(before).toEqual([]);
     await expect(root.stop()).rejects.toBeInstanceOf(AggregateError);
     expect(readFailures()).toHaveLength(1);

@@ -1,7 +1,11 @@
 import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
 import { isCancellationReason } from '../errors/dougong-error.js';
 import { freezeAbortReason } from '../primitives/abort-reason.js';
-import { ReleaseFailure, type ReleaseOutcome, throwReleaseFailure } from './release-failure.js';
+import {
+  type ReleaseFailure,
+  type ReleaseOutcome,
+  throwReleaseFailure,
+} from './release-failure.js';
 import type { Awaitable, Publication, Resource } from './resource.js';
 import { assertSynchronous, rejectInvalidResult, runDeferred } from '../primitives/async-result.js';
 import { bindSynchronousDisposer } from '../primitives/disposal-runtime.js';
@@ -66,15 +70,11 @@ export function createDisposalReason(): Readonly<Error> {
   return freezeAbortReason(Object.assign(new Error('Resource disposed'), { name: 'AbortError' }));
 }
 
-interface ReleaseObserver {
-  readonly releaseFailed: (failure: ReleaseFailure) => void;
-  readonly failureRecorded: () => void;
-}
-
-interface CleanupBinding extends ReleaseObserver {
+interface CleanupBinding {
   readonly cleanup: Cleanup;
   readonly protocol: CleanupProtocol;
   readonly detach: () => void;
+  readonly failed: (failure: ReleaseFailure) => void;
 }
 
 interface CleanupReceipt {
@@ -123,9 +123,9 @@ export class CleanupRecord {
       completion.resolve();
     };
     const fail = (error: unknown) => {
-      const failure = new ReleaseFailure(error, binding.failureRecorded);
+      const failure = { reason: error };
       receipt.failure = failure;
-      binding.releaseFailed(failure);
+      binding.failed(failure);
       completion.resolve(failure);
     };
     if (protocol === 'synchronous') {
@@ -155,9 +155,10 @@ export class CleanupRecord {
   }
 }
 
-interface PublicationBinding extends ReleaseObserver {
+interface PublicationBinding {
   readonly detach: () => void;
   readonly changed: () => void;
+  readonly failed: (failure: ReleaseFailure) => void;
 }
 
 type PublicationState =
@@ -212,9 +213,9 @@ export class PublicationRecord<Handle extends object = object> {
           'Publication withdrawal must be synchronous',
         );
       } catch (error) {
-        const failure = new ReleaseFailure(error, state.binding.failureRecorded);
+        const failure = { reason: error };
         this.#state = { phase: 'failed', publication: state.publication, failure };
-        state.binding.releaseFailed(failure);
+        state.binding.failed(failure);
         return;
       }
       state.binding.detach();

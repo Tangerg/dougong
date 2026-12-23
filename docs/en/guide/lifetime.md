@@ -44,9 +44,9 @@ The Lifetime that created event, contribution and logging methods revokes them. 
 
 ## Failure and deadlines
 
-A failed cleanup is never reported as a clean exit. A failed subtree cannot release its parent's resources, and providers of consumers that have not exited stay retained; independent branches keep cleaning up. Any release failure, including one from releasing a child or defer handle early, puts the whole Host into [quarantine](./transactions.md#quarantine): the direct caller receives the original failure and the Host error reporter receives the quarantine result. Failed cleanups are never retried.
+A failed cleanup is never reported as a clean exit. A failed subtree cannot release its parent's resources, and providers of consumers that have not exited stay retained; independent branches keep cleaning up. Any release failure, including one from releasing a child or defer handle early, puts the whole Host into [quarantine](./transactions.md#quarantine): the direct caller receives the original failure, and the running command returns the quarantine result, or `onError` receives it when no command is running. Failed cleanups are never retried.
 
-Each failed release reaches the Host once. The Host blocks access to all services before inspecting an application error. The unresolved obligation and the Host error tree share that recording. If two resources throw the same object, both failures count. Calling an early release handle again still returns its original error.
+The Host blocks access to all services before it inspects an application error, and the unresolved obligation shares that record with the Host's errors. If two resources throw the same object, both failures count. Calling an early release handle again still returns its original error.
 
 `shutdownDeadline` only ends a wait; it does not prove the work stopped. A `CancellationSignal` cannot terminate JavaScript, so hard termination needs Worker or process isolation. After a deadline the Engine keeps advancing the same shutdown: once borrows drain or consumers actually exit, it still performs the releases it had postponed. Late completions or failures update diagnostics and are reported, but they never restore availability or advance `stateRevision`. A child Lifetime's deadline applies independently and quarantines the Host when it expires.
 

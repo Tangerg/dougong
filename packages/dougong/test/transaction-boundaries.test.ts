@@ -484,13 +484,13 @@ it('reports late setup failure and refreshes unresolved ownership after the dead
   );
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
-  const before = host.diagnostics.get();
   expect(host.instances.get()).toMatchObject([{ installation: 'late', lifetime: { tasks: 1 } }]);
   const drained = whenQuarantineRetains(host, []);
   resume.resolve();
   await Promise.all([reported.promise, drained]);
-  expect(report).toHaveBeenCalledExactlyOnceWith(lateFailure);
-  expect(host.diagnostics.get()).toBe(before);
+  expect(report).toHaveBeenCalledOnce();
+  expect(report.mock.calls[0]![0]).toMatchObject({ cause: lateFailure });
+  expect(host.diagnostics.get().error?.errors?.at(-1)?.message).toBe(lateFailure.message);
   expect(host.instances.get()).toEqual([]);
 });
 

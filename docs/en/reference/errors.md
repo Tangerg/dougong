@@ -12,7 +12,7 @@ Diagnostics store bounded data detached from the resource graph as `RecordedFail
 - One capture holds at most 256 entries and 65,536 UTF-16 code units of text; beyond that the root snapshot carries `truncated: true`.
 - `error` and `suppressed` are always present or absent together.
 
-Failures reported while a Host is quarantined are appended to `host.diagnostics.get().error?.errors` and share one budget.
+Once a Host is quarantined, each failure has its own entry in `host.diagnostics.get().error?.errors`, appended in the order it occurred. The entries share one budget.
 
 | Code | Meaning and response |
 | --- | --- |

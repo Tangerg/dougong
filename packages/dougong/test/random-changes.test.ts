@@ -96,6 +96,7 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   const host = createHost();
   const generations: Generation[] = [];
   const violations: string[] = [];
+  let thrown: Error[] = [];
   let declared: Declarations = new Map();
   let running = false;
   let observer: Disposable | undefined;
@@ -107,6 +108,11 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   const inPhase = (phase: Generation['phase']) =>
     generations.filter((item) => item.phase === phase);
   const ready = () => new Map(inPhase('ready').map((item) => [item.id, item]));
+  const fail = (message: string) => {
+    const failure = new Error(message);
+    thrown.push(failure);
+    throw failure;
+  };
   const instanceRow = ({ id, number }: Generation) =>
     expect.objectContaining({ installation: id, generation: number });
   const requireProviders = ({ id, providers }: Generation, moment: string) => {
@@ -140,11 +146,11 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
           await pause();
           requireProviders(generation, 'before its cleanup finished');
           generation.phase = fails === 'cleanup' ? 'failed' : 'released';
-          if (fails === 'cleanup') throw new Error(`${id} cannot release its resource`);
+          if (fails === 'cleanup') fail(`${id} cannot release its resource`);
         });
         contributions.add(generationsPoint, 'generation', generation);
         await pause();
-        if (fails === 'setup') throw new Error(`${id} cannot start`);
+        if (fails === 'setup') fail(`${id} cannot start`);
         generation.phase = 'ready';
         return provides.length
           ? Object.fromEntries(provides.map((contract) => [contract, generation]))
@@ -159,7 +165,10 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     observer = observer
       ? undefined
       : host.diagnostics.subscribe(() => {
-          if (!random(2)) host.diagnostics.get();
+          if (random(2)) return;
+          const { status, stateRevision } = host.diagnostics.get();
+          if (status !== host.status || stateRevision !== host.stateRevision)
+            violations.push(`${status} at ${stateRevision} was read while ${host.status}`);
         });
   }
 
@@ -276,10 +285,21 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
       );
   }
 
+  // Whatever a plugin threw during a command reaches the caller of that command, once.
+  function verifyFailures(outcome: unknown) {
+    if (!thrown.length) return;
+    const cause = Error.isError(outcome) && outcome.cause;
+    const received = cause instanceof AggregateError ? cause.errors : [cause];
+    expect(received).toHaveLength(thrown.length);
+    expect(new Set(received)).toEqual(new Set(thrown));
+  }
+
   // A failed consumer keeps its providers. Every other generation has been released.
   function verifyQuarantine(error: unknown) {
     count('quarantined');
     expect(error).toMatchObject({ code: 'HOST_QUARANTINED' });
+    const recorded = host.diagnostics.get().error?.errors?.map(({ message }) => message);
+    expect(recorded?.toSorted()).toEqual(thrown.map(({ message }) => message).toSorted());
     const retained = new Set(inPhase('failed'));
     for (const { providers } of retained)
       for (const provider of Object.values(providers)) if (provider) retained.add(provider);
@@ -297,9 +317,11 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
       toggleObserver();
       // The last step leaves the Host stopped, so every generation must be gone.
       const changes = step === stepsPerRun ? !running : random(running ? 16 : 2);
-      const error = await (changes ? change() : toggleExecution());
+      thrown = [];
+      const outcome = await (changes ? change() : toggleExecution());
       expect(violations).toEqual([]);
-      if (inPhase('failed').length) return verifyQuarantine(error);
+      verifyFailures(outcome);
+      if (inPhase('failed').length) return verifyQuarantine(outcome);
       verify();
     }
     expect(inPhase('released')).toHaveLength(generations.length);

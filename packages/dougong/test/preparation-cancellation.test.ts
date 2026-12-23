@@ -418,13 +418,12 @@ it.each([false, true])(
       await Promise.all([laterCancelled.promise, firstReleased]);
       expect(host.status).toBe('quarantined');
       finishLater.resolve();
+      const errors = independentFailure ? [cleanupFailure, lateFailure] : [cleanupFailure];
       await expect(starting).resolves.toMatchObject([
-        { status: 'rejected', reason: { code: 'HOST_QUARANTINED' } },
+        { status: 'rejected', reason: { code: 'HOST_QUARANTINED', cause: { errors } } },
       ]);
       await setImmediate();
-      expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'HOST_QUARANTINED' }));
-      expect(report).toHaveBeenCalledTimes(independentFailure ? 2 : 1);
-      expect(report.mock.calls.some(([error]) => error === lateFailure)).toBe(independentFailure);
+      expect(report).not.toHaveBeenCalled();
     } finally {
       finishLater.resolve();
       await Promise.allSettled([host.stop()]);

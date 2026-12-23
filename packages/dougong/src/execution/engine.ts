@@ -1,4 +1,6 @@
-import type { ScheduleDeadline } from '../primitives/deadline.js';
+import { freezeAbortReason } from '../primitives/abort-reason.js';
+import { armDeadline, type ScheduleDeadline } from '../primitives/deadline.js';
+import { combineFailures } from '../primitives/failures.js';
 import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
 import {
   DougongError,
@@ -17,7 +19,6 @@ import {
 } from '../contracts/contracts.js';
 import type { Awaitable } from '../lifetime/resource.js';
 import { Lifetime } from '../lifetime/lifetime.js';
-import type { ReleaseFailure } from '../lifetime/release-failure.js';
 import { EventHub } from '../events/event-hub.js';
 import { ContributionRegistry } from '../contributions/contribution-registry.js';
 import { SnapshotPublisher, batchSnapshotNotifications } from '../observation/snapshot-view.js';
@@ -51,11 +52,18 @@ import {
   projectQuarantinedGraph,
 } from './host-snapshot.js';
 import { Instance, type InstanceEnvironment, type PreparationScope } from './instance.js';
-import { Retirements } from './retirements.js';
-import { PreparationFailures } from './preparation-failures.js';
-import { ExecutionTransition } from './transition.js';
+import { Releases } from './releases.js';
 
-type FailurePhase = 'stop' | 'prepare' | 'restore' | 'publish' | 'release';
+// The command that is running. Quarantine names the step it interrupted.
+interface Transition {
+  readonly phase: (typeof transitionPhase)[PreparedTransition['intent']];
+  readonly affected: ReadonlySet<InstallationRecord>;
+  step: 'stop' | 'prepare' | 'restore';
+  // Ends the wait for the setups that are running. Their Lifetimes still join them.
+  attempt: Cancellation | undefined;
+}
+
+type FailurePhase = Transition['step'] | 'release';
 
 const quarantineFailureMessage = 'Execution could not establish a healthy state';
 const hostBusyCode = 'HOST_BUSY';
@@ -77,18 +85,20 @@ export class Engine {
       installationStatus(record, this.#requireHealthy().phase, this.#transition?.affected),
     originOf: (record) => this.#requireHealthy().declarations.get(record)!.origin,
   };
-  readonly #retirements: Retirements;
+  readonly #releases = new Releases();
   // Commits and running work change at different rates, so each has its own view.
   readonly #diagnostics: SnapshotPublisher<HostSnapshot>;
   readonly #instances: SnapshotPublisher<ReadonlyArray<InstanceSnapshot>>;
   #state: CommittedState;
-  #transition: ExecutionTransition | undefined;
+  #transition: Transition | undefined;
+  // Every failure since the running command or an independent quarantine began. Whoever reports
+  // them closes the list, so each failure has one receiver and a later one goes to the reporter.
+  #failures: unknown[] | undefined;
   // Diagnostics of the last failed transition: a commit clears it, but never advances because of it.
   #lastTransitionFailure: ErrorSnapshot | undefined;
   // Includes unpublished and restoring generations until their actual Lifetime disposal succeeds.
   readonly #owned = new Set<Instance>();
-  #pendingRecordings: ReleaseFailure[] | undefined;
-  #observationPhase: 'active' | 'draining' | 'closing' | 'closed' = 'active';
+  #observing = true;
   #generation = 0;
 
   constructor(options: HostOptions) {
@@ -104,15 +114,10 @@ export class Engine {
       contributions: this.#contributions,
       shutdownDeadline: captured.shutdownDeadline,
       report: this.reportError,
-      joinedFailure: (failure: ReleaseFailure) => {
-        if (this.#isQuarantined()) failure.record();
-        else (this.#pendingRecordings ??= []).push(failure);
-      },
-      unjoinedFailure: (instance: Instance, failure: ReleaseFailure) =>
-        this.#reportReleaseFailure(instance, failure),
+      releaseFailed: ({ installation }: Instance, reason: unknown) =>
+        this.#releaseFailed(installation, reason),
       changed: (instance: Instance) => this.#instanceChanged(instance),
     });
-    this.#retirements = new Retirements(this.#environment.unjoinedFailure);
     const graph = new InstallationGraph();
     this.#state = Object.freeze({
       revision: 0,
@@ -292,107 +297,113 @@ export class Engine {
     signal?: CancellationSignal,
     plan?: Plan,
   ): Promise<ApplyResult> {
-    const affectedInstances = this.#idleInstances(previous, prepared.predecessors);
+    const { intent, affected, graph, declarations } = prepared;
+    const retiring = this.#idleInstances(previous, prepared.predecessors);
     if (plan) this.#plans.consume(plan);
-    const transition = new ExecutionTransition(
-      transitionPhase[prepared.intent],
-      prepared.affected,
-      signal,
-    );
-    for (const instance of affectedInstances) instance.lifetime.block();
+    const phase = transitionPhase[intent];
+    const transition: Transition = { phase, affected, step: 'stop', attempt: undefined };
     this.#transition = transition;
+    this.#failures = [];
     // Diagnostics observers may register new contributions synchronously at transition ingress.
     const publishContributions = this.#contributions.deferPublication();
     try {
-      this.#notify();
-      if (prepared.intent === 'start') transition.checkpoint();
-      if (
-        prepared.intent === 'change'
-        && (previous.phase === 'stopped' || !prepared.affected.size)
-      ) {
-        transition.finishPreparation();
-        return this.#commit(prepared, previous.instances);
-      }
+      batchSnapshotNotifications(() => {
+        for (const { lifetime } of retiring) lifetime.block();
+        this.#notify();
+      });
+      if (retiring.length) await this.#release(retiring);
+      // Nothing has stopped yet, so a withdrawn command leaves no trace.
+      else signal?.throwIfAborted();
+      const running = previous.phase === 'running';
+      if (intent === 'stop' || (intent === 'change' && !running)) return this.#commit(prepared);
 
-      if (previous.phase === 'running') {
-        const errors = await this.#retirements.release(affectedInstances);
-        if (!this.#released(affectedInstances, errors))
-          throw await this.#quarantine([], prepared, 'stop', errors);
-      }
-      if (prepared.intent === 'stop') return this.#commit(prepared);
-
-      // Commit and release the transition in one turn. A yield would expose the revision before its snapshots.
-      const instances =
-        previous.phase === 'running'
-          ? previous.instances.copyFor(prepared.graph)
-          : prepared.graph.table<Instance>();
-      const scope = { graph: prepared.graph, declarations: prepared.declarations, instances };
-      const failures = new PreparationFailures(this.reportError);
+      // Commit and end the command in one turn. A yield would expose the revision before its
+      // snapshots, or let the caller withdraw a change that still publishes.
+      const instances = running ? previous.instances.copyFor(graph) : graph.table<Instance>();
+      transition.step = 'prepare';
       try {
-        await this.#prepare(scope, prepared.candidates, failures, transition);
-        transition.finishPreparation();
+        await this.#prepare({ graph, declarations, instances }, prepared.candidates, signal);
+        signal?.throwIfAborted();
       } catch (error) {
-        if (transition.interruption)
-          throw await this.#quarantine([failures.seal(error)], prepared, 'prepare');
-        // Retirement has released every affected predecessor. Any affected Instance still owned is new.
-        const candidates = [...this.#owned].filter((instance) =>
-          prepared.affected.has(instance.installation),
-        );
-        const errors = await this.#retirements.release(candidates);
-        // Cancellation can enter recovery before setup rejects independently. Join its receipt first.
-        const failure = failures.seal(error);
-        if (!this.#released(candidates, errors))
-          throw await this.#quarantine([failure], prepared, 'prepare', errors);
-
-        const affected = installationIds(prepared.affected);
-        if (previous.phase === 'stopped') {
-          // The committed graph is unchanged, so a failed start records diagnostics without a revision.
-          this.#lastTransitionFailure = RecordedFailure.capture(failure);
-          throw this.#transitionError('Startup failed', failure, 'restored', affected, 'prepare');
-        }
-
-        const restoration = { ...previous, instances: previous.instances.copyFor(previous.graph) };
-        const restoreFailures = new PreparationFailures(this.reportError);
-        try {
-          transition.beginRestoration(this.#restorationDeadline);
-          await this.#prepare(restoration, prepared.predecessors, restoreFailures, transition);
-          transition.finishPreparation();
-          this.#advance(restoration, RecordedFailure.capture(failure));
+        const { cause, restoration } = await this.#rollBack(previous, prepared, error);
+        const failure = RecordedFailure.capture(cause);
+        if (restoration) {
+          this.#advance(restoration, failure);
           this.#publish(restoration.instances, prepared.predecessors);
-        } catch (restoreError) {
-          const causes = [failure, restoreFailures.seal(restoreError)];
-          try {
-            transition.close();
-          } catch (closeError) {
-            causes.push(closeError);
-          }
-          throw await this.#quarantine(causes, prepared, 'restore');
         }
+        // The committed graph is unchanged, so a failed start records diagnostics without a revision.
+        else this.#lastTransitionFailure = failure;
         throw this.#transitionError(
-          'Change failed; previous declarations were restored',
-          failure,
+          restoration ? 'Change failed; previous declarations were restored' : 'Startup failed',
+          cause,
           'restored',
-          affected,
           'prepare',
+          installationIds(affected),
         );
       }
-      try {
-        return this.#commit(prepared, instances);
-      } catch (error) {
-        throw await this.#quarantine([error], prepared, 'publish');
-      }
+      return this.#commit(prepared, instances);
+    } catch (error) {
+      // Quarantine recorded every failure behind it. Its report replaces the interruption.
+      if (!this.#isQuarantined()) throw error;
+      await this.#releases.settled();
+      throw this.#quarantineReport(transition.step, installationIds(affected));
     } finally {
-      transition.close();
       this.#transition = undefined;
+      this.#failures = undefined;
       // A revision change retires every pending identity. Otherwise only this Plan's new
       // records have lost their authority, and competing Plans must remain usable.
-      if (this.#state === previous && prepared.graph !== previous.graph)
-        for (const record of prepared.affected) if (!previous.graph.has(record)) record.remove();
+      if (this.#state === previous && graph !== previous.graph)
+        for (const record of affected) if (!previous.graph.has(record)) record.remove();
       batchSnapshotNotifications(() => {
         publishContributions();
         this.#notify();
       });
     }
+  }
+
+  // Only a completely released candidate lets the previous declarations run again.
+  async #rollBack(
+    previous: HealthyState,
+    { affected, predecessors }: PreparedTransition,
+    reason: unknown,
+  ) {
+    // Every affected predecessor has already stopped, so an affected Instance still owned is new.
+    await this.#release([...this.#owned].filter(({ installation }) => affected.has(installation)));
+    const failures = this.#failures!;
+    // A setup can fail on its own after a cancellation. Only without such a failure is it the cause.
+    if (!failures.length) failures.push(reason);
+    const cause = combineFailures([...failures], 'Plugin preparation failed');
+    if (previous.phase === 'stopped') return { cause };
+
+    this.#transition!.step = 'restore';
+    const restoration = { ...previous, instances: previous.instances.copyFor(previous.graph) };
+    const budget = new Cancellation();
+    try {
+      const schedule = this.#restorationDeadline;
+      const disarm =
+        schedule
+        && armDeadline(schedule, () => {
+          const timeout = Object.assign(new Error('Restoration preparation timed out'), {
+            name: 'TimeoutError',
+          });
+          failures.push(freezeAbortReason(timeout));
+          budget.abort(timeout);
+        });
+      try {
+        // The request that cancelled the candidate must not cancel its replacement.
+        await this.#prepare(restoration, predecessors, budget.signal);
+        budget.signal.throwIfAborted();
+      } finally {
+        disarm?.();
+      }
+    } catch (error) {
+      if (!this.#isQuarantined()) {
+        if (!failures.includes(error)) failures.push(error);
+        this.#quarantine();
+      }
+      throw error;
+    }
+    return { cause, restoration };
   }
 
   // Busy rejects before the Plan is consumed, so the caller may retry the same Plan.
@@ -412,13 +423,10 @@ export class Engine {
     return instances;
   }
 
-  // A retirement receipt can settle before the real work. Only a healthy Host may proceed.
-  #released(instances: ReadonlyArray<Instance>, errors: ReadonlyArray<ReleaseFailure>) {
-    return (
-      !this.#isQuarantined()
-      && !errors.length
-      && instances.every((instance) => instance.lifetime.phase === 'disposed')
-    );
+  // Without a failure every requested Instance has stopped, because its consumers were asked too.
+  async #release(instances: ReadonlyArray<Instance>) {
+    await this.#releases.release(instances);
+    this.#requireHealthy();
   }
 
   // A setup starts as soon as its own providers are ready. The first failure or cancellation
@@ -427,13 +435,14 @@ export class Engine {
   async #prepare(
     scope: PreparationScope,
     records: ReadonlyArray<InstallationRecord>,
-    failures: PreparationFailures,
-    transition: ExecutionTransition,
+    signal?: CancellationSignal,
   ) {
+    const transition = this.#transition!;
     const generation = ++this.#generation;
     const ready = new Map<InstallationRecord, Promise<void>>();
     const preparing = new Set<Lifetime>();
-    const attempt = new Cancellation([transition.signal]);
+    const attempt = new Cancellation(signal && [signal]);
+    transition.attempt = attempt;
     attempt.signal.onAbort((reason) => Lifetime.cancelPreparation(preparing, reason));
     const prepare = async (record: InstallationRecord) => {
       for (const provider of scope.graph.providersOf(record)) {
@@ -451,7 +460,7 @@ export class Engine {
       try {
         await instance.prepare(scope);
       } catch (error) {
-        if (!isCancellationReason(signal, error)) failures.add(error);
+        if (!isCancellationReason(signal, error)) this.#recordFailure('prepare', record, error);
         attempt.abort(error);
         throw error;
       } finally {
@@ -464,8 +473,8 @@ export class Engine {
         for (const record of records) ready.set(record, prepare(record));
         return Promise.all(ready.values());
       });
-      this.#requireHealthy();
     } finally {
+      transition.attempt = undefined;
       attempt[Symbol.dispose]();
     }
   }
@@ -510,99 +519,78 @@ export class Engine {
     }
   }
 
-  #quarantine(
-    errors: ReadonlyArray<unknown>,
-    prepared: PreparedTransition | undefined,
-    phase: FailurePhase,
-    releases: ReadonlyArray<ReleaseFailure> = [],
-  ): Promise<DougongError> {
-    const causes = [...errors, ...releases.map((failure) => failure.reason)];
-    const interruption = this.#transition?.interruption;
-    if (interruption) {
-      if (releases.length) this.#recordQuarantine(releases);
-      // Ending the wait contributes no new failure. Caller cancellation and independent failures do.
-      const independent = causes.filter((error) => error !== ExecutionTransition.quarantineSettled);
-      if (!independent.length) return interruption;
-      return interruption.then((quarantine) =>
-        this.#transitionError(
-          'Operation failed while Host was quarantined',
-          new AggregateError([...independent, quarantine], 'Execution failed during quarantine'),
-          'quarantined',
-          prepared ? installationIds(prepared.affected) : [],
-          phase,
-        ),
-      );
-    }
+  // Nothing healthy can be promised any more. Everything still owned is released as far as its
+  // consumers allow, and the failures so far become the evidence.
+  #quarantine() {
     const previous = this.#requireHealthy();
+    const owned = [...this.#owned];
     const failures = new FailureGroup(quarantineFailureMessage);
-    const remaining = [...this.#owned];
-    const affectedInstallations = prepared
-      ? installationIds(prepared.affected)
-      : [...new Set(remaining.map((instance) => instance.installation.id))];
-    const work = Promise.resolve().then(async () => {
-      const cleanupErrors = await this.#retirements.release(remaining);
-      const cause = new AggregateError(
-        [...causes, ...cleanupErrors.map((failure) => failure.reason)],
-        quarantineFailureMessage,
-      );
-      // Cleanup completion refines diagnostics; it cannot grant another committed revision.
-      if (cleanupErrors.length) this.#recordQuarantine(cleanupErrors);
-      return this.#transitionError(
-        'Host is quarantined after execution could not establish a healthy state',
-        cause,
-        'quarantined',
-        affectedInstallations,
-        phase,
-      );
-    });
-    const finish = () => {
-      this.#observationPhase = 'draining';
-      this.#sealObservationsWhenComplete();
-    };
-    void work.then(finish, finish);
-    for (const instance of remaining) instance.lifetime.block();
-    this.#advance({
-      phase: 'quarantined',
-      failures,
-      groups: previous.groups,
-      graph: projectQuarantinedGraph(previous),
-    });
-    this.#recordQuarantine(releases, errors);
-    return work;
-  }
-
-  #recordQuarantine(releases: readonly ReleaseFailure[], errors: readonly unknown[] = []) {
-    if (this.#state.phase !== 'quarantined')
-      throw new Error('Host must be quarantined before recording failures');
-    const { failures } = this.#state;
     batchSnapshotNotifications(() => {
-      // Error accessors can read the Host. Publish the evidence and its unresolved obligations together.
+      for (const { lifetime } of owned) lifetime.block();
+      this.#advance({
+        phase: 'quarantined',
+        failures,
+        groups: previous.groups,
+        graph: projectQuarantinedGraph(previous),
+      });
+      const settled = this.#releases.release(owned);
+      const transition = this.#transition;
+      // The releases start first, so a running setup hears of its own shutdown, not of this wait.
+      if (transition) void Promise.resolve().then(() => transition.attempt?.abort());
+      else {
+        this.#failures = [];
+        const affected = installationIds(owned.map(({ installation }) => installation));
+        void settled.then(() => {
+          this.reportError(this.#quarantineReport('release', affected));
+          this.#sealObservationsWhenComplete();
+        });
+      }
+      // Reading an error property can call into the Host, which must already describe the quarantine.
       this.#diagnostics.invalidate();
-      // Other releases can still be waiting when a deadline ends the command.
-      const pending = this.#pendingRecordings;
-      this.#pendingRecordings = undefined;
-      if (pending) for (const failure of pending) failure.record();
-      failures.append([...errors, ...releases.map((failure) => failure.record())]);
+      failures.append(this.#failures!);
       this.#notify();
     });
   }
 
-  #reportReleaseFailure(instance: Instance, failure: ReleaseFailure) {
-    if (this.#state.phase !== 'quarantined') {
-      const receipt = this.#quarantine([], undefined, 'release', [failure]);
-      this.#transition?.interrupt(receipt);
-      void receipt.then(this.reportError, this.reportError);
-      return;
+  #releaseFailed(installation: InstallationRecord, reason: unknown) {
+    if (!this.#isQuarantined()) this.#quarantine();
+    const failure = new RecordedFailure(reason);
+    this.#recordFailure('release', installation, reason, failure);
+    return failure.snapshot;
+  }
+
+  #recordFailure(
+    phase: 'prepare' | 'release',
+    installation: InstallationRecord,
+    reason: unknown,
+    recorded = reason,
+  ) {
+    if (this.#state.phase === 'quarantined') {
+      this.#state.failures.append([recorded]);
+      this.#notify();
     }
-    this.#recordQuarantine([failure]);
-    this.reportError(
-      this.#transitionError(
-        'Instance release failed after Host quarantine',
-        failure.reason,
-        'quarantined',
-        [instance.installation.id],
-        'release',
-      ),
+    if (this.#failures) this.#failures.push(reason);
+    else
+      this.reportError(
+        this.#transitionError(
+          'Execution failed after Host quarantine',
+          reason,
+          'quarantined',
+          phase,
+          [installation.id],
+        ),
+      );
+  }
+
+  #quarantineReport(phase: FailurePhase, affected: ReadonlyArray<string>) {
+    const cause = new AggregateError(this.#failures!, quarantineFailureMessage);
+    this.#failures = undefined;
+    return this.#transitionError(
+      'Host is quarantined after execution could not establish a healthy state',
+      cause,
+      'quarantined',
+      phase,
+      affected,
     );
   }
 
@@ -610,18 +598,14 @@ export class Engine {
     message: string,
     cause: unknown,
     outcome: 'restored' | 'quarantined',
-    affectedInstallations: ReadonlyArray<string>,
     phase: FailurePhase,
+    affectedInstallations: ReadonlyArray<string>,
   ) {
     const code = outcome === 'restored' ? transitionFailedCode : hostQuarantinedCode;
+    const stateRevision = this.#state.revision;
     return new DougongError(code, message, {
       cause,
-      details: {
-        outcome,
-        phase,
-        stateRevision: this.#state.revision,
-        affectedInstallations,
-      },
+      details: { outcome, phase, stateRevision, affectedInstallations },
     });
   }
 
@@ -650,13 +634,11 @@ export class Engine {
 
   #instanceChanged(instance: Instance) {
     if (instance.lifetime.phase === 'disposed') this.#owned.delete(instance);
-    if (this.#observationPhase === 'closed') return;
     this.#instances.invalidate();
     this.#sealObservationsWhenComplete();
   }
 
   #notify() {
-    if (this.#observationPhase === 'closed') return;
     batchSnapshotNotifications(() => {
       this.#diagnostics.invalidate();
       this.#plans.publish();
@@ -664,12 +646,13 @@ export class Engine {
     this.#sealObservationsWhenComplete();
   }
 
+  // After quarantine the views only follow late releases. They end with the last one, once its
+  // failure has been reported.
   #sealObservationsWhenComplete() {
-    if (this.#observationPhase !== 'draining' || this.#transition || this.#owned.size) return;
-    this.#observationPhase = 'closing';
+    if (!this.#observing || !this.#isQuarantined() || this.#failures || this.#owned.size) return;
+    this.#observing = false;
     // The enclosing notification batch must deliver its final snapshot before subscriptions detach.
     void Promise.resolve().then(() => {
-      this.#observationPhase = 'closed';
       this.#contributions.sealHostViews();
       this.#diagnostics[Symbol.dispose]();
       this.#instances[Symbol.dispose]();

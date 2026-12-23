@@ -91,40 +91,74 @@ it.each(['cleanup', 'deadline registration', 'alarm disposal'] as const)(
   },
 );
 
-it('makes quarantine visible to error accessors before delivering the recorded failure', async () => {
-  const host = createHost();
-  const reads: HostSnapshot[] = [];
-  const failure = Object.defineProperty(new Error(), 'message', {
-    get() {
-      if (host.status === 'quarantined') reads.push(host.diagnostics.get());
-      return 'release failed';
+it.each(['setup', 'cleanup'] as const)(
+  'makes quarantine visible to the accessors of a failed %s before delivering its record',
+  async (stage) => {
+    const host = createHost();
+    const reads: HostSnapshot[] = [];
+    const failure = Object.defineProperty(new Error(), 'message', {
+      get() {
+        if (host.status === 'quarantined') reads.push(host.diagnostics.get());
+        return stage + ' failed';
+      },
+    });
+    await installPlugin(host, {
+      name: 'owner',
+      setup({ lifetime }) {
+        lifetime.defer(() => {
+          throw stage === 'cleanup' ? failure : new Error('cleanup failed');
+        });
+        if (stage === 'setup') throw failure;
+      },
+    });
+    const delivered: HostSnapshot[] = [];
+    using _subscription = host.diagnostics.subscribe(() => {
+      const snapshot = host.diagnostics.get();
+      if (snapshot.status === 'quarantined') delivered.push(snapshot);
+    });
+
+    const failing = stage === 'setup' ? host.start() : host.start().then(() => host.stop());
+    await expect(failing).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
+    expect(reads.length).toBeGreaterThan(0);
+    for (const snapshot of reads) {
+      expect(snapshot.stateRevision).toBe(host.stateRevision);
+      expect(snapshot.status).toBe('quarantined');
+      expect(snapshot.installations[0]?.status).toBe('quarantined');
+    }
+    expect(delivered[0]?.error?.errors?.map(({ message }) => message)).toEqual(
+      stage === 'setup' ? ['setup failed', 'cleanup failed'] : ['cleanup failed'],
+    );
+  },
+);
+
+it('records what quarantined the Host before any plugin hears of it', async () => {
+  const entered = Promise.withResolvers<void>();
+  const { host, initial, releaseFailure, releaseEarly } = quarantineFixture();
+  const heard: unknown[] = [];
+  const listen = ({ signal }: LifetimeContext) =>
+    signal.onAbort(() => heard.push(host.diagnostics.get().error?.errors?.map((e) => e.message)));
+  stagePlugin(initial, {
+    name: 'prepared',
+    setup({ lifetime }) {
+      listen(lifetime);
     },
   });
-  await installPlugin(host, {
-    name: 'owner',
+  stagePlugin(initial, {
+    name: 'preparing',
     setup({ lifetime }) {
-      lifetime.defer(() => {
-        throw failure;
+      entered.resolve();
+      return new Promise<void>((resolve) => {
+        listen(lifetime);
+        lifetime.signal.onAbort(() => resolve());
       });
     },
   });
-  await host.start();
-  const delivered: HostSnapshot[] = [];
-  using _subscription = host.diagnostics.subscribe(() => {
-    const snapshot = host.diagnostics.get();
-    if (snapshot.status === 'quarantined') delivered.push(snapshot);
-  });
-
-  await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
-  expect(reads.length).toBeGreaterThan(0);
-  for (const snapshot of reads) {
-    expect(snapshot.stateRevision).toBe(host.stateRevision);
-    expect(snapshot.status).toBe('quarantined');
-    expect(snapshot.installations[0]?.status).toBe('quarantined');
-  }
-  expect(delivered[0]?.error).toMatchObject({
-    errors: [{ errors: [{ message: 'release failed' }] }],
-  });
+  await host.apply(await host.plan(initial));
+  const starting = host.start().catch((error: unknown) => error);
+  await entered.promise;
+  await expect(releaseEarly()).rejects.toBe(releaseFailure);
+  expect(await starting).toMatchObject({ code: 'HOST_QUARANTINED' });
+  expect(heard).toEqual([[releaseFailure.message], [releaseFailure.message]]);
 });
 
 it('records each failed release once after blocking even unaffected services during removal', async () => {
@@ -170,12 +204,11 @@ it('records each failed release once after blocking even unaffected services dur
   const result = await host.apply(await host.plan(change)).catch((error: unknown) => error);
   expect(borrowed).not.toHaveBeenCalled();
   expect(reads).toEqual(['quarantined', 'quarantined']);
-  expect(errorTree(result).filter((reason) => reason === failure)).toHaveLength(2);
-  const { error } = host.diagnostics.get();
+  expect(result).toMatchObject({ cause: { errors: [failure, failure] } });
+  const messages = host.diagnostics.get().error?.errors?.map(({ message }) => message);
   const obligations = host.instances.get()[0]?.lifetime.children[0]?.unresolved;
-  const messages = error?.errors?.[0]?.errors?.[0]?.errors?.map((item) => item.message);
-  expect(messages?.toSorted()).toEqual(['HOST_QUARANTINED 1', 'HOST_QUARANTINED 2']);
-  expect(obligations?.map((item) => item.error.message).toReversed()).toEqual(messages);
+  expect(messages).toEqual(['HOST_QUARANTINED 1', 'HOST_QUARANTINED 2']);
+  expect(obligations?.map(({ error }) => error.message).toReversed()).toEqual(messages);
 });
 
 it('keeps quarantine terminal after its last pending release finishes', async () => {
@@ -288,15 +321,22 @@ it('distinguishes terminal restoration failure from unresolved resource ownershi
     }),
   });
 
+  const pending = await host.plan(host.change());
   const changing = host.apply(await host.plan(change)).catch((error: unknown) => error);
   await restoringCleanup.promise;
   const whileRestoring = host.diagnostics.get();
+  const cancelled = pending.revisionSignal.reason;
   const borrow = await host.use(value, (current) => current).catch((error: unknown) => error);
   finishRestoring.resolve();
   await entered.promise;
   try {
     expect(borrow).toMatchObject({ code: 'HOST_QUARANTINED' });
+    expect(cancelled).toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(whileRestoring.status).toBe('quarantined');
+    expect(whileRestoring.error?.errors?.map(({ message }) => message)).toEqual([
+      'replacement failed',
+      'restoration failed',
+    ]);
     expect(host.diagnostics.get().status).toBe('quarantined');
     expect(host.installation('target')?.status).toBe('quarantined');
     expect(host.diagnostics.get().installations.map((entry) => entry.status)).toEqual([
@@ -636,38 +676,20 @@ it.each(['consumer', 'provider'] as const)(
   },
 );
 
-it("preserves a deferred branch's failure when the first quarantine report is still joining other cleanup", async () => {
+it('adds a failure that arrives while the quarantine is still releasing to its one report', async () => {
   const value = service<number>('quarantine-progress/deferred-failure');
   const resumeBorrow = Promise.withResolvers<void>();
   const resumeCleanup = Promise.withResolvers<void>();
   const cleanupEntered = Promise.withResolvers<void>();
-  const deferredReported = Promise.withResolvers<unknown>();
-  const initialReported = Promise.withResolvers<unknown>();
-  const initialFailure = new Error('early cleanup failed');
   const deferredFailure = new Error('borrowed cleanup failed');
-  const releaseBorrowed = vi.fn<() => never>(() => {
-    throw deferredFailure;
-  });
-  let early!: AsyncDisposable;
-  const report = vi.fn<(error: unknown) => void>((error) => {
-    if (errorTree(error).includes(deferredFailure)) deferredReported.resolve(error);
-    if (errorTree(error).includes(initialFailure)) initialReported.resolve(error);
-  });
-  const host = createHost({ onError: report });
-  const initial = host.change();
-  stagePlugin(initial, {
-    name: 'failed',
-    setup({ lifetime }) {
-      early = lifetime.defer(() => {
-        throw initialFailure;
-      });
-    },
-  });
+  const { host, initial, report, reported, releaseFailure, releaseEarly } = quarantineFixture();
   stagePlugin(initial, {
     name: 'borrowed',
     provides: { value },
     setup({ lifetime }) {
-      lifetime.defer(releaseBorrowed);
+      lifetime.defer(() => {
+        throw deferredFailure;
+      });
       return { value: 1 };
     },
   });
@@ -684,49 +706,44 @@ it("preserves a deferred branch's failure when the first quarantine report is st
   await host.start();
   const borrowing = host.use(value, () => resumeBorrow.promise);
   try {
-    await expect(early[Symbol.asyncDispose]()).rejects.toBe(initialFailure);
-    const revision = host.stateRevision;
+    await expect(releaseEarly()).rejects.toBe(releaseFailure);
+    const { stateRevision, error } = host.diagnostics.get();
     await cleanupEntered.promise;
-    const initialDiagnostic = host.diagnostics.get().error!;
     resumeBorrow.resolve();
     await borrowing;
-    await deferredReported.promise;
-    expect(report).toHaveBeenCalledOnce();
-    const diagnostic = host.diagnostics.get().error!;
-    expect(diagnostic.errors?.[0]).toBe(initialDiagnostic.errors?.[0]);
-    expect(diagnostic.errors).toHaveLength(2);
-    expect(JSON.stringify(diagnostic.errors?.[1])).toContain(deferredFailure.message);
-    expect(initialDiagnostic.errors).toHaveLength(1);
-    expect(JSON.stringify(host.diagnostics.get().error)).toContain(deferredFailure.message);
-
-    resumeCleanup.resolve();
-    await initialReported.promise;
-    expect(report).toHaveBeenCalledTimes(2);
-    expect(releaseBorrowed).toHaveBeenCalledOnce();
-    expect(host.stateRevision).toBe(revision);
-    expect(JSON.stringify(host.diagnostics.get().error)).toContain(deferredFailure.message);
-    expect(JSON.stringify(host.diagnostics.get().error)).toContain(initialFailure.message);
+    await setImmediate();
+    const later = host.diagnostics.get();
+    expect(error?.errors).toMatchObject([{ message: releaseFailure.message }]);
+    expect(later.error?.errors?.[0]).toBe(error?.errors?.[0]);
+    expect(later.error?.errors?.[1]).toMatchObject({ message: deferredFailure.message });
+    expect(later.stateRevision).toBe(stateRevision);
+    expect(report).not.toHaveBeenCalled();
   } finally {
     resumeBorrow.resolve();
     resumeCleanup.resolve();
     await borrowing;
   }
+  expect(await reported).toMatchObject({
+    code: 'HOST_QUARANTINED',
+    details: { phase: 'release', affectedInstallations: ['releasing', 'borrowed', 'cleaning'] },
+    cause: { errors: [releaseFailure, deferredFailure] },
+  });
+  expect(report).toHaveBeenCalledOnce();
 });
 
 function quarantineFixture(options: Pick<HostOptions, 'shutdownDeadline'> = {}) {
   const reported = Promise.withResolvers<unknown>();
   const report = vi.fn<(error: unknown) => void>(reported.resolve);
   const releaseFailure = new Error('Independent resource release failed');
-  const releaseFailed = vi.fn<() => never>(() => {
-    throw releaseFailure;
-  });
   let early!: AsyncDisposable;
   const host = createHost({ ...options, onError: report });
   const initial = host.change();
   stagePlugin(initial, {
     name: 'releasing',
     setup({ lifetime }) {
-      early = lifetime.defer(releaseFailed);
+      early = lifetime.defer(() => {
+        throw releaseFailure;
+      });
     },
   });
   return {
@@ -734,37 +751,27 @@ function quarantineFixture(options: Pick<HostOptions, 'shutdownDeadline'> = {}) 
     initial,
     report,
     reported: reported.promise,
-    releaseFailed,
     releaseFailure,
     releaseEarly: () => early[Symbol.asyncDispose](),
   };
 }
 
-it('preserves a preparation failure and joins quarantine that begins during candidate cleanup', async () => {
+it('returns every failure through the command that a quarantine interrupts while it rolls back', async () => {
   const candidateCleanupEntered = Promise.withResolvers<void>();
   const allowCandidateCleanup = Promise.withResolvers<void>();
   const independentCleanupEntered = Promise.withResolvers<void>();
   const allowIndependentCleanup = Promise.withResolvers<void>();
-
   const setupFailure = new Error('Candidate setup failed');
-
-  const releaseCandidate = vi.fn<() => Promise<void>>(async () => {
-    candidateCleanupEntered.resolve();
-    await allowCandidateCleanup.promise;
-  });
-  const releaseIndependent = vi.fn<() => Promise<void>>(async () => {
-    independentCleanupEntered.resolve();
-    await allowIndependentCleanup.promise;
-  });
-
   const previousSetup = vi.fn<() => void>();
-  const { host, initial, report, reported, releaseFailure, releaseEarly, releaseFailed } =
-    quarantineFixture();
+  const { host, initial, report, releaseFailure, releaseEarly } = quarantineFixture();
   stagePlugin(initial, { name: 'changing', setup: previousSetup });
   stagePlugin(initial, {
     name: 'independent',
     setup({ lifetime }) {
-      lifetime.defer(releaseIndependent);
+      lifetime.defer(async () => {
+        independentCleanupEntered.resolve();
+        await allowIndependentCleanup.promise;
+      });
     },
   });
   await host.apply(await host.plan(initial));
@@ -775,30 +782,28 @@ it('preserves a preparation failure and joins quarantine that begins during cand
     plugin: definePlugin({
       name: 'changing',
       setup({ lifetime }) {
-        lifetime.defer(releaseCandidate);
+        lifetime.defer(async () => {
+          candidateCleanupEntered.resolve();
+          await allowCandidateCleanup.promise;
+        });
         throw setupFailure;
       },
     }),
   });
-  let operationSettled = false;
-  const applying = host.apply(await host.plan(change)).catch((error: unknown) => error);
-  void applying.then(() => {
-    operationSettled = true;
-  });
+  const settled = vi.fn<(error: unknown) => unknown>((error) => error);
+  const applying = host.apply(await host.plan(change)).catch(settled);
   await candidateCleanupEntered.promise;
   await expect(releaseEarly()).rejects.toBe(releaseFailure);
   await independentCleanupEntered.promise;
   allowCandidateCleanup.resolve();
   try {
     await setImmediate();
-    expect(operationSettled).toBe(false);
+    expect(settled).not.toHaveBeenCalled();
     expect(host.status).toBe('quarantined');
-    expect(host.stateRevision).toBe(revision + 1);
   } finally {
     allowIndependentCleanup.resolve();
   }
-  const [failure, quarantine] = await Promise.all([applying, reported]);
-  expect(failure).toMatchObject({
+  expect(await applying).toMatchObject({
     code: 'HOST_QUARANTINED',
     details: {
       outcome: 'quarantined',
@@ -806,37 +811,29 @@ it('preserves a preparation failure and joins quarantine that begins during cand
       stateRevision: revision + 1,
       affectedInstallations: ['changing'],
     },
+    cause: { errors: [setupFailure, releaseFailure] },
   });
-  expect(errorTree(failure)).toContain(setupFailure);
-  expect(errorTree(failure)).toContain(quarantine);
-  expect(errorTree(failure)).toContain(releaseFailure);
-  expect(releaseCandidate).toHaveBeenCalledOnce();
-  expect(releaseIndependent).toHaveBeenCalledOnce();
-  expect(releaseFailed).toHaveBeenCalledOnce();
   expect(previousSetup).toHaveBeenCalledOnce();
-  expect(report).toHaveBeenCalledOnce();
+  expect(report).not.toHaveBeenCalled();
   expect(host.stateRevision).toBe(revision + 1);
 });
 
-it('reuses the quarantine receipt when an interrupted change has no independent failure', async () => {
+it('returns a quarantine that begins while a command stops Instances through that command', async () => {
   const cleanupEntered = Promise.withResolvers<void>();
   const allowCleanup = Promise.withResolvers<void>();
-
-  const releaseChanging = vi.fn<() => Promise<void>>(async () => {
-    cleanupEntered.resolve();
-    await allowCleanup.promise;
-  });
   const nextSetup = vi.fn<() => void>();
-  const { host, initial, report, reported, releaseFailure, releaseEarly } = quarantineFixture();
+  const { host, initial, report, releaseFailure, releaseEarly } = quarantineFixture();
   stagePlugin(initial, {
     name: 'changing',
     setup({ lifetime }) {
-      lifetime.defer(releaseChanging);
+      lifetime.defer(async () => {
+        cleanupEntered.resolve();
+        await allowCleanup.promise;
+      });
     },
   });
   await host.apply(await host.plan(initial));
   await host.start();
-  const revision = host.stateRevision;
   const change = host.change();
   change.replace(host.installation('changing')!, {
     plugin: definePlugin({ name: 'changing', setup: nextSetup }),
@@ -845,27 +842,20 @@ it('reuses the quarantine receipt when an interrupted change has no independent 
   await cleanupEntered.promise;
   await expect(releaseEarly()).rejects.toBe(releaseFailure);
   allowCleanup.resolve();
-  const [failure, quarantine] = await Promise.all([applying, reported]);
-  expect(failure).toBe(quarantine);
-  expect(errorTree(failure)).toContain(releaseFailure);
-  expect(releaseChanging).toHaveBeenCalledOnce();
+  expect(await applying).toMatchObject({
+    code: 'HOST_QUARANTINED',
+    details: { phase: 'stop', affectedInstallations: ['changing'] },
+    cause: { errors: [releaseFailure] },
+  });
   expect(nextSetup).not.toHaveBeenCalled();
-  expect(report).toHaveBeenCalledOnce();
-  expect(host.status).toBe('quarantined');
-  expect(host.stateRevision).toBe(revision + 1);
+  expect(report).not.toHaveBeenCalled();
 });
 
-it('keeps a late caller cancellation from reclaiming peers already released by quarantine', async () => {
-  const { host, initial, report, reported, releaseFailure, releaseEarly } = quarantineFixture();
+it('still joins a running setup when the caller withdraws after quarantine', async () => {
+  const { host, initial, report, releaseFailure, releaseEarly } = quarantineFixture();
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const retired = Promise.withResolvers<void>();
-  stagePlugin(initial, {
-    name: 'finished',
-    setup({ lifetime }) {
-      lifetime.defer(retired.resolve);
-    },
-  });
+  stagePlugin(initial, { name: 'finished', setup() {} });
   stagePlugin(initial, {
     name: 'pending',
     async setup({ lifetime }) {
@@ -877,108 +867,67 @@ it('keeps a late caller cancellation from reclaiming peers already released by q
   });
   await host.apply(await host.plan(initial));
   const caller = createCancellation();
-  const starting = host.start(caller.signal).catch((error: unknown) => error);
+  const settled = vi.fn<(error: unknown) => unknown>((error) => error);
+  const starting = host.start(caller.signal).catch(settled);
   await entered.promise;
   const peerReleased = whenQuarantineRetains(host, ['releasing', 'pending']);
   await expect(releaseEarly()).rejects.toBe(releaseFailure);
-  await Promise.all([retired.promise, peerReleased]);
+  await peerReleased;
   caller.abort();
+  await setImmediate();
+  expect(settled).not.toHaveBeenCalled();
   resume.resolve();
-  const [failure, quarantine] = await Promise.all([starting, reported]);
-  expect(failure).toMatchObject({ code: 'HOST_QUARANTINED' });
-  expect(errorTree(failure)).toContain(caller.signal.reason);
-  expect(errorTree(failure)).toContain(quarantine);
-  expect(errorTree(quarantine)).toContain(releaseFailure);
-  expect(report).toHaveBeenCalledOnce();
+  expect(await starting).toMatchObject({
+    code: 'HOST_QUARANTINED',
+    details: { phase: 'prepare' },
+    cause: { errors: [releaseFailure] },
+  });
+  expect(report).not.toHaveBeenCalled();
 });
 
-async function interruptCandidate() {
+it('ends the command at the quarantine deadline and reports a later setup failure by itself', async () => {
   vi.useFakeTimers();
-  const shutdownTimeoutMilliseconds = 10;
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-
   const releaseCandidate = vi.fn<() => void>();
   const setupFailure = new Error('Preparation failed after quarantine began');
-
-  const previousSetup = vi.fn<() => void>();
-  const { host, initial, report, reported, releaseFailure, releaseEarly, releaseFailed } =
-    quarantineFixture({ shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds) });
-  stagePlugin(initial, { name: 'changing', setup: previousSetup });
-  await host.apply(await host.plan(initial));
-  await host.start();
-  const revision = host.stateRevision;
-  const change = host.change();
-  change.replace(host.installation('changing')!, {
-    plugin: definePlugin({
-      name: 'changing',
-      async setup({ lifetime }) {
-        lifetime.defer(releaseCandidate);
-        entered.resolve();
-        await resume.promise;
-        throw setupFailure;
-      },
-    }),
+  const { host, initial, report, releaseFailure, releaseEarly } = quarantineFixture({
+    shutdownDeadline: afterMilliseconds(shutdownTimeoutMilliseconds),
   });
-  const outcome = vi.fn<(error: unknown) => unknown>((error) => error);
-  const applying = host.apply(await host.plan(change)).catch(outcome);
-  await entered.promise;
-  await expect(releaseEarly()).rejects.toBe(releaseFailure);
-
-  async function finishSetup() {
-    const released = whenQuarantineRetains(host, ['releasing']);
-    resume.resolve();
-    const [failure, quarantine] = await Promise.all([applying, reported, released]);
-    expect(errorTree(quarantine)).toContain(releaseFailure);
-    expect(releaseCandidate).toHaveBeenCalledOnce();
-    expect(releaseFailed).toHaveBeenCalledOnce();
-    expect(previousSetup).toHaveBeenCalledOnce();
-    expect(host.status).toBe('quarantined');
-    expect(host.stateRevision).toBe(revision + 1);
-    return { failure, quarantine };
-  }
-
-  async function reachDeadline() {
-    await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
-    const quarantine = await reported;
-    expect(outcome).toHaveBeenCalledWith(quarantine);
-    expect(errorTree(quarantine)).toContainEqual(
-      expect.objectContaining({ code: 'SHUTDOWN_TIMEOUT' }),
-    );
-    expect(releaseCandidate).not.toHaveBeenCalled();
-    expect(host.instances.get().map(({ installation }) => installation)).toContain('changing');
-  }
-
-  return { report, revision, setupFailure, reachDeadline, finishSetup };
-}
-
-it('joins a preparation failure that arrives before the quarantine deadline', async () => {
-  const { finishSetup, revision, setupFailure, report } = await interruptCandidate();
-  const { failure, quarantine } = await finishSetup();
-  expect(failure).toMatchObject({
-    code: 'HOST_QUARANTINED',
-    details: {
-      outcome: 'quarantined',
-      phase: 'prepare',
-      stateRevision: revision + 1,
-      affectedInstallations: ['changing'],
+  stagePlugin(initial, {
+    name: 'pending',
+    async setup({ lifetime }) {
+      lifetime.defer(releaseCandidate);
+      entered.resolve();
+      await resume.promise;
+      throw setupFailure;
     },
   });
-  expect(errorTree(failure)).toContain(setupFailure);
-  expect(errorTree(failure)).toContain(quarantine);
-  expect(report).toHaveBeenCalledOnce();
-});
-
-it('ends the command at the quarantine deadline and reports late setup failure independently', async () => {
-  const { report, setupFailure, reachDeadline, finishSetup } = await interruptCandidate();
+  await host.apply(await host.plan(initial));
+  const starting = host.start().catch((error: unknown) => error);
+  await entered.promise;
+  await expect(releaseEarly()).rejects.toBe(releaseFailure);
   try {
-    await reachDeadline();
+    await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
+    expect(await starting).toMatchObject({
+      code: 'HOST_QUARANTINED',
+      cause: { errors: [releaseFailure, { code: 'SHUTDOWN_TIMEOUT' }] },
+    });
+    expect(releaseCandidate).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
   } finally {
-    const { failure, quarantine } = await finishSetup();
-    expect(failure).toBe(quarantine);
+    const drained = whenQuarantineRetains(host, ['releasing']);
+    resume.resolve();
+    await drained;
   }
-  expect(report).toHaveBeenCalledTimes(2);
-  expect(report).toHaveBeenLastCalledWith(setupFailure);
+  expect(releaseCandidate).toHaveBeenCalledOnce();
+  expect(report).toHaveBeenCalledOnce();
+  expect(report.mock.calls[0]![0]).toMatchObject({
+    code: 'HOST_QUARANTINED',
+    details: { phase: 'prepare', affectedInstallations: ['pending'] },
+    cause: setupFailure,
+  });
+  expect(host.diagnostics.get().error?.errors).toHaveLength(3);
 });
 
 it.each(['child', 'cleanup'] as const)(
@@ -1040,7 +989,10 @@ it.each(['child', 'cleanup'] as const)(
     expect(releaseProvider).not.toHaveBeenCalled();
     expect(releaseFailed).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
-    expect(host.instances.get().map((entry) => entry.installation)).toEqual(['provider', 'owner']);
+    expect(host.instances.get()).toMatchObject([
+      { installation: 'provider', lifetime: { phase: 'sealed' } },
+      { installation: 'owner', lifetime: { phase: 'quarantined' } },
+    ]);
     await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(releaseFailed).toHaveBeenCalledOnce();
   },
