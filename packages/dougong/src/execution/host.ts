@@ -48,7 +48,7 @@ export interface HostSnapshot {
   readonly revision: number;
   readonly installations: readonly InstallationSnapshot[];
   readonly bindings: readonly Binding[];
-  // What went wrong in the last command.
+  // What went wrong in the last command that has ended.
   readonly failures: readonly Failure[];
 }
 

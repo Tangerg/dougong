@@ -15,7 +15,8 @@ describe('isCancellationReason', () => {
     expect(wrapped).not.toBe(reason);
     expect(isCancellationReason(controller.signal, reason)).toBe(true);
     expect(isCancellationReason(controller.signal, wrapped)).toBe(true);
-    expect(isCancellationReason(controller.signal, new Error('other'))).toBe(false);
+    for (const failure of [new Error('other'), undefined])
+      expect(isCancellationReason(controller.signal, failure)).toBe(false);
   });
 });
 

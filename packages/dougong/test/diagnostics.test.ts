@@ -11,6 +11,7 @@ import { extensionPoint, optional, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Clock = service<number>('diagnostics/clock');
+const Panels = extensionPoint<string>('diagnostics/panels');
 
 it('describes what is installed, who depends on whom and what the Host is doing', async () => {
   const host = createHost({ name: 'editor' });
@@ -33,7 +34,11 @@ it('describes what is installed, who depends on whom and what the Host is doing'
     provides: { clock: Clock },
     setup: () => ({ clock: 1 }),
   });
-  const reader = definePlugin({ name: 'reader plugin', requires: { clock: Clock }, setup() {} });
+  const reader = definePlugin({
+    name: 'reader plugin',
+    requires: { clock: Clock, panels: Panels },
+    setup() {},
+  });
   await change(
     host,
     install('reader', { plugin: reader }),
@@ -137,7 +142,6 @@ it('shows what every Instance still holds, even while it starts or stops', async
 });
 
 it('shares nothing that one reader could change for the others', async () => {
-  const Panels = extensionPoint<string>('diagnostics/panels');
   const shared: unknown[] = [Clock, Panels];
   const plugin = definePlugin({
     name: 'panel',

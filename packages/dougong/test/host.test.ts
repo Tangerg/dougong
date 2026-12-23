@@ -11,11 +11,12 @@ import {
   type Host,
   type PluginContext,
 } from 'dougong';
-import { optional, service } from 'dougong/contracts';
+import { extensionPoint, optional, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Database = service<string>('host/database');
 const Search = service<string>('host/search');
+const Commands = extensionPoint<string>('host/commands');
 
 // A Plugin that records its life in the given steps.
 function recorded(
@@ -376,7 +377,10 @@ describe('quarantine', () => {
     const onError = vi.fn<() => void>();
     const host = await runningHost(
       installAll([
-        recorded(steps, 'database', { provides: { database: Database } }),
+        recorded(steps, 'database', {
+          provides: { database: Database },
+          start: ({ contributions }) => contributions.add(Commands, 'query', 'Query'),
+        }),
         recorded(steps, 'search', {
           requires: { database: Database },
           provides: { search: Search },
@@ -402,6 +406,7 @@ describe('quarantine', () => {
     expect(() => host.use(Database, () => {})).toThrow(
       expect.objectContaining({ code: 'SERVICE_UNAVAILABLE' }),
     );
+    expect(host.contributions(Commands).get()).toEqual([]);
     for (const command of [host.start(), host.plan([]), host.apply(removing)])
       await expect(command).rejects.toMatchObject({ code: 'HOST_QUARANTINED', cause: failure });
 
@@ -429,6 +434,46 @@ describe('quarantine', () => {
     expect(steps.filter((step) => step.startsWith('+'))).toHaveLength(4);
     expect(steps.filter((step) => step.startsWith('-'))).toHaveLength(4);
     expect(host.inspect()).toEqual([]);
+  });
+
+  it('can be waited for by whoever sees it first', async () => {
+    const steps: string[] = [];
+    const host = await runningHost(
+      installAll([
+        recorded(steps, 'broken', { stop: () => Promise.reject(new Error('cleanup')) }),
+        recorded(steps, 'other', { stop: () => setImmediate() }),
+      ]),
+    );
+    let stopping: Promise<void> | undefined;
+    host.diagnostics.subscribe(() => {
+      if (host.diagnostics.get().status === 'quarantined') stopping = host.stop();
+    });
+    await expect(change(host, remove('broken'))).rejects.toMatchObject({
+      code: 'HOST_QUARANTINED',
+    });
+    await stopping;
+    expect(steps).toEqual(['+broken', '+other', '-other']);
+  });
+
+  it('collects a cleanup that fails while other setups are still ending', async () => {
+    const errors = [new Error('setup'), new Error('cleanup')];
+    const host = createHost();
+    await change(
+      host,
+      ...installAll([
+        recorded([], 'broken', {
+          start: () => Promise.reject(errors[0]),
+          stop: () => Promise.reject(errors[1]),
+        }),
+        recorded([], 'slow', { start: () => setImmediate() }),
+      ]),
+    );
+    await expect(host.start()).rejects.toMatchObject({
+      code: 'HOST_QUARANTINED',
+      cause: { errors },
+      details: { installations: ['broken'] },
+    });
+    await host.stop();
   });
 
   it('does not make the command wait for a caller that still uses something', async () => {

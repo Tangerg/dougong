@@ -87,7 +87,9 @@ it('names one contribution by its key until it is removed', async () => {
   const { contributions, lifetime } = context;
   const commands = host.contributions(Commands);
   const child = lifetime.child('window');
+  expect(commands.get()).toEqual([]);
   const first = contributions.add(Commands, 'open', 'first', child);
+  expect(valuesOf(commands)).toEqual(['first']);
   expect(() => contributions.add(Commands, 'open', 'second')).toThrow(
     "'subject' already contributes 'open' to 'contributions/commands'",
   );
@@ -110,8 +112,10 @@ it('leaves nothing behind when a listener closes the owner at once', async () =>
   const { host, context } = await runningPlugin();
   const child = context.lifetime.child('window');
   const commands = host.contributions(Commands);
-  commands.subscribe(() => void child.dispose());
+  const listener = vi.fn(() => void child.dispose());
+  commands.subscribe(listener);
   context.contributions.add(Commands, 'open', 'Open', child);
+  expect(listener).toHaveBeenCalled();
   expect(commands.get()).toEqual([]);
 });
 

@@ -48,8 +48,8 @@ export interface Platform<Reference = unknown> {
   readonly select: (...artifacts: ReadonlyArray<ArtifactInput<Reference>>) => void;
   readonly deselect: (...names: readonly string[]) => void;
   readonly preview: (delivery: Delivery) => DeliveryPreview<Reference>;
-  // Authorizes and loads what is missing and commits all changes together. Modules of several
-  // deliveries load at the same time, and their commits follow one another.
+  // Authorizes and loads what is missing and commits all changes together. Several deliveries load
+  // at the same time and commit one by one, in the order in which they have loaded.
   readonly deliver: (delivery: Delivery, signal?: AbortSignal) => Promise<void>;
   readonly diagnostics: Readable<ReadonlyArray<PluginSnapshot<Reference>>>;
 }
@@ -90,7 +90,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
           'API_INCOMPATIBLE',
           `'${name}' needs API ${manifest.apiVersion}, but this is ${apiVersion}`,
         );
-      selected.set(name, { revision, manifest, reference });
+      selected.set(name, Object.freeze({ revision, manifest, reference }));
     }
     this.#setSelected(selected);
   };
@@ -202,12 +202,17 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   #describe(): ReadonlyArray<PluginSnapshot<Reference>> {
     const selected = this.#selected.get();
     const installed = this.#installed();
-    return Array.from(new Set([...selected.keys(), ...installed.keys()]), (name) => ({
-      name,
-      installation: this.#installationId(name),
-      selected: selected.get(name),
-      installed: installed.get(name),
-    }));
+    const names = new Set([...selected.keys(), ...installed.keys()]);
+    return Object.freeze(
+      Array.from(names, (name) =>
+        Object.freeze({
+          name,
+          installation: this.#installationId(name),
+          selected: selected.get(name),
+          installed: installed.get(name),
+        }),
+      ),
+    );
   }
 }
 

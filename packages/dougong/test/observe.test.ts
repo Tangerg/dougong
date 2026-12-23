@@ -35,7 +35,9 @@ it('gives each value its own Lifetime and skips values that arrive while one end
   await pause();
   expect(steps).toEqual(['+a', '-a', '+c']);
 
-  await host.stop();
+  const stopping = host.stop();
+  setValue('late');
+  await stopping;
   expect(steps).toEqual(['+a', '-a', '+c', '-c']);
 });
 

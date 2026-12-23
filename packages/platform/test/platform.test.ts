@@ -326,7 +326,10 @@ it('shows what is selected next to what the Host has installed', async () => {
   expect(listener).toHaveBeenCalledOnce();
   await platform.deliver({ event: 'startup' });
   expect(rows()).toEqual([['extensions/markdown', '1', '1']]);
-  expect(platform.diagnostics.get()).toBe(platform.diagnostics.get());
+  const shared = platform.diagnostics.get();
+  expect(platform.diagnostics.get()).toBe(shared);
+  for (const value of [platform.diagnostics, shared, shared[0], shared[0]?.selected])
+    expect(value).toSatisfy(Object.isFrozen);
   platform.deselect('markdown');
   expect(rows()).toEqual([['extensions/markdown', undefined, '1']]);
   listener.mockClear();

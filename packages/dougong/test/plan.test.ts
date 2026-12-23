@@ -5,6 +5,7 @@ import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Clock = service<{ readonly name: string }>('plan/clock');
 const Store = service<string>('plan/store');
+const Settings = service<string>('plan/settings');
 
 const clock = (name = 'clock') =>
   definePlugin({ name, provides: { clock: Clock }, setup: () => ({ clock: { name } }) });
@@ -13,9 +14,16 @@ const bystander = definePlugin({ name: 'bystander', setup() {} });
 
 describe('a composition that cannot run', () => {
   const setup = vi.fn<() => never>();
+  // Only two of them form the cycle.
   const cyclic = [
+    { name: 'settings', provides: { settings: Settings }, setup },
     { name: 'outside', requires: { store: Store }, setup },
-    { name: 'left', requires: { clock: Clock }, provides: { store: Store }, setup },
+    {
+      name: 'left',
+      requires: { settings: Settings, clock: Clock },
+      provides: { store: Store },
+      setup,
+    },
     { name: 'right', requires: { store: Store }, provides: { clock: Clock }, setup },
   ] as const;
 
@@ -103,6 +111,26 @@ it('binds an optional Service again whenever its provider appears or leaves', as
   await change(host, install('clock', { plugin: clock() }));
   await change(host, remove('clock'));
   expect(seen).toEqual([undefined, 'clock', undefined]);
+});
+
+it('orders many layers of shared dependencies at once', async () => {
+  const layers = Array.from({ length: 40 }, (_, layer) =>
+    ['left', 'right'].map((side) => service<string>(`plan/${side} ${layer}`)),
+  );
+  const edits = layers.flatMap((services, layer) =>
+    services.map((provided) =>
+      install(provided.id, {
+        plugin: definePlugin({
+          name: provided.id,
+          requires: Object.fromEntries((layers[layer - 1] ?? []).map((below) => [below.id, below])),
+          provides: { provided },
+          setup: () => ({ provided: provided.id }),
+        }),
+      }),
+    ),
+  );
+  const { bindings } = await createHost().plan(edits.reverse());
+  expect(bindings).toHaveLength(39 * 4);
 });
 
 it('belongs to one Host and to the commit it was made for', async () => {

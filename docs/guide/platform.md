@@ -87,7 +87,8 @@ await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [
 ```
 
 - 一个 Artifact 只授权和加载一次。失败的在下次交付时重试。
-- 几次交付同时加载、依次提交。应用自己的命令恰好在提交时执行，后来的一方得到 `HOST_BUSY`。
+- 几次交付同时加载，先加载完的先提交。需要固定的先后时，等前一次结束再开始下一次。
+- 应用自己的命令恰好在提交时执行，后来的一方得到 `HOST_BUSY`。
 - `signal` 可以结束加载和等待。提交开始后，Host [恢复原状](./transactions.md#execution)。
 - 插件的 `setup` 不能等待交付，因为提交正在等待这个 `setup`。
 

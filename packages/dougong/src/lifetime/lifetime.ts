@@ -55,7 +55,7 @@ export class Lifetime implements ChildLifetime {
 
   readonly defer = (cleanup: Cleanup) => {
     if (this.#phase === 'disposed' || this.#phase === 'quarantined')
-      throw closedLifetime(this.#label);
+      throw closed(`Lifetime '${this.#label}'`);
     this.#cleanups.push(cleanup);
   };
 
@@ -121,7 +121,7 @@ export class Lifetime implements ChildLifetime {
   }
 
   #requireActive() {
-    if (this.#phase !== 'active') throw closedLifetime(this.#label);
+    if (this.#phase !== 'active') throw closed(`Lifetime '${this.#label}'`);
   }
 
   async #release(children: ReadonlyArray<Promise<void>>) {
@@ -154,7 +154,7 @@ export class Lifetime implements ChildLifetime {
 
 // Adds something that ends with its owner, or earlier through the returned function.
 export function register({ signal }: LifetimeContext, add: () => () => void): () => void {
-  if (signal.aborted) throw closedLifetime();
+  if (signal.aborted) throw closed('The Lifetime');
   const remove = add();
   const end = () => {
     signal.removeEventListener('abort', end);
@@ -164,9 +164,6 @@ export function register({ signal }: LifetimeContext, add: () => () => void): ()
   return end;
 }
 
-function closedLifetime(label?: string) {
-  return new DougongError(
-    'LIFETIME_DISPOSED',
-    label === undefined ? 'The Lifetime is closed' : `Lifetime '${label}' is closed`,
-  );
+function closed(lifetime: string) {
+  return new DougongError('LIFETIME_DISPOSED', `${lifetime} is closed`);
 }

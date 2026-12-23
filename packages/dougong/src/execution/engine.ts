@@ -108,11 +108,11 @@ class Engine implements Host, Roster {
   };
 
   readonly use = <Result>({ kind, id }: Requirement, callback: (value: never) => Result) => {
-    const { phase, graph } = this.#state.get();
+    const { phase, graph, instances } = this.#state.get();
     const provider = graph.providerOf(id);
     if (kind === 'optional' && provider === undefined && phase === 'running')
       return callback(undefined as never);
-    const instance = provider === undefined ? undefined : this.#state.get().instances.get(provider);
+    const instance = provider === undefined ? undefined : instances.get(provider);
     if (!instance || !this.isAvailable(instance))
       throw new DougongError('SERVICE_UNAVAILABLE', `Service '${id}' is not available`, {
         details: { contract: id },
@@ -151,10 +151,7 @@ class Engine implements Host, Roster {
         details: { installations: [busy.id] },
       });
     signal?.throwIfAborted();
-    batch(() => {
-      this.#setFailures([]);
-      this.#setCommand({ status, affected });
-    });
+    this.#setCommand({ status, affected });
 
     const failures = await this.#release(stopping);
     if (!failures.length) {
@@ -188,7 +185,7 @@ class Engine implements Host, Roster {
     const generation = ++this.#generation;
     const started = new Map<string, Instance>();
     const ready = new Map<string, Promise<void>>();
-    let cancelled = signal?.aborted ?? false;
+    let cancelled = signal?.aborted;
     const cancel = () => {
       cancelled = true;
       // Tells the running setups to end. What cannot be released is collected below.
@@ -234,16 +231,24 @@ class Engine implements Host, Roster {
     return instances && { ...previous, instances };
   }
 
-  // Nothing stays available without a healthy state to return to. What still runs stops as well,
-  // but not before this command has failed, because its caller may be using it.
+  // Nothing stays available without a healthy state to return to. What still runs stops as well. The
+  // command does not wait for that, because its caller may be using it.
   #quarantine(failures: readonly Failure[]) {
-    const { instances } = this.#state.get();
-    const remaining = [...instances.values()].filter((instance) => this.isAvailable(instance));
-    this.#finish({ ...this.#state.get(), phase: 'quarantined', instances: new Map() }, failures);
-    this.#aftermath = this.#release(remaining).then((late) => {
-      for (const { installation, error } of late) this.#environment.report(installation, error);
-    });
+    const state = this.#state.get();
+    const remaining = [...state.instances.values()].filter((instance) =>
+      this.isAvailable(instance),
+    );
+    // Comes first, because whoever sees the new state can already wait for this.
+    this.#aftermath = this.#stopAfterwards(remaining);
+    this.#finish({ ...state, phase: 'quarantined', instances: new Map() }, failures);
     return this.#quarantineError();
+  }
+
+  async #stopAfterwards(instances: readonly Instance[]) {
+    // Everyone sees the new state before anything stops.
+    await undefined;
+    for (const { installation, error } of await this.#release(instances))
+      this.#environment.report(installation, error);
   }
 
   #finish(state: State, failures: readonly Failure[] = []) {

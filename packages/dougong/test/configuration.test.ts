@@ -26,7 +26,10 @@ it('gives every execution its own copy of what was declared', async () => {
   received[0]!.since.setFullYear(2000);
   await host.stop();
   await host.start();
-  await change(host, configure('subject', { names: ['second'], since: new Date(1) }));
+  const next = { names: ['second'], since: new Date(1) };
+  const configured = configure('subject', next);
+  next.names.push('late');
+  await change(host, configured);
 
   expect(received.slice(1)).toEqual([
     { names: ['first'], since: new Date(0) },
