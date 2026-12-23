@@ -1,5 +1,21 @@
 import { expect, it, vi } from 'vitest';
-import { bridge, computed, type Readable } from '../src';
+import { bridge, computed, signal, type Readable } from '../src';
+
+function externalSource<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set(next: T) {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
 it('lets computed values follow a source from another copy of the package', async () => {
   vi.resetModules();
@@ -38,4 +54,29 @@ it('subscribes before it reads, so no change can fall in between', () => {
   value.get();
   close();
   expect(trace).toEqual(['subscribe', 'get', 'end']);
+});
+
+it.each(['first', 'last'])(
+  'shows all listeners the same, even if one that runs %s changes the source',
+  (position) => {
+    const source = externalSource('old');
+    const [value] = bridge(source);
+    const [event, publish] = signal(0);
+    const seen: string[] = [];
+    const read = () => seen.push(value.get());
+    const write = () => source.set('new');
+    for (const listener of position === 'first' ? [write, read] : [read, write])
+      event.subscribe(listener);
+    publish(1);
+    expect(seen).toEqual(['old']);
+    expect(value.get()).toBe('new');
+  },
+);
+
+it('keeps the value it had when it was closed, even if nobody had read it', () => {
+  const source = externalSource('last');
+  const [value, close] = bridge(source);
+  close();
+  source.set('later');
+  expect(value.get()).toBe('last');
 });

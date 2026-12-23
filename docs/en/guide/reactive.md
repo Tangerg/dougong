@@ -18,7 +18,7 @@ stop();
 ```
 
 - `signal(initial)` returns a value, its setter and a function that reads [the latest write](#writing). The owner keeps the two functions and shares only the value.
-- `computed(calculate, equals?)` derives a value from others. Without subscribers it is calculated when it is read, and with subscribers after a source has changed. A result that equals the previous one is not announced. The comparison is `Object.is` unless you pass another.
+- `computed(calculate, equals?)` derives a value from others. With subscribers it is calculated after a source has changed. Without them this waits until somebody reads it, and until then it keeps its last result. A result that equals the previous one is not announced. The comparison is `Object.is` unless you pass another.
 - `batch(operation)` combines notifications. Writes take effect at once, and listeners run once when the outermost `batch` has ended.
 
 A calculation must only calculate. Writing a signal in it throws a `TypeError`, and so does a value that depends on itself. Any other error it throws reaches whoever reads the value.
@@ -68,4 +68,4 @@ const [online, close] = bridge({
 const status = computed(() => (online.get() ? "online" : "offline"));
 ```
 
-`close` ends the subscription to the source. In a plugin, write `lifetime.defer(close)`.
+`close` ends the subscription to the source, and the value stays what it was. In a plugin, write `lifetime.defer(close)`.
