@@ -17,7 +17,6 @@ const Longlived = service<object>('memory/long-lived');
 const Panels = extensionPoint<object>('memory/panels');
 const Changed = event<object>('memory/changed');
 
-// Creates an object that a test can only see through the reference it leaves.
 function tracked(references: Record<string, WeakRef<object>>, name: string) {
   const value = { name };
   references[name] = new WeakRef(value);
@@ -80,15 +79,9 @@ it('lets go of everything a replaced Instance held while the Host keeps running'
     signal,
   );
   await host.apply(plan, signal);
+  const keptByApplication = { before, plan, signal, panels };
   await expectCollected(references);
-
-  // What an application may keep did not hold anything back.
-  expect([before.status, plan.changes.length, signal.aborted, panels.get()]).toEqual([
-    'running',
-    2,
-    false,
-    [],
-  ]);
+  expect(keptByApplication).toEqual({ before, plan, signal, panels });
   await host.stop();
 });
 

@@ -4,7 +4,7 @@
   "workspaces": {
     ".": {
       "entry": ["tooling/**/*.{mjs,mts}"],
-      "project": ["tooling/**/*.{mjs,mts}"]
+      "project": ["tooling/**/*.{mjs,mts}", "shared/**/*.ts"]
     },
     "packages/*": {
       "entry": ["test/**/*.types.ts"],

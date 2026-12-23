@@ -6,7 +6,6 @@ export interface Listener {
   readonly receive: (payload: never) => unknown;
 }
 
-// Calls the listeners in declaration order without waiting for one before the next.
 export async function emit(
   available: () => Instances,
   event: string,
@@ -17,9 +16,9 @@ export async function emit(
     for (const listener of instance.listeners.get(event) ?? []) calls.push({ instance, listener });
   const results = await Promise.allSettled(
     calls.map(async ({ instance, listener }) => {
-      // An earlier listener can remove this one or begin a command that stops its Instance.
-      const listening = instance.listeners.get(event)!.has(listener);
-      if (listening && available().get(instance.id) === instance)
+      const stillAvailable = available().get(instance.id) === instance;
+      const stillListening = instance.listeners.get(event)!.has(listener);
+      if (stillAvailable && stillListening)
         await instance.borrow(listener.owner, () => listener.receive(payload as never));
     }),
   );

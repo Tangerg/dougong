@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import {
-  createHost,
   definePlugin,
   install,
   remove,
+  type AnyPlugin,
   type EventOperations,
   type LifetimeContext,
 } from 'dougong';
-import { event } from 'dougong/contracts';
+import { event, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Opened = event<string>('events/opened');
@@ -16,8 +16,7 @@ function listening(name: string, listener: (payload: string) => unknown) {
   return definePlugin({ name, setup: ({ events }) => void events.on(Opened, listener) });
 }
 
-// Installs an emitter after the listeners and returns its operations.
-async function emitting(listeners: readonly ReturnType<typeof listening>[]) {
+async function runningEmitter(listeners: readonly AnyPlugin[]) {
   let context!: { readonly events: EventOperations; readonly lifetime: LifetimeContext };
   const emitter = definePlugin({
     name: 'emitter',
@@ -34,7 +33,7 @@ async function emitting(listeners: readonly ReturnType<typeof listening>[]) {
 it('calls the listeners in declaration order and waits for all of them', async () => {
   const steps: string[] = [];
   const finish = Promise.withResolvers<void>();
-  const { events } = await emitting([
+  const { events } = await runningEmitter([
     listening('first', async (payload) => {
       steps.push(`first ${payload}`);
       await finish.promise;
@@ -52,7 +51,7 @@ it('calls the listeners in declaration order and waits for all of them', async (
 it('tells the emitter about every failure', async () => {
   const errors = [new Error('first'), new Error('second')];
   const last = vi.fn<() => void>();
-  const { events } = await emitting([
+  const { events } = await runningEmitter([
     listening('first', () => {
       throw errors[0];
     }),
@@ -65,7 +64,7 @@ it('tells the emitter about every failure', async () => {
 
 it('reaches and accepts nobody who is not running', async () => {
   const received: string[] = [];
-  const { host, events } = await emitting([
+  const { host, events } = await runningEmitter([
     listening('listener', (payload) => received.push(payload)),
   ]);
   const starting = Promise.withResolvers<void>();
@@ -95,7 +94,7 @@ it('reaches and accepts nobody who is not running', async () => {
 });
 
 it('skips a listener that an earlier one removed', async () => {
-  const { events, lifetime } = await emitting([]);
+  const { events, lifetime } = await runningEmitter([]);
   const owned = vi.fn<() => void>();
   const removed = vi.fn<() => void>();
   const child = lifetime.child('window');
@@ -114,13 +113,28 @@ it('skips a listener that an earlier one removed', async () => {
 });
 
 it('skips a listener whose Plugin an earlier one is stopping', async () => {
+  const Files = service<string>('events/files');
   const skipped = vi.fn<() => void>();
+  const provider = definePlugin({
+    name: 'provider',
+    provides: { files: Files },
+    setup({ events }) {
+      events.on(Opened, skipped);
+      return { files: 'files' };
+    },
+  });
+  const consumer = definePlugin({
+    name: 'consumer',
+    requires: { files: Files },
+    setup: ({ events }) => void events.on(Opened, skipped),
+  });
   let begin!: () => void;
-  const { host, events } = await emitting([
+  const { host, events } = await runningEmitter([
     listening('first', () => begin()),
-    listening('second', skipped),
+    provider,
+    consumer,
   ]);
-  const plan = await host.plan([remove('second')]);
+  const plan = await host.plan([remove('provider'), remove('consumer')]);
   let removal: Promise<void> | undefined;
   begin = () => (removal = host.apply(plan));
   await events.emit(Opened, 'file');
@@ -129,7 +143,7 @@ it('skips a listener whose Plugin an earlier one is stopping', async () => {
 });
 
 it('lets a listener close the Lifetime it belongs to', async () => {
-  const { events, lifetime } = await emitting([]);
+  const { events, lifetime } = await runningEmitter([]);
   const steps: string[] = [];
   const child = lifetime.child('window');
   child.defer(() => steps.push('closed'));
@@ -144,13 +158,12 @@ it('lets a listener close the Lifetime it belongs to', async () => {
 
 it('holds the Instance of a listener until it has finished', async () => {
   const finish = Promise.withResolvers<void>();
-  const { host, events } = await emitting([listening('listener', () => finish.promise)]);
+  const { host, events } = await runningEmitter([listening('listener', () => finish.promise)]);
   const emission = events.emit(Opened, 'file');
   await expect(change(host, remove('listener'))).rejects.toMatchObject({
     code: 'HOST_BUSY',
     details: { installations: ['listener'] },
   });
-  // Others are free to change.
   await change(host, install('other', { plugin: listening('other', () => {}) }));
   finish.resolve();
   await emission;
@@ -158,25 +171,25 @@ it('holds the Instance of a listener until it has finished', async () => {
 });
 
 it('has nothing to wait for when nobody listens', async () => {
-  const { events } = await emitting([]);
+  const { events } = await runningEmitter([]);
   await expect(events.emit(event<string>('events/ignored'), 'file')).resolves.toBeUndefined();
 });
 
-it('needs no payload for an event without one', async () => {
+it('reaches others from a cleanup, but no longer the Plugin that is stopping', async () => {
   const Closed = event<void>('events/closed');
-  const listener = vi.fn<() => void>();
-  const plugin = definePlugin({
-    name: 'plugin',
-    provides: {},
-    setup({ events, lifetime }) {
-      events.on(Closed, listener);
-      lifetime.defer(() => events.emit(Closed));
-    },
-  });
-  const host = createHost();
-  await change(host, install('plugin', { plugin }));
-  await host.start();
-  await host.stop();
-  // The only listener was already leaving.
-  expect(listener).not.toHaveBeenCalled();
+  const received: string[] = [];
+  const plugin = (name: string) =>
+    definePlugin({
+      name,
+      setup({ events, lifetime }) {
+        events.on(Closed, () => received.push(name));
+        lifetime.defer(() => events.emit(Closed));
+      },
+    });
+  const host = await runningHost([
+    install('leaving', { plugin: plugin('leaving') }),
+    install('staying', { plugin: plugin('staying') }),
+  ]);
+  await change(host, remove('leaving'));
+  expect(received).toEqual(['staying']);
 });

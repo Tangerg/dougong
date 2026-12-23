@@ -14,8 +14,6 @@ import {
 } from 'dougong';
 import { extensionPoint, optional, service } from 'dougong/contracts';
 
-// Random changes drive a real Host. An independent model knows only what is declared and derives who
-// provides what, who restarts and who must outlive whom. Every step compares both.
 const runs = 24;
 const stepsPerRun = 60;
 const ids = Array.from({ length: 10 }, (_, index) => `installation-${index}`);
@@ -32,7 +30,6 @@ interface Declared {
 }
 type Declarations = ReadonlyMap<string, Declared>;
 
-// One execution of an Installation. Its consumers receive this object as every Service it provides.
 interface Generation {
   readonly id: string;
   readonly number: number;
@@ -58,15 +55,16 @@ function rejectionOf(declarations: Declarations) {
   if (new Set(provided).size < provided.length) return 'SERVICE_CONFLICT';
   const required = all.flatMap(({ requires }) => requires.filter((item) => !item.optional));
   if (required.some(({ contract }) => !provided.includes(contract))) return 'SERVICE_MISSING';
-  // Repeatedly drop whatever no longer waits for a provider. Only a cycle can be left over.
+  return hasCycle(declarations) ? 'SERVICE_CYCLE' : undefined;
+}
+
+function hasCycle(declarations: Declarations) {
   const waiting = new Set(declarations.keys());
-  for (let size = -1; size !== waiting.size;) {
-    size = waiting.size;
-    for (const { id, requires } of all)
+  for (let pass = 0; pass < declarations.size; pass++)
+    for (const { id, requires } of declarations.values())
       if (!requires.some(({ contract }) => waiting.has(providerOf(declarations, contract)!)))
         waiting.delete(id);
-  }
-  return waiting.size ? 'SERVICE_CYCLE' : undefined;
+  return waiting.size > 0;
 }
 
 function affectedBy(changed: Iterable<string>, versions: readonly Declarations[]) {
@@ -79,8 +77,7 @@ function affectedBy(changed: Iterable<string>, versions: readonly Declarations[]
   return affected;
 }
 
-// What a plan has to say about an Installation that it affects.
-function describeChange(
+function expectedChange(
   installation: string,
   affected: ReadonlySet<string>,
   before: Declarations,
@@ -103,16 +100,16 @@ function describeChange(
 }
 
 function randomDeclaration(id: string, step: number, declared: Declarations, random: Random) {
-  // Many replacements keep one side of their contracts or differ only in what is optional.
   const previous = declared.get(id);
+  const sometimes = <T>(value: T) => (random(2) ? undefined : value);
   const provides =
-    (random(2) ? undefined : previous?.provides)
+    sometimes(previous?.provides)
     ?? contracts.filter((contract) => {
       const current = providerOf(declared, contract);
       return !random(current === undefined || current === id ? 5 : 60);
     });
   const required =
-    (random(2) ? undefined : previous?.requires.map(({ contract }) => contract))
+    sometimes(previous?.requires.map(({ contract }) => contract))
     ?? contracts.filter(() => !random(3));
   const requires = required
     .filter((contract) => !provides.includes(contract))
@@ -138,8 +135,8 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   let stopObserving: (() => void) | undefined;
   let step = 0;
 
-  const pause = async () => {
-    for (let turns = random(6); turns; turns--) await undefined;
+  const pause = async (limit = 6) => {
+    for (let turns = random(limit); turns; turns--) await undefined;
   };
   const inPhase = (phase: Generation['phase']) =>
     generations.filter((item) => item.phase === phase);
@@ -186,7 +183,6 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     },
   });
 
-  // A view can be observed or not, and only ever shows Instances that are ready.
   function toggleObserver() {
     if (random(4)) return;
     stopObserving?.();
@@ -237,20 +233,18 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     }
     const affected = running ? affectedBy(targets, [declared, next]) : targets;
     expect(new Set((plan as Plan).changes)).toEqual(
-      new Set(Array.from(affected, (id) => describeChange(id, affected, declared, next))),
+      new Set(Array.from(affected, (id) => expectedChange(id, affected, declared, next))),
     );
 
     const before = ready();
-    // Without anything to start or stop, a command is over so soon that few aborts are in time.
-    const cancellation = random(running ? 8 : 2) ? undefined : new AbortController();
+    const fewAbortsAreInTime = !running;
+    const cancellation = random(fewAbortsAreInTime ? 2 : 8) ? undefined : new AbortController();
     const applying = host
       .apply(plan as Plan, cancellation?.signal)
       .catch((reason: unknown) => reason);
     let cancelled = false;
     if (cancellation) {
-      // From the moment the command begins until after it has ended.
-      for (let turns = random(12); turns; turns--) await undefined;
-      // Whoever aborts before the commit prevents it, whether the Host is running or not.
+      await pause(12);
       cancelled = host.diagnostics.get().status === 'changing';
       cancellation.abort();
     }
@@ -300,20 +294,18 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     expect(new Set(host.inspect().map((item) => item.installation))).toEqual(new Set(live.keys()));
   }
 
-  // Whatever a Plugin throws has one receiver: the caller of the command, or onError once it is over.
-  function verifyFailures(outcome: unknown) {
+  function verifyEveryFailureWasReceivedOnce(outcome: unknown) {
     const failures = (outcome as DougongError | undefined)?.details?.failures ?? [];
     const received = [...failures.map(({ error }) => error), ...reported];
     expect(received).toHaveLength(thrown.length);
     expect(new Set(received)).toEqual(new Set(thrown));
   }
 
-  // A failed consumer keeps its providers. Every other generation is released.
   async function verifyQuarantine(error: unknown) {
     count('quarantined');
     expect(error).toMatchObject({ code: 'HOST_QUARANTINED' });
     await host.stop();
-    verifyFailures(error);
+    verifyEveryFailureWasReceivedOnce(error);
     const retained = new Set(inPhase('failed'));
     for (const { providers } of retained)
       for (const provider of Object.values(providers)) if (provider) retained.add(provider);
@@ -328,14 +320,14 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   try {
     while (step++ < stepsPerRun) {
       toggleObserver();
-      // The last step leaves the Host stopped, so every generation must be gone.
-      const changes = step === stepsPerRun ? !running : random(running ? 16 : 2);
+      const isLast = step === stepsPerRun;
+      const changes = isLast ? !running : random(running ? 16 : 2);
       thrown = [];
       const outcome = await (changes ? change() : toggleExecution());
       expect(violations).toEqual([]);
       if (inPhase('failed').length) return await verifyQuarantine(outcome);
       expect(reported).toEqual([]);
-      verifyFailures(outcome);
+      verifyEveryFailureWasReceivedOnce(outcome);
       verify();
     }
     expect(inPhase('released')).toHaveLength(generations.length);
@@ -344,12 +336,10 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   }
 }
 
-// Nothing here waits for time. The limit leaves room for a busy machine and still finds a deadlock.
 it('agrees with an independent model through random changes', { timeout: 60_000 }, async () => {
   const outcomes = new Map<string, number>();
   const count = (outcome: string) => outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
   for (let seed = 1; seed <= runs; seed++) await compareRandomChanges(seed, count);
-  // Every kind of outcome has to occur, otherwise the comparison proves little.
   expect([...outcomes.keys()].toSorted()).toEqual([
     ...['SERVICE_CONFLICT', 'SERVICE_CYCLE', 'SERVICE_MISSING'],
     ...['cancelled', 'cancelled while stopped', 'committed', 'quarantined', 'restored'],

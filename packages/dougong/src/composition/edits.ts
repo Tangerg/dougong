@@ -6,26 +6,23 @@ import {
 } from '../plugin/plugin.js';
 import { captureData } from './data.js';
 
+/** The configuration and the origin are data that `structuredClone` can copy. */
 export type InstallationDeclaration<P extends AnyPlugin = AnyPlugin> = {
   readonly plugin: P;
-  // Where the Plugin comes from, for example a package revision. Diagnostics show it to everyone.
+  /** Where the Plugin comes from. The diagnostics show it. */
   readonly origin?: unknown;
 } & (undefined extends ConfigurationInput<P>
   ? { readonly configuration?: ConfigurationInput<P> }
   : { readonly configuration: ConfigurationInput<P> });
 
-// What is installed under one id. Edits, plans and commits share it, so nothing can change it.
 export interface Declaration {
   readonly plugin: CapturedPlugin;
   readonly origin: unknown;
-  // The input until a plan has validated it.
   readonly configuration: unknown;
 }
 
-// In the order of installation. Replacing a declaration keeps its place.
 export type Declarations = ReadonlyMap<string, Declaration>;
 
-// One step of a change. A plan takes a list of them, applies them in order and commits them together.
 export type Edit = { readonly id: string } & (
   | { readonly kind: 'install'; readonly declaration: Declaration }
   | { readonly kind: 'replace'; readonly declaration: Declaration }
@@ -33,6 +30,7 @@ export type Edit = { readonly id: string } & (
   | { readonly kind: 'remove' }
 );
 
+/** Records the declaration as it is now. Changing its objects afterwards has no effect. */
 export function install<P extends AnyPlugin>(
   id: string,
   declaration: InstallationDeclaration<P>,
@@ -40,7 +38,7 @@ export function install<P extends AnyPlugin>(
   return { kind: 'install', id, declaration: capture(declaration) };
 }
 
-// Exchanges the whole declaration of an Installation, which keeps its id and its place.
+/** Exchanges the whole declaration, not only the Plugin. The Installation keeps its position. */
 export function replace<P extends AnyPlugin>(
   id: string,
   declaration: InstallationDeclaration<P>,

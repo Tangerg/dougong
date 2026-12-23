@@ -11,8 +11,6 @@ export interface Publication {
 
 type Entries = readonly ContributionEntry<unknown>[];
 
-// What the available Instances contribute. Each keeps its own contributions, and one pass over all of
-// them serves every extension point.
 export class Contributions {
   readonly #available: () => Instances;
   readonly #entries: Readable<ReadonlyMap<string, Entries>>;
@@ -23,7 +21,7 @@ export class Contributions {
     const [change, setChange] = signal({});
     this.#available = available;
     this.#setChange = setChange;
-    this.#entries = follow(
+    this.#entries = keepUpToDate(
       computed(() => {
         change.get();
         return collectEntries(available());
@@ -31,11 +29,10 @@ export class Contributions {
     );
   }
 
-  // Shows the entries of one extension point in declaration order.
   view(point: string): ContributionView<unknown> {
     const known = this.#views.get(point);
     if (known) return known;
-    const entries = follow(computed(() => this.#entries.get().get(point) ?? [], sameEntries));
+    const entries = keepUpToDate(computed(() => this.#entries.get().get(point) ?? [], sameEntries));
     const view = Object.freeze({
       ...entries,
       use: ({ installation, key }, callback) => {
@@ -67,37 +64,30 @@ export class Contributions {
       throw new TypeError(`'${installation}' already contributes '${key}' to '${point}'`);
     const describe = (current: unknown) => Object.freeze({ installation, key, value: current });
     const publication: Publication = { owner, entry: describe(value) };
-    // The commit shows what an Instance contributes before it is available.
-    const changed = () => {
+    const announceIfAvailable = () => {
       if (this.#available().get(installation) === instance) this.#setChange({});
     };
     const remove = register(owner, () => {
       contributions.set(point, publications);
       publications.set(key, publication);
       return () => {
-        // The key may name a later contribution by now.
         if (publications.get(key) !== publication) return;
         publications.delete(key);
-        changed();
+        announceIfAvailable();
       };
     });
-    // Only now, because a listener can already close the owner.
-    changed();
+    announceIfAvailable();
     return {
       remove,
       update: (next) => {
         publication.entry = describe(next);
-        changed();
+        announceIfAvailable();
       },
     };
   }
 }
 
-// Keeps a value up to date, even if nobody else listens. Contributions do not live in signals, so a
-// value that is only calculated when it is read would show one listener what another has just
-// changed, before the others see it. Its last result would also hold on to what Instances
-// contributed that are gone.
-function follow<T>(value: Readable<T>): Readable<T> {
+function keepUpToDate<T>(value: Readable<T>): Readable<T> {
   value.subscribe(() => {});
   return value;
 }

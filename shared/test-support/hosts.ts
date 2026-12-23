@@ -18,7 +18,6 @@ export async function runningHost(edits: readonly Edit[], options?: HostOptions)
   return host;
 }
 
-// Hands the context of a running Plugin to the test.
 export async function runningPlugin(options?: HostOptions) {
   let context!: PluginContext;
   const plugin = {

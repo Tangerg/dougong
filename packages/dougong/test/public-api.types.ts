@@ -10,7 +10,6 @@ interface User extends Entity {
   readonly email: string;
 }
 
-// A Contract stands for exactly one value type.
 expectTypeOf<contracts.ContractValue<contracts.Service<User>>>().toEqualTypeOf<User>();
 expectTypeOf<contracts.Service<User>>().toExtend<contracts.Requirement>();
 expectTypeOf<contracts.Service<User>>().not.toExtend<contracts.Service<Entity>>();
@@ -25,7 +24,6 @@ const Panels = contracts.extensionPoint<User>('surface/panels');
 const Selected = contracts.event<User>('surface/selected');
 const Closed = contracts.event<void>('surface/closed');
 
-// Dependencies and provided Services follow from the declaration.
 const directory = core.definePlugin({
   name: 'directory',
   requires: { users: Users, cache: contracts.optional(Users), panels: Panels },
@@ -60,7 +58,6 @@ core.definePlugin({
   setup: () => ({}),
 });
 
-// The configuration follows from the schema or from the setup.
 const schema: StandardSchemaV1<string, number> = {
   '~standard': { version: 1, vendor: 'surface', validate: (input) => ({ value: Number(input) }) },
 };
@@ -98,7 +95,6 @@ function acceptsAnyPlugin(plugins: readonly core.AnyPlugin[], configuration: unk
 }
 expectTypeOf(acceptsAnyPlugin([directory, parsed, annotated], {})).toEqualTypeOf<core.Edit[]>();
 
-// A borrower receives the value, and its result stays what it was.
 const host = core.createHost();
 expectTypeOf(host).toEqualTypeOf<core.Host>();
 expectTypeOf(host.use(Users, (users) => users.length)).toEqualTypeOf<number>();
@@ -106,7 +102,7 @@ expectTypeOf(host.use(Users, async (users) => users.length)).toEqualTypeOf<Promi
 expectTypeOf(host.use(contracts.optional(Users), (users) => users?.length)).toEqualTypeOf<
   number | undefined
 >();
-// What has to be awaited arrives as a Promise, whatever else the callback returned with it.
+
 interface Query extends PromiseLike<readonly User[]> {
   readonly text: string;
 }

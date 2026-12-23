@@ -11,7 +11,6 @@ describe('isCancellationReason', () => {
     expect(isCancellationReason(controller.signal, unrelated)).toBe(false);
     const waiting = setTimeout(60_000, undefined, { signal: controller.signal });
     controller.abort(reason);
-    // Many APIs wrap the reason in an AbortError of their own.
     const wrapped = await waiting.catch((error: unknown) => error);
     expect(wrapped).not.toBe(reason);
     expect(isCancellationReason(controller.signal, reason)).toBe(true);
@@ -47,14 +46,14 @@ describe('waitForResult', () => {
     expect(work).toHaveBeenCalledOnce();
   });
 
-  it('delivers the failure once when the work itself aborts and fails at once', async () => {
+  it('rejects once, with the reason, when the work itself aborts and fails', async () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {
       const controller = new AbortController();
-      const waiting = waitForResult(controller.signal, (signal) => {
+      const waiting = waitForResult(controller.signal, () => {
         controller.abort(new Error('enough'));
-        signal.throwIfAborted();
+        throw new Error('work');
       });
       await expect(waiting).rejects.toThrow('enough');
       await setImmediate();

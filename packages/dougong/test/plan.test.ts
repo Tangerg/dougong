@@ -28,7 +28,6 @@ const bystander = definePlugin({ name: 'bystander', setup() {} });
 
 describe('a composition that cannot run', () => {
   const setup = vi.fn<() => never>();
-  // Only two of them form the cycle.
   const cyclic = [
     { name: 'outside', requires: { store: Store }, setup },
     {
@@ -107,7 +106,6 @@ it('applies edits in order and shows their combined effect', async () => {
   expect(host.use(Clock, ({ name }) => name)).toBe('clock');
   await host.apply(plan);
   expect(host.use(Clock, ({ name }) => name)).toBe('new clock');
-  // A replaced Installation keeps its place.
   expect(host.diagnostics.get().installations).toMatchObject([
     { id: 'reader' },
     { id: 'bystander', origin: { release: 2 } },
@@ -201,7 +199,6 @@ it('belongs to one Host and to the commit it was made for', async () => {
   const second = await host.plan([install('second', { plugin: bystander })]);
   await host.apply(first);
 
-  // What a plan says about itself decides nothing.
   const relabelled = Object.assign(second, { revision: host.diagnostics.get().revision });
   for (const plan of [first, relabelled, { ...(await host.plan([])) }])
     await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_STALE' });

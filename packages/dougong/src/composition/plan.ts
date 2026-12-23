@@ -5,43 +5,39 @@ import { Graph, type Binding } from './graph.js';
 
 export type PlannedChange = { readonly installation: string } & (
   | { readonly kind: 'installed' | 'updated' | 'removed' }
-  // Keeps its declaration, but cannot keep the Services it has.
   | { readonly kind: 'restarted'; readonly causes: readonly RestartCause[] }
 );
 
-// A Service that another Installation provides from now on, or the same one after it has started
-// again itself. An optional one can be without a provider before or afterwards.
+/**
+ * A Service that the Installation has to get again. Both providers are the same when that provider
+ * restarts itself. A provider is undefined when nothing provides the optional Service.
+ */
 export interface RestartCause {
   readonly contract: string;
   readonly previousProvider: string | undefined;
   readonly provider: string | undefined;
 }
 
-// What applying the edits would do. Only the Host that made it can apply it, and the Host goes by
-// what it has kept, not by what this report says in the meantime.
+/** What the edits would do. Only the Host that made it can apply it. Changing it has no effect. */
 export interface Plan {
-  // The commit this plan was made for. Another commit makes it stale.
+  /** The commit it was made for. Another commit makes it stale. */
   readonly revision: number;
   readonly changes: readonly PlannedChange[];
   readonly bindings: readonly Binding[];
 }
 
-// What a commit consists of, apart from the Instances that run it.
 export interface Composition {
   readonly phase: 'stopped' | 'running' | 'quarantined';
-  // Counts the commits.
   readonly revision: number;
   readonly declarations: Declarations;
   readonly graph: Graph;
 }
 
-// The commit a command leads to, and the Installations it stops and starts on the way.
 export interface Target extends Composition {
   readonly affected: ReadonlySet<string>;
 }
 
-// Changes what is declared and leaves the Host running or stopped, as it is.
-export async function compileTarget(
+export async function compileEdits(
   { phase, revision, declarations: current, graph: previous }: Composition,
   edits: readonly Edit[],
 ): Promise<Target> {
@@ -49,26 +45,26 @@ export async function compileTarget(
   const affected = new Set(
     edits.map(({ id }) => id).filter((id) => declarations.get(id) !== current.get(id)),
   );
-  // Reports a missing Service or a cycle before it calls the validators of the application.
   const graph = new Graph(declarations);
   for (const id of affected) {
     const declaration = declarations.get(id);
     if (declaration) declarations.set(id, await validate(id, declaration));
   }
-  // A consumer binds its Services once, so it restarts with every provider it had or gets.
-  if (phase === 'running')
-    for (const id of affected)
-      for (const consumers of [previous.consumersOf(id), graph.consumersOf(id)])
-        for (const consumer of consumers) affected.add(consumer);
+  if (phase === 'running') addConsumers(affected, [previous, graph]);
   return { phase, revision: revision + 1, declarations, graph, affected };
 }
 
-// Starts or stops everything and leaves what is declared as it is.
 export function compilePhase(
   { revision, declarations, graph }: Composition,
   phase: 'stopped' | 'running',
 ): Target {
-  return { phase, revision: revision + 1, declarations, graph, affected: new Set(graph.order) };
+  return {
+    phase,
+    revision: revision + 1,
+    declarations,
+    graph,
+    affected: new Set(graph.startOrder),
+  };
 }
 
 export function describeTarget(current: Composition, target: Target): Plan {
@@ -125,7 +121,7 @@ function applyEdits(current: Declarations, edits: readonly Edit[]) {
 async function validate(id: string, declaration: Declaration): Promise<Declaration> {
   const { schema } = declaration.plugin;
   if (!schema) return declaration;
-  // Its own copy, because a validator may convert what it receives in place.
+  // Some validators convert their input in place, and this one is frozen.
   const result = await schema['~standard'].validate(structuredClone(declaration.configuration));
   if (!result.issues) return { ...declaration, configuration: captureData(result.value) };
   const problems = result.issues.map(({ message }) => `  - ${message}`).join('\n');
@@ -134,4 +130,10 @@ async function validate(id: string, declaration: Declaration): Promise<Declarati
     `The configuration of '${id}' is invalid:\n${problems}`,
     { details: { installations: [id], issues: result.issues } },
   );
+}
+
+function addConsumers(affected: Set<string>, graphs: readonly Graph[]) {
+  for (const id of affected)
+    for (const graph of graphs)
+      for (const consumer of graph.consumersOf(id)) affected.add(consumer);
 }

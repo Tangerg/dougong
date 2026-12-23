@@ -77,7 +77,6 @@ it('changes in place and only for its own extension point', async () => {
   panel.remove();
   expect(listener).not.toHaveBeenCalled();
   expect(commands.get()).toBe(before);
-  // A component asks for it whenever it renders.
   expect(host.contributions(Commands)).toBe(commands);
 
   open.update('Open…');
@@ -122,9 +121,8 @@ describe('a listener that changes what a commit has just brought', () => {
     async (position) => {
       const seen: string[][] = [];
       const host = await startedWith((started) => {
-        // Nobody has asked for these contributions before.
-        const read = () => seen.push(valuesOf(started.contributions(Commands)));
-        return position === 'first' ? [write, read] : [read, write];
+        const firstRead = () => seen.push(valuesOf(started.contributions(Commands)));
+        return position === 'first' ? [write, firstRead] : [firstRead, write];
       });
       expect(seen).toEqual([['Open']]);
       expect(valuesOf(host.contributions(Commands))).toEqual(['Open…']);

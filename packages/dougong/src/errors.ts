@@ -1,13 +1,11 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
-// An error together with the Installation whose code raised it.
 export interface Failure {
   readonly installation: string;
   readonly error: unknown;
 }
 
 export interface ErrorDetails {
-  // The Installations the error is about. A dependency cycle lists its path.
   readonly installations?: readonly string[];
   readonly contract?: string;
   readonly failures?: readonly Failure[];
@@ -28,4 +26,8 @@ export class DougongError extends Error {
     this.code = code;
     this.details = options.details ?? {};
   }
+}
+
+export function combineErrors(errors: readonly unknown[], message: string): unknown {
+  return errors.length === 1 ? errors[0] : new AggregateError(errors, message);
 }

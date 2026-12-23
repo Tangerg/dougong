@@ -1,12 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import {
-  createHost,
-  definePlugin,
-  install,
-  remove,
-  type HostLogRecord,
-  type LifetimeContext,
-} from 'dougong';
+import { createHost, definePlugin, install, remove, type HostLogRecord } from 'dougong';
 import { extensionPoint, optional, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
@@ -122,13 +115,15 @@ it('shows everyone each state, even if a listener begins the next command at onc
 
 it('shows what every Instance still holds, even while it starts or stops', async () => {
   const setup = Promise.withResolvers<void>();
-  const cleanup = Promise.withResolvers<void>();
-  let lifetime!: LifetimeContext;
+  const closing = Promise.withResolvers<void>();
+  const closed = Promise.withResolvers<void>();
   const plugin = definePlugin({
     name: 'plugin',
-    async setup(context) {
-      lifetime = context.lifetime;
-      lifetime.child('window').defer(() => cleanup.promise);
+    async setup({ lifetime }) {
+      lifetime.child('window').defer(() => {
+        closing.resolve();
+        return closed.promise;
+      });
       lifetime.defer(() => {});
       await setup.promise;
     },
@@ -164,15 +159,11 @@ it('shows what every Instance still holds, even while it starts or stops', async
   setup.resolve();
   await starting;
   const stopping = host.stop();
-  await vi.waitFor(() =>
-    expect(host.inspect()).toMatchObject([
-      {
-        // The last cleanup is still running, and everything waits for it.
-        lifetime: { phase: 'disposing', work: 0, children: [{ phase: 'disposing', cleanups: 1 }] },
-      },
-    ]),
-  );
-  cleanup.resolve();
+  await closing.promise;
+  expect(host.inspect()).toMatchObject([
+    { lifetime: { phase: 'disposing', work: 0, children: [{ phase: 'disposing', cleanups: 1 }] } },
+  ]);
+  closed.resolve();
   await stopping;
   expect(host.inspect()).toEqual([]);
 });

@@ -87,9 +87,8 @@ it('gives the setup what the schema returned and refuses what it rejected', asyn
       issues: [{ message: 'Expected text' }, { message: 'Expected more', path: ['name'] }],
     },
   });
-  // An unrelated change does not validate again.
-  await change(host, install('other', { plugin: recording<void>().plugin }));
-  await change(host, remove('other'));
+  await change(host, install('unrelated', { plugin: recording<void>().plugin }));
+  await change(host, remove('unrelated'));
   expect(validate).toHaveBeenCalledTimes(2);
   expect(received).toEqual(['text']);
 });

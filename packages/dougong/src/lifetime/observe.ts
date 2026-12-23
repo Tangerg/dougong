@@ -1,9 +1,11 @@
 import type { Readable } from '@dougongjs/reactive';
 import type { ChildLifetime, LifetimeContext } from './lifetime.js';
 
-// Gives each value of the source its own Lifetime. The previous one has ended before the next one
-// begins, so two values never hold the same resource. Values that arrive meanwhile are skipped. A
-// source or observer that fails ends the observation.
+/**
+ * Gives every value of the source a Lifetime of its own, which has ended before that of the next
+ * value begins. Values that are replaced meanwhile are skipped. The returned function ends the
+ * observation, and so does an error in the source or the observer.
+ */
 export function observe<T>(
   lifetime: LifetimeContext,
   source: Readable<T>,
@@ -32,13 +34,11 @@ export function observe<T>(
     }
   }
 
-  // What cannot be released stays with the owner, which fails with the same error when it is disposed.
   function end() {
-    scope.dispose().catch(() => {});
+    scope.dispose().catch(reportedByOwner);
   }
 
   try {
-    // Subscribing before the first read leaves no gap in which a change could be missed.
     scope.defer(
       source.subscribe(() => {
         if (replacing || scope.signal.aborted) return;
@@ -53,3 +53,5 @@ export function observe<T>(
   }
   return scope.dispose;
 }
+
+function reportedByOwner() {}

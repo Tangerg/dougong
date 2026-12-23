@@ -102,7 +102,6 @@ describe('disposal', () => {
     expect(failure).toMatchObject({ errors });
     expect(childCleanup).toHaveBeenCalledOnce();
     expect(() => child.defer(childCleanup)).toThrow("Lifetime 'child' is closed");
-    // The rest of the Plugin keeps running. The next command that has to stop it fails.
     expect(host.diagnostics.get().status).toBe('running');
     await expect(parent.dispose()).rejects.toBe(failure);
     expect(parentCleanup).not.toHaveBeenCalled();

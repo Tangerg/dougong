@@ -9,9 +9,8 @@ import type { Borrowed, ContributionView, InstanceMetadata, Logger } from '../pl
 
 export interface HostOptions {
   readonly name?: string;
-  // Receives what Plugins write to their logger.
   readonly log?: (record: HostLogRecord) => void;
-  // Receives failures that no caller is waiting for. Without it they are unhandled rejections.
+  /** Receives failures that no caller waits for. Without it they become unhandled rejections. */
   readonly onError?: (failure: Failure) => void;
 }
 
@@ -22,16 +21,21 @@ export interface HostLogRecord {
   readonly instance: InstanceMetadata;
 }
 
-// Runs Installations. Commands run one at a time. One that fails, or is cancelled before it commits,
-// brings the previous state back, and where that is impossible the Host is quarantined and stops
-// everything.
+/**
+ * `apply`, `start` and `stop` are commands. One runs at a time, and others are refused meanwhile.
+ * If a command fails or is cancelled, the Host returns to its previous state. If it cannot, it is
+ * quarantined: it stops everything and accepts no more commands.
+ */
 export interface Host {
+  /** Checks the edits in the given order and validates configurations. Nothing starts or stops. */
   readonly plan: (edits: readonly Edit[], signal?: AbortSignal) => Promise<Plan>;
   readonly apply: (plan: Plan, signal?: AbortSignal) => Promise<void>;
   readonly start: (signal?: AbortSignal) => Promise<void>;
   readonly stop: () => Promise<void>;
-  // Passes the Service to the callback and returns its result. Until the callback has finished, no
-  // command can stop the providing Instance.
+  /**
+   * Passes the Service to the callback and returns its result. Until that has settled, the Host
+   * refuses to stop the providing Plugin.
+   */
   readonly use: {
     <T, Result>(service: Service<T>, callback: (value: T) => Result): Borrowed<Result>;
     <T, Result>(
@@ -41,18 +45,18 @@ export interface Host {
   };
   readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
   readonly diagnostics: Readable<HostSnapshot>;
-  // Every Instance that still holds something, including those that are starting or stopping.
+  /** Lists every Instance that still holds something, even while it is starting or stopping. */
   readonly inspect: () => readonly InstanceSnapshot[];
 }
 
 export interface HostSnapshot {
   readonly name: string;
   readonly status: 'stopped' | 'starting' | 'running' | 'changing' | 'stopping' | 'quarantined';
-  // Counts the commits.
+  /** Counts the commits. */
   readonly revision: number;
   readonly installations: readonly InstallationSnapshot[];
   readonly bindings: readonly Binding[];
-  // What went wrong in the last command that has ended.
+  /** What went wrong in the last command that has ended. */
   readonly failures: readonly Failure[];
 }
 
@@ -61,7 +65,7 @@ export interface InstallationSnapshot {
   readonly pluginName: string;
   readonly origin: unknown;
   readonly status: 'stopped' | 'running' | 'changing' | 'quarantined';
-  // The committed Instance, if there is one.
+  /** The Instance that is running, if there is one. */
   readonly generation: number | undefined;
 }
 

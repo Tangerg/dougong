@@ -19,7 +19,6 @@ const Database = service<string>('host/database');
 const Search = service<string>('host/search');
 const Commands = extensionPoint<string>('host/commands');
 
-// A Plugin that records its life in the given steps.
 function recorded(
   steps: string[],
   name: string,
@@ -192,7 +191,6 @@ describe('a command that fails', () => {
       failures: [{ installation: 'database', error: failure }],
     });
 
-    // Nothing was committed, so the same plan can be tried again. A new command forgets the failure.
     await expect(host.apply(plan)).rejects.toMatchObject({ cause: failure });
     await change(host, configure('page', 'other input'));
     expect(host.diagnostics.get().failures).toEqual([]);
@@ -346,7 +344,6 @@ describe('one command at a time', () => {
     });
     const busy = { code: 'HOST_BUSY', details: { installations: ['database'] } };
     await expect(host.stop()).rejects.toMatchObject(busy);
-    // A borrower cannot wait for its own end either.
     await expect(host.use(Database, () => host.stop())).rejects.toMatchObject(busy);
     await change(host, remove('other'));
     expect(steps).toEqual(['+database', '+other', '-other']);
@@ -363,12 +360,11 @@ describe('a result that has to be awaited', () => {
     return runInNewContext('Promise.withResolvers()');
   }
 
-  // Like a database query, it begins when somebody awaits it. A second time would run it again.
   function lazyQuery() {
     const { promise, resolve } = Promise.withResolvers<string>();
     let begun = false;
     const query: PromiseLike<string> = {
-      // oxlint-disable-next-line unicorn/no-thenable -- This is what makes it a query.
+      // oxlint-disable-next-line unicorn/no-thenable -- A lazy query is a thenable.
       then(onfulfilled, onrejected) {
         if (begun) throw new Error('The query ran twice');
         begun = true;
@@ -412,11 +408,13 @@ describe('a result that has to be awaited', () => {
     await host.stop();
   });
 
-  it.each([foreignPromise, lazyQuery])('arrives as a Promise', async (open) => {
+  it.each([
+    ['a Promise of another realm', foreignPromise],
+    ['a lazy query', lazyQuery],
+  ])('arrives as a Promise, with a provider or without: %s', async (_, open) => {
     const host = await runningHost(
       installAll([recorded([], 'database', { provides: { database: Database } })]),
     );
-    // Nobody owns the missing Service, but its borrower gets the same.
     for (const service of [optional(Database), optional(Search)]) {
       const { promise, resolve } = open();
       const rows = host.use(service, () => promise);
@@ -467,7 +465,6 @@ describe('use', () => {
     });
     const installing = change(host, install('database', { plugin: database }));
     await starting.promise;
-    // Until the commit it is as if nothing had been installed.
     expect(read()).toBe('missing');
     finish.resolve();
     await installing;

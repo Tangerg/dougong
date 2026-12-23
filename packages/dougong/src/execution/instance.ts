@@ -12,28 +12,22 @@ import type { Contributions, Publication } from './contributions.js';
 import { emit, type Listener } from './events.js';
 import type { HostLogRecord, HostOptions, InstanceSnapshot } from './host.js';
 
-// By the id of the Installation, in declaration order.
 export type Instances = ReadonlyMap<string, Instance>;
 
-// What an Instance needs from its Host.
 export interface InstanceEnvironment {
   readonly hostName: string;
   readonly log: HostOptions['log'];
   readonly report: (installation: string, error: unknown) => void;
-  // The Instances that others can use at the moment.
   readonly available: () => Instances;
   readonly contributions: Contributions;
   readonly isCommitted: (instance: Instance) => boolean;
 }
 
-// One execution of an Installation, from its setup until it has released everything.
 export class Instance {
   readonly id: string;
   readonly generation: number;
-  // The Instances it has its Services from, by Contract.
   readonly providers: ReadonlyMap<string, Instance>;
   readonly lifetime: Lifetime;
-  // What it offers to others, by Contract. They reach it only through an available Instance.
   readonly services = new Map<string, unknown>();
   readonly contributions = new Map<string, Map<string, Publication>>();
   readonly listeners = new Map<string, Set<Listener>>();
@@ -56,8 +50,7 @@ export class Instance {
     this.#environment = environment;
   }
 
-  // Someone is using what this Instance owns, so no command may stop it.
-  get busy() {
+  get isBorrowed() {
     return this.#borrowed > 0;
   }
 
@@ -65,7 +58,6 @@ export class Instance {
     const { plugin, configuration } = this.#declaration;
     return this.lifetime.track(async () => {
       const context = this.#context();
-      // Its own copy, so nothing this execution changes reaches the next one.
       const output = await plugin.setup(context as never, structuredClone(configuration) as never);
       const services = (output ?? {}) as Readonly<Record<string, unknown>>;
       for (const { alias, id: contract } of plugin.provides) {
@@ -80,8 +72,6 @@ export class Instance {
     });
   }
 
-  // Lends out something this Instance owns. If the borrower gets a Promise, the loan lasts until it
-  // settles, and the Lifetime that owns the thing waits for it.
   borrow<Result>(owner: LifetimeContext, use: () => Result): Borrowed<Result> {
     this.#borrowed++;
     const end = () => {
@@ -119,7 +109,6 @@ export class Instance {
         kind === 'extensionPoint' ? this.#view(id) : this.providers.get(id)?.services.get(id),
       ]),
     );
-    // Without `dispose`, because only the Engine may stop an Instance.
     const { signal, defer, child, track, spawn } = this.lifetime;
     const metadata: InstanceMetadata = Object.freeze({
       hostName,
@@ -143,7 +132,6 @@ export class Instance {
     };
   }
 
-  // The view that everyone shares, except that these subscriptions belong to this Instance.
   #view(point: string): ContributionView<unknown> {
     const view = this.#environment.contributions.view(point);
     return {
@@ -194,8 +182,6 @@ export class Instance {
   }
 }
 
-// Gives a borrower a Promise of whatever `await` would wait for. That need not be a Promise already:
-// one from another realm has another constructor, and a lazy query only begins when it is awaited.
 export function adopt<Result>(result: Result): Borrowed<Result> {
   const then = (result as Partial<PromiseLike<unknown>> | null | undefined)?.then;
   return (typeof then === 'function' ? Promise.resolve(result) : result) as Borrowed<Result>;

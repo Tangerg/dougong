@@ -1,15 +1,14 @@
 declare const valueType: unique symbol;
 
-// A Contract is its kind and id. Two modules that create the same one agree without sharing an object.
+type Invariant<T> = (value: T) => T;
+
 interface Contract<Kind extends string> {
   readonly kind: Kind;
   readonly id: string;
 }
 
-// The value type exists only for the compiler. In a function it is invariant, so a Contract for a
-// narrower or wider value cannot stand in for this one.
 interface Token<Kind extends string, T> extends Contract<Kind> {
-  readonly [valueType]: (value: T) => T;
+  readonly [valueType]: Invariant<T>;
 }
 
 export interface Service<T> extends Token<'service', T> {}
@@ -21,19 +20,22 @@ export type Requirement = Contract<'service'> | Contract<'optional'> | Contract<
 export type Provision = Contract<'service'>;
 export type ContractValue<C> = C extends Token<string, infer Value> ? Value : never;
 
+/** Names a capability with one provider at a time. Equal ids name the same Service everywhere. */
 export function service<T>(id: string): Service<T> {
   return token('service', id);
 }
 
-// The provider may be missing. The consumer then receives undefined and restarts when one appears.
+/** Is `undefined` while nothing provides the Service. The consumer restarts when that changes. */
 export function optional<T>(service: Service<T>): OptionalService<T> {
   return token('optional', service.id);
 }
 
+/** Names a place where any number of Plugins contribute. Equal ids name the same one everywhere. */
 export function extensionPoint<T>(id: string): ExtensionPoint<T> {
   return token('extensionPoint', id);
 }
 
+/** Names a notification to whoever is listening. Equal ids name the same Event everywhere. */
 export function event<T>(id: string): Event<T> {
   return token('event', id);
 }

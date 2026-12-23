@@ -9,8 +9,6 @@ export type ProvidedServices<P extends Provisions> = {
   readonly [Alias in keyof P]: P[Alias] extends Service<infer Value> ? Value : never;
 };
 
-// The configuration is data. A schema can validate and transform it before the setup receives its
-// own copy.
 export interface Plugin<
   Configuration = void,
   R extends Requirements = {},
@@ -18,9 +16,11 @@ export interface Plugin<
   Input = Configuration,
 > {
   readonly name: string;
+  /** Validates and transforms the configuration when a change is planned. */
   readonly configuration?: StandardSchemaV1<Input, Configuration>;
   readonly requires?: R;
   readonly provides?: P;
+  /** Every start receives its own copy of the configuration. */
   readonly setup: (
     context: PluginContext<NoInfer<R>>,
     configuration: Configuration,
@@ -29,7 +29,6 @@ export interface Plugin<
 
 type SetupResult<P extends Provisions> = {} extends P ? void : ProvidedServices<P>;
 
-// Any Plugin, whatever it requires, provides and accepts. Only its Instance can call the setup.
 export interface AnyPlugin {
   readonly name: string;
   readonly configuration?: StandardSchemaV1;
@@ -41,7 +40,7 @@ export interface AnyPlugin {
 export type ConfigurationInput<P extends AnyPlugin> =
   P extends Plugin<infer _Configuration, infer _R, infer _P, infer Input> ? Input : unknown;
 
-// Declares a Plugin with inferred types. It is checked when it is installed.
+/** Infers the types of a declaration and returns it unchanged. `install` and `replace` check it. */
 export function definePlugin<
   Configuration = void,
   R extends Requirements = {},
@@ -51,7 +50,6 @@ export function definePlugin<
   return plugin;
 }
 
-// What Core reads of a Plugin, exactly once. Changing the declared object later has no effect.
 export interface CapturedPlugin {
   readonly name: string;
   readonly schema: StandardSchemaV1 | undefined;
@@ -60,19 +58,16 @@ export interface CapturedPlugin {
   readonly setup: AnyPlugin['setup'];
 }
 
-// A Contract and the name that the Plugin has given it.
 export interface DeclaredContract {
   readonly alias: string;
   readonly kind: Requirement['kind'];
   readonly id: string;
 }
 
-// Checks a Plugin where it arrives, for example right after its module was loaded.
 export function assertPlugin(value: unknown): asserts value is AnyPlugin {
   capturePlugin(value);
 }
 
-// A Plugin can come from a module that was loaded at run time, so its types prove nothing.
 export function capturePlugin(value: unknown): CapturedPlugin {
   const plugin = (value ?? {}) as Partial<AnyPlugin>;
   const { name, configuration: schema, requires, provides, setup } = plugin;
@@ -85,7 +80,6 @@ export function capturePlugin(value: unknown): CapturedPlugin {
     schema,
     requires: captureContracts(name, requires, ['service', 'optional', 'extensionPoint']),
     provides: captureContracts(name, provides, ['service']),
-    // A Plugin can be an object whose setup uses `this`.
     setup: setup.bind(plugin),
   });
 }

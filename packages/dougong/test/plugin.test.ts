@@ -5,7 +5,6 @@ import { event, extensionPoint, optional, service } from 'dougong/contracts';
 const setup = () => {};
 const Clock = service('plugin/clock');
 
-// A module that was loaded at run time can export anything.
 it.each([
   ['nothing', undefined],
   ['a Plugin without a name', { setup }],
