@@ -85,6 +85,41 @@ it('describes what is installed, who depends on whom and what the Host is doing'
   ]);
 });
 
+it('shows everyone each state, even if a listener begins the next command at once', async () => {
+  const clock = definePlugin({
+    name: 'clock',
+    provides: { clock: Clock },
+    setup({ contributions }) {
+      contributions.add(Panels, 'clock', 'Clock');
+      return { clock: 1 };
+    },
+  });
+  const host = createHost();
+  await change(host, install('clock', { plugin: clock }));
+  const { diagnostics } = host;
+  const panels = host.contributions(Panels);
+  const outcomes: Array<Promise<unknown>> = [];
+  diagnostics.subscribe(() => {
+    if (diagnostics.get().status !== 'running') return;
+    const borrow = async () => host.use(Clock, (value) => value);
+    outcomes.push(host.stop(), host.stop(), borrow());
+  });
+  const seen: unknown[] = [];
+  diagnostics.subscribe(() => seen.push([diagnostics.get().status, panels.get().length]));
+  await host.start();
+  expect(await Promise.allSettled(outcomes)).toMatchObject([
+    { status: 'fulfilled' },
+    { reason: { code: 'HOST_BUSY' } },
+    { reason: { code: 'SERVICE_UNAVAILABLE' } },
+  ]);
+  expect(seen).toEqual([
+    ['starting', 0],
+    ['running', 1],
+    ['stopping', 0],
+    ['stopped', 0],
+  ]);
+});
+
 it('shows what every Instance still holds, even while it starts or stops', async () => {
   const setup = Promise.withResolvers<void>();
   const cleanup = Promise.withResolvers<void>();

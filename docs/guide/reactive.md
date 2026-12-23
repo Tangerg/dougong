@@ -17,7 +17,7 @@ batch(() => {
 stop();
 ```
 
-- `signal(initial)` 返回值和写入函数。所有者保留写入函数，其他代码只得到值。
+- `signal(initial)` 返回值、写入函数和[读取最近一次写入](#writing)的函数。所有者保留两个函数，其他代码只得到值。
 - `computed(calculate, equals?)` 由其他值推导。没有订阅时在读取时计算，有订阅时在来源变化后计算。结果与上次相等时不通知，默认用 `Object.is` 比较。
 - `batch(operation)` 合并通知。写入立即生效，监听者等最外层的 `batch` 结束后运行一次。
 
@@ -35,6 +35,19 @@ stop();
 `host.diagnostics`、`platform.diagnostics` 和扩展点视图也是 `Readable`，所以可以放进 `computed`，也可以交给 [`observe`](./lifetime.md#observe) 或 React 的 `useSyncExternalStore(value.subscribe, value.get)`。
 
 监听者抛出的错误成为未处理的 Promise 拒绝，不影响写入者和其他监听者。
+
+## 在监听者中写入 {#writing}
+
+同一次变化的所有监听者看到相同的值，与订阅的先后无关。一个监听者写入的值，等其他监听者都运行之后才生效，然后再通知一轮。在此之前 `get()` 仍返回原来的值，写入者自己读到的也是。
+
+所有者要在自己写过的内容上继续计算时，使用第三个函数：
+
+```ts
+const [log, setLog, latestLog] = signal<readonly string[]>([]);
+const append = (line: string) => setLog([...latestLog(), line]);
+```
+
+在 `computed` 的计算函数中，它与 `get()` 相同，因为结果是给所有人看的。
 
 ## 桥接 {#bridge}
 

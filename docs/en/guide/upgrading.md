@@ -6,6 +6,7 @@ Upgrade all Dougong packages of an application to the same version, and then run
 
 | Before | Now |
 | --- | --- |
+| What a listener writes to a signal takes effect at once | It takes effect after all listeners of this round have run, see [writing in a listener](./reactive.md#writing) |
 | If the callback of `use` returns something else than a Promise that can be awaited, `use` returns it unchanged | It returns a Promise of it, and the loan lasts until that settles |
 | Declarations and manifests follow later changes of the objects they came from | They are recorded in `install`, `replace` and `select` |
 | `platform` of an `ArtifactOrigin` | Removed. The id of an Installation begins with the `id` of its Platform |

@@ -65,7 +65,7 @@ export interface PluginSnapshot<Reference = unknown> {
 class ArtifactPlatform<Reference> implements Platform<Reference> {
   readonly diagnostics: Readable<ReadonlyArray<PluginSnapshot<Reference>>>;
   readonly #options: PlatformOptions<Reference>;
-  readonly #selected: Readable<ReadonlyMap<string, Artifact<Reference>>>;
+  readonly #selected: () => ReadonlyMap<string, Artifact<Reference>>;
   readonly #setSelected: (selected: ReadonlyMap<string, Artifact<Reference>>) => void;
   // An Artifact is authorized and loaded once, however many deliveries need it.
   readonly #plugins = new WeakMap<Artifact<Reference>, Promise<AnyPlugin>>();
@@ -74,7 +74,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
 
   constructor(options: PlatformOptions<Reference>) {
     this.#options = { ...options };
-    [this.#selected, this.#setSelected] = signal<ReadonlyMap<string, Artifact<Reference>>>(
+    [, this.#setSelected, this.#selected] = signal<ReadonlyMap<string, Artifact<Reference>>>(
       new Map(),
     );
     this.diagnostics = computed(() => this.#describe());
@@ -82,7 +82,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
 
   readonly select = (...artifacts: ReadonlyArray<ArtifactInput<Reference>>) => {
     const { apiVersion } = this.#options;
-    const selected = new Map(this.#selected.get());
+    const selected = new Map(this.#selected());
     for (const { revision, manifest: input, reference } of artifacts) {
       const manifest = defineManifest(input);
       const { name } = manifest;
@@ -97,13 +97,13 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   };
 
   readonly deselect = (...names: readonly string[]) => {
-    const selected = new Map(this.#selected.get());
+    const selected = new Map(this.#selected());
     for (const name of names) selected.delete(name);
     this.#setSelected(selected);
   };
 
   readonly preview = (delivery: Delivery) =>
-    previewDelivery(delivery, this.#selected.get(), this.#installed());
+    previewDelivery(delivery, this.#selected(), this.#installed());
 
   readonly deliver = async (delivery: Delivery, signal = new AbortController().signal) => {
     const changes = this.#resolve(delivery);
@@ -204,7 +204,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   }
 
   #describe(): ReadonlyArray<PluginSnapshot<Reference>> {
-    const selected = this.#selected.get();
+    const selected = this.#selected();
     const installed = this.#installed();
     const names = new Set([...selected.keys(), ...installed.keys()]);
     return Object.freeze(

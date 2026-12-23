@@ -163,6 +163,20 @@ describe('installing', () => {
   });
 });
 
+it('delivers what was selected just before, even while listeners are being told', async () => {
+  const { host, platform } = await runningPlatform();
+  let delivery: Promise<void> | undefined;
+  const stop = platform.diagnostics.subscribe(() => {
+    stop();
+    platform.select(build('parser'));
+    platform.select(build('markdown', '1', { dependencies: { parser: '^1.0.0' } }));
+    delivery = platform.deliver({ install: ['markdown'] });
+  });
+  platform.select(build('theme'));
+  await delivery;
+  expect(installedModules(host)).toEqual(['parser@1', 'markdown@1']);
+});
+
 describe('deliveries at the same time', () => {
   it('load what they have in common once and commit one after the other', async () => {
     const modules = Promise.withResolvers<void>();

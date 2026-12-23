@@ -14,12 +14,19 @@ interface Observer {
 // Counts writes. A value remembers when it last changed, so nobody keeps an old one to notice that.
 let clock = 0;
 let batching = false;
+// What the running calculation reads.
 let reading: Set<Value<unknown>> | undefined;
+// What the running listeners write.
+let writing: Set<Source<unknown>> | undefined;
 const waiting = new Set<Subscription>();
 
-export function signal<T>(initial: T): readonly [value: Readable<T>, set: (value: T) => void] {
+// The owner decides by what it has written last. Everyone else gets the value, which stays the same
+// until all listeners know it.
+export function signal<T>(
+  initial: T,
+): readonly [value: Readable<T>, set: (value: T) => void, latest: () => T] {
   const source = new Source(initial);
-  return [source.view(), (value) => source.set(value)];
+  return [source.view(), (value) => source.set(value), () => source.latest()];
 }
 
 export function computed<T>(
@@ -36,10 +43,20 @@ export function batch<T>(operation: () => T): T {
   try {
     return operation();
   } finally {
-    // What a listener writes joins this loop.
-    for (const subscription of waiting) subscription.deliver();
+    while (waiting.size) notify();
     batching = false;
   }
+}
+
+// One round. All listeners see the same values, in whatever order they run, because what one of them
+// writes takes effect after the last one and begins the next round.
+function notify() {
+  // Before the first listener runs, which can change what a bridge reads.
+  for (const subscription of waiting) subscription.refresh();
+  const written = (writing = new Set());
+  for (const subscription of waiting) subscription.notify();
+  writing = undefined;
+  for (const source of written) source.apply();
 }
 
 abstract class Value<T> {
@@ -83,10 +100,11 @@ abstract class Value<T> {
 
 class Source<T> extends Value<T> {
   #value: T;
+  #latest: T;
 
   constructor(value: T) {
     super();
-    this.#value = value;
+    this.#value = this.#latest = value;
   }
 
   refresh() {}
@@ -95,10 +113,23 @@ class Source<T> extends Value<T> {
     return this.#value;
   }
 
+  // A computed value is for everyone, so it depends only on what everyone gets.
+  latest() {
+    if (!reading) return this.#latest;
+    reading.add(this);
+    return this.#value;
+  }
+
   set(value: T) {
     if (reading) throw new TypeError('A computed value cannot write a signal');
-    if (Object.is(this.#value, value)) return;
-    this.#value = value;
+    this.#latest = value;
+    if (writing) writing.add(this);
+    else this.apply();
+  }
+
+  apply() {
+    if (Object.is(this.#value, this.#latest)) return;
+    this.#value = this.#latest;
     this.changedAt = ++clock;
     batch(() => this.invalidateObservers());
   }
@@ -204,11 +235,15 @@ class Subscription implements Observer {
     waiting.add(this);
   }
 
-  deliver() {
-    waiting.delete(this);
+  // Its listener already knows a value that has not changed after all.
+  refresh() {
     this.#source.refresh();
-    if (this.#source.changedAt === this.#seenAt) return;
+    if (this.#source.changedAt === this.#seenAt) waiting.delete(this);
     this.#seenAt = this.#source.changedAt;
+  }
+
+  notify() {
+    waiting.delete(this);
     try {
       this.#listener();
     } catch (error) {

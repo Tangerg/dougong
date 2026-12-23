@@ -42,6 +42,7 @@ type Released = boolean | Promise<boolean>;
 class Engine implements Host {
   readonly diagnostics: Readable<HostSnapshot>;
   readonly #environment: InstanceEnvironment;
+  // Every decision goes by the last transition. A calculation gets the one that everyone sees.
   readonly #state: () => State;
   readonly #setState: (state: State) => void;
   readonly #contributions = new Map<string, Contributions>();
@@ -54,7 +55,7 @@ class Engine implements Host {
   #aftermath: Promise<void> | undefined;
 
   constructor({ name = 'host', log, onError }: HostOptions) {
-    const [state, setState] = signal<State>({
+    [, this.#setState, this.#state] = signal<State>({
       phase: 'stopped',
       revision: 0,
       declarations: new Map(),
@@ -63,8 +64,6 @@ class Engine implements Host {
       failures: Object.freeze([]),
       command: undefined,
     });
-    this.#state = state.get;
-    this.#setState = setState;
     this.diagnostics = computed(() => describe(name, this.#state()));
     this.#environment = {
       hostName: name,

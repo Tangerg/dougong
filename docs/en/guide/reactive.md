@@ -17,7 +17,7 @@ batch(() => {
 stop();
 ```
 
-- `signal(initial)` returns a value and its setter. The owner keeps the setter and shares only the value.
+- `signal(initial)` returns a value, its setter and a function that reads [the latest write](#writing). The owner keeps the two functions and shares only the value.
 - `computed(calculate, equals?)` derives a value from others. Without subscribers it is calculated when it is read, and with subscribers after a source has changed. A result that equals the previous one is not announced. The comparison is `Object.is` unless you pass another.
 - `batch(operation)` combines notifications. Writes take effect at once, and listeners run once when the outermost `batch` has ended.
 
@@ -35,6 +35,19 @@ Everything that can be observed is a `Readable`:
 `host.diagnostics`, `platform.diagnostics` and the views of extension points are also `Readable`. You can use them in `computed`, pass them to [`observe`](./lifetime.md#observe), or read them in React with `useSyncExternalStore(value.subscribe, value.get)`.
 
 An error that a listener throws becomes an unhandled Promise rejection. It does not affect the writer or other listeners.
+
+## Writing in a listener {#writing}
+
+All listeners of a change see the same values, in whatever order they have subscribed. What a listener writes takes effect after the others have run as well, and then begins another round of notifications. Until then `get()` returns the previous value, also to the listener that has written.
+
+An owner that builds on what it has written uses the third function:
+
+```ts
+const [log, setLog, latestLog] = signal<readonly string[]>([]);
+const append = (line: string) => setLog([...latestLog(), line]);
+```
+
+In the calculation of a `computed` value it is the same as `get()`, because everyone sees the result.
 
 ## Bridging {#bridge}
 

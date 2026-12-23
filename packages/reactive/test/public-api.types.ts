@@ -9,9 +9,10 @@ interface User extends Entity {
   readonly email: string;
 }
 
-const [user, setUser] = signal<User>({ id: 'one', email: 'one@example.test' });
+const [user, setUser, latestUser] = signal<User>({ id: 'one', email: 'one@example.test' });
 expectTypeOf(user).toEqualTypeOf<Readable<User>>();
 expectTypeOf(setUser).toEqualTypeOf<(value: User) => void>();
+expectTypeOf(latestUser).toEqualTypeOf<() => User>();
 expectTypeOf(user).toExtend<Readable<Entity>>();
 expectTypeOf<Readable<Entity>>().not.toExtend<Readable<User>>();
 // A writer accepts exactly its signal's values, so a pair cannot be widened.

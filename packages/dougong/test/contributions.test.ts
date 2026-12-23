@@ -1,9 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import {
+  createHost,
   definePlugin,
   install,
   remove,
   replace,
+  type Contribution,
   type ContributionOperations,
   type ContributionView,
   type LifetimeContext,
@@ -80,6 +82,26 @@ it('changes in place and only for its own extension point', async () => {
   expect(commands.get()[1]).toBe(before[1]);
   expect(before[0]).toMatchObject({ value: 'Open' });
   expect(listener).toHaveBeenCalledOnce();
+});
+
+it('shows everyone what a commit brought, even if a listener changes it at once', async () => {
+  let open!: Contribution<string>;
+  const plugin = definePlugin({
+    name: 'one',
+    setup({ contributions }) {
+      open = contributions.add(Commands, 'open', 'Open');
+    },
+  });
+  const host = createHost();
+  await change(host, install('one', { plugin }));
+  const commands = host.contributions(Commands);
+  const seen: string[][] = [];
+  host.diagnostics.subscribe(() => {
+    if (host.diagnostics.get().status === 'running') open.update('Open…');
+  });
+  commands.subscribe(() => seen.push(valuesOf(commands)));
+  await host.start();
+  expect(seen).toEqual([['Open'], ['Open…']]);
 });
 
 it('names one contribution by its key until it is removed', async () => {

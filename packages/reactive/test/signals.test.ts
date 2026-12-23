@@ -294,91 +294,144 @@ describe('batch', () => {
     ).toThrow('operation');
     expect(listener).toHaveBeenCalledOnce();
   });
+});
 
-  it('delivers what listeners write after the current listener returned', () => {
+describe('a listener that writes', () => {
+  it.each(['first', 'last'])('shows the others every state, even if it runs %s', (position) => {
     const [count, setCount] = signal(0);
-    const trace: string[] = [];
-    count.subscribe(() => {
-      trace.push(`first ${count.get()}`);
-      if (count.get() < 2) setCount(count.get() + 1);
-      trace.push('first returned');
+    const double = computed(() => count.get() * 2);
+    const seen: Array<readonly number[]> = [];
+    const read = () => void seen.push([count.get(), double.get()]);
+    const write = () => {
+      if (count.get() === 1) batch(() => setCount(2));
+      read();
+    };
+    for (const listener of position === 'first' ? [write, read] : [read, write])
+      double.subscribe(listener);
+    batch(() => {
+      setCount(1);
+      expect(count.get()).toBe(1);
     });
-    count.subscribe(() => trace.push(`second ${count.get()}`));
-    setCount(1);
-    expect(trace).toEqual(['first 1', 'first returned', 'second 2', 'first 2', 'first returned']);
+    expect(seen).toEqual([
+      [1, 2],
+      [1, 2],
+      [2, 4],
+      [2, 4],
+    ]);
+  });
+
+  it('can build on what was written last, which a computed value does not show yet', () => {
+    const [event, publish] = signal('');
+    const [log, setLog, latestLog] = signal<readonly string[]>([]);
+    const size = computed(() => latestLog().length);
+    const seen: Array<readonly number[]> = [];
+    const read = () => void seen.push([log.get().length, size.get()]);
+    for (const name of ['first', 'second'])
+      event.subscribe(() => {
+        setLog([...latestLog(), `${name} ${event.get()}`]);
+        setLog([...latestLog(), name]);
+        read();
+      });
+    log.subscribe(read);
+    publish('open');
+    expect(log.get()).toEqual(['first open', 'first', 'second open', 'second']);
+    expect(seen).toEqual([
+      [0, 0],
+      [0, 0],
+      [4, 4],
+    ]);
   });
 });
 
-// Compares random graphs against plain recursive evaluation. Every calculation picks its sources by value.
+// Compares random graphs against plain recursive evaluation. Every calculation picks its sources by
+// value. Listeners write as well, and whoever a state concerns has to see it before the next one.
 it('agrees with direct evaluation for random graphs, writes and subscriptions', () => {
   let seed = 20261223;
   const random = (limit: number) => {
     seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
     return Math.floor((seed / 2 ** 32) * limit);
   };
-  for (let round = 0; round < 60; round++) {
-    const values = Array.from({ length: 4 }, () => random(4));
-    const signals = values.map((value) => signal(value));
+  let rounds = 0;
+  for (let graph = 0; graph < 60; graph++) {
+    const signals = Array.from({ length: 4 }, () => signal(random(4)));
     const shapes = Array.from({ length: 12 }, (_, index) => {
-      const pick = () => random(values.length + index);
+      const pick = () => random(signals.length + index);
       return { condition: pick(), whenOdd: pick(), whenEven: pick(), modulus: 2 + random(4) };
     });
-    const expected = (index: number): number => {
-      if (index < values.length) return values[index]!;
-      const shape = shapes[index - values.length]!;
-      const condition = expected(shape.condition);
-      return (condition + expected(condition % 2 ? shape.whenOdd : shape.whenEven)) % shape.modulus;
-    };
     const nodes = signals.map(([value]) => value);
+    // A calculation can also ask for the latest write and gets the same.
+    const reads = signals.map(([value, , latest], index) => (index % 2 ? latest : value.get));
     for (const shape of shapes) {
-      nodes.push(
-        computed(() => {
-          const condition = nodes[shape.condition]!.get();
-          const chosen = nodes[condition % 2 ? shape.whenOdd : shape.whenEven]!.get();
-          return (condition + chosen) % shape.modulus;
-        }),
-      );
+      const node = computed(() => {
+        const condition = reads[shape.condition]!();
+        const chosen = reads[condition % 2 ? shape.whenOdd : shape.whenEven]!();
+        return (condition + chosen) % shape.modulus;
+      });
+      nodes.push(node);
+      reads.push(node.get);
     }
+    const expected = (index: number, state: readonly number[]): number => {
+      if (index < state.length) return state[index]!;
+      const shape = shapes[index - state.length]!;
+      const condition = expected(shape.condition, state);
+      const chosen = expected(condition % 2 ? shape.whenOdd : shape.whenEven, state);
+      return (condition + chosen) % shape.modulus;
+    };
+    const current = () => signals.map(([value]) => value.get());
+    const read = (index: number) => expect(nodes[index]!.get()).toBe(expected(index, current()));
+    const write = () => signals[random(signals.length)]![1](random(4));
 
-    const read = (index: number) => expect(nodes[index]!.get()).toBe(expected(index));
+    const subscriptions = new Map<number, () => void>();
+    // The state that listeners are told about, and those who still have to see it.
+    let state = current();
+    const missing = new Set<number>();
+    const told = new Set<number>();
+    let feedback = 0;
+    const enter = () => {
+      const next = current();
+      if (`${next}` === `${state}`) return;
+      expect([...missing]).toEqual([]);
+      for (const index of subscriptions.keys())
+        if (expected(index, next) !== expected(index, state)) missing.add(index);
+      told.clear();
+      state = next;
+      rounds++;
+    };
+    const listen = (index: number) => {
+      enter();
+      expect([...told]).not.toContain(index);
+      told.add(index);
+      missing.delete(index);
+      if (!feedback) return;
+      feedback--;
+      write();
+      expect(current()).toEqual(state);
+      read(random(nodes.length));
+    };
 
-    const subscriptions = new Map<number, { stop: () => void; seen: number; calls: number }>();
     for (let step = 0; step < 60; step++) {
       const index = random(nodes.length);
-      const subscribed = subscriptions.get(index);
       if (random(4) === 0) {
-        subscribed?.stop();
-        subscriptions.delete(index);
-        if (!subscribed) {
-          const entry = { stop: () => {}, seen: expected(index), calls: 0 };
-          entry.stop = nodes[index]!.subscribe(() => {
-            entry.calls++;
-            entry.seen = nodes[index]!.get();
-          });
-          subscriptions.set(index, entry);
-        }
+        subscriptions.get(index)?.();
+        if (!subscriptions.delete(index))
+          subscriptions.set(
+            index,
+            nodes[index]!.subscribe(() => listen(index)),
+          );
         continue;
       }
-      const before = new Map([...subscriptions.keys()].map((key) => [key, expected(key)]));
+      feedback = random(3);
       batch(() => {
-        const target = random(values.length);
-        values[target] = random(4);
-        signals[target]![1](values[target]);
+        write();
         if (random(2)) read(index);
-        if (random(2)) {
-          const second = random(values.length);
-          values[second] = random(4);
-          signals[second]![1](values[second]);
-        }
+        if (random(2)) write();
       });
-      for (const [key, entry] of subscriptions) {
-        expect(entry.seen).toBe(expected(key));
-        // One for a batch that changed the value. The value may also have moved there and back.
-        expect(entry.calls).toBeGreaterThanOrEqual(expected(key) === before.get(key) ? 0 : 1);
-        expect(entry.calls).toBeLessThanOrEqual(1);
-        entry.calls = 0;
-      }
+      enter();
+      expect([...missing]).toEqual([]);
+      told.clear();
       if (random(2)) read(index);
     }
   }
+  // Feedback has to occur, otherwise the comparison proves little.
+  expect(rounds).toBeGreaterThan(60 * 45);
 });
