@@ -24,6 +24,7 @@ import { SnapshotPublisher, batchSnapshotNotifications } from '../observation/sn
 import { observeCompletion } from '../primitives/async-result.js';
 import { waitForResult } from '../primitives/wait-for-result.js';
 import { SerialQueue } from '../primitives/serial-queue.js';
+import { stableList } from '../primitives/stable-list.js';
 import { ChangeSets } from '../composition/change-set.js';
 import {
   installationIds,
@@ -31,11 +32,7 @@ import {
   type InstallationRecord,
   type ResolvedInstallationDeclaration,
 } from '../composition/installation.js';
-import {
-  InstallationGraph,
-  type InstallationLayers,
-  type InstallationValues,
-} from '../composition/installation-graph.js';
+import { InstallationGraph, type InstallationValues } from '../composition/installation-graph.js';
 import { compileChange } from '../composition/planner.js';
 import {
   PlanAuthority,
@@ -52,7 +49,6 @@ import {
   installationStatus,
   projectHostSnapshot,
   projectQuarantinedGraph,
-  reuse,
 } from './host-snapshot.js';
 import { Instance, type InstanceEnvironment, type PreparationScope } from './instance.js';
 import { Retirements } from './retirements.js';
@@ -141,7 +137,7 @@ export class Engine {
     );
     this.#instances = new SnapshotPublisher<ReadonlyArray<InstanceSnapshot>>(
       (previous) =>
-        reuse(
+        stableList(
           previous,
           Array.from(this.#owned, (instance) => instance.snapshot),
         ),
@@ -276,14 +272,15 @@ export class Engine {
       const running = current.phase === 'running';
       const reached = intent === 'start' ? running : !running;
       if (reached) return this.#result([]);
+      const { graph, declarations, groups } = current;
       const prepared: PreparedTransition = {
         intent,
-        graph: current.graph,
-        declarations: current.declarations,
-        groups: current.groups,
-        affected: new Set(current.graph.order),
-        previousLayers: running ? current.graph.layers : [],
-        candidateLayers: running ? [] : current.graph.layers,
+        graph,
+        declarations,
+        groups,
+        affected: new Set(graph.order),
+        predecessors: running ? graph.order : [],
+        candidates: running ? [] : graph.order,
       };
       return this.#execute(current, prepared, signal);
     }, signal);
@@ -295,7 +292,7 @@ export class Engine {
     signal?: CancellationSignal,
     plan?: Plan,
   ): Promise<ApplyResult> {
-    const affectedInstances = this.#idleAffectedInstances(previous, prepared.previousLayers);
+    const affectedInstances = this.#idleInstances(previous, prepared.predecessors);
     if (plan) this.#plans.consume(plan);
     const transition = new ExecutionTransition(
       transitionPhase[prepared.intent],
@@ -332,7 +329,7 @@ export class Engine {
       const scope = { graph: prepared.graph, declarations: prepared.declarations, instances };
       const failures = new PreparationFailures(this.reportError);
       try {
-        await this.#prepare(scope, prepared.candidateLayers, failures, transition);
+        await this.#prepare(scope, prepared.candidates, failures, transition);
         transition.finishPreparation();
       } catch (error) {
         if (transition.interruption)
@@ -358,10 +355,10 @@ export class Engine {
         const restoreFailures = new PreparationFailures(this.reportError);
         try {
           transition.beginRestoration(this.#restorationDeadline);
-          await this.#prepare(restoration, prepared.previousLayers, restoreFailures, transition);
+          await this.#prepare(restoration, prepared.predecessors, restoreFailures, transition);
           transition.finishPreparation();
           this.#advance(restoration, RecordedFailure.capture(failure));
-          this.#publish(restoration.instances, prepared.previousLayers);
+          this.#publish(restoration.instances, prepared.predecessors);
         } catch (restoreError) {
           const causes = [failure, restoreFailures.seal(restoreError)];
           try {
@@ -399,11 +396,9 @@ export class Engine {
   }
 
   // Busy rejects before the Plan is consumed, so the caller may retry the same Plan.
-  #idleAffectedInstances(previous: HealthyState, layers: InstallationLayers) {
+  #idleInstances(previous: HealthyState, records: ReadonlyArray<InstallationRecord>) {
     if (previous.phase !== 'running') return [];
-    const instances = layers.flatMap((layer) =>
-      layer.map((record) => previous.instances.get(record)!),
-    );
+    const instances = records.map((record) => previous.instances.get(record)!);
     const busy = instances.find((instance) => instance.lifetime.busy);
     if (busy) {
       throw new DougongError(hostBusyCode, 'Affected work is still in flight', {
@@ -426,55 +421,52 @@ export class Engine {
     );
   }
 
+  // A setup starts as soon as its own providers are ready. The first failure or cancellation
+  // starts no more setups and cancels those still running. Prepared providers stay available
+  // until their consumers finish cleanup.
   async #prepare(
     scope: PreparationScope,
-    layers: InstallationLayers,
+    records: ReadonlyArray<InstallationRecord>,
     failures: PreparationFailures,
     transition: ExecutionTransition,
   ) {
     const generation = ++this.#generation;
-    for (const layer of layers) {
+    const ready = new Map<InstallationRecord, Promise<void>>();
+    const preparing = new Set<Lifetime>();
+    const attempt = new Cancellation([transition.signal]);
+    attempt.signal.onAbort((reason) => Lifetime.cancelPreparation(preparing, reason));
+    const prepare = async (record: InstallationRecord) => {
+      for (const provider of scope.graph.providersOf(record)) {
+        const preparation = ready.get(provider);
+        if (preparation) await preparation;
+      }
       this.#requireHealthy();
-      transition.checkpoint();
-      const instances = layer.map((record) => {
-        const instance = new Instance(record, this.#environment, generation);
-        this.#owned.add(instance);
-        scope.instances.set(record, instance);
-        return instance;
-      });
-      // One failure cancels its layer peers once. Prepared providers of earlier layers stay
-      // available until their consumers finish cleanup.
-      let cancelled = false;
-      const cancelLayer = (reason: unknown) => {
-        if (cancelled) return;
-        cancelled = true;
-        Lifetime.cancelPreparation(
-          instances.map((instance) => instance.lifetime),
-          reason,
-        );
-      };
-      const subscription = transition.signal.onAbort(cancelLayer);
+      attempt.signal.throwIfAborted();
+      const instance = new Instance(record, this.#environment, generation);
+      this.#owned.add(instance);
+      scope.instances.set(record, instance);
+      const { lifetime } = instance;
+      const { signal } = lifetime;
+      preparing.add(lifetime);
       try {
-        const prepare = async (instance: Instance) => {
-          const signal = instance.lifetime.signal;
-          try {
-            await instance.prepare(scope);
-          } catch (error) {
-            if (!isCancellationReason(signal, error)) failures.add(error);
-            cancelLayer(error);
-            throw error;
-          }
-        };
-        // Recovery still joins the actual setup through its Lifetime.
-        await waitForResult(transition.signal, () => Promise.all(instances.map(prepare)));
-        this.#requireHealthy();
-        for (const instance of instances) instance.lifetime.signal.throwIfAborted();
+        await instance.prepare(scope);
       } catch (error) {
-        cancelLayer(error);
+        if (!isCancellationReason(signal, error)) failures.add(error);
+        attempt.abort(error);
         throw error;
       } finally {
-        subscription[Symbol.dispose]();
+        preparing.delete(lifetime);
       }
+    };
+    try {
+      // Recovery still joins the actual setup through its Lifetime.
+      await waitForResult(attempt.signal, () => {
+        for (const record of records) ready.set(record, prepare(record));
+        return Promise.all(ready.values());
+      });
+      this.#requireHealthy();
+    } finally {
+      attempt[Symbol.dispose]();
     }
   }
 
@@ -494,13 +486,12 @@ export class Engine {
         ? { phase: 'stopped' as const }
         : { phase: 'running' as const, instances }),
     });
-    if (instances) this.#publish(instances, prepared.candidateLayers);
+    if (instances) this.#publish(instances, prepared.candidates);
     return this.#result(prepared.affected);
   }
 
-  #publish(instances: InstallationValues<Instance>, layers: InstallationLayers) {
-    for (const layer of layers)
-      for (const record of layer) instances.get(record)!.lifetime.publish();
+  #publish(instances: InstallationValues<Instance>, records: ReadonlyArray<InstallationRecord>) {
+    for (const record of records) instances.get(record)!.lifetime.publish();
   }
 
   #advance(next: NextCommittedState, failure?: ErrorSnapshot) {

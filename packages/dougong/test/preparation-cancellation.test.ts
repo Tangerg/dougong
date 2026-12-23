@@ -41,7 +41,7 @@ it.each(['start', 'change'] as const)(
   },
 );
 
-it("closes the entire preparation layer before a listener can start work or cancel a peer's child", async () => {
+it("closes every running setup before a listener can start work or cancel a peer's child", async () => {
   await using host = createHost();
   const failure = new Error('setup failed');
   const ready = Promise.withResolvers<LifetimeContext>();
@@ -67,8 +67,9 @@ it("closes the entire preparation layer before a listener can start work or canc
   });
   stagePlugin(change, {
     name: 'peer',
-    setup({ lifetime }) {
+    async setup({ lifetime }) {
       ready.resolve(lifetime);
+      await new Promise((resolve) => lifetime.signal.onAbort(resolve));
     },
   });
   await host.apply(await host.plan(change));

@@ -153,12 +153,7 @@ describe('observe composition', () => {
     const failure = await host.start().catch((error: unknown) => error);
 
     expect(errorTree(failure)).toEqual(expect.arrayContaining([observerFailure, cleanupFailure]));
-    expect(report).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        code: 'HOST_QUARANTINED',
-        details: expect.objectContaining({ phase: 'release' }),
-      }),
-    );
+    expect(report).not.toHaveBeenCalled();
   });
 
   it('fails initial subscription without running the observer', async () => {

@@ -332,7 +332,52 @@ describe('Host execution', () => {
     expect(setup).not.toHaveBeenCalled();
   });
 
-  it('publishes a whole multi-layer candidate only after every setup succeeds', async () => {
+  it('starts each setup as soon as its own providers are ready', async () => {
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    await using host = createHost();
+    const change = host.change();
+    stagePlugin(change, { name: 'unrelated', setup: () => gate.promise });
+    stagePlugin(change, { name: 'provider', provides: { value }, setup: () => ({ value: 1 }) });
+    stagePlugin(change, {
+      name: 'consumer',
+      requires: { value },
+      setup: ({ dependencies }) => entered.resolve(expect(dependencies.value).toBe(1)),
+    });
+    await host.apply(await host.plan(change));
+    const starting = host.start();
+    await entered.promise;
+    gate.resolve();
+    await starting;
+  });
+
+  it('starts no consumer whose provider becomes ready in the turn another setup fails', async () => {
+    const gate = Promise.withResolvers<void>();
+    const failure = new Error('setup failed');
+    const consumer = vi.fn<() => void>();
+    await using host = createHost();
+    const change = host.change();
+    stagePlugin(change, {
+      name: 'provider',
+      provides: { value },
+      setup: () => gate.promise.then(() => ({ value: 1 })),
+    });
+    stagePlugin(change, {
+      name: 'failing',
+      setup: () =>
+        gate.promise.then(() => {
+          throw failure;
+        }),
+    });
+    stagePlugin(change, { name: 'consumer', requires: { value }, setup: consumer });
+    await host.apply(await host.plan(change));
+    const starting = host.start();
+    gate.resolve();
+    await expect(starting).rejects.toMatchObject({ cause: failure });
+    expect(consumer).not.toHaveBeenCalled();
+  });
+
+  it('publishes every candidate together, only after the last setup succeeds', async () => {
     const ping = event<void>('host/ping');
     const sender = service<{ send(): Promise<void> }>('host/sender');
     const received = vi.fn<() => void>();

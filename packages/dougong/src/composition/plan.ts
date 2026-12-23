@@ -1,7 +1,7 @@
 import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
 import { DougongError } from '../errors/dougong-error.js';
 import { freezeAbortReason } from '../primitives/abort-reason.js';
-import type { BindingReport, InstallationSet, InstallationLayers } from './installation-graph.js';
+import type { BindingReport, InstallationSet } from './installation-graph.js';
 import { PendingInstallations, type InstallationRecord } from './installation.js';
 import type { Group, InstallationOrigin } from './declarations.js';
 import type { PluginContractDescriptor } from './plugin.js';
@@ -69,8 +69,9 @@ export interface PreparedTransition extends InstallationSet {
   readonly intent: 'change' | 'start' | 'stop';
   readonly groups: ReadonlyMap<string, Group>;
   readonly affected: ReadonlySet<InstallationRecord>;
-  readonly previousLayers: InstallationLayers;
-  readonly candidateLayers: InstallationLayers;
+  // Affected Installations with an Instance to stop and to prepare, each in its graph's order.
+  readonly predecessors: ReadonlyArray<InstallationRecord>;
+  readonly candidates: ReadonlyArray<InstallationRecord>;
 }
 
 export interface CompiledChange {

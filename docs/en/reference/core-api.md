@@ -103,12 +103,12 @@ A Host is `stopped`, `starting`, `running`, `changing`, `stopping` or `quarantin
 | `operations` | Each `PlanOperation`; installation operations carry before and after `DeclarationSnapshot` values, with `configure` and `replace` reported separately |
 | `bindings.before/after` | The complete ordered `BindingReport` lists before and after the change |
 | `impact` | One `InstallationImpact` per affected installation: `installed`, `updated`, `removed`, or an indirect `providerChanged` restart with its `services` |
-| `candidates` | `action` is `prepare` (running Host, listed by dependency layer) or `declare` (stopped Host, listed in operation order), with installation IDs and origins |
+| `candidates` | `action` is `prepare` (running Host, listed in setup order) or `declare` (stopped Host, listed in operation order), with installation IDs and origins |
 | `stopOrder` | The stop order of existing installations |
 
 `DeclarationSnapshot.plugin` is a frozen `PluginContractDescriptor` (`name`, `requires`, `provides`), shared with Host snapshots. In a `BindingReport`, `optional: false` guarantees a string `provider`; only an optional requirement can lack one.
 
-Each list follows setup order, then the Service requirements in declaration order. A binding on the same Installation keeps its identity while its Service ID, optionality and provider stay the same, even if the row moves. An unchanged sequence reuses the whole list. After commit, `host.diagnostics.get().bindings` is the Plan’s `bindings.after`.
+Each list follows setup order: providers precede their consumers and declaration order decides the rest. Rows of one Installation follow its Service requirements. A binding on the same Installation keeps its identity while its Service ID, optionality and provider stay the same, even if the row moves. An unchanged sequence reuses the whole list. After commit, `host.diagnostics.get().bindings` is the Plan’s `bindings.after`.
 
 `plan.revisionSignal` aborts with `PLAN_STALE` at the next commit and with `HOST_QUARANTINED` on quarantine, so work that depends on the baseline can observe it. A Plan that changes only Groups reuses the committed installation graph and advances the revision without restarting Instances.
 

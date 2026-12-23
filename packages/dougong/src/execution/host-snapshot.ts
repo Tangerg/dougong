@@ -1,3 +1,4 @@
+import { stableList } from '../primitives/stable-list.js';
 import type { Group } from '../composition/declarations.js';
 import type { ErrorSnapshot } from '../errors/recorded-failure.js';
 import type {
@@ -60,8 +61,8 @@ export function projectHostSnapshot(
     name,
     status,
     stateRevision: state.revision,
-    installations: reuse(previous?.installations, projectInstallations(state, changing)),
-    groups: reuse(previous?.groups, Array.from(state.groups.values(), projectGroup)),
+    installations: stableList(previous?.installations, projectInstallations(state, changing)),
+    groups: stableList(previous?.groups, Array.from(state.groups.values(), projectGroup)),
     bindings: state.graph.bindings,
     error: state.phase === 'quarantined' ? state.failures.snapshot : failure,
   };
@@ -104,13 +105,4 @@ function projectGroup(group: Group) {
     groupSnapshots.set(group, snapshot);
   }
   return snapshot;
-}
-
-export function reuse<T>(
-  previous: ReadonlyArray<T> | undefined,
-  next: ReadonlyArray<T>,
-): ReadonlyArray<T> {
-  if (previous?.length === next.length && next.every((item, index) => item === previous[index]))
-    return previous;
-  return Object.freeze(next);
 }

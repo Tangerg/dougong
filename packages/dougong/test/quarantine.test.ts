@@ -1113,6 +1113,33 @@ it('does not commit a candidate after its early child release fails during prepa
   expect(host.instances.get().map((entry) => entry.installation)).toEqual(['provider', 'owner']);
 });
 
+it('starts no more setups after a failed release quarantines the Host during preparation', async () => {
+  const value = service<number>('preparation/value');
+  const gate = Promise.withResolvers<void>();
+  const consumer = vi.fn<() => void>();
+  const host = createHost({ onError() {} });
+  const change = host.change();
+  stagePlugin(change, {
+    name: 'provider',
+    provides: { value },
+    setup: () => gate.promise.then(() => ({ value: 1 })),
+  });
+  stagePlugin(change, {
+    name: 'failing',
+    async setup({ lifetime }) {
+      const resource = lifetime.defer(() => {
+        gate.resolve();
+        throw new Error('resource cannot close');
+      });
+      await resource[Symbol.asyncDispose]();
+    },
+  });
+  stagePlugin(change, { name: 'consumer', requires: { value }, setup: consumer });
+  await host.apply(await host.plan(change));
+  await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
+  expect(consumer).not.toHaveBeenCalled();
+});
+
 it('blocks an active transition when an unaffected Instance loses a cleanup obligation', async () => {
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();

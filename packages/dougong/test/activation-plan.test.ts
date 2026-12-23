@@ -66,7 +66,7 @@ it('keeps bindings across configuration and implementation changes while restart
   expect(seen).toEqual([1, 2, 3]);
 });
 
-it('keeps the exact unaffected bindings across membership and layer changes', async () => {
+it('keeps the exact unaffected bindings across membership and order changes', async () => {
   await using host = createHost();
   const other = service<number>('plan/optional');
   const initial = host.change();
@@ -100,10 +100,10 @@ it('keeps the exact unaffected bindings across membership and layer changes', as
   const replacement = await host.plan(provide);
   const { after } = replacement.report.bindings;
   expect(after.map((row) => row.installation)).toEqual(['reader', 'forwarder', 'optional']);
-  expect(after[0]).toBe(before[1]);
-  expect(after[2]).not.toBe(before[0]);
+  expect(after[0]).toBe(before[0]);
+  expect(after[2]).not.toBe(before[1]);
   expect(after[2]?.provider).toBe('forwarder');
-  expect(before[0]?.provider).toBeUndefined();
+  expect(before[1]?.provider).toBeUndefined();
   await host.apply(replacement);
   expect(host.diagnostics.get().bindings).toBe(after);
   expect(seen).toEqual([undefined, 2]);
@@ -240,7 +240,7 @@ it('validates only edited declarations in change order without reordering peers'
   ]);
 });
 
-it('waits for the deepest provider when a shallower dependency is visited last', async () => {
+it('lists every provider before its consumers, however deep it is', async () => {
   await using host = createHost();
   await host.start();
   const forwarded = service<number>('plan/forwarded');
@@ -265,15 +265,15 @@ it('waits for the deepest provider when a shallower dependency is visited last',
   const plan = await host.plan(change);
   expect(plan.report.candidates.installations.map(({ id }) => id)).toEqual([
     'source',
-    'peer',
     'middle',
+    'peer',
     'consumer',
   ]);
   await host.apply(plan);
   expect(seen).toEqual([7, 5]);
 });
 
-it('skips untouched layers and orders affected peers by their own graph', async () => {
+it('leaves unaffected Installations alone and orders the others by their own graph', async () => {
   const forwarded = service<number>('plan/forwarded');
   const starts: string[] = [];
   const reader = definePlugin({
@@ -313,9 +313,9 @@ it('skips untouched layers and orders affected peers by their own graph', async 
   update.replace(other, { plugin: independent });
   update.replace(first, { plugin: reader });
   const plan = await host.plan(update);
-  expect(plan.report.stopOrder).toEqual(['second', 'first', 'other']);
+  expect(plan.report.stopOrder).toEqual(['second', 'other', 'first']);
   await host.apply(plan);
-  expect(starts).toEqual(['independent', 'first=7', 'second=7']);
+  expect(starts).toEqual(['first=7', 'independent', 'second=7']);
   await expect(host.apply(removal)).rejects.toMatchObject({ code: 'PLAN_STALE' });
 });
 

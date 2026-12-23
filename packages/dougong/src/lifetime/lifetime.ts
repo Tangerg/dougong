@@ -490,8 +490,8 @@ export class Lifetime {
     for (const scope of this.#tree()) scope.#seal();
   }
 
-  // An abort listener can enter any peer in the same unpublished layer.
-  static cancelPreparation(roots: readonly Lifetime[], reason: unknown) {
+  // An abort listener can enter any peer whose setup is still running.
+  static cancelPreparation(roots: Iterable<Lifetime>, reason: unknown) {
     const sources: Cancellation[] = [];
     for (const root of roots) {
       for (const scope of root.#tree()) {

@@ -23,7 +23,7 @@ Plan 只能由签发它的 Host 使用一次，且只对签发时的 `stateRevis
 
 apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUSY`](../reference/errors.md) 拒绝，不产生副作用，也不消费 Plan；等工作结束且修订未变时可以再次 apply。不要在被借用的服务回调里等待会移除它自己的变更。
 
-获准执行后，Engine 封闭受影响的旧代次，按依赖顺序让它们退出，再按依赖层准备候选 Instance。同一层按提交顺序开始 setup，可以按任意顺序完成。所有候选准备成功后，监听、贡献、服务与来源一起发布。提交或恢复成功后，读到新 `stateRevision` 时就能读到同一版本的诊断快照并借用正在运行的服务，旧 Plan 的 `revisionSignal` 也已取消。停止态的 Host 只提交声明，下次 `start()` 才运行 setup。
+获准执行后，Engine 封闭受影响的旧代次，按依赖顺序让它们退出，再准备候选 Instance。一个 setup 在自己的提供者全部就绪后立即开始，不等待无关的 setup。所有候选准备成功后，监听、贡献、服务与来源一起发布。提交或恢复成功后，读到新 `stateRevision` 时就能读到同一版本的诊断快照并借用正在运行的服务，旧 Plan 的 `revisionSignal` 也已取消。停止态的 Host 只提交声明，下次 `start()` 才运行 setup。
 
 修改配置或替换实现时，只要提供的服务 ID 列表和所需的服务 ID 列表保持原顺序，各项服务的可选性也不变，Core 就沿用已提交的绑定。插件可以重命名输入和输出字段，也可以调整扩展点。每次 setup 都按本次声明注入依赖。受影响的运行中插件仍会重启。
 
@@ -38,7 +38,7 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 
 `apply(plan, signal?)` 与 `start(signal?)` 可以取消。排队时取消，Plan 仍可再次使用。执行开始后，取消送达正在准备的 Lifetime，Engine 按失败流程清理并恢复，结果是 `restored` 或 `quarantined`。因取消而恢复时，`cause` 保留原取消原因。如果 setup 在恢复前还独立失败，`cause` 会报告该失败，事务按失败处理。发布开始后的取消不会改写结果。用 `isRestoredCancellation(signal, error)` 识别已恢复的取消，用 `isCancellationReason(signal, error)` 识别执行前的取消。
 
-某个 setup 失败或调用方取消时，Engine 先封闭当前准备层的工作入口，并将同一取消原因传给这一层仍在准备的 Lifetime、子作用域和关联任务，再触发它们的取消回调。如果一个 setup 同步触发调用方取消，同层尚未进入的 setup 不再启动。Engine 会等待已启动的工作结束，先前各层已准备好的提供者仍可供消费者清理时使用。
+某个 setup 失败或调用方取消时，Engine 先封闭所有仍在运行的 setup，把同一取消原因传给它们的 Lifetime、子作用域和关联任务，再触发取消回调。此后不再启动新的 setup，由某个 setup 同步触发的取消也是如此。Engine 会等待已启动的工作结束，已就绪的提供者仍可供消费者清理时使用。
 
 启动或变更尚未结算时，`stop()` 与 `host[Symbol.asyncDispose]()` 以 `HOST_BUSY` 拒绝，以免 setup 或清理回调等待自己。应用应取消自己持有的执行请求，再等待其结果。
 

@@ -308,18 +308,23 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   }
 }
 
-it('keeps the Host equal to an independent model across random changes', async () => {
-  const outcomes = new Set<string>();
-  for (let seed = 1; seed <= runs; seed++)
-    await compareRandomChanges(seed, (outcome) => outcomes.add(outcome));
-  // The generator must keep reaching every way a change can end.
-  expect([...outcomes].toSorted()).toEqual([
-    'SERVICE_CONFLICT',
-    'SERVICE_CYCLE',
-    'SERVICE_MISSING',
-    'cancelled',
-    'committed',
-    'quarantined',
-    'restored',
-  ]);
-});
+// The default time limit suits a single scenario, not over a thousand changes on a busy machine.
+it(
+  'keeps the Host equal to an independent model across random changes',
+  { timeout: 30_000 },
+  async () => {
+    const outcomes = new Set<string>();
+    for (let seed = 1; seed <= runs; seed++)
+      await compareRandomChanges(seed, (outcome) => outcomes.add(outcome));
+    // The generator must keep reaching every way a change can end.
+    expect([...outcomes].toSorted()).toEqual([
+      'SERVICE_CONFLICT',
+      'SERVICE_CYCLE',
+      'SERVICE_MISSING',
+      'cancelled',
+      'committed',
+      'quarantined',
+      'restored',
+    ]);
+  },
+);

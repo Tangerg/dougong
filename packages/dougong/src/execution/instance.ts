@@ -74,10 +74,7 @@ export class Instance {
     return this.#snapshot!;
   }
 
-  // A peer can cancel the layer synchronously. Enter setup in the same turn
-  // as binding so it never starts with a closed Lifetime.
   prepare(scope: PreparationScope): Promise<void> {
-    this.lifetime.signal.throwIfAborted();
     const declaration = scope.declarations.get(this.installation)!;
     const { contracts, setup } = declaration.plugin;
     const dependencies = this.#resolveDependencies(scope, contracts);

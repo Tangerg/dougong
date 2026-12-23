@@ -11,6 +11,7 @@ The main branch contains these breaking changes.
   - Replace `host.diagnostics.get().unresolved` with `host.instances.get()`. After quarantine, the Instances still listed are the ones not fully released.
   - Subscribe to `host.instances` to observe tasks, borrows or late cleanup.
 - `platform.diagnostics.get().registrations` is now an array like the Host snapshot instead of a record keyed by name. Look a row up with `find`, or read `registration.snapshot` when you hold the Registration.
+- A setup starts as soon as its own providers are ready instead of waiting for unrelated setups in the same batch. `bindings`, `candidates` and `stopOrder` in `plan.report`, and the contributions published by one start, now follow declaration order; only providers move ahead of their consumers.
 - Pass the return value of `createHost` as the `host` option of `createPlatform`. The Platform no longer checks the diagnostic subscription returned by a wrapped Host.
 
 ## Released versions

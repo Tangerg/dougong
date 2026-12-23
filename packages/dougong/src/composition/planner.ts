@@ -52,16 +52,15 @@ export async function compileChange(request: ChangeRequest): Promise<CompiledCha
     : current.declarations;
   const affected = current.graph.affectedByTransitionTo(graph, draft.edits.keys());
   const running = current.phase === 'running';
-  const previousLayers = running ? current.graph.layersFor(affected) : [];
+  const predecessors = running ? current.graph.sort(affected) : [];
   const transition: PreparedTransition = Object.freeze({
     intent: 'change',
     groups: draft.groups,
     graph,
     declarations,
     affected,
-    previousLayers,
-    candidateLayers:
-      running && graph !== current.graph ? graph.layersFor(affected) : previousLayers,
+    predecessors,
+    candidates: running && graph !== current.graph ? graph.sort(affected) : predecessors,
   });
   return {
     report: describeChange(current, planned, transition, draft.edits.keys()),
@@ -171,8 +170,8 @@ class CompositionDraft {
           'Installation change conflicts with Group removal: ' + record.id,
         );
     }
-    for (const record of this.#committed.graph.membersOf(this.#removedGroups))
-      this.edits.set(record, null);
+    for (const record of this.#committed.graph.byId.values())
+      if (record.group && this.#removedGroups.has(record.group)) this.edits.set(record, null);
   }
 
   #createGroup(group: Group, parent: Group | undefined) {
@@ -226,7 +225,7 @@ function describeChange(
   const affected = transition?.affected ?? new Set<InstallationRecord>();
   const running = current.phase === 'running';
   const candidates = running
-    ? (transition?.candidateLayers.flat() ?? [])
+    ? (transition?.candidates ?? [])
     : Array.from(changed).filter((record) => candidate.graph.has(record));
   return Object.freeze({
     baseStateRevision: current.revision,
@@ -236,7 +235,7 @@ function describeChange(
       after: candidate.graph.bindings,
     }),
     impact: describeImpact(current, candidate, affected),
-    stopOrder: installationIds(transition?.previousLayers.flat().reverse() ?? []),
+    stopOrder: installationIds(transition?.predecessors.toReversed() ?? []),
     candidates: Object.freeze({
       action: running ? 'prepare' : 'declare',
       installations: Object.freeze(

@@ -28,7 +28,7 @@ flowchart TD
     Gate -->|有效| Borrow{"受影响的代次有前台借用？"}
     Borrow -->|有| Busy["返回 HOST_BUSY，保留 Plan"]
     Borrow -->|无| Stop["消费 Plan，按依赖关系停止旧代次"]
-    Stop -->|安全退出| Setup["按依赖层准备候选代次"]
+    Stop -->|安全退出| Setup["提供者就绪后准备候选代次"]
     Setup -->|全部就绪| Commit["Engine 一次提交并发布"]
     Setup -->|准备失败| Restore["清理候选，按旧声明和已验证配置重建"]
     Restore -->|恢复成功| Failed["旧声明继续服务，本次变更失败"]
