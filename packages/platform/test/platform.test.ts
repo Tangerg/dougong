@@ -1,9 +1,18 @@
 import { setImmediate } from 'node:timers/promises';
-import { createHost, definePlugin, remove, type AnyPlugin, type PluginContext } from 'dougong';
+import {
+  createHost,
+  definePlugin,
+  install,
+  remove,
+  type AnyPlugin,
+  type Plan,
+  type PluginContext,
+} from 'dougong';
+import { optional, service } from 'dougong/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { allowPermissions, importPlugin } from '@dougongjs/platform';
 import { expectCollected } from '../../../shared/test-support/garbage';
-import { change } from '../../../shared/test-support/hosts';
+import { change, runningHost } from '../../../shared/test-support/hosts';
 import { build, idle, installedModules, runningPlatform } from './fixtures';
 
 describe('loading', () => {
@@ -161,6 +170,47 @@ describe('installing', () => {
     await host.start();
     expect(setup).toHaveBeenCalledOnce();
   });
+});
+
+it('lets the application approve a delivery by everything it would do', async () => {
+  const Parser = service<string>('platform/parser');
+  const outline = definePlugin({
+    name: 'outline',
+    requires: { parser: optional(Parser) },
+    setup() {},
+  });
+  const parser = definePlugin({
+    name: 'parser',
+    provides: { parser: Parser },
+    setup: () => ({ parser: 'parser' }),
+  });
+  const host = await runningHost([install('outline', { plugin: outline })]);
+  const refusal = new Error('not during a presentation');
+  const approve = vi.fn<(changes: Plan['changes']) => Promise<void>>();
+  approve.mockRejectedValueOnce(refusal).mockResolvedValue();
+  const load = vi.fn(() => parser);
+  const { platform } = await runningPlatform({
+    load,
+    host: {
+      ...host,
+      async apply(plan, signal) {
+        await approve(plan.changes);
+        await host.apply(plan, signal);
+      },
+    },
+  });
+  platform.select(build('parser'));
+  await expect(platform.deliver({ event: 'startup' })).rejects.toBe(refusal);
+  expect(installedModules(host)).toEqual(['outline']);
+  await platform.deliver({ event: 'startup' });
+  expect(installedModules(host)).toEqual(['outline', 'parser']);
+  expect(load).toHaveBeenCalledOnce();
+  const provider = 'extensions/parser';
+  const cause = { contract: 'platform/parser', previousProvider: undefined, provider };
+  expect(approve).toHaveBeenLastCalledWith([
+    { installation: provider, kind: 'installed' },
+    { installation: 'outline', kind: 'restarted', causes: [cause] },
+  ]);
 });
 
 it('delivers what was selected just before, even while listeners are being told', async () => {

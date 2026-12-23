@@ -92,6 +92,25 @@ await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [
 - The `signal` ends loading and waiting. Once the commit has begun, the Host [returns to its previous state](./transactions.md#execution).
 - The `setup` of a plugin must not wait for a delivery, because the commit waits for that `setup`.
 
+## Approving by effect {#approval}
+
+`authorize` decides before loading whether a build may be used. To decide by what a delivery would actually do, give the Platform a `host` that asks before it commits:
+
+```ts
+const platform = createPlatform({
+  ...options,
+  host: {
+    ...host,
+    async apply(plan, signal) {
+      await approve(plan.changes);
+      await host.apply(plan, signal);
+    },
+  },
+});
+```
+
+`plan.changes` also lists the plugins that [restart because of it](./transactions.md). With their `installation` you find the build to be installed in `platform.diagnostics`. If `approve` throws, nothing changes, and another delivery does not load the modules again. If the Host commits something else while you wait for the approval, the delivery is refused with `PLAN_STALE`, and the next one asks again.
+
 ## State and configuration
 
 `platform.diagnostics` is a [`Readable`](./reactive.md#readable) with a `PluginSnapshot` for every plugin that is selected or installed: `name`, `installation`, `selected` and `installed`. `installed` is the `ArtifactOrigin` found in the Host, with the `revision` and `manifest` that are actually installed. Look up the `installation` in `host.diagnostics` for its status and failures.

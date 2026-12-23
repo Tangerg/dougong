@@ -92,6 +92,25 @@ await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [
 - `signal` 可以结束加载和等待。提交开始后，Host [恢复原状](./transactions.md#execution)。
 - 插件的 `setup` 不能等待交付，因为提交正在等待这个 `setup`。
 
+## 按影响审批 {#approval}
+
+`authorize` 在加载之前决定一个构建能否使用。要根据一次交付的实际影响决定，就给 Platform 一个先审批再提交的 `host`：
+
+```ts
+const platform = createPlatform({
+  ...options,
+  host: {
+    ...host,
+    async apply(plan, signal) {
+      await approve(plan.changes);
+      await host.apply(plan, signal);
+    },
+  },
+});
+```
+
+`plan.changes` 也包含[连带重启](./transactions.md)的插件。用其中的 `installation` 可以在 `platform.diagnostics` 中找到将要安装的构建。`approve` 抛出错误时什么都不改变，再次交付不会重新加载。等待审批期间 Host 有其他提交时，交付以 `PLAN_STALE` 拒绝，再次交付会重新审批。
+
 ## 状态与配置
 
 `platform.diagnostics` 是一个 [`Readable`](./reactive.md#readable)，每个已选择或已安装的插件对应一个 `PluginSnapshot`：`name`、`installation`、`selected` 和 `installed`。`installed` 是 Host 中的 `ArtifactOrigin`，包含实际安装的 `revision` 和 `manifest`。运行状态和失败用 `installation` 在 `host.diagnostics` 中查找。
