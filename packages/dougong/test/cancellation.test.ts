@@ -1,4 +1,4 @@
-import { setTimeout } from 'node:timers/promises';
+import { setImmediate, setTimeout } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { isCancellationReason, waitForResult } from 'dougong';
@@ -45,5 +45,22 @@ describe('waitForResult', () => {
     await expect(waiting).rejects.toThrow('enough');
     await expect(waitForResult(controller.signal, work)).rejects.toThrow('enough');
     expect(work).toHaveBeenCalledOnce();
+  });
+
+  it('delivers the failure once when the work itself aborts and fails at once', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const controller = new AbortController();
+      const waiting = waitForResult(controller.signal, (signal) => {
+        controller.abort(new Error('enough'));
+        signal.throwIfAborted();
+      });
+      await expect(waiting).rejects.toThrow('enough');
+      await setImmediate();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 });

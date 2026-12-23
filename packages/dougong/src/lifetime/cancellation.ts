@@ -15,8 +15,10 @@ export async function waitForResult<T>(
   const aborted = Promise.withResolvers<never>();
   const abort = () => aborted.reject(signal.reason);
   signal.addEventListener('abort', abort, { once: true });
+  // Even if the work aborts the signal and fails at once, both rejections reach the race.
+  const work = (async () => start(signal))();
   try {
-    return await Promise.race([start(signal), aborted.promise]);
+    return await Promise.race([aborted.promise, work]);
   } finally {
     signal.removeEventListener('abort', abort);
   }
