@@ -48,15 +48,17 @@ A failed cleanup is never reported as a clean exit. A failed subtree cannot rele
 
 The Host blocks access to all services before it inspects an application error, and the unresolved obligation shares that record with the Host's errors. If two resources throw the same object, both failures count. Calling an early release handle again still returns its original error.
 
-`shutdownDeadline` only ends a wait; it does not prove the work stopped. A `CancellationSignal` cannot terminate JavaScript, so hard termination needs Worker or process isolation. After a deadline the Engine keeps advancing the same shutdown: once borrows drain or consumers actually exit, it still performs the releases it had postponed. Late completions or failures update diagnostics and are reported, but they never restore availability or advance `stateRevision`. A child Lifetime's deadline applies independently and quarantines the Host when it expires.
+`shutdownDeadline` only ends a wait; it does not prove the work stopped. A `CancellationSignal` cannot terminate JavaScript, so hard termination needs Worker or process isolation. After a deadline the Engine keeps advancing the same shutdown: once borrows drain or consumers actually exit, it still performs the releases it had postponed. Late completions or failures update diagnostics and are reported, but they never restore availability or advance `stateRevision`.
 
-`LifetimeSnapshot.unresolved` lists outstanding obligations by `kind`. Entries for `cleanup`, `interrupt` and `publication` carry the numeric `id` of the original registration. A `shutdown` entry records a problem with this Lifetime's deadline. Registration failures and timeouts clear when shutdown actually finishes. If releasing the alarm fails, the entry and the parent's resources remain.
+A deadline belongs to one wait: the Engine waiting for an Instance to exit, or an application closing a child Lifetime. Children that leave with their parent share its deadline, so one hang produces a single `SHUTDOWN_TIMEOUT`. Expiry quarantines the Host.
+
+`LifetimeSnapshot.unresolved` lists outstanding obligations in the order they failed. `kind` names the sort of registration, and `id` is its number within that Lifetime. A `shutdown` entry means that a wait expired or that its alarm could not start. It clears when shutdown actually finishes. If releasing the alarm fails, the entry and the parent's resources remain.
 
 ## Cancellation reasons {#cancellation}
 
 Cancellation can arrive between settlement and the continuation of an `await`. When only an active task may publish a result, call `signal.throwIfAborted()` after the last `await` and before writing or publishing. `waitForResult` from `dougong/advanced` can end the wait early. The application still owns reclamation of any resource that arrives late.
 
-Each independent shutdown creates its own cancellation reason. Before the first cancellation listener runs, every live Lifetime and linked task in the closing subtree has received that reason. Previously cancelled tasks keep their original reason. An operation should keep the signal it received at the start to decide whether it was cancelled. Both `spawn` and `acquire` pass that signal to their callbacks. A Lifetime that exited successfully exposes an aborted signal detached from the resource graph.
+Each independent shutdown creates its own cancellation reason. Before the first cancellation listener runs, every live Lifetime and linked task in the closing subtree has received that reason. Previously cancelled tasks keep their original reason. To decide whether an operation was cancelled, use the signal that `spawn`, `run`, `track` or `acquire` passes to its callback. `lifetime.signal` is always the same object and stays aborted after the exit.
 
 `isCancellationReason(signal, error)` holds only when the signal has aborted and the error is `signal.reason`, or an `AbortError` whose `cause` data property is that reason. The name `AbortError` alone is not proof of causation; custom adapters should preserve the real cancellation reason.
 

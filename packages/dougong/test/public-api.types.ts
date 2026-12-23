@@ -1105,30 +1105,11 @@ assertType<core.UnresolvedObligation>({
   id: 1,
   error: projectedError,
 });
+// @ts-expect-error Every unresolved obligation keeps the identity of its registration.
 assertType<core.UnresolvedObligation>({
   kind: 'shutdown',
   error: projectedError,
 });
-// @ts-expect-error A shutdown deadline has no ordinary registration identity.
-assertType<core.UnresolvedObligation>({
-  kind: 'shutdown',
-  id: 0,
-  error: projectedError,
-});
-// @ts-expect-error A registered release obligation must retain its own identity.
-assertType<core.UnresolvedObligation>({
-  kind: 'cleanup',
-  error: projectedError,
-});
-
-function verifyObligationIdentity(obligation: core.UnresolvedObligation) {
-  if (obligation.kind === 'shutdown') {
-    expectTypeOf(obligation.id).toEqualTypeOf<undefined>();
-  } else {
-    expectTypeOf(obligation.id).toEqualTypeOf<number>();
-  }
-}
-void verifyObligationIdentity;
 
 assertType<core.ErrorSnapshot>({
   name: 'SuppressedError',

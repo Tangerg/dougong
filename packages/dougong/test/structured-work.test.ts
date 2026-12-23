@@ -4,6 +4,7 @@ import type { CancellationSignal, ScheduleDeadline } from '../src/index';
 import { describe, expect, it, vi } from 'vitest';
 import { event, extensionPoint } from '../src/contracts/contracts';
 import { Lifetime } from '../src/lifetime/lifetime';
+import { Publications } from '../src/lifetime/publications';
 import { EventHub } from '../src/events/event-hub';
 import { ContributionRegistry } from '../src/contributions/contribution-registry';
 
@@ -105,10 +106,12 @@ describe('structured work boundaries', () => {
     const stopping = owner.stop();
     expect(owner.tryLease({ entry: 'late', value: 3 })).toBeUndefined();
     expect(owner.snapshot().foreground).toBe(3);
+    await setImmediate();
     first[Symbol.dispose]();
     first[Symbol.dispose]();
     pending.resolve();
     await borrow;
+    await setImmediate();
     expect(owner.snapshot().foreground).toBe(1);
     expect(released).not.toHaveBeenCalled();
     last[Symbol.dispose]();
@@ -186,15 +189,16 @@ describe('structured work boundaries', () => {
   it('rejects forged and unrelated lifetime ownership', async () => {
     const owner = lifetime();
     const other = lifetime();
-    const hub = new EventHub();
-    const events = hub.scope(owner);
+    const publications = new Publications();
+    const events = new EventHub().scope(owner, publications);
     const notice = event<void>('foreign');
     expect(() => events.on(notice, () => undefined, other.createContext())).toThrow(
       'current scope tree',
     );
     expect(() => events.on(notice, () => undefined, {} as never)).toThrow('current scope tree');
     const point = extensionPoint<number>('scoped');
-    const contributions = new ContributionRegistry(() => undefined).scope(owner, 'plugin');
+    const registry = new ContributionRegistry(() => undefined);
+    const contributions = registry.scope(owner, publications, 'plugin');
     const nested = owner.child('parent').child('leaf');
     const foreign = other.child('parent').child('leaf');
     expect(() => contributions.add(point, 'foreign', 1, foreign)).toThrow('current scope tree');
@@ -212,10 +216,11 @@ describe('structured work boundaries', () => {
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<{ run(): Promise<void> }>('commands');
     const pending = Promise.withResolvers<void>();
-    const contributions = registry.scope(owner, 'plugin');
+    const publications = new Publications();
+    const contributions = registry.scope(owner, publications, 'plugin');
     contributions.add(point, 'run', { run: () => pending.promise });
     const view = registry.view<{ run(): Promise<void> }>(point.id);
-    owner.publish();
+    publications.commit();
     const invocation = view.use({ installation: 'plugin', key: 'run' }, (command) => command.run());
     expect(owner.busy).toBe(true);
     pending.resolve();
@@ -271,6 +276,15 @@ describe('structured work boundaries', () => {
     expect(trace).toEqual(['abort', 'interrupt', 'joined', 'release']);
   });
 
+  it('lets an abort listener withdraw the interruption it made unnecessary', async () => {
+    const owner = lifetime();
+    const interrupt = vi.fn<() => void>();
+    const interruption = owner.interrupt(interrupt);
+    owner.signal.onAbort(() => interruption[Symbol.dispose]());
+    await owner.stop();
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
   it('starts every interruption before waiting for any of them to release blocked work', async () => {
     const owner = lifetime();
     const blockedOperation = Promise.withResolvers<void>();
@@ -303,8 +317,8 @@ describe('structured work boundaries', () => {
       phase: 'quarantined',
       interrupts: 2,
       unresolved: [
-        { kind: 'interrupt', error: { message: first.message } },
         { kind: 'interrupt', error: { message: second.message } },
+        { kind: 'interrupt', error: { message: first.message } },
       ],
     });
   });
@@ -331,7 +345,7 @@ describe('structured work boundaries', () => {
     }
   });
 
-  it('publishes, inspects, borrows from and drains deep ownership without using the JS call stack', async () => {
+  it('inspects, borrows from and drains deep ownership without using the JS call stack', async () => {
     const owner = lifetime();
     let deepest = owner.createContext();
     const depth = 6000;
@@ -340,12 +354,7 @@ describe('structured work boundaries', () => {
     const trace: string[] = [];
     owner.defer(() => trace.push('root'));
     deepest.defer(() => trace.push('leaf'));
-    leaf.stage(() => ({
-      handle: Object.freeze({}),
-      publish: () => trace.push('publish'),
-      [Symbol.dispose]: () => trace.push('withdraw'),
-    }));
-    owner.publish();
+    leaf.registerPublication(() => trace.push('withdraw'));
     let snapshot = owner.snapshot();
     let count = 0;
     while (snapshot.children.length) {
@@ -359,7 +368,7 @@ describe('structured work boundaries', () => {
     gate.resolve();
     await borrowed;
     await owner.stop();
-    expect(trace).toEqual(['publish', 'withdraw', 'leaf', 'root']);
+    expect(trace).toEqual(['withdraw', 'leaf', 'root']);
     expect(owner.snapshot().children).toEqual([]);
   });
 
@@ -439,7 +448,6 @@ describe('structured work boundaries', () => {
       tasks: 1,
       unresolved: [{ kind: 'shutdown' }],
     });
-    expect(owner.snapshot().unresolved[0]).not.toHaveProperty('id');
     pending.resolve();
     await task.result;
     await expect(owner.settled).resolves.toBeUndefined();

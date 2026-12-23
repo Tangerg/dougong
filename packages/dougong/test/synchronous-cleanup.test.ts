@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Lifetime } from '../src/lifetime/lifetime';
-import type { Cleanup } from '../src/lifetime/obligations';
 import { RecordedFailure, type ErrorSnapshot } from '../src/errors/recorded-failure';
 
 function fixture() {
@@ -46,7 +45,7 @@ describe.each(['early disposal', 'shutdown'] as const)('failure during %s', (tri
     async (kind) => {
       const { owner, releaseFailed } = fixture();
       const failure = kind === 'undefined' ? undefined : new Error('synchronous cleanup failed');
-      const release = vi.fn<Cleanup>(() => {
+      const release = vi.fn<() => void>(() => {
         throw failure;
       });
       const handle = owner.registerSynchronousCleanup(() => release);
@@ -63,23 +62,9 @@ describe.each(['early disposal', 'shutdown'] as const)('failure during %s', (tri
   );
 });
 
-it('rejects an asynchronous cleanup result and retains that protocol failure', async () => {
-  const { owner, releaseFailed } = fixture();
-  const release = vi.fn<Cleanup>(() => Promise.reject(new Error('late cleanup failure')));
-  const handle = owner.registerSynchronousCleanup(() => release);
-  const failure = disposalFailure(handle);
-  expect(failure).toBeInstanceOf(TypeError);
-  expect(failure).toMatchObject({ message: 'Synchronous cleanup must not return a Promise' });
-  expect(disposalFailure(handle)).toBe(failure);
-  await expect(owner.stop()).rejects.toMatchObject({ errors: [failure] });
-  expect(disposalFailure(handle)).toBe(failure);
-  expect(release).toHaveBeenCalledOnce();
-  expect(releaseFailed).toHaveBeenCalledExactlyOnceWith(failure);
-});
-
 it('rejects a closed owner before acquiring any retained reference', async () => {
   const { owner } = fixture();
-  const acquire = vi.fn<() => Cleanup>(() => () => undefined);
+  const acquire = vi.fn<() => () => void>(() => () => undefined);
   await owner.stop();
   expect(() => owner.registerSynchronousCleanup(acquire)).toThrow('closed to new work');
   expect(acquire).not.toHaveBeenCalled();

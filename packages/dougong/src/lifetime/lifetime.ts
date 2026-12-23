@@ -7,12 +7,7 @@ import {
 import { DougongError, lifetimeDisposedCode } from '../errors/dougong-error.js';
 import { RecordedFailure, type ErrorSnapshot } from '../errors/recorded-failure.js';
 import { assertTrimmedText } from '../primitives/text.js';
-import {
-  assertSynchronous,
-  observeCompletion,
-  onPromiseSettlement,
-  runDeferred,
-} from '../primitives/async-result.js';
+import { observeCompletion, onPromiseSettlement, runDeferred } from '../primitives/async-result.js';
 import { batchSnapshotNotifications } from '../observation/snapshot-view.js';
 import type {
   LifetimePhase,
@@ -21,24 +16,17 @@ import type {
   UnresolvedObligation,
 } from './lifetime-diagnostics.js';
 import {
-  CleanupRecord,
-  PublicationRecord,
+  Obligation,
   TaskRecord,
   claimResource,
-  createDisposalReason,
   markControlHandle,
+  throwReleaseFailure,
   type BackgroundTask,
   type Cleanup,
-  type CleanupKind,
-  type CleanupProtocol,
+  type ReleaseOutcome,
   type Task,
 } from './obligations.js';
-import {
-  type ReleaseFailure,
-  type ReleaseOutcome,
-  throwReleaseFailure,
-} from './release-failure.js';
-import type { Awaitable, Publication, Resource } from './resource.js';
+import type { Awaitable, Resource } from './resource.js';
 
 type AcquisitionResult<T> = T & NoInfer<Awaited<T> extends Resource ? unknown : never>;
 
@@ -71,7 +59,6 @@ export interface LifetimeOptions {
 
 // A retained terminal handle must not keep external authorities or callbacks alive.
 interface LifetimeBinding {
-  readonly controller: Cancellation;
   readonly shutdownDeadline: ScheduleDeadline | undefined;
   readonly root: Lifetime;
   readonly parent: Lifetime | undefined;
@@ -79,6 +66,8 @@ interface LifetimeBinding {
   readonly releaseFailed: (reason: unknown) => ErrorSnapshot;
   readonly changed: (() => void) | undefined;
 }
+
+type WorkKind = 'tasks' | 'acquisitions' | 'foreground';
 
 const empty = Object.freeze([]);
 
@@ -91,33 +80,27 @@ export class Lifetime {
   // A scope can outlive every public handle while its work is still active.
   static readonly #contexts = new WeakMap<LifetimeContext, Lifetime>();
   readonly #label: string;
-  #retiredSignal: CancellationSignal | undefined;
-  #published = false;
-  #cachedSnapshot: LifetimeSnapshot | undefined;
-  #childSnapshots: LifetimeSnapshot['children'] | undefined;
-  #unresolved: LifetimeSnapshot['unresolved'] | undefined = empty;
+  readonly #cancellation = new Cancellation();
+  readonly #work: Record<WorkKind, number> = { tasks: 0, acquisitions: 0, foreground: 0 };
+  readonly #obligations: Partial<Record<ObligationKind, Set<Obligation>>> = {};
+  #failures: Map<Obligation, { reason: unknown; unresolved: UnresolvedObligation }> | undefined;
   #children: Set<Lifetime> | undefined;
-  #cleanups: Set<CleanupRecord> | undefined;
-  #interrupts: Set<CleanupRecord> | undefined;
-  #publications: Set<PublicationRecord> | undefined;
-  #tasks: Set<Promise<void>> | undefined;
-  #acquisitions: Set<Promise<void>> | undefined;
-  #foreground = 0;
-  #drained: (() => void) | undefined;
-  #settlement: PromiseWithResolvers<ReleaseOutcome> | undefined;
   #binding: LifetimeBinding | undefined;
   #operations: { targets: WeakMap<() => object, object> | undefined } | undefined;
   #phase: LifetimePhase = 'active';
   #sequence = 0;
+  #drained: (() => void) | undefined;
+  // The shutdown itself, the first caller's wait for it, and the receipt a public handle returns.
+  #settled: Promise<ReleaseOutcome> | undefined;
   #completion: Promise<ReleaseOutcome> | undefined;
   #receipt: Promise<void> | undefined;
-  #deadlineFailure: ReleaseFailure | undefined;
+  #cachedSnapshot: LifetimeSnapshot | undefined;
+  #childSnapshots: LifetimeSnapshot['children'] | undefined;
 
   constructor(options: LifetimeOptions, parent?: Lifetime) {
     assertTrimmedText(options.label, 'Lifetime label');
     this.#label = options.label;
     this.#binding = {
-      controller: new Cancellation(),
       root: parent ? parent.#root : this,
       parent,
       report: options.report,
@@ -136,12 +119,9 @@ export class Lifetime {
   }
 
   #context<Rights extends object>(rights: Rights): LifetimeContext & Rights {
-    const lifetime = this;
     const handle = Object.freeze({
       ...rights,
-      get signal() {
-        return lifetime.signal;
-      },
+      signal: this.signal,
       use: this.use.bind(this),
       defer: this.defer.bind(this),
       child: this.child.bind(this),
@@ -158,7 +138,7 @@ export class Lifetime {
   // Only live methods need their targets. They share a revocation point, never a reference
   // back to the Lifetime after shutdown, even if cleanup failed and the Host is quarantined.
   bind<T extends object>(target: T): () => T {
-    this.#requireActive();
+    this.requireActive();
     const operations = (this.#operations ??= { targets: new WeakMap() });
     const read = (): T => {
       const current = operations.targets?.get(read);
@@ -170,14 +150,14 @@ export class Lifetime {
   }
 
   resolveOwner(context?: LifetimeContext): Lifetime {
-    this.#requireActive();
+    this.requireActive();
     if (context === undefined) return this;
     // An Instance issues both operation scopes from its root. A child keeps that root
     // for its entire live generation, regardless of nesting depth.
     const owner = Lifetime.#contexts.get(context);
     if (!owner || owner.#root !== this)
       throw new TypeError('Lifetime owner must belong to the current scope tree');
-    owner.#requireActive();
+    owner.requireActive();
     return owner;
   }
 
@@ -191,33 +171,26 @@ export class Lifetime {
   }
 
   get signal() {
-    if (this.#binding) return this.#binding.controller.signal;
-    if (!this.#retiredSignal) {
-      const retired = new Cancellation();
-      retired.abort(createDisposalReason());
-      this.#retiredSignal = retired.signal;
-    }
-    return this.#retiredSignal;
+    return this.#cancellation.signal;
   }
   get phase() {
     return this.#phase;
   }
-  // Dependents can join before shutdown starts. A deadline only ends the caller's wait.
-  get #join() {
-    return (this.#settlement ??= Promise.withResolvers<ReleaseOutcome>());
-  }
+  // The actual shutdown. A deadline ends a caller's wait without settling this.
   get settled() {
-    return this.#join.promise;
+    return this.#settled!;
   }
   get acceptsWork() {
     return this.#phase === 'active';
   }
-  get published() {
-    return this.#root.#published;
-  }
   get busy(): boolean {
-    for (const scope of this.#tree()) if (scope.#foreground > 0) return true;
+    for (const scope of this.#tree()) if (scope.#work.foreground > 0) return true;
     return false;
+  }
+
+  requireActive() {
+    if (!this.acceptsWork)
+      throw new DougongError(lifetimeDisposedCode, 'Lifetime is closed to new work');
   }
 
   snapshot(): LifetimeSnapshot {
@@ -228,110 +201,83 @@ export class Lifetime {
       for (const child of scope.#children) if (!child.#cachedSnapshot) pending.push(child);
     }
     for (const scope of pending.reverse()) {
+      const { cleanup, interrupt, publication } = scope.#obligations;
       const children = (scope.#childSnapshots ??= scope.#children?.size
         ? Object.freeze(Array.from(scope.#children, (child) => child.#cachedSnapshot!))
         : empty);
       scope.#cachedSnapshot = Object.freeze({
         label: scope.#label,
         phase: scope.#phase,
-        cleanups: scope.#cleanups?.size ?? 0,
-        interrupts: scope.#interrupts?.size ?? 0,
-        tasks: scope.#tasks?.size ?? 0,
-        acquisitions: scope.#acquisitions?.size ?? 0,
-        publications: scope.#publications?.size ?? 0,
-        foreground: scope.#foreground,
-        unresolved: (scope.#unresolved ??= scope.#projectUnresolved()),
+        cleanups: cleanup?.size ?? 0,
+        interrupts: interrupt?.size ?? 0,
+        publications: publication?.size ?? 0,
+        ...scope.#work,
+        unresolved: scope.#failures?.size
+          ? Object.freeze(Array.from(scope.#failures.values(), ({ unresolved }) => unresolved))
+          : empty,
         children,
       });
     }
     return this.#cachedSnapshot!;
   }
 
-  #projectUnresolved(): LifetimeSnapshot['unresolved'] {
-    const unresolved: UnresolvedObligation[] = [];
-    const add = (
-      id: number,
-      kind: Exclude<ObligationKind, 'shutdown'>,
-      error: ErrorSnapshot | undefined,
-    ) => {
-      if (error) unresolved.push(Object.freeze({ id, kind, error }));
-    };
-    for (const record of this.#cleanups ?? empty)
-      add(record.id, record.kind, record.failure?.error);
-    for (const record of this.#interrupts ?? empty)
-      add(record.id, record.kind, record.failure?.error);
-    for (const record of this.#publications ?? empty)
-      add(record.id, 'publication', record.failure?.error);
-    if (this.#deadlineFailure?.error)
-      unresolved.push(Object.freeze({ kind: 'shutdown', error: this.#deadlineFailure.error }));
-    return Object.freeze(unresolved);
-  }
-
   use<T extends Resource>(resource: T): T {
-    this.#requireActive();
-    this.#adopt(resource);
+    this.requireActive();
+    this.#own('cleanup', claimResource(resource));
     return resource;
   }
 
-  #adopt(resource: Resource) {
-    return this.#own(claimResource(resource), 'cleanup');
-  }
-
   defer(cleanup: Cleanup): AsyncDisposable {
-    this.#requireActive();
+    this.requireActive();
     if (typeof cleanup !== 'function') throw new TypeError('Cleanup must be a function');
-    const record = this.#own(cleanup, 'cleanup');
-    return markControlHandle(Object.freeze({ [Symbol.asyncDispose]: () => record.dispose() }));
+    const obligation = this.#own('cleanup', cleanup);
+    return markControlHandle(Object.freeze({ [Symbol.asyncDispose]: () => obligation.dispose() }));
   }
 
   // Admission precedes acquiring the reference the cleanup releases.
-  registerSynchronousCleanup(acquire: () => Cleanup): Disposable {
-    this.#requireActive();
-    const record = this.#own(acquire(), 'cleanup', 'synchronous');
-    return markControlHandle(
-      Object.freeze({ [Symbol.dispose]: () => record.disposeSynchronously() }),
-    );
+  registerSynchronousCleanup(acquire: () => () => void): Disposable {
+    this.requireActive();
+    return this.#ownNow('cleanup', acquire());
+  }
+
+  // Shutdown withdraws publications before it cancels anything.
+  registerPublication(withdraw: () => void): Disposable {
+    this.requireActive();
+    return this.#ownNow('publication', withdraw);
   }
 
   interrupt(callback: Cleanup): Disposable {
-    this.#requireActive();
+    this.requireActive();
     if (typeof callback !== 'function') throw new TypeError('Interrupt must be a function');
-    const record = this.#own(callback, 'interrupt');
-    return markControlHandle(Object.freeze({ [Symbol.dispose]: () => record.forget() }));
+    const obligation = this.#own('interrupt', callback);
+    return markControlHandle(Object.freeze({ [Symbol.dispose]: () => obligation.forget() }));
   }
 
   child(label: string): ChildLifetime {
-    const binding = this.#requireActive();
-    const child = new Lifetime({ label, ...binding }, this);
+    this.requireActive();
+    const child = new Lifetime({ label, ...this.#binding! }, this);
     (this.#children ??= new Set()).add(child);
-    this.#childrenChanged();
+    this.#childSnapshots = undefined;
+    this.#changed();
     // Native await using on Node 24.22.2 rejects a bound disposal method.
-    const handle = child.#context({ [Symbol.asyncDispose]: () => child.stop() });
-    return handle;
+    return child.#context({ [Symbol.asyncDispose]: () => child.stop() });
   }
 
   spawn<T>(task: BackgroundTask<T>): Task<Awaited<T>> {
-    return this.#startTask(task, (error) => this.#reportError(error)).control();
+    this.#admitTask(task);
+    return this.#startTask(task, this.#binding!.report).control();
   }
 
   // The caller owns the operation's receipt. Shutdown owns only its settlement.
   track<P extends Promise<unknown>>(start: (signal: CancellationSignal) => P): P {
-    const tasks = this.#admitTask(start);
-    const signal = this.signal;
-    const completion = Promise.withResolvers<void>();
-    tasks.add(completion.promise);
-    const settle = () => {
-      tasks.delete(completion.promise);
-      completion.resolve();
-      this.#changed();
-    };
+    this.#admitTask(start);
+    const end = this.#begin('tasks');
     try {
-      this.#changed();
-      const original = start(signal);
-      onPromiseSettlement(original, settle, settle);
+      const original = start(this.signal);
+      onPromiseSettlement(original, end, end);
       return original;
     } catch (error) {
-      settle();
+      end();
       throw error;
     }
   }
@@ -341,6 +287,7 @@ export class Lifetime {
   run<T>(task: BackgroundTask<T>, signal?: CancellationSignal): Promise<Awaited<T>> {
     try {
       if (signal !== undefined) requireCancellationSignal(signal).throwIfAborted();
+      this.#admitTask(task);
       return this.#startTask(task, undefined, signal).result;
     } catch (error) {
       return Promise.reject(error);
@@ -348,98 +295,65 @@ export class Lifetime {
   }
 
   #admitTask(task: unknown) {
-    this.#requireActive();
+    this.requireActive();
     if (typeof task !== 'function') throw new TypeError('Task must be a function');
-    return (this.#tasks ??= new Set());
   }
 
   #startTask<T>(
     task: BackgroundTask<T>,
     report: ((error: unknown) => void) | undefined,
     caller?: CancellationSignal,
-  ): TaskRecord<T> {
-    const tasks = this.#admitTask(task);
-    const record: TaskRecord<T> = new TaskRecord(task, this.signal, caller, report, () => {
-      tasks.delete(record.settled);
-      this.#changed();
-    });
-    tasks.add(record.settled);
-    this.#changed();
-    return record;
+  ) {
+    return new TaskRecord(task, this.signal, caller, report, this.#begin('tasks'));
   }
 
   acquire<T>(factory: (signal: CancellationSignal) => AcquisitionResult<T>): Promise<Awaited<T>> {
-    this.#requireActive();
+    this.requireActive();
     if (typeof factory !== 'function') throw new TypeError('Acquisition must be a function');
-    const acquisitions = (this.#acquisitions ??= new Set());
+    const end = this.#begin('acquisitions');
     const completion = runDeferred<T>(() => factory(this.signal)).then(
       async (resource): Promise<Awaited<T>> => {
-        const record = this.#adopt(resource as Resource);
+        const obligation = this.#own('cleanup', claimResource(resource as Resource));
         // Sealing closes ingress while consumers can still depend on already admitted acquisitions.
         if (this.signal.aborted) {
-          const reason: unknown = this.signal.reason;
-          await record.dispose();
-          throw reason;
+          await obligation.dispose();
+          throw this.signal.reason;
         }
         return resource;
       },
     );
-    const detach = () => {
-      acquisitions.delete(join);
-      this.#changed();
-    };
     // Shutdown joins its own settlement reaction, never an application-overridable result.
-    const join = completion.then(detach, detach);
-    acquisitions.add(join);
-    this.#changed();
+    void completion.then(end, end);
     return completion;
   }
 
-  stage<T extends Publication>(create: (withdraw: () => void) => T): T['handle'] {
-    this.#requireActive();
-    const publications = (this.#publications ??= new Set());
-    const record: PublicationRecord<T['handle']> = new PublicationRecord(++this.#sequence, create, {
-      detach: () => publications.delete(record),
-      changed: () => this.#changed(),
-      failed: this.#releaseFailed,
-    });
-    publications.add(record);
-    markControlHandle(record.handle);
-    batchSnapshotNotifications(() => {
-      this.#changed();
-      if (this.published) record.publish();
-    });
-    return record.handle;
-  }
-
   async borrow<T>(callback: () => Awaitable<T>): Promise<Awaited<T>> {
-    this.#requireActive();
+    this.requireActive();
     if (typeof callback !== 'function') throw new TypeError('Borrow callback must be a function');
-    const release = this.#hold();
+    const end = this.#begin('foreground');
     try {
-      this.#changed();
       return await callback();
     } finally {
-      release();
+      end();
     }
   }
 
   borrowSync<T>(callback: () => T): T {
-    const { report } = this.#requireActive();
-    const release = this.#hold();
+    this.requireActive();
+    const { report } = this.#binding!;
+    const end = this.#begin('foreground');
     let pending = false;
     try {
-      this.#changed();
       const result = callback();
       // A contract error cannot stop work that already has access to the provider.
-      pending = observeCompletion(result, release, (error) => {
-        release();
+      pending = observeCompletion(result, end, (error) => {
+        end();
         report(error);
       });
       if (pending) throw new TypeError('Borrow callback must be synchronous');
       return result;
     } finally {
-      if (!pending) release();
+      if (!pending) end();
     }
   }
 
@@ -447,37 +361,41 @@ export class Lifetime {
   // Shutdown can withdraw and cancel first. Cleanup joins the borrow until the holder releases it.
   tryLease<Entry, T>({ entry, value }: { readonly entry: Entry; readonly value: T }) {
     if (!this.acceptsWork) return undefined;
-    let binding: { readonly value: T; readonly release: () => void } | undefined = {
+    let binding: { readonly value: T; readonly end: () => void } | undefined = {
       value,
-      release: this.#hold(),
+      end: this.#begin('foreground'),
     };
-    const handle = Object.freeze({
-      entry,
-      get value() {
-        if (!binding) throw new DougongError(lifetimeDisposedCode, 'Lease has been released');
-        return binding.value;
-      },
-      [Symbol.dispose]() {
-        const current = binding;
-        if (!current) return;
-        // Releasing the hold can synchronously notify diagnostics.
-        binding = undefined;
-        current.release();
-      },
-    });
-    this.#changed();
-    return markControlHandle(handle);
+    return markControlHandle(
+      Object.freeze({
+        entry,
+        get value() {
+          if (!binding) throw new DougongError(lifetimeDisposedCode, 'Lease has been released');
+          return binding.value;
+        },
+        [Symbol.dispose]() {
+          const current = binding;
+          // Ending the borrow can synchronously notify diagnostics.
+          binding = undefined;
+          current?.end();
+        },
+      }),
+    );
   }
 
-  #hold(): () => void {
-    this.#foreground++;
+  // Shutdown joins all work. Its ingress is closed, so only the last end can wake it.
+  #begin(kind: WorkKind): () => void {
+    this.#work[kind]++;
+    this.#changed();
     return () => {
-      if (--this.#foreground === 0) {
-        this.#drained?.();
-        this.#drained = undefined;
-      }
+      this.#work[kind]--;
+      if (!this.#working) this.#drained?.();
       this.#changed();
     };
+  }
+
+  get #working() {
+    const { tasks, acquisitions, foreground } = this.#work;
+    return tasks + acquisitions + foreground > 0;
   }
 
   #seal() {
@@ -496,90 +414,62 @@ export class Lifetime {
     batchSnapshotNotifications(() => {
       const sources: Cancellation[] = [];
       for (const root of roots) {
-        for (const scope of root.#tree()) {
-          // An independent shutdown or quarantine may already own this subtree.
-          if (scope.#completion) continue;
-          scope.#seal();
-          sources.push(scope.#binding!.controller);
-        }
-        root.#changed();
+        root.block();
+        for (const scope of root.#tree()) sources.push(scope.#cancellation);
       }
       Cancellation.abortAll(sources, reason);
     });
   }
 
-  publish() {
-    this.#requireActive();
-    this.#published = true;
-    for (const scope of this.#tree()) {
-      for (const record of scope.#publications ?? empty) record.publish();
-    }
-  }
-
   stop(): Promise<void> {
-    const completion = this.retire();
-    return (this.#receipt ??= Object.freeze(completion.then(throwReleaseFailure)));
+    return (this.#receipt ??= Object.freeze(this.retire().then(throwReleaseFailure)));
   }
 
-  // Stopping closes ingress even while foreground work runs; shutdown then cancels and joins it.
+  // Joins the shutdown of this tree, starting it if necessary. Each caller that waits has its own
+  // deadline, so descendants that leave with this scope share this one.
   retire(): Promise<ReleaseOutcome> {
     if (this.#completion) return this.#completion;
-    const entering: Lifetime[] = [];
-    for (const scope of this.#tree()) if (!scope.#completion) entering.push(scope);
-    const errors: unknown[] = [];
-    // Reserve every real join before withdrawal or cancellation can reenter a child or its parent.
-    for (let index = entering.length - 1; index >= 0; index--) {
-      const scope = entering[index]!;
-      scope.#beginShutdown(scope === this ? errors : []);
-    }
-    try {
-      batchSnapshotNotifications(() => {
-        for (const scope of entering) scope.#withdraw();
-        this.#changed();
-      });
-    } catch (error) {
-      errors.push(error);
-    }
+    const { promise, resolve } = Promise.withResolvers<ReleaseOutcome>();
+    // Withdrawal, cancellation and the scheduler can all reenter this Lifetime.
+    this.#completion = promise;
     batchSnapshotNotifications(() => {
-      Cancellation.abortAll(
-        entering.map((scope) => scope.#binding!.controller),
-        createDisposalReason(),
-      );
+      if (!this.#settled) this.#beginShutdown();
+      void this.settled.then(resolve);
+      // The shutdown releases its alarms when it ends, so a wait that comes later needs none.
+      if (this.#phase !== 'disposing') return;
+      const { shutdownDeadline } = this.#binding!;
+      if (shutdownDeadline) this.#arm(shutdownDeadline, resolve);
     });
-    return this.#completion!;
+    return promise;
   }
 
-  #beginShutdown(errors: unknown[]) {
-    this.#phase = 'disposing';
-    this.#invalidateSnapshot();
-    const schedule = this.#binding!.shutdownDeadline;
-    const completion = schedule && Promise.withResolvers<ReleaseOutcome>();
-    const settlement = this.#join;
-    this.#completion = completion?.promise ?? settlement.promise;
-    if (completion) void settlement.promise.then(completion.resolve);
-    // All subtree joins must exist before an application scheduler can reenter shutdown.
-    void Promise.resolve()
-      .then(() => {
-        const disarm = schedule && completion && this.#armShutdown(schedule, completion.resolve);
-        return this.#finishShutdown(errors, disarm);
-      })
-      .then(settlement.resolve, (error: unknown) => {
-        this.#phase = 'quarantined';
-        this.#changed();
-        settlement.resolve({ reason: error });
-      });
+  #beginShutdown() {
+    const entering: Lifetime[] = [];
+    for (const scope of this.#tree()) if (!scope.#settled) entering.push(scope);
+    // Every join exists before a withdrawal or cancellation can reenter a child or its parent.
+    for (const scope of entering) {
+      scope.#phase = 'disposing';
+      scope.#invalidateSnapshot();
+      scope.#settled = scope.#finishShutdown();
+    }
+    for (const scope of entering)
+      for (const publication of scope.#obligations.publication ?? []) publication.releaseNow();
+    this.#changed();
+    Cancellation.abortAll(entering.map((scope) => scope.#cancellation));
   }
 
-  #armShutdown(schedule: ScheduleDeadline, complete: (failure: ReleaseFailure) => void) {
-    const fail = (reason: unknown) => {
+  // A deadline ends the wait and quarantines this scope. The shutdown itself goes on.
+  #arm(schedule: ScheduleDeadline, endWait: (outcome: ReleaseOutcome) => void) {
+    let disarm: (() => void) | undefined;
+    const alarm = this.#own('shutdown', () => disarm?.());
+    const expire = (reason: unknown) => {
       this.#phase = 'quarantined';
-      this.#deadlineFailure = { reason };
-      this.#releaseFailed(this.#deadlineFailure);
-      complete(this.#deadlineFailure);
+      alarm.expire(reason);
+      endWait({ reason });
     };
     try {
-      return armDeadline(schedule, () =>
-        fail(
+      disarm = armDeadline(schedule, () =>
+        expire(
           new DougongError(
             'SHUTDOWN_TIMEOUT',
             'Lifetime shutdown did not complete before its deadline',
@@ -587,58 +477,37 @@ export class Lifetime {
         ),
       );
     } catch (error) {
-      fail(error);
-      return undefined;
+      expire(error);
     }
   }
 
-  async #finishShutdown(
-    errors: unknown[],
-    disarm: (() => void) | undefined,
-  ): Promise<ReleaseOutcome> {
-    for (const record of this.#publications ?? empty) {
-      if (record.failure) errors.push(record.failure.reason);
-    }
-    // A child's deadline ends its caller's wait, not its use of parent-owned resources.
-    const children = this.#children?.size
-      ? Promise.all(Array.from(this.#children, (child) => child.settled))
-      : undefined;
-    if (this.#interrupts?.size) {
-      // An interruption may await work unblocked by another one in the same scope.
-      const interruptions = reverseSnapshot(this.#interrupts).map((record) => record.release());
-      for (const failure of await Promise.all(interruptions))
-        if (failure) errors.push(failure.reason);
-    }
-    if (this.#tasks?.size) await Promise.all(this.#tasks);
-    if (this.#acquisitions?.size) await Promise.allSettled(this.#acquisitions);
-    // Ingress is sealed. Only this shutdown can wait, and only the final release can wake it.
-    if (this.#foreground)
+  async #finishShutdown(): Promise<ReleaseOutcome> {
+    // An abort listener can finish the work itself and withdraw the interruption meant for it.
+    await Promise.resolve();
+    const interruptions = reverseSnapshot(this.#obligations.interrupt);
+    // One of them may await work that another one unblocks.
+    if (interruptions.length)
+      await Promise.all(interruptions.map((interruption) => interruption.release()));
+    if (this.#working)
       await new Promise<void>((resolve) => {
         this.#drained = resolve;
       });
-    const childResults = children ? await children : empty;
-    for (const failure of childResults) if (failure) errors.push(failure.reason);
-    if (!childResults.some(Boolean)) {
-      for (const record of reverseSnapshot(this.#cleanups)) {
-        const failure = await record.release();
-        if (failure) errors.push(failure.reason);
-      }
+    const errors: unknown[] = [];
+    // A child's deadline ends its caller's wait, not its use of parent-owned resources.
+    for (const child of this.#children ?? empty) {
+      const failure = await child.settled;
+      if (failure) errors.push(failure.reason);
     }
-    // The wait has ended. A failed alarm release is a remaining obligation of its own.
-    if (this.#deadlineFailure) {
-      this.#deadlineFailure = undefined;
-      this.#unresolved = undefined;
-    }
-    try {
-      disarm?.();
-    } catch (error) {
-      this.#phase = 'quarantined';
-      this.#deadlineFailure = { reason: error };
-      this.#releaseFailed(this.#deadlineFailure);
-      errors.push(error);
-    }
+    if (!errors.length)
+      for (const cleanup of reverseSnapshot(this.#obligations.cleanup)) await cleanup.release();
+    return batchSnapshotNotifications(() => this.#settle(errors));
+  }
+
+  #settle(errors: unknown[]): ReleaseOutcome {
+    for (const alarm of this.#obligations.shutdown ?? []) alarm.releaseNow();
     // Cleanup can outlive a deadline. Revoke before observers see either terminal result.
     if (this.#operations) this.#operations.targets = undefined;
+    for (const { reason } of this.#failures?.values() ?? []) errors.push(reason);
     if (errors.length) {
       this.#phase = 'quarantined';
       this.#changed();
@@ -647,35 +516,42 @@ export class Lifetime {
       };
     }
     this.#phase = 'disposed';
-    const binding = this.#binding!;
+    const { parent } = this.#binding!;
+    if (parent) parent.#children!.delete(this);
+    this.#changed();
     this.#binding = undefined;
-    this.#cachedSnapshot = undefined;
-    if (binding.parent) {
-      binding.parent.#children!.delete(this);
-      binding.parent.#childrenChanged();
-    } else binding.changed?.();
     return undefined;
   }
 
-  #withdraw() {
-    for (const record of reverseSnapshot(this.#publications)) record.withdraw();
-  }
-
-  #own(cleanup: Cleanup, kind: CleanupKind, protocol: CleanupProtocol = 'asynchronous') {
-    const records =
-      kind === 'cleanup' ? (this.#cleanups ??= new Set()) : (this.#interrupts ??= new Set());
-    const record: CleanupRecord = new CleanupRecord(++this.#sequence, kind, {
-      cleanup,
-      protocol,
-      detach: () => {
-        records.delete(record);
+  #own(kind: ObligationKind, release: Cleanup): Obligation {
+    const id = ++this.#sequence;
+    const owned = (this.#obligations[kind] ??= new Set());
+    const obligation: Obligation = new Obligation({
+      release,
+      released: () => {
+        owned.delete(obligation);
+        this.#failures?.delete(obligation);
         this.#changed();
       },
-      failed: this.#releaseFailed,
+      // The first notification of a failure must already show the obligation it leaves behind.
+      failed: (reason) =>
+        batchSnapshotNotifications(() => {
+          const error = this.#binding!.releaseFailed(reason);
+          const unresolved = Object.freeze({ id, kind, error });
+          (this.#failures ??= new Map()).set(obligation, { reason, unresolved });
+          this.#changed();
+        }),
     });
-    records.add(record);
+    owned.add(obligation);
     this.#changed();
-    return record;
+    return obligation;
+  }
+
+  #ownNow(kind: ObligationKind, release: () => void): Disposable {
+    const obligation = this.#own(kind, release);
+    return markControlHandle(
+      Object.freeze({ [Symbol.dispose]: () => throwReleaseFailure(obligation.releaseNow()) }),
+    );
   }
 
   // Invalidate each materialized ancestor once. A local count change preserves this scope's
@@ -689,36 +565,8 @@ export class Lifetime {
     }
   }
 
-  #childrenChanged() {
-    this.#childSnapshots = undefined;
-    this.#changed();
-  }
-
   #changed() {
     this.#invalidateSnapshot();
     this.#binding?.changed?.();
-  }
-
-  #reportError(error: unknown) {
-    const binding = this.#binding;
-    if (binding)
-      assertSynchronous(binding.report(error), 'Lifetime error reporters must be synchronous');
-  }
-
-  // The first notification of a failure must already show the obligation it leaves behind.
-  readonly #releaseFailed = (failure: ReleaseFailure) => {
-    batchSnapshotNotifications(() => {
-      failure.error = this.#binding!.releaseFailed(failure.reason);
-      this.#unresolved = undefined;
-      this.#changed();
-    });
-  };
-
-  #requireActive(): LifetimeBinding {
-    const binding = this.#binding;
-    if (!this.acceptsWork || !binding) {
-      throw new DougongError(lifetimeDisposedCode, 'Lifetime is closed to new work');
-    }
-    return binding;
   }
 }

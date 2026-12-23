@@ -16,6 +16,9 @@ The main branch contains these breaking changes.
   - After quarantine, `error.cause.errors` and `host.diagnostics.get().error.errors` hold one entry per failure instead of nesting them by Lifetime.
   - A setup that fails after the quarantine report also reaches `onError` as `HOST_QUARANTINED`, with the original error as `cause`.
   - `details.phase` is never `publish` any more.
+- `shutdownDeadline` bounds one wait instead of every Lifetime. Child Lifetimes that leave with their Instance share its deadline, so one hang produces a single `SHUTDOWN_TIMEOUT`.
+- Every entry of `LifetimeSnapshot.unresolved` has a numeric `id`, including `shutdown`, and entries follow the order in which they failed.
+- The listeners and contributions of one Instance are published in registration order. Registrations of the root Lifetime no longer come before those of its children.
 - Pass the return value of `createHost` as the `host` option of `createPlatform`. The Platform no longer checks the diagnostic subscription returned by a wrapped Host.
 
 ## Released versions

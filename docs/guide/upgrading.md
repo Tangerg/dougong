@@ -16,6 +16,9 @@ main 分支包含以下不兼容改动。
   - 隔离时，`error.cause.errors` 与 `host.diagnostics.get().error.errors` 中每个失败占一条，不再按 Lifetime 嵌套。
   - 隔离报告之后才失败的 setup 也以 `HOST_QUARANTINED` 交给 `onError`，原错误在 `cause` 中。
   - `details.phase` 不再出现 `publish`。
+- `shutdownDeadline` 约束一次等待，而不是每个 Lifetime。随 Instance 一起退出的子 Lifetime 共用同一个期限，一处挂起只产生一个 `SHUTDOWN_TIMEOUT`。
+- `LifetimeSnapshot.unresolved` 的每一项都有数值 `id`，包括 `shutdown`，并按失败的先后排列。
+- 一个 Instance 的监听和贡献按登记顺序发布，不再先发布根 Lifetime 的登记，再发布子 Lifetime 的登记。
 - 传给 `createPlatform` 的 `host` 应是 `createHost` 的返回值。Platform 不再检查包装过的 Host 返回的诊断订阅。
 
 ## 已发布版本

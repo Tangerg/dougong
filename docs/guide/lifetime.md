@@ -48,15 +48,17 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 Host 先隔离所有服务，再读取应用异常的属性，未结义务与 Host 的错误记录共用这次读取。两个资源抛出同一个错误对象时，两项失败都会保留。提前释放的句柄再次被调用时仍返回原错误。
 
-`shutdownDeadline` 只结束等待，不证明工作已经停止；`CancellationSignal` 不能强制终止 JavaScript，硬终止需要 Worker 或进程隔离。超时后 Engine 继续推进同一次退出：借用排空或消费者真正退出后，仍会执行此前暂缓的释放。迟到的完成或失败更新诊断并上报，但不恢复可用性，也不推进 `stateRevision`。子 Lifetime 的截止时间独立生效，到期即隔离 Host。
+`shutdownDeadline` 只结束等待，不证明工作已经停止；`CancellationSignal` 不能强制终止 JavaScript，硬终止需要 Worker 或进程隔离。超时后 Engine 继续推进同一次退出：借用排空或消费者真正退出后，仍会执行此前暂缓的释放。迟到的完成或失败更新诊断并上报，但不恢复可用性，也不推进 `stateRevision`。
 
-`LifetimeSnapshot.unresolved` 按 `kind` 区分未完成义务。`cleanup`、`interrupt`、`publication` 带原登记的数值 `id`。`shutdown` 记录该 Lifetime 的退出期限问题。注册失败或超时的记录在实际退出结束时清除。若计时任务释放失败，记录会保留，父级资源也会保留。
+截止时间属于一次等待：Engine 等待一个 Instance 退出，或应用显式关闭一个子 Lifetime。随父级一起退出的子级共用父级的截止时间，所以一处挂起只产生一个 `SHUTDOWN_TIMEOUT`。到期即隔离 Host。
+
+`LifetimeSnapshot.unresolved` 按失败的先后列出未完成的义务。`kind` 是登记的种类，`id` 是它在该 Lifetime 中的登记编号。`shutdown` 表示一次等待已经到期，或计时任务没能启动，实际退出结束时清除。若计时任务释放失败，记录会保留，父级资源也会保留。
 
 ## 取消原因 {#cancellation}
 
 外部操作已完成、等待它的代码尚未继续执行时，所属任务仍可能被取消。若结果只对活动任务有效，在最后一次 `await` 后、写入或发布前调用 `signal.throwIfAborted()`。`dougong/advanced` 的 `waitForResult` 可以提前结束等待。底层操作若可能迟到并产生资源，应用仍须负责回收。
 
-每次独立退出创建自己的取消原因。在第一个取消回调执行前，整棵退出子树中仍在运行的 Lifetime 和关联任务都已收到同一原因。已独立取消的任务保留原原因。操作应保存开始时得到的 signal 来判断自己是否被取消。`spawn` 和 `acquire` 已把它传给回调。成功退出后的 Lifetime 暴露一个已中止且脱离资源图的信号。
+每次独立退出创建自己的取消原因。在第一个取消回调执行前，整棵退出子树中仍在运行的 Lifetime 和关联任务都已收到同一原因。已独立取消的任务保留原原因。判断一项操作是否被取消时，使用 `spawn`、`run`、`track` 或 `acquire` 传给回调的信号。`lifetime.signal` 始终是同一个对象，退出后保持已取消。
 
 `isCancellationReason(signal, error)` 只在信号已取消，且错误就是 `signal.reason`，或是 `cause` 数据属性为该原因的 `AbortError` 时成立。只有名称为 `AbortError` 不足以证明因果，自定义适配器应保留真正的取消原因。
 

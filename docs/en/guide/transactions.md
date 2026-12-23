@@ -48,7 +48,7 @@ A scheduler may call `expire` before it returns. That expiry takes effect only a
 
 | Host option | Bounds |
 | --- | --- |
-| `shutdownDeadline` | Each Lifetime's shutdown wait, not a total for the whole Host |
+| `shutdownDeadline` | Each wait for an Instance or child Lifetime to exit, not a total for the whole Host |
 | `restorationDeadline` | The whole preparation phase that rebuilds previous declarations after a failure |
 
 A deadline only ends the wait: the real obligations stay retained and the Host is quarantined. For an uncooperative restoration setup to end in a failure receipt, set both budgets.

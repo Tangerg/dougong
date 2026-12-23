@@ -14,6 +14,7 @@ import {
 } from '../src/index';
 import { event, extensionPoint, service } from 'dougong/contracts';
 import { Lifetime } from '../src/lifetime/lifetime';
+import { Publications } from '../src/lifetime/publications';
 
 const lifetime = (report: (error: unknown) => void = () => undefined) =>
   new Lifetime({ label: 'test', report });
@@ -155,8 +156,13 @@ describe('structured lifetime', () => {
       await finish.promise;
       return { [Symbol.dispose]: release };
     });
-    const events = new EventHub().scope(owner);
-    const contributions = new ContributionRegistry(() => undefined).scope(owner, 'owner');
+    const publications = new Publications();
+    const events = new EventHub().scope(owner, publications);
+    const contributions = new ContributionRegistry(() => undefined).scope(
+      owner,
+      publications,
+      'owner',
+    );
     const token = extensionPoint<number>('items');
     const contribution = contributions.add(token, 'a', 1);
     await ready.promise;
@@ -380,21 +386,44 @@ describe('structured lifetime', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('never publishes a declaration that its setup withdrew', async () => {
+    const items = extensionPoint<number>('withdrawn/items');
+    const notice = event<void>('withdrawn/notice');
+    const listener = vi.fn<() => void>();
+    let emit!: () => Promise<void>;
+    await using host = createHost();
+    await installPlugin(host, {
+      name: 'owner',
+      setup({ events, contributions }) {
+        events.on(notice, listener)[Symbol.dispose]();
+        contributions.add(items, 'item', 1)[Symbol.dispose]();
+        emit = () => events.emit(notice);
+      },
+    });
+    await host.start();
+    await emit();
+    expect(listener).not.toHaveBeenCalled();
+    expect(host.contributions(items).get()).toEqual([]);
+    expect(host.instances.get()[0]?.lifetime.publications).toBe(0);
+  });
+
   it('uses standard Disposable for early event and contribution release', async () => {
     const owner = lifetime();
-    const hub = new EventHub();
+    const publications = new Publications();
+    const events = new EventHub().scope(owner, publications);
     const registry = new ContributionRegistry(() => undefined);
+    const notice = event<void>('notice');
     const token = extensionPoint<string>('disposable');
     const listener = vi.fn<() => void>();
-    const subscription = hub.stage('notice', listener, owner);
-    const contribution = registry.store<string>(token.id).stage('owner', 'item', 'first', owner);
-    owner.publish();
+    const subscription = events.on(notice, listener);
+    const contribution = registry.scope(owner, publications, 'owner').add(token, 'item', 'first');
+    publications.commit();
     {
       using owned = subscription;
       expect(owned).toBe(subscription);
-      await hub.emit('notice', undefined);
+      await events.emit(notice);
     }
-    await hub.emit('notice', undefined);
+    await events.emit(notice);
     expect(listener).toHaveBeenCalledOnce();
     {
       using owned = contribution;
@@ -424,34 +453,14 @@ describe('structured lifetime', () => {
     expect(trace).toEqual(['open', 'closed', 'after']);
   });
 
-  it('publishes a scope tree with a child still finishing cleanup', async () => {
-    const owner = lifetime();
-    const child = owner.child('child');
-    const grandchild = child.child('grandchild');
-    const draining = Promise.withResolvers<void>();
-    grandchild.defer(() => draining.promise);
-    const closing = grandchild[Symbol.asyncDispose]();
-    const registry = new ContributionRegistry(() => undefined);
-    const token = extensionPoint<string>('disposing-child');
-    registry.scope(owner, 'owner').add(token, 'kept', 'value', child);
-    owner.publish();
-    expect(
-      await registry
-        .view<string>(token.id)
-        .use({ installation: 'owner', key: 'kept' }, (value) => [value]),
-    ).toEqual(['value']);
-    draining.resolve();
-    await closing;
-    await owner.stop();
-  });
-
   it('publishes declarations from a child created after the root commit', async () => {
     const owner = lifetime();
     const registry = new ContributionRegistry(() => undefined);
     const point = extensionPoint<string>('late');
-    const contributions = registry.scope(owner, 'owner');
+    const publications = new Publications();
+    const contributions = registry.scope(owner, publications, 'owner');
     const view = registry.view<string>(point.id);
-    owner.publish();
+    publications.commit();
     const child = owner.child('outer').child('inner');
     contributions.add(point, 'key', 'value', child);
     expect(await Promise.all(view.get().map((id) => view.use(id, (value) => value)))).toEqual([
@@ -558,21 +567,21 @@ it('keeps independently disposed Tasks from sharing cancellation provenance', as
   }
 });
 
-it('isolates listener ownership across retired Lifetime signals', async () => {
+it('keeps one signal through shutdown and still delivers its reason afterwards', async () => {
   const lifetime = new Lifetime({ label: 'root', report() {} });
-  const firstChild = lifetime.child('a');
-  const secondChild = lifetime.child('b');
+  const child = lifetime.child('child');
+  const sibling = lifetime.child('sibling');
+  const { signal } = child;
+  expect(signal.aborted).toBe(false);
   await lifetime.stop();
-  const listener = vi.fn<() => void>();
-  const retired = firstChild.signal;
-  using _subscription = retired.onAbort(listener);
-  expect(retired.aborted).toBe(true);
-  expect(firstChild.signal).toBe(retired);
-  expect(secondChild.signal).not.toBe(retired);
-  expect(secondChild.signal.reason).not.toBe(retired.reason);
-  expect(listener).toHaveBeenCalledExactlyOnceWith(retired.reason);
-  expect(Object.isFrozen(retired)).toBe(true);
-  expect(retired).not.toHaveProperty('dispatchEvent');
+  expect(child.signal).toBe(signal);
+  expect(sibling.signal).not.toBe(signal);
+  const listener = vi.fn<(reason: unknown) => void>();
+  using _subscription = signal.onAbort(listener);
+  expect(signal.aborted).toBe(true);
+  expect(listener).toHaveBeenCalledExactlyOnceWith(signal.reason);
+  expect(Object.isFrozen(signal)).toBe(true);
+  expect(signal).not.toHaveProperty('dispatchEvent');
 });
 
 it.each(['task', 'acquisition'] as const)(

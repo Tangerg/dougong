@@ -208,7 +208,7 @@ it('records each failed release once after blocking even unaffected services dur
   const messages = host.diagnostics.get().error?.errors?.map(({ message }) => message);
   const obligations = host.instances.get()[0]?.lifetime.children[0]?.unresolved;
   expect(messages).toEqual(['HOST_QUARANTINED 1', 'HOST_QUARANTINED 2']);
-  expect(obligations?.map(({ error }) => error.message).toReversed()).toEqual(messages);
+  expect(obligations?.map(({ error }) => error.message)).toEqual(messages);
 });
 
 it('keeps quarantine terminal after its last pending release finishes', async () => {

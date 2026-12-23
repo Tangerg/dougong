@@ -5,6 +5,7 @@ import type { HostOptions } from './host-api.js';
 import type { EventHub } from '../events/event-hub.js';
 import type { ContributionRegistry } from '../contributions/contribution-registry.js';
 import { Lifetime } from '../lifetime/lifetime.js';
+import { Publications } from '../lifetime/publications.js';
 import type { ErrorSnapshot } from '../errors/recorded-failure.js';
 import type { InstallationSet, InstallationTable } from '../composition/installation-graph.js';
 import type { InstallationRecord } from '../composition/installation.js';
@@ -33,6 +34,7 @@ export class Instance {
   readonly installation: InstallationRecord;
   readonly generation: number;
   readonly lifetime: Lifetime;
+  readonly publications = new Publications();
   // The actual bindings of this generation decide what may stop. Every bound Service adds its
   // provider here and one to that provider's count, so a provider retains none of its consumers.
   readonly providers: Instance[] = [];
@@ -85,8 +87,12 @@ export class Instance {
     const context: InstanceContext = Object.freeze({
       dependencies,
       lifetime: this.lifetime.createContext(),
-      events: environment.events.scope(this.lifetime),
-      contributions: environment.contributions.scope(this.lifetime, this.installation.id),
+      events: environment.events.scope(this.lifetime, this.publications),
+      contributions: environment.contributions.scope(
+        this.lifetime,
+        this.publications,
+        this.installation.id,
+      ),
       metadata,
       logger: createScopedLogger(environment.log, metadata, this.lifetime),
     });

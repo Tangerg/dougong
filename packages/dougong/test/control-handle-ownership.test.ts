@@ -4,6 +4,8 @@ import type { Resource } from '../src/lifetime/resource';
 import { ContributionRegistry } from '../src/contributions/contribution-registry';
 import { EventHub } from '../src/events/event-hub';
 import { Lifetime } from '../src/lifetime/lifetime';
+import { Publications } from '../src/lifetime/publications';
+import { event, extensionPoint } from '../src/contracts/contracts';
 
 const adoptionMethods = ['use', 'acquire'] as const;
 
@@ -34,13 +36,15 @@ it.each(adoptionMethods)(
     });
     const deferred = owner.defer(cleanup);
     const interruption = owner.interrupt(interrupt);
-    const hub = new EventHub();
-    const subscription = hub.stage('owned/notice', listener, owner);
+    const publications = new Publications();
+    const notice = event<void>('owned/notice');
+    const events = new EventHub().scope(owner, publications);
+    const subscription = events.on(notice, listener);
+    const items = extensionPoint<number>('owned/items');
     const registry = new ContributionRegistry(() => undefined);
-    const store = registry.store<number>('owned/items');
-    const contribution = store.stage('owner', 'item', 1, owner);
+    const contribution = registry.scope(owner, publications, 'owner').add(items, 'item', 1);
     const handles = [task, deferred, interruption, subscription, contribution];
-    owner.publish();
+    publications.commit();
     const signal = await entered.promise;
     const before = owner.snapshot();
 
@@ -53,12 +57,12 @@ it.each(adoptionMethods)(
       expect(signal.aborted).toBe(false);
       expect(cleanup).not.toHaveBeenCalled();
       expect(interrupt).not.toHaveBeenCalled();
-      await hub.emit('owned/notice', undefined);
+      await events.emit(notice);
       expect(listener).toHaveBeenCalledOnce();
       contribution.update(2);
       expect(
         await registry
-          .view<number>('owned/items')
+          .view<number>(items.id)
           .use({ installation: 'owner', key: 'item' }, (value) => value),
       ).toBe(2);
 
@@ -76,7 +80,7 @@ it.each(adoptionMethods)(
 
       expect(cleanup).toHaveBeenCalledOnce();
       expect(interrupt).not.toHaveBeenCalled();
-      await hub.emit('owned/notice', undefined);
+      await events.emit(notice);
       expect(listener).toHaveBeenCalledOnce();
       expect(owner.snapshot()).toMatchObject({
         cleanups: 0,

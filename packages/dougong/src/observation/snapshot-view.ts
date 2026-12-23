@@ -16,8 +16,10 @@ type SnapshotErrorReporter = (error: unknown) => SynchronousResult<void>;
 // One queue keeps related snapshots atomic across every publisher.
 const snapshotNotifications = new NotificationQueue('Snapshot notification');
 
-export function batchSnapshotNotifications<Result>(operation: () => SynchronousResult<Result>) {
-  snapshotNotifications.batch<Result>(operation);
+export function batchSnapshotNotifications<Result>(
+  operation: () => SynchronousResult<Result>,
+): Result {
+  return snapshotNotifications.batch<Result>(operation);
 }
 
 interface SnapshotBinding<T> {

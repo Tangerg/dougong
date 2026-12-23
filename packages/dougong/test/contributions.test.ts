@@ -4,6 +4,7 @@ import { ControlledReadable } from '../../../shared/test-support/controlled-read
 import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
 import { ContributionRegistry } from '../src/contributions/contribution-registry';
 import { Lifetime } from '../src/lifetime/lifetime';
+import { Publications } from '../src/lifetime/publications';
 import { batchSnapshotNotifications } from '../src/advanced';
 import {
   type ChildLifetime,
@@ -1381,8 +1382,10 @@ it('closes contribution views with their owning lifetime', async () => {
   expect(owner.snapshot().cleanups).toBe(0);
   view.subscribe(() => undefined);
   expect(owner.snapshot().cleanups).toBe(1);
-  await owner.stop();
   const closed = expect.objectContaining({ code: 'LIFETIME_DISPOSED' });
+  owner.block();
+  expect(() => view.get()).toThrowError(closed);
+  await owner.stop();
   expect(() => view.get()).toThrowError(closed);
   expect(() => view.subscribe(() => undefined)).toThrowError(closed);
   await expect(view.use(entry('item', 'owner'), (value) => value)).rejects.toMatchObject({
@@ -1425,9 +1428,10 @@ it('keeps contributions whose Installation and key join to the same text distinc
   const owner = lifetime();
   const registry = new ContributionRegistry(() => undefined);
   const token = extensionPoint<number>('keys');
-  registry.scope(owner, 'owner:1').add(token, 'nested:2/item', 1);
-  registry.scope(owner, 'owner:1/nested:2').add(token, 'item', 2);
-  owner.publish();
+  const publications = new Publications();
+  registry.scope(owner, publications, 'owner:1').add(token, 'nested:2/item', 1);
+  registry.scope(owner, publications, 'owner:1/nested:2').add(token, 'item', 2);
+  publications.commit();
   const view = registry.view<number>(token.id);
   const entries = view.get();
   expect(entries).toEqual([entry('nested:2/item', 'owner:1'), entry('item', 'owner:1/nested:2')]);

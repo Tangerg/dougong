@@ -67,7 +67,7 @@ describe('resource acquisition with explicit waiter retirement', () => {
       await retirement;
       expect(failure).toBe(submittedSignal.reason);
       expect(submittedSignal.aborted).toBe(true);
-      expect(generation.signal === submittedSignal).toBe(timing === 'already retired');
+      expect(generation.signal).toBe(submittedSignal);
       await operations[Symbol.asyncDispose]();
       expect(admitted).toEqual(timing === 'later microtask' ? [false] : []);
       expect(start).not.toHaveBeenCalled();

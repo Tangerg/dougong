@@ -5,6 +5,7 @@ import { expectCollected } from '../../../shared/test-support/garbage';
 import { event, extensionPoint, service } from '../src/contracts/contracts';
 import type { Resource } from '../src/lifetime/resource';
 import { Lifetime, type ChildLifetime, type LifetimeContext } from '../src/lifetime/lifetime';
+import { Publications } from '../src/lifetime/publications';
 import { EventHub } from '../src/events/event-hub';
 import type { ContributionView } from '../src/contributions/contribution-view';
 import { ContributionRegistry } from '../src/contributions/contribution-registry';
@@ -16,6 +17,7 @@ import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins
 const RESOURCE_COUNT = 64;
 const HANDLE_KINDS = [
   'cleanup',
+  'interrupt',
   'child',
   'contribution',
   'listener',
@@ -83,12 +85,13 @@ describe('lifetime retention', () => {
 
   it('detaches terminal resources while their parent is still active', async () => {
     const owner = new Lifetime({ label: 'active', report: () => undefined });
-    const events = new EventHub().scope(owner);
+    const publications = new Publications();
+    const events = new EventHub().scope(owner, publications);
     const registry = new ContributionRegistry(() => undefined);
     const items = extensionPoint<number>('retention/items');
-    const contributions = registry.scope(owner, 'owner');
+    const contributions = registry.scope(owner, publications, 'owner');
     const view = registry.view<number>(items.id, owner);
-    owner.publish();
+    publications.commit();
     const baseline = owner.snapshot();
     const references = await createAndReleaseResources(owner, events, contributions, view);
     expect(owner.snapshot()).toEqual(baseline);
@@ -144,10 +147,7 @@ describe('lifetime retention', () => {
     const fixture = await releasedChild();
     await expectCollected({ host: fixture.host, root: fixture.root });
     expect(fixture.child.signal.aborted).toBe(true);
-    expect(fixture.child.signal.reason).toMatchObject({
-      name: 'AbortError',
-      message: 'Resource disposed',
-    });
+    expect(fixture.child.signal.reason).toMatchObject({ name: 'AbortError', stack: undefined });
     expect(Object.isFrozen(fixture.child.signal.reason)).toBe(true);
   });
 
@@ -340,9 +340,10 @@ async function releasedStore(registry: ContributionRegistry) {
   const view = registry.view<number>(point.id);
   const store = registry.store<number>(point.id);
   const reference = new WeakRef(store);
-  store.stage('owner', 'item', 1, owner);
+  const publications = new Publications();
+  registry.scope(owner, publications, 'owner').add(point, 'item', 1);
   registry.view<number>(point.id, owner).subscribe(() => undefined);
-  owner.publish();
+  publications.commit();
   expect(view.get()).toEqual([{ installation: 'owner', key: 'item' }]);
   await owner.stop();
   return { reference, view };
@@ -369,6 +370,12 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
           void cleanupPayload;
         }),
       );
+      const interruptPayload = payload('interrupt payload');
+      const interruption = context.lifetime.interrupt(() => {
+        void interruptPayload;
+      });
+      interruption[Symbol.dispose]();
+      handles.set('interrupt', interruption);
       const childPayload = payload('child payload');
       const child = context.lifetime.child('child');
       child.signal.onAbort(() => {

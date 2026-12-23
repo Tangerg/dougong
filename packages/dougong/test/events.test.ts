@@ -5,9 +5,13 @@ import { EventHub } from '../src/events/event-hub';
 import { type ChildLifetime, createHost, definePlugin, type PluginContext } from '../src/index';
 import { event, extensionPoint, service } from 'dougong/contracts';
 import { Lifetime } from '../src/lifetime/lifetime';
+import { Publications } from '../src/lifetime/publications';
 
-const lifetime = (report: (error: unknown) => void = () => undefined) =>
-  new Lifetime({ label: 'test', report });
+function scope(hub = new EventHub(), report: (error: unknown) => void = () => undefined) {
+  const owner = new Lifetime({ label: 'test', report });
+  const publications = new Publications();
+  return { owner, publications, events: hub.scope(owner, publications) };
+}
 
 it('closes all descendant event entrances before cancellation and while tasks settle', async () => {
   const ping = event<void>('boundary.ping');
@@ -162,23 +166,19 @@ it('rejects unissued owners before either publication can escape to the root', a
 });
 
 it('keeps an event receiver alive until its handler finishes', async () => {
-  const owner = lifetime();
-  const hub = new EventHub();
+  const { owner, publications, events } = scope();
+  const work = event<void>('work');
   const pending = Promise.withResolvers<void>();
   let released = false;
   owner.defer(() => {
     released = true;
   });
-  hub.stage(
-    'work',
-    async () => {
-      await pending.promise;
-      expect(released).toBe(false);
-    },
-    owner,
-  );
-  owner.publish();
-  const delivery = hub.emit('work', undefined);
+  events.on(work, async () => {
+    await pending.promise;
+    expect(released).toBe(false);
+  });
+  publications.commit();
+  const delivery = events.emit(work);
   expect(owner.busy).toBe(true);
   pending.resolve();
   await delivery;
@@ -187,43 +187,42 @@ it('keeps an event receiver alive until its handler finishes', async () => {
 });
 
 it('does not publish candidate listeners and rejects candidate emission', async () => {
-  const owner = lifetime();
   const hub = new EventHub();
+  const committed = scope(hub);
+  committed.publications.commit();
+  const { owner, publications, events } = scope(hub);
   const notice = event<void>('candidate');
-  const events = hub.scope(owner);
   const listener = vi.fn<() => void>();
   events.on(notice, listener);
-  await hub.emit(notice.id, undefined);
+  await committed.events.emit(notice);
   expect(listener).not.toHaveBeenCalled();
   await expect(events.emit(notice)).rejects.toMatchObject({ code: 'EVENT_BEFORE_COMMIT' });
-  owner.publish();
+  publications.commit();
   await events.emit(notice);
   expect(listener).toHaveBeenCalledOnce();
   await owner.stop();
   await expect(events.emit(notice)).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
+  await committed.owner.stop();
 });
 
 it('validates the emitted token before rejecting candidate emission', async () => {
-  const owner = lifetime();
-  const events = new EventHub().scope(owner);
+  const { owner, events } = scope();
   const mistaken = service<void>('mistaken-event') as unknown as Event<void>;
   await expect(events.emit(mistaken)).rejects.toThrow(TypeError);
   await owner.stop();
 });
 
 it('attributes explicit child event ownership to the child borrow', async () => {
-  const owner = lifetime();
+  const { owner, publications, events } = scope();
   const child = owner.createContext().child('session');
-  const hub = new EventHub();
   const notice = event<void>('child-work');
   const pending = Promise.withResolvers<void>();
-  const events = hub.scope(owner);
   let released = false;
   child.defer(() => {
     released = true;
   });
   events.on(notice, () => pending.promise, child);
-  owner.publish();
+  publications.commit();
   const delivery = events.emit(notice);
   const closed = child[Symbol.asyncDispose]();
   expect(owner.busy).toBe(true);
@@ -235,36 +234,63 @@ it('attributes explicit child event ownership to the child borrow', async () => 
   await owner.stop();
 });
 
+it('delivers an event only to listeners registered when it was emitted and still registered', async () => {
+  const { owner, publications, events } = scope();
+  const notice = event<void>('reentrant');
+  const trace: string[] = [];
+  let withdrawn!: Disposable;
+  events.on(notice, () => {
+    trace.push('first');
+    withdrawn[Symbol.dispose]();
+    events.on(notice, () => trace.push('late'));
+  });
+  withdrawn = events.on(notice, () => trace.push('withdrawn'));
+  publications.commit();
+  await events.emit(notice);
+  expect(trace).toEqual(['first']);
+  await owner.stop();
+});
+
+it('rejects an event emitted by a cleanup, even when other owners listen', async () => {
+  const hub = new EventHub();
+  const listening = scope(hub);
+  const closing = scope(hub);
+  const notice = event<void>('closing');
+  const heard = vi.fn<() => void>();
+  listening.events.on(notice, heard);
+  closing.owner.defer(() => closing.events.emit(notice));
+  for (const { publications } of [listening, closing]) publications.commit();
+  await expect(closing.owner.stop()).rejects.toMatchObject({
+    errors: [{ code: 'LIFETIME_DISPOSED' }],
+  });
+  expect(heard).not.toHaveBeenCalled();
+  await listening.owner.stop();
+});
+
 it('does not report foreground event failures a second time', async () => {
   const report = vi.fn<(error: unknown) => void>();
-  const owner = lifetime(report);
-  const hub = new EventHub();
+  const { owner, publications, events } = scope(new EventHub(), report);
+  const notice = event<void>('failure');
   const failure = new Error('listener failed');
-  hub.stage(
-    'failure',
-    () => {
-      throw failure;
-    },
-    owner,
-  );
-  owner.publish();
-  await expect(hub.emit('failure', undefined)).rejects.toMatchObject({ errors: [failure] });
+  events.on(notice, () => {
+    throw failure;
+  });
+  publications.commit();
+  await expect(events.emit(notice)).rejects.toMatchObject({ errors: [failure] });
   expect(report).not.toHaveBeenCalled();
   expect(owner.busy).toBe(false);
   await owner.stop();
 });
 
 it('owns child event listeners independently of the parent', async () => {
-  const owner = lifetime();
+  const { owner, publications, events } = scope();
   const child = owner.child('child');
   const notice = event<string>('child-notice');
-  const hub = new EventHub();
-  const events = hub.scope(owner);
   const rootListener = vi.fn<() => void>();
   const childListener = vi.fn<() => void>();
   events.on(notice, rootListener);
   events.on(notice, childListener, child);
-  owner.publish();
+  publications.commit();
   await events.emit(notice, 'before');
   await child[Symbol.asyncDispose]();
   await events.emit(notice, 'after');

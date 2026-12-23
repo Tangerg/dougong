@@ -1,5 +1,6 @@
-import { DougongError, lifetimeDisposedCode } from '../errors/dougong-error.js';
 import type { Lifetime } from '../lifetime/lifetime.js';
+import { markControlHandle } from '../lifetime/obligations.js';
+import type { Publications } from '../lifetime/publications.js';
 import { SnapshotSubscriptions } from '../observation/snapshot-view.js';
 import { describeContribution, type ContributionEntry } from './contribution-entry.js';
 import type { ContributionLease } from './contribution-view.js';
@@ -41,50 +42,49 @@ export class ContributionStore<T> implements PublicationBatchMember {
     this.#callbacks = callbacks;
   }
 
-  stage(installation: string, key: string, value: T, owner: Lifetime): Contribution<T> {
-    // A failed claim can create a zero-reference store without a cleanup to release it.
-    try {
-      const slot = { installation, key };
-      const claims = this.#claims.get(installation) ?? new Map<string, Claim<T>>();
-      if (claims.has(key))
-        throw new TypeError(`Duplicate contribution ${describeContribution(slot)}`);
-      return owner.stage((withdraw) => {
-        const claim: Claim<T> = { store: this, owner, slot, value };
-        claims.set(key, claim);
-        this.#claims.set(installation, claims);
-        return ContributionStore.#publication(claim, withdraw);
-      });
-    } catch (error) {
-      this.#releaseIfUnused();
-      throw error;
-    }
+  // The owner was just resolved, so nothing can refuse the publication once its slot is claimed.
+  add(
+    slot: ContributionEntry,
+    value: T,
+    owner: Lifetime,
+    publications: Publications,
+  ): Contribution<T> {
+    const claims = this.#claims.get(slot.installation) ?? new Map<string, Claim<T>>();
+    if (claims.has(slot.key))
+      throw new TypeError(`Duplicate contribution ${describeContribution(slot)}`);
+    const claim: Claim<T> = { store: this, owner, slot, value };
+    claims.set(slot.key, claim);
+    this.#claims.set(slot.installation, claims);
+    return ContributionStore.#publish(claim, publications);
   }
 
   // A withdrawn handle may outlive the store. Keep only the slot once the claim is revoked.
-  static #publication<T>(claim: Claim<T>, withdraw: () => void) {
+  static #publish<T>(claim: Claim<T>, publications: Publications): Contribution<T> {
     const { slot } = claim;
     let active: Claim<T> | undefined = claim;
-    return {
-      handle: Object.freeze({
+    const publication = publications.add(
+      claim.owner,
+      () => active!.store.#change(slot, 'add'),
+      () => {
+        const { store } = active!;
+        active = undefined;
+        store.#remove(slot);
+      },
+    );
+    return markControlHandle(
+      Object.freeze({
         update(value: T) {
           if (!active)
             throw new TypeError(`Contribution ${describeContribution(slot)} has been disposed`);
-          if (!active.owner.acceptsWork)
-            throw new DougongError(lifetimeDisposedCode, 'Contribution owner is closed');
+          active.owner.requireActive();
           if (Object.is(active.value, value)) return;
           const previous = active.value;
           active.value = value;
           if (active.store.#published.has(slot)) active.store.#change(slot, { previous });
         },
-        [Symbol.dispose]: withdraw,
-      }) satisfies Contribution<T>,
-      publish: () => active!.store.#change(slot, 'add'),
-      [Symbol.dispose]() {
-        const current = active!;
-        active = undefined;
-        current.store.#remove(slot);
-      },
-    };
+        [Symbol.dispose]: publication[Symbol.dispose],
+      }),
+    );
   }
 
   #remove(slot: ContributionEntry) {

@@ -49,8 +49,7 @@ export function createContributionView<T>(
 ): ContributionView<T> {
   function current() {
     const scope = resolve();
-    if (scope?.owner && !scope.owner.acceptsWork)
-      throw new DougongError(lifetimeDisposedCode, 'Contribution view owner is closed');
+    scope?.owner?.requireActive();
     return scope;
   }
 

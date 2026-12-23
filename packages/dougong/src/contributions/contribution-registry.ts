@@ -1,5 +1,6 @@
 import { contractId, type ExtensionPoint } from '../contracts/contracts.js';
 import type { Lifetime, LifetimeContext } from '../lifetime/lifetime.js';
+import type { Publications } from '../lifetime/publications.js';
 import { assertTrimmedText } from '../primitives/text.js';
 import {
   ContributionStore,
@@ -73,15 +74,16 @@ export class ContributionRegistry {
     for (const store of this.#stores.values()) store.seal();
   }
 
-  scope(owner: Lifetime, installationId: string): ContributionOperations {
-    const binding = owner.bind({ owner, registry: this, installationId });
+  scope(owner: Lifetime, publications: Publications, installation: string): ContributionOperations {
+    const binding = owner.bind({ registry: this, owner, publications, installation });
     return Object.freeze<ContributionOperations>({
       add<T>(token: ExtensionPoint<T>, key: string, value: T, lifetime?: LifetimeContext) {
         const id = contractId(token, 'extensionPoint');
         assertTrimmedText(key, 'Contribution key');
         const scope = binding();
         const target = scope.owner.resolveOwner(lifetime);
-        return scope.registry.store<T>(id).stage(scope.installationId, key, value, target);
+        const slot = { installation: scope.installation, key };
+        return scope.registry.store<T>(id).add(slot, value, target, scope.publications);
       },
     });
   }

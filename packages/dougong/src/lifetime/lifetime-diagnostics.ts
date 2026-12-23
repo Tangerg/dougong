@@ -3,12 +3,11 @@ import type { ErrorSnapshot } from '../errors/recorded-failure.js';
 export type LifetimePhase = 'active' | 'sealed' | 'disposing' | 'disposed' | 'quarantined';
 export type ObligationKind = 'cleanup' | 'interrupt' | 'publication' | 'shutdown';
 
-export type UnresolvedObligation = {
+export interface UnresolvedObligation {
+  readonly id: number;
+  readonly kind: ObligationKind;
   readonly error: ErrorSnapshot;
-} & (
-  | { readonly kind: Exclude<ObligationKind, 'shutdown'>; readonly id: number }
-  | { readonly kind: 'shutdown'; readonly id?: never }
-);
+}
 
 export interface LifetimeSnapshot {
   readonly label: string;

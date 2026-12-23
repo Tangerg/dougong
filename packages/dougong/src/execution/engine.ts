@@ -500,7 +500,7 @@ export class Engine {
   }
 
   #publish(instances: InstallationValues<Instance>, records: ReadonlyArray<InstallationRecord>) {
-    for (const record of records) instances.get(record)!.lifetime.publish();
+    for (const record of records) instances.get(record)!.publications.commit();
   }
 
   #advance(next: NextCommittedState, failure?: ErrorSnapshot) {

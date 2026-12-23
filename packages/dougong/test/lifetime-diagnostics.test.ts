@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Lifetime } from '../src/lifetime/lifetime';
-import { EventHub } from '../src/events/event-hub';
 import { createHost } from '../src/execution/host';
 import { installPlugin } from '../../../shared/test-support/plugins';
 
@@ -9,11 +8,9 @@ const createLifetime = () => new Lifetime({ label: 'diagnostic-owner', report: (
 describe('Lifetime diagnostic projections', () => {
   it('reads direct resource membership and keeps historical counts immutable', async () => {
     const lifetime = createLifetime();
-    const events = new EventHub();
-    const first = events.stage('notice', () => undefined, lifetime);
-    events.stage('notice', () => undefined, lifetime);
+    const first = lifetime.registerPublication(() => undefined);
+    lifetime.registerPublication(() => undefined);
     const interrupt = lifetime.interrupt(() => undefined);
-    lifetime.publish();
     const before = lifetime.snapshot();
     expect(before.interrupts).toBe(1);
     interrupt[Symbol.dispose]();
@@ -68,21 +65,14 @@ describe('Lifetime diagnostic projections', () => {
   });
 });
 
-it('preserves the original child publication failure at its owner without a second withdrawal', async () => {
+it("retains a child's failed withdrawal like any other release", async () => {
   const root = createLifetime();
   const child = root.resolveOwner(root.child('child'));
   const original = new Error('cannot withdraw');
   const withdraw = vi.fn<() => never>(() => {
     throw original;
   });
-  child.stage(() => ({
-    handle: Object.freeze({}),
-    publish() {},
-    [Symbol.dispose]() {
-      withdraw();
-    },
-  }));
-  root.publish();
+  child.registerPublication(withdraw);
   const failure = await root.stop().catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(AggregateError);
   expect((failure as AggregateError).errors[0].errors[0]).toBe(original);

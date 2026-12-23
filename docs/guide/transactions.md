@@ -48,7 +48,7 @@ apply 先检查受影响代次是否有前台借用。有借用时以 [`HOST_BUS
 
 | Host 选项 | 约束 |
 | --- | --- |
-| `shutdownDeadline` | 每个 Lifetime 的退出等待，不是整个 Host 的总时限 |
+| `shutdownDeadline` | 每次等待 Instance 或子 Lifetime 退出，不是整个 Host 的总时限 |
 | `restorationDeadline` | 失败后重建旧声明的整个准备阶段 |
 
 期限到达只结束等待，真实义务仍被保留，Host 进入隔离。要让不合作的恢复 setup 最终产生失败回执，需要同时设置两个预算。

@@ -36,11 +36,17 @@ class Subscription {
   }
 }
 
+// Creating an Error captures a stack, and most cancelled work never asks why.
 class Cancelled {
-  readonly reason: unknown;
+  #reason: unknown;
 
-  constructor(reason: unknown = freezeAbortReason()) {
-    this.reason = reason;
+  constructor(reason: unknown) {
+    this.#reason = reason;
+  }
+
+  get reason() {
+    if (this.#reason === undefined) this.#reason = freezeAbortReason();
+    return this.#reason;
   }
 }
 
@@ -110,7 +116,7 @@ export class Cancellation implements Disposable {
 
   // Consume the worklist and publish the whole reachable graph before any observer
   // can cancel a competing parent.
-  static abortAll(pending: Cancellation[], reason: unknown) {
+  static abortAll(pending: Cancellation[], reason?: unknown) {
     const cancelled = new Cancelled(reason);
     const listeners: Subscription[] = [];
     const enqueue = (entry: Observer) => {

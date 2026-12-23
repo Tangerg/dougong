@@ -1,16 +1,9 @@
 import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
 import { isCancellationReason } from '../errors/dougong-error.js';
-import { freezeAbortReason } from '../primitives/abort-reason.js';
-import {
-  type ReleaseFailure,
-  type ReleaseOutcome,
-  throwReleaseFailure,
-} from './release-failure.js';
-import type { Awaitable, Publication, Resource } from './resource.js';
-import { assertSynchronous, rejectInvalidResult, runDeferred } from '../primitives/async-result.js';
+import type { Awaitable, Resource } from './resource.js';
+import { rejectInvalidResult, runDeferred } from '../primitives/async-result.js';
 import { bindSynchronousDisposer } from '../primitives/disposal-runtime.js';
 import { batchSnapshotNotifications } from '../observation/snapshot-view.js';
-import type { ObligationKind } from './lifetime-diagnostics.js';
 
 const invalidResourceMessage = 'Resource must implement Symbol.dispose or Symbol.asyncDispose';
 
@@ -63,171 +56,89 @@ export interface Task<T = void> extends AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void>;
 }
 
-export type CleanupKind = Extract<ObligationKind, 'cleanup' | 'interrupt'>;
-export type CleanupProtocol = 'synchronous' | 'asynchronous';
+// A rejected value can be undefined, so every failed release keeps it in a record of its own.
+export type ReleaseOutcome = { readonly reason: unknown } | void;
 
-export function createDisposalReason(): Readonly<Error> {
-  return freezeAbortReason(Object.assign(new Error('Resource disposed'), { name: 'AbortError' }));
+export function throwReleaseFailure(outcome: ReleaseOutcome) {
+  if (outcome) throw outcome.reason;
 }
 
-interface CleanupBinding {
-  readonly cleanup: Cleanup;
-  readonly protocol: CleanupProtocol;
-  readonly detach: () => void;
-  readonly failed: (failure: ReleaseFailure) => void;
+interface ObligationBinding {
+  readonly release: Cleanup;
+  readonly released: () => void;
+  readonly failed: (reason: unknown) => void;
 }
 
-interface CleanupReceipt {
-  readonly completion: Promise<ReleaseOutcome>;
-  direct?: Promise<void>;
-  failure?: ReleaseFailure;
-}
+// Runs one release at most once. A failed one stays with its owner, because nothing proves that its
+// resource is free.
+export class Obligation {
+  #binding: ObligationBinding | undefined;
+  #completion: Promise<ReleaseOutcome> | undefined;
+  #receipt: Promise<void> | undefined;
+  #failure: { readonly reason: unknown } | undefined;
 
-export class CleanupRecord {
-  readonly id: number;
-  readonly kind: CleanupKind;
-  #state: CleanupBinding | CleanupReceipt | undefined;
-
-  constructor(id: number, kind: CleanupKind, binding: CleanupBinding) {
-    this.id = id;
-    this.kind = kind;
-    this.#state = binding;
-  }
-
-  get failure() {
-    const state = this.#state;
-    return state && 'completion' in state ? state.failure : undefined;
-  }
-
-  dispose(): Promise<void> {
-    const receipt = this.#beginRelease();
-    if (!receipt) return Promise.resolve();
-    return (receipt.direct ??= Object.freeze(receipt.completion.then(throwReleaseFailure)));
+  constructor(binding: ObligationBinding) {
+    this.#binding = binding;
   }
 
   release(): Promise<ReleaseOutcome> {
-    return this.#beginRelease()?.completion ?? Promise.resolve();
+    const started = this.#start();
+    if (started) void runDeferred(started.release).then(started.succeed, started.fail);
+    return this.#completion!;
   }
 
-  #beginRelease(): CleanupReceipt | undefined {
-    const binding = this.#state;
-    if (!binding || 'completion' in binding) return binding;
-
-    // Reentrant disposal joins this receipt before user code can run.
-    const completion = Promise.withResolvers<ReleaseOutcome>();
-    const receipt: CleanupReceipt = { completion: completion.promise };
-    this.#state = receipt;
-    const { cleanup, protocol, detach } = binding;
-    const finish = () => {
-      detach();
-      completion.resolve();
-    };
-    const fail = (error: unknown) => {
-      const failure = { reason: error };
-      receipt.failure = failure;
-      binding.failed(failure);
-      completion.resolve(failure);
-    };
-    if (protocol === 'synchronous') {
-      try {
-        assertSynchronous(cleanup(), 'Synchronous cleanup must not return a Promise');
-      } catch (error) {
-        fail(error);
-        return receipt;
-      }
-      finish();
-    } else {
-      void runDeferred(cleanup).then(finish, fail);
-    }
-    return receipt;
+  // Runs in the caller's turn, so only a release that never waits can use it. Observers see its
+  // effect and the end of the obligation together.
+  releaseNow(): ReleaseOutcome {
+    const started = this.#start();
+    if (started)
+      batchSnapshotNotifications(() => {
+        try {
+          started.release();
+        } catch (error) {
+          started.fail(error);
+          return;
+        }
+        started.succeed();
+      });
+    return this.#failure;
   }
 
-  disposeSynchronously() {
-    const failure = this.#beginRelease()?.failure;
-    if (failure) throw failure.reason;
+  dispose(): Promise<void> {
+    return (this.#receipt ??= Object.freeze(this.release().then(throwReleaseFailure)));
+  }
+
+  // A deadline ends a wait while the release is still ahead.
+  expire(reason: unknown) {
+    this.#binding!.failed(reason);
   }
 
   forget() {
-    const binding = this.#state;
-    if (!binding || 'completion' in binding) return;
-    this.#state = undefined;
-    binding.detach();
+    const binding = this.#binding;
+    this.#binding = undefined;
+    binding?.released();
   }
-}
 
-interface PublicationBinding {
-  readonly detach: () => void;
-  readonly changed: () => void;
-  readonly failed: (failure: ReleaseFailure) => void;
-}
-
-type PublicationState =
-  | { readonly phase: 'creating' }
-  | {
-      readonly phase: 'owned';
-      readonly publication: Publication;
-      readonly binding: PublicationBinding;
-    }
-  | { readonly phase: 'withdrawn' }
-  | {
-      readonly phase: 'failed';
-      readonly publication: Publication;
-      readonly failure: ReleaseFailure;
+  // Reentrant callers must find the release they join before its code can run.
+  #start() {
+    const binding = this.#binding;
+    if (!binding) return undefined;
+    this.#binding = undefined;
+    const { promise, resolve } = Promise.withResolvers<ReleaseOutcome>();
+    this.#completion = promise;
+    return {
+      release: binding.release,
+      succeed: () => {
+        binding.released();
+        resolve();
+      },
+      fail: (reason: unknown) => {
+        this.#failure = { reason };
+        binding.failed(reason);
+        resolve(this.#failure);
+      },
     };
-
-export class PublicationRecord<Handle extends object = object> {
-  readonly id: number;
-  readonly handle: Handle;
-  #state: PublicationState = { phase: 'creating' };
-
-  constructor(
-    id: number,
-    create: (withdraw: () => void) => Publication & { readonly handle: Handle },
-    binding: PublicationBinding,
-  ) {
-    this.id = id;
-    const publication = create(this.#dispose);
-    this.handle = publication.handle;
-    this.#state = { phase: 'owned', publication, binding };
   }
-
-  get failure() {
-    const state = this.#state;
-    return state.phase === 'failed' ? state.failure : undefined;
-  }
-
-  publish() {
-    const state = this.#state;
-    if (state.phase === 'owned') state.publication.publish();
-  }
-
-  withdraw() {
-    const state = this.#state;
-    if (state.phase === 'creating') throw new TypeError('Publication is still being created');
-    if (state.phase !== 'owned') return;
-    this.#state = { phase: 'withdrawn' };
-    batchSnapshotNotifications(() => {
-      try {
-        assertSynchronous(
-          state.publication[Symbol.dispose](),
-          'Publication withdrawal must be synchronous',
-        );
-      } catch (error) {
-        const failure = { reason: error };
-        this.#state = { phase: 'failed', publication: state.publication, failure };
-        state.binding.failed(failure);
-        return;
-      }
-      state.binding.detach();
-      state.binding.changed();
-    });
-  }
-
-  readonly #dispose = () => {
-    this.withdraw();
-    const failure = this.failure;
-    if (failure) throw failure.reason;
-  };
 }
 
 export class TaskRecord<T> {
@@ -262,7 +173,7 @@ export class TaskRecord<T> {
 
   // Keep the task and reporter out of the retained handle's closure.
   readonly #dispose = () => {
-    this.#controller?.abort(createDisposalReason());
+    this.#controller?.abort();
     return this.settled;
   };
 
