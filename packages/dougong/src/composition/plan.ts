@@ -3,10 +3,18 @@ import { captureData } from './data.js';
 import type { Declaration, Declarations, Edit } from './edits.js';
 import { Graph, type Binding } from './graph.js';
 
-export interface PlannedChange {
-  readonly installation: string;
-  // A restarted Installation keeps its declaration while a provider of its Services changes.
-  readonly kind: 'installed' | 'updated' | 'removed' | 'restarted';
+export type PlannedChange = { readonly installation: string } & (
+  | { readonly kind: 'installed' | 'updated' | 'removed' }
+  // Keeps its declaration, but cannot keep the Services it has.
+  | { readonly kind: 'restarted'; readonly causes: readonly RestartCause[] }
+);
+
+// A Service that another Installation provides from now on, or the same one after it has started
+// again itself. An optional one can be without a provider before or afterwards.
+export interface RestartCause {
+  readonly contract: string;
+  readonly previousProvider: string | undefined;
+  readonly provider: string | undefined;
 }
 
 // What applying the edits would do. Only the Host that made it can apply it, and the Host goes by
@@ -69,9 +77,25 @@ export function describeTarget(current: Composition, target: Target): Plan {
     const after = target.declarations.get(installation);
     if (!before) return { installation, kind: 'installed' };
     if (!after) return { installation, kind: 'removed' };
-    return { installation, kind: before === after ? 'restarted' : 'updated' };
+    if (before !== after) return { installation, kind: 'updated' };
+    return { installation, kind: 'restarted', causes: findCauses(after, current, target) };
   });
   return { revision: current.revision, changes, bindings: target.graph.bindings };
+}
+
+function findCauses(
+  { plugin }: Declaration,
+  current: Composition,
+  { graph, affected }: Target,
+): RestartCause[] {
+  return plugin.requires.flatMap(({ kind, id: contract }) => {
+    if (kind === 'extensionPoint') return [];
+    const previousProvider = current.graph.providerOf(contract);
+    const provider = graph.providerOf(contract);
+    const keptRunning =
+      previousProvider === provider && (provider === undefined || !affected.has(provider));
+    return keptRunning ? [] : [{ contract, previousProvider, provider }];
+  });
 }
 
 function applyEdits(current: Declarations, edits: readonly Edit[]) {

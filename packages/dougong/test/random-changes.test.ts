@@ -9,6 +9,7 @@ import {
   type DougongError,
   type Edit,
   type Plan,
+  type PlannedChange,
   type PluginContext,
 } from 'dougong';
 import { extensionPoint, optional, service } from 'dougong/contracts';
@@ -76,6 +77,29 @@ function affectedBy(changed: Iterable<string>, versions: readonly Declarations[]
         if (consumer.requires.some(({ contract }) => providerOf(declarations, contract) === id))
           affected.add(consumer.id);
   return affected;
+}
+
+// What a plan has to say about an Installation that it affects.
+function describeChange(
+  installation: string,
+  affected: ReadonlySet<string>,
+  before: Declarations,
+  after: Declarations,
+): PlannedChange {
+  const declaration = after.get(installation);
+  if (!before.has(installation)) return { installation, kind: 'installed' };
+  if (!declaration) return { installation, kind: 'removed' };
+  if (declaration !== before.get(installation)) return { installation, kind: 'updated' };
+  const causes = declaration.requires
+    .map(({ contract }) => ({
+      contract,
+      previousProvider: providerOf(before, contract),
+      provider: providerOf(after, contract),
+    }))
+    .filter(
+      ({ previousProvider, provider }) => previousProvider !== provider || affected.has(provider!),
+    );
+  return { installation, kind: 'restarted', causes };
 }
 
 function randomDeclaration(id: string, step: number, declared: Declarations, random: Random) {
@@ -212,7 +236,9 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
       return undefined;
     }
     const affected = running ? affectedBy(targets, [declared, next]) : targets;
-    expect(new Set((plan as Plan).changes.map((item) => item.installation))).toEqual(affected);
+    expect(new Set((plan as Plan).changes)).toEqual(
+      new Set(Array.from(affected, (id) => describeChange(id, affected, declared, next))),
+    );
 
     const before = ready();
     // Without anything to start or stop, a command is over so soon that few aborts are in time.

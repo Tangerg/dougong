@@ -21,7 +21,9 @@ await host.apply(plan);
 | `configure(id, configuration)` | 只更换配置 |
 | `remove(id)` | 卸载 |
 
-`host.plan` 检查依赖并验证配置，不启动也不停止任何插件。`plan.changes` 列出受影响的 Installation，`kind` 是 `installed`、`updated`、`removed` 或 `restarted`。最后一种表示它自己没有变化，但所用 Service 的提供者变了。
+`host.plan` 检查依赖并验证配置，不启动也不停止任何插件。`plan.changes` 列出受影响的 Installation，`kind` 是 `installed`、`updated`、`removed` 或 `restarted`。
+
+`restarted` 表示它自己没有变化，但必须重新取得一些 Service。`causes` 逐个列出它们的 `contract`、以前的 `previousProvider` 和以后的 `provider`。两者相同时，是这个提供者要重新启动，它在 `changes` 中的那一项说明原因。
 
 `host.apply` 停止受影响的插件，再按新的声明启动，其他插件一直运行。Host 停止时，`apply` 只保存声明，下次 `start` 才启动。
 

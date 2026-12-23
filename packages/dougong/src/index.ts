@@ -16,7 +16,7 @@ export {
   type InstallationDeclaration,
 } from './composition/edits.js';
 export type { Binding } from './composition/graph.js';
-export type { Plan, PlannedChange } from './composition/plan.js';
+export type { Plan, PlannedChange, RestartCause } from './composition/plan.js';
 export {
   assertPlugin,
   definePlugin,

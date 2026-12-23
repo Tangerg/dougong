@@ -41,7 +41,7 @@ The guides explain how to use the API. This page says what each export is.
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | Lists the Instances that still hold something |
 
-A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `PlannedChange` has an `installation` and a `kind`.
+A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `PlannedChange` has an `installation` and a `kind`. A restart also has `causes`, and each `RestartCause` consists of a `contract`, the `previousProvider` and the `provider`. An optional Service can be without one.
 
 ## Diagnostics
 

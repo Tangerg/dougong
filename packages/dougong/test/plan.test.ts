@@ -8,7 +8,13 @@ import {
   replace,
   type PluginContext,
 } from 'dougong';
-import { optional, service, type Provision, type Requirement } from 'dougong/contracts';
+import {
+  extensionPoint,
+  optional,
+  service,
+  type Provision,
+  type Requirement,
+} from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Clock = service<{ readonly name: string }>('plan/clock');
@@ -89,7 +95,11 @@ it('applies edits in order and shows their combined effect', async () => {
       { installation: 'clock', kind: 'removed' },
       { installation: 'new clock', kind: 'installed' },
       { installation: 'bystander', kind: 'updated' },
-      { installation: 'reader', kind: 'restarted' },
+      {
+        installation: 'reader',
+        kind: 'restarted',
+        causes: [{ contract: 'plan/clock', previousProvider: 'clock', provider: 'new clock' }],
+      },
     ],
     bindings: [{ installation: 'reader', contract: 'plan/clock', provider: 'new clock' }],
   });
@@ -102,6 +112,50 @@ it('applies edits in order and shows their combined effect', async () => {
     { id: 'reader' },
     { id: 'bystander', origin: { release: 2 } },
     { id: 'new clock' },
+  ]);
+});
+
+it('tells why an Installation restarts, one dependency at a time', async () => {
+  const store = definePlugin({
+    name: 'store',
+    provides: { store: Store },
+    setup: () => ({ store: 'store' }),
+  });
+  const settings = definePlugin({
+    name: 'settings',
+    requires: { store: Store },
+    provides: { settings: Settings },
+    setup: () => ({ settings: 'settings' }),
+  });
+  const page = definePlugin({
+    name: 'page',
+    requires: { panels: extensionPoint('plan/panels'), settings: Settings, clock: optional(Clock) },
+    setup() {},
+  });
+  const host = await runningHost(
+    [page, settings, store, bystander].map((plugin) => install(plugin.name, { plugin })),
+  );
+  const again = { contract: 'plan/settings', previousProvider: 'settings', provider: 'settings' };
+  const replacing = await host.plan([replace('store', { plugin: store })]);
+  expect(replacing.changes).toEqual([
+    { installation: 'store', kind: 'updated' },
+    {
+      installation: 'settings',
+      kind: 'restarted',
+      causes: [{ contract: 'plan/store', previousProvider: 'store', provider: 'store' }],
+    },
+    { installation: 'page', kind: 'restarted', causes: [again] },
+  ]);
+
+  const adding = await host.plan([
+    configure('settings', undefined),
+    install('clock', { plugin: clock() }),
+  ]);
+  const appeared = { contract: 'plan/clock', previousProvider: undefined, provider: 'clock' };
+  expect(adding.changes).toEqual([
+    { installation: 'settings', kind: 'updated' },
+    { installation: 'clock', kind: 'installed' },
+    { installation: 'page', kind: 'restarted', causes: [again, appeared] },
   ]);
 });
 

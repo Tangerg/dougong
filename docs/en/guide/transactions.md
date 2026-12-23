@@ -21,7 +21,9 @@ A change is a list of edits. They apply in order and are committed together:
 | `configure(id, configuration)` | Exchanges only the configuration |
 | `remove(id)` | Uninstalls it |
 
-`host.plan` checks the dependencies and validates configurations. It does not start or stop anything. `plan.changes` lists the Installations that are affected, and their `kind` is `installed`, `updated`, `removed` or `restarted`. The last one means that the Installation itself is unchanged, but a provider of one of its Services is not.
+`host.plan` checks the dependencies and validates configurations. It does not start or stop anything. `plan.changes` lists the Installations that are affected, and their `kind` is `installed`, `updated`, `removed` or `restarted`.
+
+`restarted` means that the Installation itself is unchanged, but has to get some of its Services again. Its `causes` list the `contract`, the `previousProvider` and the new `provider` of each. If the two are the same, this provider starts again itself, and its own entry in `changes` tells why.
 
 `host.apply` stops the affected plugins and starts them again as declared. All others keep running. On a stopped Host it only stores the declarations, and the plugins start with the next `start`.
 

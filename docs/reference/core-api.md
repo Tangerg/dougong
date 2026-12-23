@@ -41,7 +41,7 @@
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | 列出仍持有资源的 Instance |
 
-`Plan` 包含 `revision`、`changes` 和 `bindings`。`changes` 中每个 `PlannedChange` 有 `installation` 和 `kind`。
+`Plan` 包含 `revision`、`changes` 和 `bindings`。`changes` 中每个 `PlannedChange` 有 `installation` 和 `kind`。重启的还有 `causes`，每个 `RestartCause` 包含 `contract`、`previousProvider` 和 `provider`，可选的 Service 可能没有提供者。
 
 ## 诊断
 
