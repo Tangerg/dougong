@@ -10,16 +10,8 @@ export type InstallationSnapshot = DeclarationSnapshot & {
   readonly id: string;
   readonly groupId: string | undefined;
 } & (
-    | {
-        readonly status: 'running' | 'changing';
-        readonly generation: number;
-        readonly lifetime: LifetimeSnapshot;
-      }
-    | {
-        readonly status: 'stopped' | 'changing' | 'quarantined';
-        readonly generation: undefined;
-        readonly lifetime: undefined;
-      }
+    | { readonly status: 'running' | 'changing'; readonly generation: number }
+    | { readonly status: 'stopped' | 'changing' | 'quarantined'; readonly generation: undefined }
   );
 
 export interface GroupSnapshot {
@@ -34,10 +26,12 @@ export interface HostSnapshot {
   readonly installations: ReadonlyArray<InstallationSnapshot>;
   readonly groups: ReadonlyArray<GroupSnapshot>;
   readonly bindings: ReadonlyArray<BindingReport>;
-  readonly unresolved: ReadonlyArray<{
-    readonly installation: string;
-    readonly generation: number;
-    readonly lifetime: LifetimeSnapshot;
-  }>;
   readonly error: ErrorSnapshot | undefined;
+}
+
+// Preparing, running and retiring generations. Ownership ends only when every obligation has.
+export interface InstanceSnapshot {
+  readonly installation: string;
+  readonly generation: number;
+  readonly lifetime: LifetimeSnapshot;
 }

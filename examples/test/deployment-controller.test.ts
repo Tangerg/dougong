@@ -65,9 +65,10 @@ describe('deployment requests', () => {
     expect(results.map((result) => result?.stateRevision)).toEqual(
       commits.map((commit) => commit.stateRevision),
     );
-    expect(deployment.diagnostics.get().registrations.shared?.activeOrigin?.revision).toBe(
-      second.origin.revision,
-    );
+    expect(
+      deployment.diagnostics.get().registrations.find(({ name }) => name === 'shared')?.activeOrigin
+        ?.revision,
+    ).toBe(second.origin.revision);
   });
 
   it('keeps each concurrent desired set intact through selection and removal', async () => {
@@ -90,10 +91,12 @@ describe('deployment requests', () => {
     expect(results.map((result) => result?.stateRevision)).toEqual(
       commits.map((commit) => commit.stateRevision),
     );
-    expect(Object.keys(deployment.diagnostics.get().registrations).sort()).toEqual([
-      second.origin.manifest.name,
-      right.origin.manifest.name,
-    ]);
+    expect(
+      deployment.diagnostics
+        .get()
+        .registrations.map(({ name }) => name)
+        .toSorted(),
+    ).toEqual([second.origin.manifest.name, right.origin.manifest.name]);
   });
 
   it('captures desired artifacts when submitted, before an earlier request finishes', async () => {
@@ -155,7 +158,7 @@ describe('deployment requests', () => {
       ['original@one'],
       ['replacement@one'],
     ]);
-    expect(Object.keys(deployment.diagnostics.get().registrations)).toEqual([
+    expect(deployment.diagnostics.get().registrations.map(({ name }) => name)).toEqual([
       replacement.origin.manifest.name,
     ]);
   });
@@ -169,7 +172,7 @@ describe('deployment requests', () => {
     await expect(deployment.deploy([first, second])).rejects.toThrow(
       "Duplicate selected Registration 'shared'",
     );
-    expect(deployment.diagnostics.get().registrations).toEqual({});
+    expect(deployment.diagnostics.get().registrations).toEqual([]);
     await expect(deployment.deploy([first])).resolves.toMatchObject({
       stateRevision: fixture.host.stateRevision + 1,
     });
@@ -179,7 +182,7 @@ describe('deployment requests', () => {
     });
     await expect(deployment.deploy([])).resolves.toBeUndefined();
     expect(commits.map((commit) => commit.artifacts)).toEqual([['shared@A'], []]);
-    expect(deployment.diagnostics.get().registrations).toEqual({});
+    expect(deployment.diagnostics.get().registrations).toEqual([]);
   });
 
   it('disposes during loading and rejects queued deployments while leaving Host ownership intact', async () => {
@@ -280,6 +283,8 @@ describe('deployment requests', () => {
       },
     });
     await deployment.deploy([fixture.artifact(plugin.name, 'one', plugin)]);
-    expect(deployment.diagnostics.get().registrations.reentrant?.status).toBe('installed');
+    expect(
+      deployment.diagnostics.get().registrations.find(({ name }) => name === 'reentrant')?.status,
+    ).toBe('installed');
   });
 });

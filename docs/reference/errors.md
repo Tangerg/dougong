@@ -32,7 +32,7 @@ Host 隔离期间报告的各次失败依次追加到 `host.diagnostics.get().er
 | `GROUP_FOREIGN` | Group 句柄不属于该 Host。 |
 | `GROUP_UNCOMMITTED` | 变更要移除、扩展或安装到的 Group 句柄在结果状态中未提交。 |
 | `HOST_BUSY` | 正在转换或受影响代次仍有前台借用；等待工作完成，基线未变时可重用尚未消费的 Plan。 |
-| `HOST_QUARANTINED` | 整个 Host 已终止可用性；检查 status、error 与 unresolved，按[隔离处置流程](../guide/transactions.md#quarantine) 处理。 |
+| `HOST_QUARANTINED` | 整个 Host 已终止可用性；检查诊断快照的 `error` 与 `host.instances`，按[隔离处置流程](../guide/transactions.md#quarantine) 处理。 |
 | `INSTALLATION_CONFLICT` | 安装 ID 或声明重复冲突。 |
 | `INSTALLATION_FOREIGN` | Installation 句柄不属于该 Host。 |
 | `INSTALLATION_UNCOMMITTED` | 变更要更新或移除的 Installation 句柄未提交：它可能已被移除，也可能仍待定于另一个变更中。 |

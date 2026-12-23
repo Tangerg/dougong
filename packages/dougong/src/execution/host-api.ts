@@ -6,7 +6,7 @@ import type { Logger } from '../observation/logger.js';
 import type { Service, OptionalService, ExtensionPoint } from '../contracts/contracts.js';
 import type { ContributionView } from '../contributions/contribution-view.js';
 import type { SnapshotView } from '../observation/snapshot-view.js';
-import type { HostSnapshot, HostStatus } from '../inspection/diagnostics.js';
+import type { HostSnapshot, HostStatus, InstanceSnapshot } from '../inspection/diagnostics.js';
 import type { Awaitable } from '../lifetime/resource.js';
 import type { Plan } from '../composition/plan.js';
 import type { SynchronousResult } from '../primitives/async-result.js';
@@ -36,6 +36,7 @@ export interface Host {
   readonly status: HostStatus;
   readonly stateRevision: number;
   readonly diagnostics: SnapshotView<HostSnapshot>;
+  readonly instances: SnapshotView<ReadonlyArray<InstanceSnapshot>>;
   readonly reportError: (error: unknown) => void;
   readonly change: () => ChangeSet;
   readonly plan: (change: ChangeSet, signal?: CancellationSignal) => Promise<Plan>;

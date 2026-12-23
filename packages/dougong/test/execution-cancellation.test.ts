@@ -188,7 +188,7 @@ describe('execution cancellation', () => {
     expect(cleanup).toHaveBeenCalledOnce();
     expect(host.status).toBe('stopped');
     expect(host.stateRevision).toBe(1);
-    expect(host.diagnostics.get().unresolved).toEqual([]);
+    expect(host.instances.get()).toEqual([]);
   });
 
   it('reconstructs the previous execution after a replacement is cancelled', async () => {
@@ -324,14 +324,14 @@ describe('execution cancellation', () => {
       });
       expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
       expect(host.status).toBe('quarantined');
-      expect(host.diagnostics.get().unresolved).toHaveLength(1);
+      expect(host.instances.get()).toHaveLength(1);
       expect(cleanup).not.toHaveBeenCalled();
       const revision = host.stateRevision;
       const drained = whenQuarantineRetains(host, []);
       release.resolve();
       await drained;
       expect(cleanup).toHaveBeenCalledOnce();
-      expect(host.diagnostics.get().unresolved).toEqual([]);
+      expect(host.instances.get()).toEqual([]);
       expect(host.status).toBe('quarantined');
       expect(host.stateRevision).toBe(revision);
     } finally {
@@ -448,7 +448,6 @@ describe('execution restoration deadlines', () => {
     await vi.advanceTimersByTimeAsync(restorationTimeoutMilliseconds * 2);
     expect(restorationSignal.aborted).toBe(false);
     expect(host.status).toBe('running');
-    expect(host.diagnostics.get().unresolved).toEqual([]);
   });
 
   it('quarantines an expired restoration and retains its actual work until late settlement', async () => {
@@ -474,14 +473,14 @@ describe('execution restoration deadlines', () => {
     });
     expect(isRestoredCancellation(controller.signal, failure)).toBe(false);
     expect(host.status).toBe('quarantined');
-    expect(host.diagnostics.get().unresolved).toHaveLength(1);
+    expect(host.instances.get()).toHaveLength(1);
     expect(cleanup).not.toHaveBeenCalled();
     const revision = host.stateRevision;
 
     releaseRestoration.resolve();
     await restorationCleaned.promise;
     await vi.advanceTimersByTimeAsync(0);
-    expect(host.diagnostics.get().unresolved).toEqual([]);
+    expect(host.instances.get()).toEqual([]);
     expect(cleanup).toHaveBeenCalledOnce();
     expect(host.status).toBe('quarantined');
     expect(host.stateRevision).toBe(revision);

@@ -97,14 +97,14 @@ describe('structured lifetime', () => {
       },
     });
     await host.start();
-    const before = host.diagnostics.get();
+    const before = host.instances.get();
     const changed = vi.fn<() => void>();
-    using _subscription = host.diagnostics.subscribe(changed);
+    using _subscription = host.instances.subscribe(changed);
     expect(() => scope.track(null as never)).toThrow(TypeError);
     expect(() => scope.spawn(null as never)).toThrow(TypeError);
     await expect(scope.run(null as never)).rejects.toThrow(TypeError);
     expect(changed).not.toHaveBeenCalled();
-    expect(host.diagnostics.get()).toBe(before);
+    expect(host.instances.get()).toBe(before);
   });
 
   it('reports an unreadable task failure and completes normal Host shutdown', async () => {
@@ -141,7 +141,7 @@ describe('structured lifetime', () => {
     expect(await result).toBe(failure);
     expect(reported).toBe(failure);
     expect(host.status).toBe('stopped');
-    expect(host.diagnostics.get().unresolved).toEqual([]);
+    expect(host.instances.get()).toEqual([]);
   });
 
   it('uses actual cancellation to close every scoped operation and reclaim late acquisitions', async () => {

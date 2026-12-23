@@ -178,6 +178,8 @@ export interface CapturedPlugin {
   readonly serviceRequirements: ReadonlyArray<
     Pick<PluginContractDescriptor['requires'][number], 'id' | 'optional'>
   >;
+  // Everything that decides Service bindings. Replacing a Plugin with an equal key keeps the graph.
+  readonly bindingKey: string;
   readonly configuration: PluginSchema<unknown, unknown>['~standard'] | undefined;
   readonly setup: (
     context: InstanceContext,
@@ -257,15 +259,18 @@ export function capturePluginDeclaration(plugin: unknown): AnyPlugin {
     setup,
   });
   const requirements = Object.freeze(contracts.requirements);
+  const serviceRequirements = Object.freeze(requirements.filter(isService));
   capturedPlugins.set(authored, {
     contracts: Object.freeze({
       name,
       requires: requirements,
       provides: Object.freeze(contracts.provisions),
     }),
-    serviceRequirements: requirements.every(isService)
-      ? requirements
-      : Object.freeze(requirements.filter(isService)),
+    serviceRequirements,
+    bindingKey: JSON.stringify([
+      contracts.provisions.map(({ id }) => id),
+      serviceRequirements.map(({ id, optional }) => [id, optional]),
+    ]),
     configuration: capturedSchema?.['~standard'],
     setup: setup as CapturedPlugin['setup'],
   });

@@ -51,6 +51,7 @@ export type {
   HostSnapshot,
   HostStatus,
   InstallationSnapshot,
+  InstanceSnapshot,
   GroupSnapshot,
 } from './inspection/diagnostics.js';
 export type { SnapshotView } from './observation/snapshot-view.js';

@@ -2,7 +2,7 @@ import { errorTree } from '../../../shared/test-support/error-tree';
 import { afterMilliseconds } from '../../../shared/test-support/deadline';
 import { whenQuarantineRetains } from '../../../shared/test-support/quarantine';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHost, definePlugin, type ChildLifetime, type HostSnapshot } from '../src';
+import { createHost, definePlugin, type ChildLifetime, type InstanceSnapshot } from '../src';
 import { service } from 'dougong/contracts';
 import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
 
@@ -27,16 +27,15 @@ it('publishes the child deadline in the first quarantine snapshot', async () => 
     },
   });
   await host.start();
-  let firstQuarantine: HostSnapshot | undefined;
+  let firstQuarantine: InstanceSnapshot | undefined;
   using _subscription = host.diagnostics.subscribe(() => {
-    const snapshot = host.diagnostics.get();
-    if (snapshot.status === 'quarantined') firstQuarantine ??= snapshot;
+    if (host.status === 'quarantined') firstQuarantine ??= host.instances.get()[0];
   });
   const closing = child[Symbol.asyncDispose]().catch((error: unknown) => error);
   try {
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
     expect(await closing).toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
-    expect(firstQuarantine?.unresolved[0]?.lifetime.children[0]).toMatchObject({
+    expect(firstQuarantine?.lifetime.children[0]).toMatchObject({
       label: 'session',
       phase: 'quarantined',
       unresolved: [{ kind: 'shutdown', error: { code: 'SHUTDOWN_TIMEOUT' } }],
@@ -133,7 +132,7 @@ it.each([
       expect(replacementSetup).not.toHaveBeenCalled();
       expect(report).toHaveBeenCalledOnce();
       expect(report.mock.calls[0]![0]).toMatchObject({ code: 'HOST_QUARANTINED' });
-      expect(host.diagnostics.get().unresolved).toEqual([]);
+      expect(host.instances.get()).toEqual([]);
       await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
       await expect(host.apply(replacement)).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
       expect(host.stateRevision).toBe(revision + 1);
@@ -174,11 +173,8 @@ it('preserves a nested deadline even when its rejection resumes cleanup before t
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
     expect(await closingChild).toMatchObject({ code: 'SHUTDOWN_TIMEOUT' });
     expect(await stopping).toMatchObject({ code: 'HOST_QUARANTINED' });
-    expect(host.diagnostics.get()).toMatchObject({
-      status: 'quarantined',
-      stateRevision: revision + 1,
-      unresolved: [],
-    });
+    expect(host.stateRevision).toBe(revision + 1);
+    expect(host.instances.get()).toEqual([]);
     expect(report).toHaveBeenCalledOnce();
   } finally {
     release.resolve();
@@ -215,11 +211,8 @@ it('returns a root deadline through its owning command without a second quaranti
     expect(report).not.toHaveBeenCalled();
     release.resolve();
     await vi.advanceTimersByTimeAsync(0);
-    expect(host.diagnostics.get()).toMatchObject({
-      status: 'quarantined',
-      stateRevision: revision + 1,
-      unresolved: [],
-    });
+    expect(host.stateRevision).toBe(revision + 1);
+    expect(host.instances.get()).toEqual([]);
     expect(cleanup).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
   } finally {
@@ -265,7 +258,7 @@ it.each(['before', 'after'] as const)(
       );
       if (order === 'after') fail.resolve();
       await started.promise;
-      expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved).toMatchObject([
+      expect(host.instances.get()[0]?.lifetime.unresolved).toMatchObject([
         { kind: 'cleanup', error: { message: 'unreleased' } },
         { kind: 'shutdown' },
       ]);
@@ -320,7 +313,7 @@ it('reports only new failures when cleanup outlives an early failure and a deadl
   expect(second).toContain(late);
   expect(second).not.toContain(early);
   await expect(handle[Symbol.asyncDispose]()).rejects.toBe(early);
-  expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved).toHaveLength(2);
+  expect(host.instances.get()[0]?.lifetime.unresolved).toHaveLength(2);
 });
 
 it('keeps a later child timeout after the root has already timed out', async () => {
@@ -395,7 +388,7 @@ it('reserves all joins before calling a scheduler and revokes retained callbacks
   expect(dispose).toHaveBeenCalledTimes(2);
   for (const expire of callbacks) expire();
   expect(host.status).toBe('stopped');
-  expect(host.diagnostics.get().unresolved).toEqual([]);
+  expect(host.instances.get()).toEqual([]);
 });
 
 it.each(['child', 'root'] as const)(
@@ -432,7 +425,7 @@ it.each(['child', 'root'] as const)(
     });
     expect(report).toHaveBeenCalledTimes(trigger === 'child' ? 1 : 0);
     const alarm = { kind: 'shutdown', error: { message: failure.message } };
-    expect(host.diagnostics.get().unresolved[0]?.lifetime).toMatchObject({
+    expect(host.instances.get()[0]?.lifetime).toMatchObject({
       phase: 'quarantined',
       unresolved: [alarm],
       children: [{ phase: 'quarantined', unresolved: [alarm] }],
@@ -472,9 +465,11 @@ it.each(['register', 'register after expiry', 'dispose'] as const)(
     expect(error).toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(errorTree(error)).toContain(failure);
     expect(cleanup).toHaveBeenCalledOnce();
-    const snapshot = host.diagnostics.get();
+    const committed = host.diagnostics.get();
+    const instances = host.instances.get();
     stale();
-    expect(host.diagnostics.get()).toBe(snapshot);
+    expect(host.diagnostics.get()).toBe(committed);
+    expect(host.instances.get()).toBe(instances);
   },
 );
 
@@ -543,15 +538,13 @@ it('accepts a manual deadline only once and keeps joining until real cleanup set
     expire();
     await expect(closing).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(dispose).not.toHaveBeenCalled();
-    expect(host.diagnostics.get().unresolved[0]?.lifetime.unresolved).toMatchObject([
-      { kind: 'shutdown' },
-    ]);
+    expect(host.instances.get()[0]?.lifetime.unresolved).toMatchObject([{ kind: 'shutdown' }]);
   } finally {
     release.resolve();
   }
   await drained;
   expect(dispose).toHaveBeenCalledOnce();
   expect(messages).toEqual(['finished after deadline']);
-  expect(host.diagnostics.get().unresolved).toEqual([]);
+  expect(host.instances.get()).toEqual([]);
   expect(host.status).toBe('quarantined');
 });

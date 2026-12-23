@@ -16,6 +16,9 @@ export function createHost(options: HostOptions = {}): Host {
     get diagnostics() {
       return engine.diagnostics;
     },
+    get instances() {
+      return engine.instances;
+    },
     reportError: engine.reportError,
     change: () => engine.change(),
     plan: engine.plan.bind(engine),

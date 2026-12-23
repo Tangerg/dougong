@@ -154,7 +154,8 @@ describe('lifetime retention', () => {
   it('detaches terminal views and root handles after deferred provider retirement', async () => {
     const fixture = await completedLateRetirement();
     await expectCollected(Object.fromEntries(fixture.references));
-    expect(fixture.view.get()).toMatchObject({ status: 'quarantined', unresolved: [] });
+    expect(fixture.diagnostics.get().status).toBe('quarantined');
+    expect(fixture.instances.get()).toEqual([]);
     expect(fixture.owner.signal.aborted).toBe(true);
     expect(fixture.subscription).toBeDefined();
   });
@@ -162,7 +163,7 @@ describe('lifetime retention', () => {
   it('keeps historical lifetime values without retaining their Host', async () => {
     const fixture = await historicalSnapshot(false);
     await expectCollected({ reference: fixture.reference });
-    expect(fixture.snapshot.installations[0]?.lifetime?.phase).toBe('active');
+    expect(fixture.instances[0]?.lifetime.phase).toBe('active');
   });
 
   it('a retained quarantined Host releases setup and configuration while cleanup remains unresolved', async () => {
@@ -173,9 +174,11 @@ describe('lifetime retention', () => {
       expect(host.installation(installation.id)).toBe(installation);
       expect(installation).toMatchObject({ status: 'quarantined', origin: { revision: 'v1' } });
     }
-    const snapshot = host.diagnostics.get();
-    expect(snapshot.installations.map((item) => item.plugin.name)).toEqual(['retired', 'failed']);
-    expect(snapshot.unresolved.map((item) => item.installation)).toEqual(['failed']);
+    expect(host.diagnostics.get().installations.map((item) => item.plugin.name)).toEqual([
+      'retired',
+      'failed',
+    ]);
+    expect(host.instances.get().map((item) => item.installation)).toEqual(['failed']);
   });
 
   it('captures historical failures without retaining Error causes or their Host', async () => {
@@ -192,6 +195,8 @@ describe('lifetime retention', () => {
   it.each([
     { kind: 'diagnostics', afterQuarantine: false },
     { kind: 'diagnostics', afterQuarantine: true },
+    { kind: 'instances', afterQuarantine: false },
+    { kind: 'instances', afterQuarantine: true },
     { kind: 'contributions', afterQuarantine: false },
   ] as const)(
     'releases execution through a terminal $kind view (created after quarantine: $afterQuarantine)',
@@ -453,8 +458,9 @@ async function historicalSnapshot(fail: boolean) {
     if (!fail) throw error;
   });
   const snapshot = host.diagnostics.get();
+  const instances = host.instances.get();
   await host.stop();
-  return { snapshot, reference: new WeakRef(host) };
+  return { snapshot, instances, reference: new WeakRef(host) };
 }
 
 async function quarantinedDeclarations() {
@@ -502,7 +508,10 @@ async function abandonedHost() {
   return new WeakRef(host);
 }
 
-async function terminalView(kind: 'diagnostics' | 'contributions', afterQuarantine: boolean) {
+async function terminalView(
+  kind: 'diagnostics' | 'instances' | 'contributions',
+  afterQuarantine: boolean,
+) {
   const reporter = () => undefined;
   const payload = { starts: 0 };
   const observerPayload = { notifications: 0 };
@@ -514,11 +523,8 @@ async function terminalView(kind: 'diagnostics' | 'contributions', afterQuaranti
       if (++payload.starts > 1) throw new Error('Restoration failed');
     },
   });
-  let view = afterQuarantine
-    ? undefined
-    : kind === 'diagnostics'
-      ? host.diagnostics
-      : host.contributions(point);
+  const read = () => (kind === 'contributions' ? host.contributions(point) : host[kind]);
+  let view = afterQuarantine ? undefined : read();
   const subscription = view?.subscribe(() => {
     observerPayload.notifications++;
   });
@@ -536,10 +542,10 @@ async function terminalView(kind: 'diagnostics' | 'contributions', afterQuaranti
     () => false,
     () => true,
   );
-  if (!failure || host.status !== 'quarantined' || host.diagnostics.get().unresolved.length) {
+  if (!failure || host.status !== 'quarantined' || host.instances.get().length) {
     throw new Error('Expected terminal quarantine with completed release obligations');
   }
-  view ??= host.diagnostics;
+  view ??= read();
   return {
     view,
     subscription,
@@ -580,8 +586,8 @@ async function completedLateRetirement() {
     },
   });
   await host.apply(await host.plan(initial));
-  const view = host.diagnostics;
-  const subscription = view.subscribe(() => {
+  const { diagnostics, instances } = host;
+  const subscription = instances.subscribe(() => {
     observerPayload.notifications++;
   });
   await host.start();
@@ -594,7 +600,8 @@ async function completedLateRetirement() {
   resume.resolve();
   await drained;
   return {
-    view,
+    diagnostics,
+    instances,
     subscription,
     owner,
     references: new Map<string, WeakRef<object>>([

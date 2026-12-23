@@ -89,7 +89,7 @@ it("releases independent branches, retains failed consumers' providers and repor
   expect(released.indexOf('independent-consumer')).toBeLessThan(
     released.indexOf('independent-provider'),
   );
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
+  expect(host.instances.get().map((entry) => entry.installation)).toEqual([
     'root',
     'failed-standalone',
     'middle',
@@ -140,10 +140,7 @@ it('retains the previous optional binding after removal fails and drains unaffec
   });
   expect(releaseProvider).not.toHaveBeenCalled();
   expect(releaseUnrelated).toHaveBeenCalledOnce();
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    'provider',
-    'consumer',
-  ]);
+  expect(host.instances.get().map((entry) => entry.installation)).toEqual(['provider', 'consumer']);
 });
 
 it("retains a failed candidate's actual provider generation instead of its previous binding", async () => {
@@ -188,9 +185,7 @@ it("retains a failed candidate's actual provider generation instead of its previ
   expect(providers.releaseOriginal).toHaveBeenCalledOnce();
   expect(providers.releaseReplacement).not.toHaveBeenCalled();
   expect(
-    host.diagnostics
-      .get()
-      .unresolved.map(({ installation, generation }) => ({ installation, generation })),
+    host.instances.get().map(({ installation, generation }) => ({ installation, generation })),
   ).toEqual([
     { installation: 'replacement-provider', generation: 1 },
     { installation: 'consumer', generation: 2 },
@@ -233,10 +228,7 @@ it('drains independent startup candidates after a failed candidate cannot releas
   });
   expect(independentRelease).toHaveBeenCalledOnce();
   expect(providerRelease).not.toHaveBeenCalled();
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    'provider',
-    'consumer',
-  ]);
+  expect(host.instances.get().map((entry) => entry.installation)).toEqual(['provider', 'consumer']);
 });
 
 it('uses restored declarations when restoration cleanup retains a dependency', async () => {
@@ -287,9 +279,7 @@ it('uses restored declarations when restoration cleanup retains a dependency', a
   expect(providers.releaseReplacement).toHaveBeenCalledOnce();
   expect(releaseIndependent).toHaveBeenCalledOnce();
   expect(
-    host.diagnostics
-      .get()
-      .unresolved.map(({ installation, generation }) => ({ installation, generation })),
+    host.instances.get().map(({ installation, generation }) => ({ installation, generation })),
   ).toEqual([
     { installation: 'original-provider', generation: 1 },
     { installation: 'consumer', generation: 3 },
@@ -347,7 +337,7 @@ it('drains a borrower after its callback receives quarantine without releasing i
     expect(releaseIndependent).toHaveBeenCalledOnce();
     expect(releaseProvider).not.toHaveBeenCalled();
     expect(releaseConsumer).not.toHaveBeenCalled();
-    expect(new Set(host.diagnostics.get().unresolved.map((entry) => entry.installation))).toEqual(
+    expect(new Set(host.instances.get().map((entry) => entry.installation))).toEqual(
       new Set(['provider', 'consumer', 'failure']),
     );
     return failure;
@@ -356,7 +346,7 @@ it('drains a borrower after its callback receives quarantine without releasing i
   await drained;
   expect(releaseConsumer).toHaveBeenCalledOnce();
   expect(releaseProvider).toHaveBeenCalledOnce();
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual(['failure']);
+  expect(host.instances.get().map((entry) => entry.installation)).toEqual(['failure']);
   await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
   expect(releaseConsumer).toHaveBeenCalledOnce();
   expect(releaseProvider).toHaveBeenCalledOnce();
@@ -394,7 +384,7 @@ it('joins an already running shutdown without retrying it or quarantining succes
   }
   expect(host.status).toBe('stopped');
   expect(cleanup).toHaveBeenCalledOnce();
-  expect(host.diagnostics.get().unresolved).toEqual([]);
+  expect(host.instances.get()).toEqual([]);
 });
 
 it('starts independent shutdown branches while protecting a provider until its last consumer finishes', async () => {

@@ -32,7 +32,7 @@ Failures reported while a Host is quarantined are appended to `host.diagnostics.
 | `GROUP_FOREIGN` | The Group handle belongs to another Host. |
 | `GROUP_UNCOMMITTED` | A change removes, extends or installs into a Group handle that is not committed in the resulting state. |
 | `HOST_BUSY` | A transition or affected foreground borrow is active; wait, then reuse an unconsumed Plan only if its baseline still matches. |
-| `HOST_QUARANTINED` | The entire Host is permanently unavailable; inspect status, error and unresolved, then follow the [quarantine procedure](../guide/transactions.md#quarantine). |
+| `HOST_QUARANTINED` | The entire Host is permanently unavailable; inspect the diagnostic snapshot's `error` and `host.instances`, then follow the [quarantine procedure](../guide/transactions.md#quarantine). |
 | `INSTALLATION_CONFLICT` | Installation identity or declarations conflict. |
 | `INSTALLATION_FOREIGN` | The Installation handle belongs to another Host. |
 | `INSTALLATION_UNCOMMITTED` | A change updates or removes an Installation handle that is not committed, whether it was removed or is still pending in another change. |

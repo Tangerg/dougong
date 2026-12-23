@@ -1172,58 +1172,43 @@ const lifetimeSnapshot: core.LifetimeSnapshot = {
   unresolved: [],
   children: [],
 };
+assertType<core.InstanceSnapshot>({
+  installation: 'owner',
+  generation: 1,
+  lifetime: lifetimeSnapshot,
+});
 assertType<ReadonlyArray<core.InstallationSnapshot>>([
-  { ...installationSnapshotFields, status: 'running', generation: 1, lifetime: lifetimeSnapshot },
-  { ...installationSnapshotFields, status: 'changing', generation: 1, lifetime: lifetimeSnapshot },
-  { ...installationSnapshotFields, status: 'changing', generation: undefined, lifetime: undefined },
-  { ...installationSnapshotFields, status: 'stopped', generation: undefined, lifetime: undefined },
-  {
-    ...installationSnapshotFields,
-    status: 'quarantined',
-    generation: undefined,
-    lifetime: undefined,
-  },
+  { ...installationSnapshotFields, status: 'running', generation: 1 },
+  { ...installationSnapshotFields, status: 'changing', generation: 1 },
+  { ...installationSnapshotFields, status: 'changing', generation: undefined },
+  { ...installationSnapshotFields, status: 'stopped', generation: undefined },
+  { ...installationSnapshotFields, status: 'quarantined', generation: undefined },
 ]);
-// @ts-expect-error Running diagnostics always project an existing Instance.
+// @ts-expect-error A running Installation always has a committed Instance.
 assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   status: 'running',
   generation: undefined,
-  lifetime: undefined,
-});
-// @ts-expect-error Generation and Lifetime must come from the same existing Instance.
-assertType<core.InstallationSnapshot>({
-  ...installationSnapshotFields,
-  status: 'changing',
-  generation: 1,
-  lifetime: undefined,
 });
 assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   // @ts-expect-error Pending identities are not members of the committed diagnostic collection.
   status: 'pending',
   generation: undefined,
-  lifetime: undefined,
 });
 assertType<core.InstallationSnapshot>({
   ...installationSnapshotFields,
   // @ts-expect-error Removed identities are not members of the committed diagnostic collection.
   status: 'removed',
   generation: undefined,
-  lifetime: undefined,
 });
 
 function verifyInstallationSnapshot(snapshot: core.InstallationSnapshot) {
   if (snapshot.status === 'running') {
     expectTypeOf(snapshot.generation).toEqualTypeOf<number>();
-    expectTypeOf(snapshot.lifetime).toEqualTypeOf<core.LifetimeSnapshot>();
   }
   if (snapshot.status === 'stopped' || snapshot.status === 'quarantined') {
     expectTypeOf(snapshot.generation).toEqualTypeOf<undefined>();
-    expectTypeOf(snapshot.lifetime).toEqualTypeOf<undefined>();
-  }
-  if (snapshot.generation !== undefined) {
-    expectTypeOf(snapshot.lifetime).toEqualTypeOf<core.LifetimeSnapshot>();
   }
 }
 void verifyInstallationSnapshot;

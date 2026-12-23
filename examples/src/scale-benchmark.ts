@@ -195,9 +195,9 @@ async function measureActivation() {
   const reuseMilliseconds = await measure(reactivate);
   let notifications = 0;
   using _subscription = platform.diagnostics.subscribe(() => {
-    const registration = registrations[Math.floor(notifications / 2) % registrations.length]!;
-    const snapshot = platform.diagnostics.get().registrations[registration.name];
-    assert.equal(snapshot, registration.snapshot);
+    const index = Math.floor(notifications / 2) % registrations.length;
+    const snapshot = platform.diagnostics.get().registrations[index];
+    assert.equal(snapshot, registrations[index]!.snapshot);
     assert.equal(snapshot?.status, notifications % 2 === 0 ? 'activating' : 'installed');
     notifications++;
   });
@@ -304,13 +304,13 @@ export async function benchmarkLifetimeDiagnostics(
   });
   await host.apply(await host.plan(change));
   await host.start();
-  const read = () => host.diagnostics.get().installations[0]!.lifetime!;
+  const read = () => host.instances.get()[0]!.lifetime;
   const initial = read();
   assert.equal(initial.children.length, scopes);
   assert.ok(initial.cleanups >= cleanups);
   let notifications = 0;
   let foreground = 0;
-  using _subscription = host.diagnostics.subscribe(() => {
+  using _subscription = host.instances.subscribe(() => {
     const snapshot = read();
     assert.equal(snapshot.children.length, scopes);
     assert.equal(snapshot.cleanups, initial.cleanups);

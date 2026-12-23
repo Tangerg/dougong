@@ -41,7 +41,7 @@ describe('Host execution', () => {
     const unavailable = expect.objectContaining({ code: 'SERVICE_UNAVAILABLE' });
     expect(() => host.useSync(optional(value), () => 1)).toThrow(unavailable);
     await host.start();
-    const foreground = () => host.diagnostics.get().installations[0]!.lifetime!.foreground;
+    const foreground = () => host.instances.get()[0]!.lifetime.foreground;
     const { useSync } = host;
     expect(
       useSync(value, (first) => {
@@ -89,7 +89,7 @@ describe('Host execution', () => {
     completion.reject(failure);
     await expect(completion.promise).rejects.toBe(failure);
     expect(errors).toEqual([missing, failure]);
-    expect(host.diagnostics.get().installations[0]!.lifetime!.foreground).toBe(0);
+    expect(host.instances.get()[0]!.lifetime.foreground).toBe(0);
   });
 
   it('rejects an asynchronous sync callback immediately but protects its provider until settlement', async () => {
@@ -449,7 +449,7 @@ describe('Host execution', () => {
       code: 'HOST_QUARANTINED',
     });
     expect(host.status).toBe('quarantined');
-    expect(host.diagnostics.get().unresolved).toHaveLength(1);
+    expect(host.instances.get()).toHaveLength(1);
     await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(() => host.change()).toThrowError(expect.objectContaining({ code: 'HOST_QUARANTINED' }));
@@ -642,8 +642,8 @@ describe('Host execution', () => {
       },
     });
     await host.start();
-    using _subscription = host.diagnostics.subscribe(() => {
-      if (host.diagnostics.get().installations[0]?.lifetime?.phase === 'quarantined')
+    using _subscription = host.instances.subscribe(() => {
+      if (host.instances.get()[0]?.lifetime.phase === 'quarantined')
         write('during failure notification');
     });
     await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
@@ -686,9 +686,8 @@ describe('Host execution', () => {
     });
     expect(Object.isFrozen(retainedContext.metadata)).toBe(true);
     expect(Symbol.dispose in retainedContext.logger).toBe(false);
-    using _subscription = host.diagnostics.subscribe(() => {
-      if (host.diagnostics.get().installations[0]?.lifetime?.phase === 'disposed')
-        retainedContext.logger.info('during disposal notification');
+    using _subscription = host.instances.subscribe(() => {
+      if (!host.instances.get().length) retainedContext.logger.info('during disposal notification');
     });
     await host.stop();
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'LIFETIME_DISPOSED' }));

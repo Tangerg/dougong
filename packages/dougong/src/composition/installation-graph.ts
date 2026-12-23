@@ -15,22 +15,6 @@ export interface InstallationSet {
 
 type Edits = ReadonlyMap<InstallationRecord, PluginSource | null>;
 
-// Names in the setup context belong to the edited declaration. Only Services bind Installations.
-function sameBindings(before: CapturedPlugin, after: CapturedPlugin) {
-  if (before === after) return true;
-  const previous = before.contracts.provides;
-  const next = after.contracts.provides;
-  return (
-    previous.length === next.length
-    && before.serviceRequirements.length === after.serviceRequirements.length
-    && previous.every(({ id }, index) => id === next[index]!.id)
-    && before.serviceRequirements.every(({ id, optional }, index) => {
-      const requirement = after.serviceRequirements[index]!;
-      return id === requirement.id && optional === requirement.optional;
-    })
-  );
-}
-
 export type BindingReport = { readonly installation: string; readonly contract: string } & (
   | { readonly optional: false; readonly provider: string }
   | { readonly optional: true; readonly provider: string | undefined }
@@ -109,7 +93,7 @@ export class InstallationGraph {
   static rebind(current: InstallationSet, edits: Edits) {
     for (const [record, edit] of edits) {
       const previous = current.declarations.get(record);
-      if (!previous || !edit || !sameBindings(previous.plugin, edit.plugin))
+      if (previous?.plugin.bindingKey !== edit?.plugin.bindingKey)
         return new InstallationGraph({ current, edits });
     }
     return current.graph;
@@ -171,11 +155,6 @@ export class InstallationGraph {
     for (const record of this.byId.values()) {
       if (record.group && groups.has(record.group)) yield record;
     }
-  }
-
-  // Host snapshots list Installations in committed declaration order.
-  positionOf(installation: InstallationRecord): number {
-    return this.#nodes.get(installation)!.position;
   }
 
   providerOf(contract: string) {

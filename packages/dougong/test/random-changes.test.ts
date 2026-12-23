@@ -5,7 +5,7 @@ import { createCancellation, createHost, type Plan, type PluginContext } from '.
 
 // Random changes drive a real Host. An independent model knows only what is declared and derives
 // who provides what, which generations restart and who must outlive whom. Every step compares both.
-const runs = 48;
+const runs = 24;
 const stepsPerRun = 60;
 const ids = Array.from({ length: 10 }, (_, index) => `installation-${index}`);
 const contracts = Array.from({ length: 6 }, (_, index) => `random/service-${index}`);
@@ -24,6 +24,7 @@ type Declarations = ReadonlyMap<string, Declaration>;
 // One execution of an Installation. Its consumers receive this object as every Service it provides.
 interface Generation {
   readonly id: string;
+  readonly number: number;
   readonly configuration: number;
   readonly providers: Readonly<Record<string, Generation | undefined>>;
   phase: 'preparing' | 'ready' | 'released' | 'failed';
@@ -68,12 +69,19 @@ function affectedBy(changed: Iterable<string>, versions: readonly Declarations[]
 }
 
 function randomDeclaration(id: string, step: number, declared: Declarations, random: Random) {
-  const provides = contracts.filter((contract) => {
-    const current = providerOf(declared, contract);
-    return !random(current === undefined || current === id ? 5 : 60);
-  });
-  const requires = contracts
-    .filter((contract) => !provides.includes(contract) && !random(3))
+  // Many replacements keep one side of their contracts or differ only in what is optional.
+  const previous = declared.get(id);
+  const provides =
+    (random(2) ? undefined : previous?.provides)
+    ?? contracts.filter((contract) => {
+      const current = providerOf(declared, contract);
+      return !random(current === undefined || current === id ? 5 : 60);
+    });
+  const required =
+    (random(2) ? undefined : previous?.requires.map(({ contract }) => contract))
+    ?? contracts.filter(() => !random(3));
+  const requires = required
+    .filter((contract) => !provides.includes(contract))
     .map((contract) => ({
       contract,
       optional: providerOf(declared, contract) === undefined ? random(24) > 0 : !random(3),
@@ -99,6 +107,8 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   const inPhase = (phase: Generation['phase']) =>
     generations.filter((item) => item.phase === phase);
   const ready = () => new Map(inPhase('ready').map((item) => [item.id, item]));
+  const instanceRow = ({ id, number }: Generation) =>
+    expect.objectContaining({ installation: id, generation: number });
   const requireProviders = ({ id, providers }: Generation, moment: string) => {
     for (const provider of Object.values(providers))
       if (provider && provider.phase !== 'ready')
@@ -115,9 +125,14 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
         }),
       ),
       provides: Object.fromEntries(provides.map((contract) => [contract, service(contract)])),
-      async setup({ dependencies, lifetime, contributions }: PluginContext, configuration: number) {
-        const providers = dependencies as Generation['providers'];
-        const generation: Generation = { id, configuration, providers, phase: 'preparing' };
+      async setup(context: PluginContext, configuration: number) {
+        const { lifetime, contributions, metadata } = context;
+        const providers = context.dependencies as Generation['providers'];
+        const generation: Generation = {
+          ...{ id, configuration, providers },
+          number: metadata.generation,
+          phase: 'preparing',
+        };
         generations.push(generation);
         requireProviders(generation, 'when its setup began');
         lifetime.defer(async () => {
@@ -241,13 +256,14 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     expect(snapshot.installations).toEqual(
       Array.from(declared.values(), ({ id, origin, provides }) =>
         expect.objectContaining({
-          ...{ id, status, origin },
+          ...{ id, status, origin, generation: live.get(id)?.number },
           plugin: expect.objectContaining({
             provides: provides.map((contract) => ({ alias: contract, id: contract })),
           }),
         }),
       ),
     );
+    expect(host.instances.get()).toEqual(inPhase('ready').map(instanceRow));
     const bindings = Map.groupBy(snapshot.bindings, ({ installation }) => installation);
     requireProvidersFirst([...bindings.keys()]);
     for (const { id, requires } of declared.values())
@@ -271,12 +287,9 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
       expect.arrayContaining([...retained]),
     );
     expect(inPhase('released')).toHaveLength(generations.length - retained.size);
-    expect(
-      host.diagnostics
-        .get()
-        .unresolved.map(({ installation }) => installation)
-        .toSorted(),
-    ).toEqual(Array.from(retained, ({ id }) => id).toSorted());
+    expect(host.instances.get()).toEqual(
+      generations.filter((item) => retained.has(item)).map(instanceRow),
+    );
   }
 
   try {

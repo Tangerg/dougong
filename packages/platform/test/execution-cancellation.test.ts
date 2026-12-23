@@ -45,7 +45,7 @@ it('preserves Core quarantine when cancelled setup does not cooperate', async ()
       details: { outcome: 'quarantined' },
     });
     expect(host.status).toBe('quarantined');
-    expect(host.diagnostics.get().unresolved).toHaveLength(1);
+    expect(host.instances.get()).toHaveLength(1);
     expect(registration!.snapshot?.activeOrigin).toBeUndefined();
   } finally {
     release.resolve();

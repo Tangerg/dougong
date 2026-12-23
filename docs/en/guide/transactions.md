@@ -81,8 +81,9 @@ When cleanup or restoration fails and the Engine can no longer vouch for the who
 
 | After quarantine | Behavior |
 | --- | --- |
-| `host.diagnostics.get()` | Reads errors, retained Instances and their obligations; late failures are appended to `error.errors` |
-| `host.diagnostics.subscribe()` | Observes late progress and ends automatically after all obligations finish and the final notification is delivered |
+| `host.diagnostics.get()` | Reads status and errors; late failures are appended to `error.errors` |
+| `host.instances.get()` | Reads the retained Instances and their obligations |
+| `subscribe()` on either view | Observes late progress and ends automatically after all obligations finish and the final notification is delivered |
 | `installation(id)`, `group(id)` | Read retained identities and origins; they confer no execution authority |
 | `change()`, `plan()`, `apply()`, `start()`, `stop()`, `[Symbol.asyncDispose]()` | Reject with [`HOST_QUARANTINED`](../reference/errors.md) |
 | `host.use()` | Rejects with `HOST_QUARANTINED` |
@@ -94,12 +95,12 @@ When cleanup or restoration fails and the Engine can no longer vouch for the who
 
 The Engine blocks new borrows on every generation before reporting quarantine. Existing borrowers must still return their leases. Host views seal once all outstanding obligations finish and the final notifications have been delivered. A plugin's own views close with their Lifetime.
 
-Unplanned ChangeSets are revoked and their uncommitted Installations become `removed`. `snapshot.unresolved` lists retained Instances. Check `host.status` or the diagnostic snapshot's `status` for availability. A failed borrow, an empty contribution list or an empty `unresolved` array alone cannot establish Host health.
+Unplanned ChangeSets are revoked and their uncommitted Installations become `removed`. Check `host.status` or the diagnostic snapshot's `status` for availability. A failed borrow, an empty contribution list or an empty `host.instances` alone cannot establish Host health.
 
 Handle it at the boundary that manages the Host:
 
 1. Stop dispatching requests to it and mark the affected features unavailable. Do not replay apply, start, stop or Platform activation.
-2. Save `host.diagnostics.get()` and the failure results, recording installation, generation, phase and outstanding obligations.
+2. Save `host.diagnostics.get()`, `host.instances.get()` and the failure results, recording installation, generation, phase and outstanding obligations.
 3. Let the real owner of the executor reclaim the old boundary. A plugin in a Worker or process is terminated by its supervisor; code in the same realm that cannot be shown to have stopped cannot be taken over safely by creating a new Host.
 4. After confirming that exclusive external resources can be taken over, create a new Host from the declarations, configuration or Artifact selection the application kept. Diagnostic snapshots contain no configuration or modules and are not a recovery image.
 

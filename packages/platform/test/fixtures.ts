@@ -1,4 +1,4 @@
-import { createHost, definePlugin, type AnyPlugin, type Host } from 'dougong';
+import { createHost, definePlugin, type AnyPlugin } from 'dougong';
 import { service } from 'dougong/contracts';
 import {
   createPlatform,
@@ -6,6 +6,7 @@ import {
   type ArtifactInput,
   type ManifestInput,
   type Platform,
+  type PlatformSnapshot,
 } from '../src';
 
 export const VALUE = service<{ value: number }>('platform-test/value');
@@ -18,22 +19,6 @@ export function emptyPlugin(name: string) {
   return definePlugin({ name, setup() {} });
 }
 
-export function hostWithSubscription(
-  host: Host,
-  subscribe: Host['diagnostics']['subscribe'],
-): Host {
-  return {
-    ...host,
-    get status() {
-      return host.status;
-    },
-    get stateRevision() {
-      return host.stateRevision;
-    },
-    diagnostics: { get: host.diagnostics.get, subscribe },
-  };
-}
-
 export function fixture(declarations: Iterable<readonly [string, AnyPlugin]> = []) {
   const host = createHost();
   const platform = createPlatform({
@@ -43,6 +28,10 @@ export function fixture(declarations: Iterable<readonly [string, AnyPlugin]> = [
     load: memoryLoader(declarations),
   });
   return { host, platform };
+}
+
+export function rowOf(snapshot: PlatformSnapshot, name: string) {
+  return snapshot.registrations.find((registration) => registration.name === name);
 }
 
 export function add<Reference>(

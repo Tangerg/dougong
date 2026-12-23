@@ -8,7 +8,7 @@ import {
 import { optional, service } from 'dougong/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createPlatform, memoryLoader, type Platform } from '../src/index';
-import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from './fixtures';
+import { add, emptyPlugin, fixture, rowOf, select, valuePlugin, VALUE } from './fixtures';
 
 describe('activation compilation', () => {
   it('matches events in current registration order through additions, removals and reinsertion', async () => {
@@ -219,7 +219,7 @@ describe('activation compilation', () => {
     let platform: Platform<string>;
     const observations: Array<{ committed: unknown; projected: unknown }> = [];
     host.diagnostics.subscribe(() => {
-      const registration = platform?.diagnostics.get().registrations.sample;
+      const registration = rowOf(platform?.diagnostics.get(), 'sample');
       if (registration) {
         observations.push({
           committed: host.installation(registration.id)?.origin?.revision,
@@ -384,7 +384,7 @@ describe('activation compilation', () => {
     });
     expect(root.snapshot?.status).toBe('failed');
     expect(root.snapshot?.error?.details?.dependencyPath).toEqual(['root', 'dependency']);
-    expect(platform.diagnostics.get().registrations.root?.error).toBe(root.snapshot?.error);
+    expect(rowOf(platform.diagnostics.get(), 'root')?.error).toBe(root.snapshot?.error);
     await select(platform, 'dependency', 'dependency');
     await platform.activate([root]);
     expect(root.snapshot?.status).toBe('installed');
@@ -844,7 +844,7 @@ describe('activation compilation', () => {
       const json = JSON.stringify(platform.diagnostics.get());
       expect(json.length).toBeLessThan(100_000);
       expect(json).not.toContain('privateResource');
-      const stored = JSON.parse(json).registrations.sample.error;
+      const stored = JSON.parse(json).registrations[0].error;
       expect(stored).toEqual(registration.snapshot?.error);
       expect(stored).toMatchObject({
         name: 'PlatformError',

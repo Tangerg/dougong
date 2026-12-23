@@ -14,7 +14,7 @@ Import the contracts from the subpath indicated in the table. All other rows use
 | Execution | `createHost`, `Host`, `HostOptions`, `HostLogRecord`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable` |
 | Events and contributions | `Contribution`, `ContributionEntry`, `ContributionLease`, `ContributionView`, `retainContributions`, `RetainedContributions`, `RetainedContribution`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `InstanceSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 ## Contracts
 
@@ -137,7 +137,14 @@ Rejected rows expire after selection. A source notification or reader disposal r
 
 ## Diagnostics and observation
 
-`host.diagnostics` is a `SnapshotView<HostSnapshot>`: `get()` reads a stable snapshot and `subscribe()` receives payload-free invalidations without replay, returning a standard Disposable. Unchanged parts keep their object identity. Besides status and revision, a `HostSnapshot` contains `installations` (`InstallationSnapshot`), `groups` (`GroupSnapshot`), `bindings`, `unresolved` and `error`. Lifetimes appear as plain `LifetimeSnapshot` data.
+A Host has two `SnapshotView`s. `get()` reads a stable snapshot and `subscribe()` receives payload-free invalidations without replay, returning a standard Disposable. Unchanged parts keep their object identity.
+
+| View | Snapshot | When it changes |
+| --- | --- | --- |
+| `host.diagnostics` | `HostSnapshot`: name, status, revision, `installations` (`InstallationSnapshot`), `groups` (`GroupSnapshot`), `bindings` and `error` | A commit, a status transition, or another failure recorded after quarantine |
+| `host.instances` | A list of `InstanceSnapshot`: the installation ID, generation and `LifetimeSnapshot` of every Instance the Host still owns | A task, borrow, child Lifetime or other resource is registered or released |
+
+`host.instances` follows creation order and includes generations that are preparing or shutting down. An Instance leaves the list only after all its release obligations finish.
 
 Subscription callbacks must complete synchronously; public types reject callbacks that return a Promise or thenable, and the runtime checks the same rule. Subscriber failures go to the publisher's error reporter. If the reporter also fails, both errors form an `AggregateError` reported through a separate rejected Promise, leaving any settled business result untouched.
 

@@ -253,11 +253,9 @@ describe('acquisition failure ownership', () => {
             ? { status: 'rejected', reason: { code: 'HOST_QUARANTINED' } }
             : { status: 'fulfilled' },
         ]);
-        const retained = host.diagnostics
+        const retained = host.instances
           .get()
-          .unresolved.flatMap((instance) =>
-            instance.lifetime.children.flatMap((child) => child.children),
-          );
+          .flatMap((instance) => instance.lifetime.children.flatMap((child) => child.children));
         expect(retained).toMatchObject(
           releaseFailed
             ? [

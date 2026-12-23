@@ -11,6 +11,7 @@ import {
   type CancellationSignal,
   type HostOptions,
   type HostSnapshot,
+  type InstanceSnapshot,
   type LifetimeContext,
 } from '../src/index';
 import { service } from 'dougong/contracts';
@@ -69,8 +70,11 @@ it.each(['cleanup', 'deadline registration', 'alarm disposal'] as const)(
     });
     await host.start();
     let first: HostSnapshot | undefined;
+    let retained: InstanceSnapshot | undefined;
     using _subscription = host.diagnostics.subscribe(() => {
-      if (host.status === 'quarantined') first ??= host.diagnostics.get();
+      if (host.status !== 'quarantined') return;
+      first ??= host.diagnostics.get();
+      retained ??= host.instances.get()[0];
     });
     const direct = await Promise.resolve(release[Symbol.asyncDispose]()).catch(
       (error: unknown) => error,
@@ -79,7 +83,7 @@ it.each(['cleanup', 'deadline registration', 'alarm disposal'] as const)(
     expect(borrowed).not.toHaveBeenCalled();
     expect(reads).toEqual(['quarantined', 'HOST_QUARANTINED']);
     expect(first?.error?.errors?.[0]?.message).toBe('release failed at 2');
-    expect(first?.unresolved[0]?.lifetime.children[0]?.unresolved[0]?.error.message).toBe(
+    expect(retained?.lifetime.children[0]?.unresolved[0]?.error.message).toBe(
       'release failed at 2',
     );
     expect(errorTree(result)).toContain(failure);
@@ -167,8 +171,8 @@ it('records each failed release once after blocking even unaffected services dur
   expect(borrowed).not.toHaveBeenCalled();
   expect(reads).toEqual(['quarantined', 'quarantined']);
   expect(errorTree(result).filter((reason) => reason === failure)).toHaveLength(2);
-  const { error, unresolved } = host.diagnostics.get();
-  const obligations = unresolved[0]?.lifetime.children[0]?.unresolved;
+  const { error } = host.diagnostics.get();
+  const obligations = host.instances.get()[0]?.lifetime.children[0]?.unresolved;
   const messages = error?.errors?.[0]?.errors?.[0]?.errors?.map((item) => item.message);
   expect(messages?.toSorted()).toEqual(['HOST_QUARANTINED 1', 'HOST_QUARANTINED 2']);
   expect(obligations?.map((item) => item.error.message).toReversed()).toEqual(messages);
@@ -201,19 +205,13 @@ it('keeps quarantine terminal after its last pending release finishes', async ()
       code: 'HOST_QUARANTINED',
       details: { outcome: 'quarantined', phase: 'stop' },
     });
-    const before = host.diagnostics.get();
-    expect(before.unresolved).toHaveLength(1);
+    const committed = host.diagnostics.get();
+    expect(host.instances.get()).toHaveLength(1);
     const drained = whenQuarantineRetains(host, []);
     release.resolve();
     await drained;
 
-    const after = host.diagnostics.get();
-    expect(after).not.toBe(before);
-    expect(after).toMatchObject({
-      status: 'quarantined',
-      stateRevision: before.stateRevision,
-      unresolved: [],
-    });
+    expect(host.instances.get()).toEqual([]);
     expect(host.installation('owner')?.status).toBe('quarantined');
     expect(() => host.change()).toThrowError(expect.objectContaining({ code: 'HOST_QUARANTINED' }));
     for (const command of [
@@ -229,7 +227,7 @@ it('keeps quarantine terminal after its last pending release finishes', async ()
     ]) {
       await expect(command()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     }
-    expect(host.diagnostics.get()).toBe(after);
+    expect(host.diagnostics.get()).toBe(committed);
     expect(cleanup).toHaveBeenCalledOnce();
     expect(setup).toHaveBeenCalledOnce();
   } finally {
@@ -313,9 +311,8 @@ it('distinguishes terminal restoration failure from unresolved resource ownershi
     details: { outcome: 'quarantined', phase: 'restore' },
   });
   expect(released).toEqual(['previous:1', 'replacement', 'previous:2', 'independent']);
-  const snapshot = host.diagnostics.get();
-  expect(snapshot).toMatchObject({ status: 'quarantined', unresolved: [] });
-  expect(snapshot.error?.message).not.toContain('unresolved release obligations');
+  expect(host.instances.get()).toEqual([]);
+  expect(host.diagnostics.get().error?.message).not.toContain('unresolved release obligations');
   await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
   expect(starts).toBe(2);
 });
@@ -366,27 +363,23 @@ it('reports quarantine before a foreground borrow drains and then releases its i
     expect(borrowedSignal.aborted).toBe(true);
     expect(releaseBorrowed).not.toHaveBeenCalled();
     expect(
-      host.diagnostics.get().unresolved.find(({ installation }) => installation === 'borrowed')
-        ?.lifetime,
+      host.instances.get().find(({ installation }) => installation === 'borrowed')?.lifetime,
     ).toMatchObject({ phase: 'disposing', foreground: 1 });
     await expect(host.use(value, () => undefined)).rejects.toMatchObject({
       code: 'HOST_QUARANTINED',
     });
 
-    const failed = host.diagnostics.get().unresolved[1];
+    const failed = host.instances.get()[1];
     const drained = whenQuarantineRetains(host, ['failed']);
     resume.resolve();
     await borrowing;
     await drained;
-    expect(host.diagnostics.get().unresolved[0]).toBe(failed);
+    expect(host.instances.get()[0]).toBe(failed);
     expect(releaseBorrowed).toHaveBeenCalledOnce();
     expect(releaseFailed).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
-    expect(host.diagnostics.get()).toMatchObject({
-      status: 'quarantined',
-      stateRevision: revision + 1,
-      unresolved: [{ installation: 'failed' }],
-    });
+    expect(host.instances.get()).toHaveLength(1);
+    expect(host.stateRevision).toBe(revision + 1);
     await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(releaseFailed).toHaveBeenCalledOnce();
   } finally {
@@ -449,9 +442,7 @@ it('cancels cooperative foreground work and joins its cancellation before destro
     expect(cancel).toHaveBeenCalledOnce();
     expect(release).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
-    expect(host.diagnostics.get().unresolved.map(({ installation }) => installation)).toEqual([
-      'failed',
-    ]);
+    expect(host.instances.get().map(({ installation }) => installation)).toEqual(['failed']);
   } finally {
     subscription?.[Symbol.dispose]();
     cancelled.resolve();
@@ -534,9 +525,9 @@ it('releases independent work at the deadline and keeps transitive providers unt
     expect(released).toEqual(['independent']);
     expect(rootSignal.aborted).toBe(false);
     expect(providerSignal.aborted).toBe(false);
-    const snapshots: HostSnapshot[] = [];
-    using _subscription = host.diagnostics.subscribe(() => {
-      snapshots.push(host.diagnostics.get());
+    const snapshots: ReadonlyArray<InstanceSnapshot>[] = [];
+    using _subscription = host.instances.subscribe(() => {
+      snapshots.push(host.instances.get());
     });
 
     resume.resolve();
@@ -546,13 +537,10 @@ it('releases independent work at the deadline and keeps transitive providers unt
     expect(report).not.toHaveBeenCalled();
     expect(rootSignal.aborted).toBe(true);
     expect(providerSignal.aborted).toBe(true);
-    expect(host.diagnostics.get()).toMatchObject({
-      status: 'quarantined',
-      stateRevision: revision,
-      unresolved: [],
-    });
-    expect(snapshots.at(-1)).toBe(host.diagnostics.get());
-    expect(() => host.diagnostics.subscribe(() => undefined)).toThrow('disposed');
+    expect(host.stateRevision).toBe(revision);
+    expect(host.instances.get()).toEqual([]);
+    expect(snapshots.at(-1)).toBe(host.instances.get());
+    expect(() => host.instances.subscribe(() => undefined)).toThrow('disposed');
     await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(released).toEqual(['independent', 'consumer', 'provider', 'root']);
   } finally {
@@ -631,7 +619,7 @@ it.each(['consumer', 'provider'] as const)(
       const snapshot = host.diagnostics.get();
       expect(snapshot.status).toBe('quarantined');
       expect(snapshot.stateRevision).toBe(revision);
-      expect(snapshot.unresolved.map(({ installation }) => installation)).toEqual(
+      expect(host.instances.get().map(({ installation }) => installation)).toEqual(
         failing === 'consumer' ? ['root', 'provider', 'consumer'] : ['root', 'provider'],
       );
       expect(JSON.stringify(snapshot.error)).toContain('SHUTDOWN_TIMEOUT');
@@ -958,9 +946,7 @@ async function interruptCandidate() {
       expect.objectContaining({ code: 'SHUTDOWN_TIMEOUT' }),
     );
     expect(releaseCandidate).not.toHaveBeenCalled();
-    expect(host.diagnostics.get().unresolved.map(({ installation }) => installation)).toContain(
-      'changing',
-    );
+    expect(host.instances.get().map(({ installation }) => installation)).toContain('changing');
   }
 
   return { report, revision, setupFailure, reachDeadline, finishSetup };
@@ -1054,10 +1040,7 @@ it.each(['child', 'cleanup'] as const)(
     expect(releaseProvider).not.toHaveBeenCalled();
     expect(releaseFailed).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
-    expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-      'provider',
-      'owner',
-    ]);
+    expect(host.instances.get().map((entry) => entry.installation)).toEqual(['provider', 'owner']);
     await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(releaseFailed).toHaveBeenCalledOnce();
   },
@@ -1127,10 +1110,7 @@ it('does not commit a candidate after its early child release fails during prepa
   expect(host.status).toBe('quarantined');
   expect(setupLater).not.toHaveBeenCalled();
   expect(releaseProvider).not.toHaveBeenCalled();
-  expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
-    'provider',
-    'owner',
-  ]);
+  expect(host.instances.get().map((entry) => entry.installation)).toEqual(['provider', 'owner']);
 });
 
 it('blocks an active transition when an unaffected Instance loses a cleanup obligation', async () => {

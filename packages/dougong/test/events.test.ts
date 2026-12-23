@@ -158,7 +158,7 @@ it('rejects unissued owners before either publication can escape to the root', a
   });
   await host.apply(await host.plan(initial));
   await host.start();
-  expect(host.diagnostics.get().installations[0]!.lifetime!.publications).toBe(0);
+  expect(host.instances.get()[0]!.lifetime.publications).toBe(0);
 });
 
 it('keeps an event receiver alive until its handler finishes', async () => {

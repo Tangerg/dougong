@@ -8,7 +8,7 @@ Applications declare, plan and commit plugin changes through a Host. Platform co
 | --- | --- | --- |
 | Committed installations, bindings, running generations and state revision | Engine | Apply an installation change with `host.apply(plan)` and read it through `host.diagnostics.get()` |
 | Authority to execute a Plan | The issuing Host | Keep the original Plan for `apply`. Serialize `plan.report` for inspection |
-| Tasks, leases, children and release obligations for one execution | Lifetime | Register work through the plugin context. Return a borrow when finished or release owned resources on shutdown |
+| Tasks, leases, children and release obligations for one execution | Lifetime | Register work through the plugin context. Return a borrow when finished or release owned resources on shutdown. Inspect them with `host.instances.get()` |
 | Publication order and identity within one extension point | ContributionStore | `view.get()` lists the publications. `lease.entry` and `row.entry` identify the one actually borrowed |
 | Available Artifact revisions | Catalog | Add, look up or withdraw a particular revision |
 | Selected Artifact revision | Registration | Change it through `platform.select` and read `selectedArtifact` |

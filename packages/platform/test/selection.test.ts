@@ -1,8 +1,8 @@
 import { createHost, type CancellationSignal } from 'dougong';
-import { assert, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { installPlugin } from '../../../shared/test-support/plugins';
 import { createPlatform } from '../src/index';
-import { add, emptyPlugin, fixture } from './fixtures';
+import { add, emptyPlugin, fixture, rowOf } from './fixtures';
 
 it('accepts a whole selection before notifying observers or cancelling superseded loading', async () => {
   const entered = Promise.withResolvers<void>();
@@ -15,10 +15,9 @@ it('accepts a whole selection before notifying observers or cancelling supersede
     async load(name: string, signal: CancellationSignal) {
       signal.onAbort(() => {
         cancelled.push(
-          Object.values(platform.diagnostics.get().registrations).map((registration) => {
-            assert.isDefined(registration);
-            return registration.name + '@' + registration.selectedOrigin.revision;
-          }),
+          platform.diagnostics
+            .get()
+            .registrations.map(({ name, selectedOrigin }) => name + '@' + selectedOrigin.revision),
         );
       });
       entered.resolve();
@@ -36,10 +35,9 @@ it('accepts a whole selection before notifying observers or cancelling supersede
   const observed: string[][] = [];
   const subscription = platform.diagnostics.subscribe(() => {
     observed.push(
-      Object.values(platform.diagnostics.get().registrations).map((registration) => {
-        assert.isDefined(registration);
-        return registration.name + '@' + registration.selectedOrigin.revision;
-      }),
+      platform.diagnostics
+        .get()
+        .registrations.map(({ name, selectedOrigin }) => name + '@' + selectedOrigin.revision),
     );
     if (platform.catalog.get('right', right.origin.revision)) platform.catalog.remove(right);
   });
@@ -205,7 +203,7 @@ it('starts subscription comparisons at the current snapshot and ignores unrelate
     await platform.select([add(platform, 'sample', 'two', '2.0.0')]);
     expect(changed).toHaveBeenCalledOnce();
     expect(platform.diagnostics.get()).not.toBe(before);
-    expect(before.registrations.sample?.selectedOrigin).toMatchObject({
+    expect(rowOf(before, 'sample')?.selectedOrigin).toMatchObject({
       revision: '1.0.0',
     });
   } finally {
@@ -222,20 +220,20 @@ it('keeps unread Host and membership changes across narrower reselections', asyn
   await host.start();
   await platform.select([add(platform, 'second', 'new', '2.0.0'), add(platform, 'third', 'three')]);
   const running = platform.diagnostics.get();
-  expect(running.registrations.first?.execution).toBe('running');
-  expect(running.registrations.second).toBe(second.snapshot);
-  expect(running.registrations.third?.status).toBe('selected');
+  expect(rowOf(running, 'first')?.execution).toBe('running');
+  expect(rowOf(running, 'second')).toBe(second.snapshot);
+  expect(rowOf(running, 'third')?.status).toBe('selected');
 
   await platform.activate([], { remove: [first] });
   const [replacement] = await platform.select([original]);
   await platform.select([add(platform, 'second', 'latest', '3.0.0')]);
   const after = platform.diagnostics.get();
-  expect(Object.keys(after.registrations)).toEqual(['second', 'third', 'first']);
-  expect(after.registrations.first).toBe(replacement.snapshot);
-  expect(after.registrations.second).toBe(second.snapshot);
-  expect(after.registrations.third).toBe(running.registrations.third);
-  expect(before.registrations.first?.execution).toBe('stopped');
-  expect(running.registrations.first?.execution).toBe('running');
+  expect(after.registrations.map(({ name }) => name)).toEqual(['second', 'third', 'first']);
+  expect(rowOf(after, 'first')).toBe(replacement.snapshot);
+  expect(rowOf(after, 'second')).toBe(second.snapshot);
+  expect(rowOf(after, 'third')).toBe(rowOf(running, 'third'));
+  expect(rowOf(before, 'first')?.execution).toBe('stopped');
+  expect(rowOf(running, 'first')?.execution).toBe('running');
   await platform[Symbol.asyncDispose]();
   await host.stop();
 });

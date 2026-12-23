@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
-import { assert, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createCancellation,
   createHost,
@@ -8,7 +8,7 @@ import {
   type CancellationSignal,
 } from 'dougong';
 import { createPlatform } from '../src';
-import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from './fixtures';
+import { add, emptyPlugin, fixture, rowOf, select, valuePlugin, VALUE } from './fixtures';
 
 describe('selection and activation races', () => {
   it('rejects a late old selection even when the Host revision has not changed', async () => {
@@ -238,7 +238,7 @@ describe('selection and activation races', () => {
     const registration = await select(platform, 'sample', 'one');
     const progress: Array<string | undefined> = [];
     using _subscription = platform.diagnostics.subscribe(() => {
-      progress.push(platform.diagnostics.get().registrations.sample?.status);
+      progress.push(rowOf(platform.diagnostics.get(), 'sample')?.status);
     });
     const activation = platform.activate([registration]).catch((error: unknown) => error);
     await entered.promise;
@@ -283,7 +283,7 @@ describe('selection and activation races', () => {
       controller.abort('withdrawn');
       expect(await activate).toBe('withdrawn');
       expect(first.snapshot?.status).toBe('removing');
-      expect(platform.diagnostics.get().registrations.first).toBe(first.snapshot);
+      expect(rowOf(platform.diagnostics.get(), 'first')).toBe(first.snapshot);
       await platform.select([add(platform, 'first', 'first', '2.0.0')]);
       expect(await replace).toMatchObject({ code: 'SELECTION_SUPERSEDED' });
       expect(first.snapshot?.status).toBe('selected');
@@ -505,10 +505,7 @@ it.each(['select', 'remove', 'dispose'] as const)(
             live: platform
               .registrations()
               .map((registration) => registration.selectedArtifact.origin.revision),
-            projected: Object.values(snapshot.registrations).map((registration) => {
-              assert.isDefined(registration);
-              return registration.selectedOrigin.revision;
-            }),
+            projected: snapshot.registrations.map(({ selectedOrigin }) => selectedOrigin.revision),
           });
         });
         entered.resolve();

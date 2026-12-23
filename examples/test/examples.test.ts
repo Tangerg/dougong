@@ -48,7 +48,8 @@ describe('the learning path', () => {
     expect(facts.get('06')).toContain('/beta kept serving version 2');
 
     expect(facts.get('07')).toContain('tasks 1 → 0, with the plugin still active');
-    expect(facts.get('07')).toContain('retaining 2 declarations and 0 live Lifetime references');
+    expect(facts.get('07')).toContain('and 0 commit notifications');
+    expect(facts.get('07')).toContain("the Host is 'stopped' with 2 declarations and 0 Instances");
 
     expect(facts.get('08')).toContain(
       'ExtensionPoint held 0 executable commands; loading published 1',

@@ -485,18 +485,13 @@ it('reports late setup failure and refreshes unresolved ownership after the dead
   await host.apply(await host.plan(initial));
   await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
   const before = host.diagnostics.get();
-  expect(before.unresolved.find((record) => record.installation === 'late')?.lifetime.tasks).toBe(
-    1,
-  );
+  expect(host.instances.get()).toMatchObject([{ installation: 'late', lifetime: { tasks: 1 } }]);
   const drained = whenQuarantineRetains(host, []);
   resume.resolve();
   await Promise.all([reported.promise, drained]);
-  const after = host.diagnostics.get();
   expect(report).toHaveBeenCalledExactlyOnceWith(lateFailure);
-  expect(after).not.toBe(before);
-  expect(after.stateRevision).toBe(before.stateRevision);
-  expect(after.status).toBe('quarantined');
-  expect(after.unresolved.some((record) => record.installation === 'late')).toBe(false);
+  expect(host.diagnostics.get()).toBe(before);
+  expect(host.instances.get()).toEqual([]);
 });
 
 it('validates the first declaration in its Plan and starts from the committed output', async () => {

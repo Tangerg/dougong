@@ -29,7 +29,7 @@ it.each(['use', 'acquire'] as const)(
     });
     await host.start();
     try {
-      const before = host.diagnostics.get().installations[0]!.lifetime;
+      const before = host.instances.get()[0]?.lifetime;
       for (const input of [
         undefined,
         null,
@@ -45,7 +45,7 @@ it.each(['use', 'acquire'] as const)(
           if (operation === 'use') context.use(resource);
           else await context.acquire(() => resource);
         }).rejects.toThrow('Resource must implement Symbol.dispose or Symbol.asyncDispose');
-        expect(host.diagnostics.get().installations[0]!.lifetime).toEqual(before);
+        expect(host.instances.get()[0]?.lifetime).toEqual(before);
       }
       context.use({ [Symbol.dispose]: release });
     } finally {

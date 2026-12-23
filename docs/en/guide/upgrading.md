@@ -2,6 +2,17 @@
 
 Upgrade the Dougong packages your application uses together, then run your application's type checks and integration tests.
 
+## Unreleased
+
+The main branch contains these breaking changes.
+
+- `host.diagnostics` changes only with commits, status and recorded failures. Read the resources each Instance holds from `host.instances`:
+  - Replace `host.diagnostics.get().installations[n].lifetime` with the `lifetime` of the matching `installation` in `host.instances.get()`.
+  - Replace `host.diagnostics.get().unresolved` with `host.instances.get()`. After quarantine, the Instances still listed are the ones not fully released.
+  - Subscribe to `host.instances` to observe tasks, borrows or late cleanup.
+- `platform.diagnostics.get().registrations` is now an array like the Host snapshot instead of a record keyed by name. Look a row up with `find`, or read `registration.snapshot` when you hold the Registration.
+- Pass the return value of `createHost` as the `host` option of `createPlatform`. The Platform no longer checks the diagnostic subscription returned by a wrapped Host.
+
 ## Released versions
 
 | Released version | Upgrading from the preceding release |

@@ -3,7 +3,7 @@ import { createHost, definePlugin, type CancellationSignal } from 'dougong';
 import { expect, it, vi } from 'vitest';
 import { installPlugin } from '../../../shared/test-support/plugins';
 import { type Authorizer, createPlatform, type Loader } from '../src/index';
-import { emptyPlugin, select } from './fixtures';
+import { emptyPlugin, rowOf, select } from './fixtures';
 
 it('rejects foreign cancellation before admission, even when already cancelled', async () => {
   await using host = createHost();
@@ -101,7 +101,7 @@ it('calls standalone callbacks and shares the Catalog origin through preview, ad
   const record = await select(platform, 'sample', 'sample');
   const origin = record.selectedArtifact.origin;
   expect(platform.preview([record]).selections[0]?.origin).toBe(origin);
-  expect(platform.diagnostics.get().registrations.sample?.selectedOrigin).toBe(origin);
+  expect(rowOf(platform.diagnostics.get(), 'sample')?.selectedOrigin).toBe(origin);
   await platform.activate([record]);
   expect(record.snapshot?.activeOrigin).toBe(origin);
   expect(record.installation?.origin).toBe(origin);
@@ -180,7 +180,7 @@ it('exposes the committed Group removal to an interrupted loader', async () => {
   using _subscription = platform.diagnostics.subscribe(() => {});
   const snapshots: (typeof live.snapshot)[] = [];
   using _abort = signal.onAbort(() => {
-    snapshots.push(live.snapshot, platform.diagnostics.get().registrations.live);
+    snapshots.push(live.snapshot, rowOf(platform.diagnostics.get(), 'live'));
   });
   try {
     const removal = host.change();

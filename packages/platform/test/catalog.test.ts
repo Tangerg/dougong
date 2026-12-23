@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHost, definePlugin, type ConfigurationValue } from 'dougong';
 import { createPlatform, defineManifest, memoryLoader } from '../src';
-import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from './fixtures';
+import { add, emptyPlugin, fixture, rowOf, select, valuePlugin, VALUE } from './fixtures';
 
 describe('Catalog and selection ownership', () => {
   it('keeps availability, selection and committed origin distinct', async () => {
@@ -9,7 +9,7 @@ describe('Catalog and selection ownership', () => {
     const { host, platform } = fixture([['one', plugin]]);
     const artifact = add(platform, 'sample', 'one');
     expect(platform.catalog.get('sample', '1.0.0')).toBe(artifact);
-    expect(platform.diagnostics.get().registrations).toEqual({});
+    expect(platform.diagnostics.get().registrations).toEqual([]);
     const [registration] = await platform.select([artifact]);
     expect(registration.selectedArtifact).toBe(artifact);
     expect(registration.snapshot?.selectionRevision).toBe(1);
@@ -152,21 +152,20 @@ describe('Catalog and selection ownership', () => {
     await platform[Symbol.asyncDispose]();
   });
 
-  it('serializes registration names as own fields and preserves previous snapshots', async () => {
+  it('lists registrations in selection order and preserves previous snapshots', async () => {
     const { platform } = fixture();
     try {
       const names = ['__proto__', 'constructor', '10', '2'];
+      const listed = () => platform.diagnostics.get().registrations.map(({ name }) => name);
       const artifacts = names.map((name) => add(platform, name, name));
       const registrations = await platform.select(artifacts);
       const before = platform.diagnostics.get();
-      expect(Object.getPrototypeOf(before.registrations)).toBeNull();
       expect(Object.isFrozen(before.registrations)).toBe(true);
-      const restored = JSON.parse(JSON.stringify(before));
-      for (const name of names) expect(restored.registrations[name].name).toBe(name);
+      expect(listed()).toEqual(names);
       expect(platform.catalog.list()).toEqual(artifacts);
       await platform.activate([], { remove: [registrations[0]!] });
-      expect(platform.diagnostics.get().registrations['__proto__']).toBeUndefined();
-      expect(before.registrations['__proto__']?.name).toBe('__proto__');
+      expect(listed()).toEqual(names.slice(1));
+      expect(before.registrations[0]!.name).toBe('__proto__');
     } finally {
       await platform[Symbol.asyncDispose]();
     }
@@ -264,7 +263,7 @@ describe('Catalog and selection ownership', () => {
       await host.apply(await host.plan(change));
       expect(registration.snapshot?.activeOrigin).toBeUndefined();
       expect(registration.snapshot?.status).toBe('selected');
-      expect(platform.diagnostics.get().registrations.sample?.activeOrigin).toBeUndefined();
+      expect(rowOf(platform.diagnostics.get(), 'sample')?.activeOrigin).toBeUndefined();
     }
     await platform[Symbol.asyncDispose]();
   });

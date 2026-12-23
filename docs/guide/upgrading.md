@@ -2,6 +2,17 @@
 
 将应用使用的 Dougong 包一起升级到同一版本，再运行应用的类型检查和集成测试。
 
+## 尚未发布
+
+main 分支包含以下不兼容改动。
+
+- `host.diagnostics` 只随提交、状态和失败记录变化。每个 Instance 占用的资源改从 `host.instances` 读取：
+  - `host.diagnostics.get().installations[n].lifetime` 改为在 `host.instances.get()` 中查找对应的 `installation`，再读它的 `lifetime`。
+  - `host.diagnostics.get().unresolved` 改为 `host.instances.get()`。隔离后仍在列表中的 Instance 就是尚未释放完的部分。
+  - 需要观察任务、借用或迟到清理时，订阅 `host.instances`。
+- `platform.diagnostics.get().registrations` 从按名称索引的记录改为数组，与 Host 快照一致。按名称读取改用 `find`，已持有 Registration 时直接读 `registration.snapshot`。
+- 传给 `createPlatform` 的 `host` 应是 `createHost` 的返回值。Platform 不再检查包装过的 Host 返回的诊断订阅。
+
 ## 已发布版本
 
 | 已发布版本 | 从上一版升级 |

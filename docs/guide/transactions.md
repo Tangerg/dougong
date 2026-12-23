@@ -81,8 +81,9 @@ const host = createHost({
 
 | 隔离后操作 | 行为 |
 | --- | --- |
-| `host.diagnostics.get()` | 读取错误、保留的实例及其义务；迟到的失败追加到 `error.errors` |
-| `host.diagnostics.subscribe()` | 观察迟到进度；全部义务结束、最终通知交付后自动结束 |
+| `host.diagnostics.get()` | 读取状态与错误；迟到的失败追加到 `error.errors` |
+| `host.instances.get()` | 读取仍被保留的 Instance 及其义务 |
+| 两个视图的 `subscribe()` | 观察迟到进度；全部义务结束、最终通知交付后自动结束 |
 | `installation(id)`、`group(id)` | 读取保留的身份与来源，不代表可执行权限 |
 | `change()`、`plan()`、`apply()`、`start()`、`stop()`、`[Symbol.asyncDispose]()` | 以 [`HOST_QUARANTINED`](../reference/errors.md) 拒绝 |
 | `host.use()` | 返回以 `HOST_QUARANTINED` 拒绝的 Promise |
@@ -94,12 +95,12 @@ const host = createHost({
 
 Engine 在发布隔离状态前封闭所有代次的新借用。已有借用仍须归还。所有待处理义务结束且最终通知送达后，Host 才封闭观察视图。插件自己的视图随其所属 Lifetime 退出。
 
-尚未规划的 ChangeSet 被撤销，其中未提交的 Installation 变为 `removed`。`snapshot.unresolved` 列出仍被保留的 Instance。判断可用性要读 `host.status` 或诊断快照的 `status`。贡献列表为空、某个借用失败或 `unresolved` 清空都无法单独说明 Host 是否健康。
+尚未规划的 ChangeSet 被撤销，其中未提交的 Installation 变为 `removed`。判断可用性要读 `host.status` 或诊断快照的 `status`。贡献列表为空、某个借用失败或 `host.instances` 清空都无法单独说明 Host 是否健康。
 
 应用在管理该 Host 的边界处理：
 
 1. 停止向它分派请求，将对应功能标记为不可用。不要重放 apply、start、stop 或 Platform 激活。
-2. 保存 `host.diagnostics.get()` 与失败结果，记录 installation、generation、阶段和未完成义务。
+2. 保存 `host.diagnostics.get()`、`host.instances.get()` 与失败结果，记录 installation、generation、阶段和未完成义务。
 3. 由执行器的真正所有者回收旧边界。运行在 Worker 或进程中的插件由其监督者终止；同一 realm 中无法证明已停止的代码，不能靠创建新 Host 安全接管。
 4. 确认需要独占的外部资源可以接管后，从应用保存的声明、配置或 Artifact 选择创建新 Host。诊断快照不含配置和模块，不能当作恢复镜像。
 

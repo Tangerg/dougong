@@ -62,7 +62,7 @@ Each independent shutdown creates its own cancellation reason. Before the first 
 
 ## Diagnostics
 
-`host.diagnostics.get().installations` contains committed Installations only. A `running` row carries both `generation` and `lifetime`; `stopped` and `quarantined` rows have both `undefined`. Task, interruption and borrow counts and outstanding obligations are read-only projections of resource facts.
+`host.instances.get()` lists every Instance the Host still owns, including generations that are preparing or shutting down. The `lifetime` of each row is a read-only projection of resource facts: task, interruption and borrow counts and outstanding obligations. Match `installation` and `generation` against the committed rows of `host.diagnostics.get().installations`, which carry a `generation` only while the Host runs.
 
 ## Uncancellable external operations
 

@@ -67,7 +67,11 @@ export async function declarativePlan(): Promise<ExampleResult> {
   await deployment.deploy([replacement, toolArtifact]);
   const afterCommit = await host.use(GREETER, (greeter) => greeter.greet());
   const legacyAfterCommit = legacyDisposals;
-  const deployed = Object.keys(deployment.diagnostics.get().registrations).sort().join(', ');
+  const { registrations } = deployment.diagnostics.get();
+  const deployed = registrations
+    .map(({ name }) => name)
+    .sort()
+    .join(', ');
   return {
     title: 'A desired-state controller compiled into one activation Plan',
     facts: [

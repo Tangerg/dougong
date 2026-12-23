@@ -2,7 +2,13 @@ import { expect, it, vi } from 'vitest';
 import { expectCollected } from '../../../shared/test-support/garbage';
 import { installPlugin, stagePlugin } from '../../../shared/test-support/plugins';
 import { SnapshotPublisher } from '../src/advanced';
-import { createHost, definePlugin, type HostSnapshot, type LifetimeContext } from '../src/index';
+import {
+  createHost,
+  definePlugin,
+  type HostSnapshot,
+  type InstanceSnapshot,
+  type LifetimeContext,
+} from '../src/index';
 import { event, extensionPoint, service } from 'dougong/contracts';
 
 it('publishes one starting snapshot before an empty Host commits', async () => {
@@ -56,7 +62,7 @@ it('separates planning from the visible startup transition', async () => {
   subscription[Symbol.dispose]();
 });
 
-it('caches immutable projections while resource changes do not advance stateRevision', async () => {
+it('reports resource changes on instances and leaves committed diagnostics alone', async () => {
   let scope!: LifetimeContext;
   const host = createHost();
   await installPlugin(host, {
@@ -65,23 +71,81 @@ it('caches immutable projections while resource changes do not advance stateRevi
       scope = lifetime;
     },
   });
-  expect(host.diagnostics.get()).toBe(host.diagnostics.get());
+  expect(host.instances.get()).toEqual([]);
   await host.start();
-  const before = host.diagnostics.get(),
-    revision = host.stateRevision;
+  const committed = host.diagnostics.get();
+  const before = host.instances.get();
+  expect(before).toMatchObject([
+    { installation: 'a', generation: committed.installations[0]!.generation },
+  ]);
+  const commits = vi.fn<() => void>();
+  const changes = vi.fn<() => void>();
+  using _commits = host.diagnostics.subscribe(commits);
+  using _changes = host.instances.subscribe(changes);
+
   const cleanup = scope.defer(() => undefined);
-  const after = host.diagnostics.get();
+  const after = host.instances.get();
   expect(after).not.toBe(before);
-  expect(after.stateRevision).toBe(revision);
-  expect(Object.isFrozen(after.installations)).toBe(true);
-  expect(host.diagnostics.get()).toBe(after);
+  expect(after[0]!.lifetime.cleanups).toBe(1);
+  expect(Object.isFrozen(after)).toBe(true);
+  expect(Object.isFrozen(after[0])).toBe(true);
+  expect(host.instances.get()).toBe(after);
   await cleanup[Symbol.asyncDispose]();
-  expect(host.diagnostics.get()).not.toBe(after);
+  expect(host.instances.get()).not.toBe(after);
+
+  expect(changes).toHaveBeenCalled();
+  expect(commits).not.toHaveBeenCalled();
+  expect(host.diagnostics.get()).toBe(committed);
+  expect(Object.isFrozen(committed.installations)).toBe(true);
   await host.stop();
-  expect(host.diagnostics.get().installations[0]?.lifetime).toBeUndefined();
+  expect(host.instances.get()).toEqual([]);
 });
 
-it('keeps the entries of Installations a borrow does not touch', async () => {
+it('lists every generation the Host still owns while one replaces another', async () => {
+  await using host = createHost();
+  const observed: Array<readonly [string, number, string]>[] = [];
+  const sample = () =>
+    observed.push(
+      host.instances
+        .get()
+        .map(({ installation, generation, lifetime }) => [
+          installation,
+          generation,
+          lifetime.phase,
+        ]),
+    );
+  const plugin = (name: string) =>
+    definePlugin({
+      name,
+      setup({ lifetime }) {
+        lifetime.defer(sample);
+        sample();
+      },
+    });
+  const initial = host.change();
+  const target = initial.install('target', { plugin: plugin('original') });
+  initial.install('bystander', { plugin: definePlugin({ name: 'bystander', setup() {} }) });
+  await host.apply(await host.plan(initial));
+  await host.start();
+  observed.length = 0;
+
+  const change = host.change();
+  change.replace(target, { plugin: plugin('replacement') });
+  await host.apply(await host.plan(change));
+
+  expect(observed).toEqual([
+    [
+      ['target', 1, 'disposing'],
+      ['bystander', 1, 'active'],
+    ],
+    [
+      ['bystander', 1, 'active'],
+      ['target', 2, 'active'],
+    ],
+  ]);
+});
+
+it('keeps the entries of Instances a borrow does not touch', async () => {
   const value = service<number>('diagnostics/borrowed');
   const host = createHost();
   const change = host.change();
@@ -89,14 +153,11 @@ it('keeps the entries of Installations a borrow does not touch', async () => {
   stagePlugin(change, { name: 'bystander', setup() {} });
   await host.apply(await host.plan(change));
   await host.start();
-  const before = host.diagnostics.get();
-  const during = await host.use(value, () => host.diagnostics.get());
-  expect(during).not.toBe(before);
-  expect(during.installations[0]?.lifetime).toMatchObject({ foreground: 1 });
-  expect(during.installations[1]).toBe(before.installations[1]);
-  expect(during.groups).toBe(before.groups);
-  expect(during.unresolved).toBe(before.unresolved);
-  expect(host.diagnostics.get().installations[0]?.lifetime).toMatchObject({ foreground: 0 });
+  const before = host.instances.get();
+  const during = await host.use(value, () => host.instances.get());
+  expect(during[0]!.lifetime.foreground).toBe(1);
+  expect(during[1]).toBe(before[1]);
+  expect(host.instances.get()[0]!.lifetime.foreground).toBe(0);
   await host.stop();
 });
 
@@ -144,28 +205,18 @@ it('does not transfer a diagnostic row to a new owner with the same id between r
   expect(after.groups[0]).not.toBe(before.groups[0]);
 });
 
-it('preserves an unread Lifetime change across a Group commit and reuses its rows during removal', async () => {
+it('reuses Installation rows across commits that only change Groups', async () => {
   await using host = createHost();
-  let scope!: LifetimeContext;
-  await installPlugin(host, {
-    name: 'member',
-    setup({ lifetime }) {
-      scope = lifetime;
-    },
-  });
+  await installPlugin(host, { name: 'member', setup() {} });
   await host.start();
   const before = host.diagnostics.get();
-  expect(before.installations[0]!.lifetime!.cleanups).toBe(0);
-  scope.defer(() => undefined);
   const create = host.change();
   const group = create.group('empty');
   await host.apply(await host.plan(create));
   const after = host.diagnostics.get();
   expect(after.groups.map(({ id }) => id)).toEqual(['empty']);
   expect(after.stateRevision).toBe(before.stateRevision + 1);
-  expect(after.installations[0]!.lifetime!.cleanups).toBe(
-    before.installations[0]!.lifetime!.cleanups + 1,
-  );
+  expect(after.installations).toBe(before.installations);
 
   const received: HostSnapshot[] = [];
   using _subscription = host.diagnostics.subscribe(() => {
@@ -197,7 +248,7 @@ it('shares unchanged Lifetime branches across borrows and nested resource change
     },
   });
   await host.start();
-  const read = () => host.diagnostics.get().installations[0]!.lifetime!;
+  const read = () => host.instances.get()[0]!.lifetime;
   const initial = read();
   const during = await host.use(value, read);
   expect(during.foreground).toBe(1);
@@ -215,7 +266,7 @@ it('shares unchanged Lifetime branches across borrows and nested resource change
   expect(updated.children[0]?.children).toHaveLength(1);
 });
 
-it('accumulates Lifetime changes and independent commits until the next diagnostics read', async () => {
+it('accumulates independent commits until the next diagnostics read', async () => {
   const value = service<LifetimeContext>('diagnostics/unread');
   await using host = createHost();
   const initial = host.change();
@@ -242,7 +293,8 @@ it('accumulates Lifetime changes and independent commits until the next diagnost
   const after = host.diagnostics.get();
   expect(finished).toBeUndefined();
   expect(after.stateRevision).toBe(before.stateRevision + 2);
-  expect(after.installations[0]?.lifetime).toMatchObject({ foreground: 0, cleanups: 1 });
+  expect(after.installations[0]).toBe(before.installations[0]);
+  expect(host.instances.get()[0]!.lifetime).toMatchObject({ foreground: 0, cleanups: 1 });
   const initialGeneration = before.installations[1]!.generation!;
   expect(after.installations.slice(1, 3)).toMatchObject([
     { id: 'first', origin: { revision: '2' }, generation: initialGeneration + 1 },
@@ -335,11 +387,13 @@ it.each(['startup', 'change'] as const)(
     initial.install('owner', { plugin: operation === 'startup' ? broken : original });
     await host.apply(await host.plan(initial));
     if (operation === 'change') await host.start();
-    const snapshots: ReturnType<typeof host.diagnostics.get>[] = [];
-    using _subscription = host.diagnostics.subscribe(() => {
+    const observed: Array<readonly [HostSnapshot, ReadonlyArray<InstanceSnapshot>]> = [];
+    const sample = () => {
       const snapshot = host.diagnostics.get();
-      if (snapshot.status === 'quarantined') snapshots.push(snapshot);
-    });
+      if (snapshot.status === 'quarantined') observed.push([snapshot, host.instances.get()]);
+    };
+    using _commits = host.diagnostics.subscribe(sample);
+    using _changes = host.instances.subscribe(sample);
     let command: Promise<unknown>;
     if (operation === 'startup') command = host.start();
     else {
@@ -348,12 +402,10 @@ it.each(['startup', 'change'] as const)(
       command = host.apply(await host.plan(change));
     }
     await expect(command).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
-    expect(snapshots.length).toBeGreaterThan(0);
-    for (const snapshot of snapshots) {
+    expect(observed.length).toBeGreaterThan(0);
+    for (const [snapshot, instances] of observed) {
       expect(snapshot.installations.every((record) => record.status !== 'running')).toBe(true);
-      expect(snapshot.unresolved.some((record) => record.lifetime.unresolved.length > 0)).toBe(
-        true,
-      );
+      expect(instances.some((instance) => instance.lifetime.unresolved.length > 0)).toBe(true);
     }
     await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
     expect(cleanup).toHaveBeenCalledOnce();
@@ -376,18 +428,17 @@ it('projects sealed descendants before resource withdrawal can notify observers'
   );
   await host.start();
   const phases: string[] = [];
-  using _subscription = host.diagnostics.subscribe(() => {
-    const snapshot = host.diagnostics.get();
-    if (snapshot.status !== 'stopping') return;
-    for (const installation of snapshot.installations) {
-      const lifetime = installation.lifetime;
-      if (lifetime) phases.push(lifetime.phase, ...lifetime.children.map((child) => child.phase));
-    }
-  });
+  const sample = () => {
+    if (host.status !== 'stopping') return;
+    for (const { lifetime } of host.instances.get())
+      phases.push(lifetime.phase, ...lifetime.children.map((child) => child.phase));
+  };
+  using _commits = host.diagnostics.subscribe(sample);
+  using _changes = host.instances.subscribe(sample);
   await host.stop();
   expect(phases.length).toBeGreaterThan(0);
   expect(phases).not.toContain('active');
-  expect(host.diagnostics.get().installations[0]?.lifetime).toBeUndefined();
+  expect(host.instances.get()).toEqual([]);
 });
 
 it('projects Installation status from the same committed owner as Host diagnostics', async () => {
@@ -589,7 +640,6 @@ it('retains an immutable historical snapshot while a removed Installation detach
   expect(installation.status).toBe('removed');
   expect(host.diagnostics.get().installations).toEqual([]);
   expect(previous.installations[0]?.status).toBe('running');
-  expect(previous.installations[0]?.lifetime?.phase).toBe('active');
   await host.stop();
   expect(installation.status).toBe('removed');
 });

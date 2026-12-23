@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 已提交的安装图、绑定、运行代次和修订 | Engine | 通过 `host.apply(plan)` 提交安装变更，通过 `host.diagnostics.get()` 读取快照 |
 | 某份 Plan 是否还能执行 | 发出它的 Host | 保留原 Plan 交给 `apply`。可序列化的 `plan.report` 用于预览 |
-| 某次运行的任务、租约、子树和释放义务 | Lifetime | 在插件上下文登记工作，在借用结束或所有者退出时释放 |
+| 某次运行的任务、租约、子树和释放义务 | Lifetime | 在插件上下文登记工作，在借用结束或所有者退出时释放，通过 `host.instances.get()` 查看 |
 | 单个扩展点内的发布顺序和每次发布的身份 | ContributionStore | `view.get()` 列出已发布条目，`lease.entry` 和 `row.entry` 指向实际借用的那一次发布 |
 | 可用的 Artifact 修订 | Catalog | 添加、查询或撤回指定修订 |
 | 选中的 Artifact 修订 | Registration | 用 `platform.select` 改选，通过 `selectedArtifact` 读取 |

@@ -280,7 +280,7 @@ it('releases prepared dependencies when restoration setup also fails', async () 
     'original',
     'provider',
   ]);
-  expect(host.diagnostics.get()).toMatchObject({ status: 'quarantined', unresolved: [] });
+  expect(host.instances.get()).toEqual([]);
   await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
 });
 
@@ -343,7 +343,7 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
     const revision = host.stateRevision;
     expect(providerSignal.aborted).toBe(false);
     expect(released).toEqual([]);
-    expect(host.diagnostics.get().unresolved.map((entry) => entry.installation)).toEqual([
+    expect(host.instances.get().map((entry) => entry.installation)).toEqual([
       'provider',
       'waiting',
     ]);
@@ -352,11 +352,8 @@ it("retains prepared providers after a peer's shutdown deadline until its setup 
     await vi.advanceTimersByTimeAsync(0);
     expect(released).toEqual(['waiting', 'provider']);
     expect(providerSignal.aborted).toBe(true);
-    expect(host.diagnostics.get()).toMatchObject({
-      status: 'quarantined',
-      stateRevision: revision,
-      unresolved: [],
-    });
+    expect(host.stateRevision).toBe(revision);
+    expect(host.instances.get()).toEqual([]);
     expect(report).not.toHaveBeenCalled();
     await expect(host.start()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
   } finally {

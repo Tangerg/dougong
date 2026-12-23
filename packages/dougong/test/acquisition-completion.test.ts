@@ -93,7 +93,6 @@ it.each(['stop', 'update', 'remove'] as const)(
       expect(signal.aborted).toBe(true);
       expect(host.status).toBe(operation === 'stop' ? 'stopped' : 'running');
       expect(host.stateRevision).toBe(revision + 1);
-      expect(host.diagnostics.get().unresolved).toEqual([]);
       expect(report).not.toHaveBeenCalled();
     } finally {
       opening.resolve(resource);

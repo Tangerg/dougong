@@ -206,48 +206,38 @@ export class RegistrationRecord<Reference> {
   get snapshot(): RegistrationSnapshot | undefined {
     const state = this.#state;
     if (!state) return undefined;
-    const previous = state.snapshot;
-    const selectedOrigin = state.selection.artifact.origin;
-    const projection = this.#projectState(state);
+    const { selection, snapshot: previous } = state;
+    const { error, revision } = selection;
+    const { activeOrigin } = this;
+    const execution = committedStatus(state.installation);
+    const status =
+      execution === 'quarantined'
+        ? execution
+        : (state.port.operation(selection)
+          ?? (error
+            ? 'failed'
+            : matchesArtifact(activeOrigin, selection.artifact.origin)
+              ? 'installed'
+              : 'selected'));
     if (
-      previous
-      && previous.selectionRevision === state.selection.revision
-      && previous.activeOrigin === projection.activeOrigin
-      && previous.status === projection.status
-      && previous.execution === projection.execution
-      && previous.error === projection.error
+      previous?.selectionRevision === revision
+      && previous.activeOrigin === activeOrigin
+      && previous.status === status
+      && previous.execution === execution
+      && previous.error === error
     )
       return previous;
+    // The status decides which of these fields a reader may rely on.
     return (state.snapshot = Object.freeze({
       id: this.id,
       name: this.name,
-      selectedOrigin,
-      selectionRevision: state.selection.revision,
-      ...projection,
-    }));
-  }
-
-  #projectState(state: SelectedRegistration<Reference>): RegistrationStateSnapshot {
-    const { selection } = state;
-    const { error } = selection;
-    const execution = committedStatus(state.installation);
-    const activeOrigin = this.activeOrigin;
-    if (execution === 'quarantined')
-      return { activeOrigin, execution, status: 'quarantined', error };
-    const projection =
-      execution === undefined
-        ? { activeOrigin: undefined, execution }
-        : { activeOrigin, execution };
-    const operation = state.port.operation(selection);
-    if (operation) return { ...projection, status: operation, error };
-    if (error) return { ...projection, status: 'failed', error };
-    if (
-      activeOrigin
-      && execution !== undefined
-      && matchesArtifact(activeOrigin, selection.artifact.origin)
-    )
-      return { activeOrigin, execution, status: 'installed', error: undefined };
-    return { ...projection, status: 'selected', error: undefined };
+      selectedOrigin: selection.artifact.origin,
+      selectionRevision: revision,
+      activeOrigin,
+      execution,
+      status,
+      error,
+    }) as RegistrationSnapshot);
   }
 
   #requireSelected() {

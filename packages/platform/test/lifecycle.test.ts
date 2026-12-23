@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createCancellation, createHost, definePlugin } from 'dougong';
 import { describe, expect, it, vi } from 'vitest';
 import { createPlatform, memoryLoader, type Platform, type Registration } from '../src/index';
-import { add, emptyPlugin, fixture, select, VALUE, valuePlugin } from './fixtures';
+import { add, emptyPlugin, fixture, rowOf, select, valuePlugin, VALUE } from './fixtures';
 
 describe('Platform lifecycle', () => {
   it('exposes every operation as a standalone function', async () => {
@@ -42,7 +42,7 @@ describe('Platform lifecycle', () => {
     await platform[Symbol.asyncDispose]();
     expect([...new Set(notifications)]).toEqual(['disposing', 'disposed']);
     expect(view.get().status).toBe('disposed');
-    expect(view.get().registrations).toEqual({});
+    expect(view.get().registrations).toEqual([]);
     expect(registration.name).toBe('sample');
     expect(registration.snapshot).toBeUndefined();
     expect(registration.snapshot?.activeOrigin).toBeUndefined();
@@ -122,7 +122,7 @@ describe('Platform lifecycle', () => {
     const removing = platform.activate([], { remove: [registration] });
     await entered.promise;
     expect(registration.snapshot?.status).toBe('removing');
-    expect(platform.diagnostics.get().registrations.sample?.status).toBe('removing');
+    expect(rowOf(platform.diagnostics.get(), 'sample')?.status).toBe('removing');
     release.resolve();
     await removing;
     expect(registration.snapshot).toBeUndefined();
@@ -198,7 +198,7 @@ describe('Platform lifecycle', () => {
     using _subscription = platform.diagnostics.subscribe(() => {
       const snapshot = platform.diagnostics.get();
       if (snapshot.status !== 'active') return;
-      observed.push(snapshot.registrations.sample?.status);
+      observed.push(rowOf(snapshot, 'sample')?.status);
       activation ??= platform.activate('startup').catch((error: unknown) => error);
     });
 
@@ -413,7 +413,7 @@ it.each(['remove', 'dispose'] as const)(
     try {
       await cleaning.promise;
       expect(registration.snapshot?.status).toBe('removing');
-      expect(platform.diagnostics.get().registrations.sample?.status).toBe('removing');
+      expect(rowOf(platform.diagnostics.get(), 'sample')?.status).toBe('removing');
     } finally {
       holdCleanup.resolve();
       holdLoad.resolve();

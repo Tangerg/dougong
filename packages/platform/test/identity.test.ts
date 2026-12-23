@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHost } from 'dougong';
 import { createPlatform, memoryLoader } from '../src';
-import { fixture, select, VALUE, valuePlugin } from './fixtures';
+import { fixture, rowOf, select, valuePlugin, VALUE } from './fixtures';
 
 describe('Registration installation authority', () => {
   it("never adopts another Platform's installation through a matching id and revision", async () => {
@@ -24,7 +24,7 @@ describe('Registration installation authority', () => {
     await first.activate([owned]);
     expect(foreign.installation).toBeUndefined();
     expect(foreign.snapshot?.activeOrigin).toBeUndefined();
-    expect(second.diagnostics.get().registrations.sample?.execution).toBeUndefined();
+    expect(rowOf(second.diagnostics.get(), 'sample')?.execution).toBeUndefined();
     expect(second.preview([foreign]).selections[0]?.action).toBe('install');
     await expect(second.activate([foreign])).rejects.toMatchObject({
       code: 'INSTALLATION_CONFLICT',
@@ -82,7 +82,7 @@ describe('Registration installation authority', () => {
     expect(previous.status).toBe('removed');
     expect(registration.installation).toBeUndefined();
     expect(registration.snapshot?.activeOrigin).toBeUndefined();
-    expect(platform.diagnostics.get().registrations.sample).toMatchObject({
+    expect(rowOf(platform.diagnostics.get(), 'sample')).toMatchObject({
       status: 'selected',
       activeOrigin: undefined,
       execution: undefined,

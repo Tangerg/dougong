@@ -41,32 +41,34 @@ export async function diagnostics(): Promise<ExampleResult> {
   initial.install('workbench', { plugin: workbenchPlugin });
   initial.install('shell', { plugin: shellPlugin });
   await host.apply(await host.plan(initial));
-  const revisions: number[] = [];
-  const subscription = host.diagnostics.subscribe(() =>
-    revisions.push(host.diagnostics.get().stateRevision),
-  );
   await host.start();
   const snapshot = host.diagnostics.get();
-  const busy = snapshot.installations.find((item) => item.id === 'workbench')?.lifetime;
-  if (!busy) throw new Error('Diagnostics did not report the running Instance');
+  const workbench = () => {
+    const instance = host.instances.get().find((item) => item.installation === 'workbench');
+    if (!instance) throw new Error('The Host does not own a workbench Instance');
+    return instance.lifetime;
+  };
+  let commits = 0;
+  let resourceChanges = 0;
+  const watchingCommits = host.diagnostics.subscribe(() => commits++);
+  const watchingResources = host.instances.subscribe(() => resourceChanges++);
+  const busy = workbench();
   gate.resolve();
   await indexing.result;
-  const settled = host.diagnostics
-    .get()
-    .installations.find((item) => item.id === 'workbench')?.lifetime;
-  if (!settled) throw new Error('Running Instance disappeared after its task finished');
-  subscription[Symbol.dispose]();
+  const settled = workbench();
+  watchingCommits[Symbol.dispose]();
+  watchingResources[Symbol.dispose]();
+  const observed = `${resourceChanges} resource and ${commits} commit`;
   await host.stop();
   const stopped = host.diagnostics.get();
-  const liveLifetimes = stopped.installations.filter((item) => item.lifetime).length;
   return {
     title: 'Reading the running system without being able to steer it',
     facts: [
       `The snapshot reported ${snapshot.installations.length} Installations at '${snapshot.status}', state revision ${snapshot.stateRevision}.`,
       `Ownership is a labeled tree: ${describe(busy)}.`,
       `The task finished and detached itself: tasks ${busy.tasks} → ${settled.tasks}, with the plugin still active.`,
-      `${revisions.length} notifications included resource changes without inventing extra state revisions.`,
-      `After stop the snapshot reports '${stopped.status}', retaining ${stopped.installations.length} declarations and ${liveLifetimes} live Lifetime references.`,
+      `Finishing it delivered ${observed} notifications: running work never invents a state revision.`,
+      `After stop the Host is '${stopped.status}' with ${stopped.installations.length} declarations and ${host.instances.get().length} Instances.`,
     ],
   };
 }

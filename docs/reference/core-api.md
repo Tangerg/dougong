@@ -14,7 +14,7 @@
 | 运行 / Execution | `createHost`, `Host`, `HostOptions`, `HostLogRecord`, `ApplyResult`, `HostStatus`, `InstallationState` |
 | 资源 / Resources | `LifetimeContext`, `ChildLifetime`, `Task`, `Cleanup`, `BackgroundTask`, `LifetimePhase`, `LifetimeSnapshot`, `UnresolvedObligation`, `Resource`, `Awaitable` |
 | 事件与贡献 / Events and contributions | `Contribution`, `ContributionEntry`, `ContributionLease`, `ContributionView`, `retainContributions`, `RetainedContributions`, `RetainedContribution`, `ContributionOperations`, `EventListener`, `EventArguments`, `EventOperations` |
-| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
+| 观察与错误 / Observation and errors | `HostSnapshot`, `InstallationSnapshot`, `GroupSnapshot`, `InstanceSnapshot`, `SnapshotView`, `Logger`, `DougongError`, `ConfigurationValidationError`, `RecordedFailure`, `isCancellationReason`, `isRestoredCancellation`, `ErrorSnapshot`, `ErrorDetails` |
 
 ## 契约
 
@@ -137,7 +137,14 @@ Host 变更期间，未受影响的所有者更新贡献时，新值随下一次
 
 ## 诊断与观察
 
-`host.diagnostics` 是 `SnapshotView<HostSnapshot>`：`get()` 读取稳定快照，`subscribe()` 接收无载荷、不重放的失效通知，返回标准 Disposable。未变化的部分保持对象身份。`HostSnapshot` 除状态与修订外含 `installations`（`InstallationSnapshot`）、`groups`（`GroupSnapshot`）、`bindings`、`unresolved` 与 `error`。Lifetime 以 `LifetimeSnapshot` 普通数据呈现。
+Host 有两个 `SnapshotView`。`get()` 读取稳定快照，`subscribe()` 接收无载荷、不重放的失效通知，返回标准 Disposable。未变化的部分保持对象身份。
+
+| 视图 | 快照内容 | 何时变化 |
+| --- | --- | --- |
+| `host.diagnostics` | `HostSnapshot`：名称、状态、修订、`installations`（`InstallationSnapshot`）、`groups`（`GroupSnapshot`）、`bindings` 与 `error` | 提交、状态转换，以及隔离后记录新的失败 |
+| `host.instances` | `InstanceSnapshot` 列表：Host 仍拥有的每个 Instance 的安装 ID、代次与 `LifetimeSnapshot` | 任务、借用、子 Lifetime 等资源登记或释放 |
+
+`host.instances` 按创建顺序排列，也包含准备中和正在退出的代次。一个 Instance 的全部释放义务结束后才离开列表。
 
 订阅回调必须同步完成：公开类型拒绝返回 Promise 或 thenable 的回调，运行时也会检查。订阅者失败交给发布者的错误报告函数；报告函数也失败时，两项错误合并为 `AggregateError`，通过独立的拒绝态 Promise 报告，不影响已确定的业务结果。
 

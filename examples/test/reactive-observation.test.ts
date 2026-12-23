@@ -90,7 +90,7 @@ describe('observe composition', () => {
     const [source, setSource] = signal(0);
     const seen: number[] = [];
     let begin!: () => AsyncDisposable;
-    const installation = change.install('observe.initial-boundary', {
+    change.install('observe.initial-boundary', {
       plugin: definePlugin({
         name: 'observe.initial-boundary',
         setup(context) {
@@ -100,11 +100,8 @@ describe('observe composition', () => {
     });
     await host.apply(await host.plan(change));
     await host.start();
-    const subscription = host.diagnostics.subscribe(() => {
-      const lifetime = host.diagnostics
-        .get()
-        .installations.find((item) => item.id === installation.id)?.lifetime;
-      if (lifetime?.children.length) setSource(1);
+    const subscription = host.instances.subscribe(() => {
+      if (host.instances.get()[0]?.lifetime.children.length) setSource(1);
     });
     try {
       const observation = begin();
@@ -380,7 +377,7 @@ it('keeps failed unsubscription owned after a source read stops the drain', asyn
   expect(errorTree(await quarantined.promise)).toContain(releaseError);
   expect(host.status).toBe('quarantined');
   const revision = host.stateRevision;
-  const retained = host.diagnostics.get().unresolved;
+  const retained = host.instances.get();
   expect(retained.map((entry) => entry.installation)).toEqual(['observer']);
   expect(retained[0]?.lifetime.unresolved).toEqual(
     expect.arrayContaining([
@@ -425,10 +422,10 @@ it.each(['bridge', 'observe'] as const)(
       },
     });
     await host.start();
-    const before = host.diagnostics.get().installations[0]!.lifetime!;
+    const before = host.instances.get()[0]!.lifetime;
     const restored = Promise.withResolvers<void>();
-    using _subscription = host.diagnostics.subscribe(() => {
-      const current = host.diagnostics.get().installations[0]!.lifetime!;
+    using _subscription = host.instances.subscribe(() => {
+      const current = host.instances.get()[0]!.lifetime;
       if (
         current.cleanups === before.cleanups
         && current.children.length === before.children.length
@@ -438,6 +435,6 @@ it.each(['bridge', 'observe'] as const)(
     expect(attach).toThrow(failed);
     await restored.promise;
     expect(subscribed).toBe(false);
-    expect(host.diagnostics.get().installations[0]?.lifetime).toEqual(before);
+    expect(host.instances.get()[0]?.lifetime).toEqual(before);
   },
 );

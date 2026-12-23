@@ -111,8 +111,8 @@ it('removes a finished child before publishing its terminal diagnostics', async 
   });
   await host.start();
   const phases: Array<string | undefined> = [];
-  using _subscription = host.diagnostics.subscribe(() => {
-    phases.push(host.diagnostics.get().installations[0]?.lifetime?.children[0]?.phase);
+  using _subscription = host.instances.subscribe(() => {
+    phases.push(host.instances.get()[0]?.lifetime.children[0]?.phase);
   });
   await close();
   expect(phases).toEqual(['disposing', undefined]);

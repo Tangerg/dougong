@@ -8,6 +8,7 @@ import { Lifetime } from '../lifetime/lifetime.js';
 import { type ReleaseFailure } from '../lifetime/release-failure.js';
 import type { InstallationSet, InstallationTable } from '../composition/installation-graph.js';
 import type { InstallationRecord } from '../composition/installation.js';
+import type { InstanceSnapshot } from '../inspection/diagnostics.js';
 import type { InstanceContext, PluginContractDescriptor } from '../composition/plugin.js';
 import { plainRecordEntries } from '../primitives/data-capture.js';
 import type { Awaitable } from '../lifetime/resource.js';
@@ -42,6 +43,7 @@ export class Instance {
   readonly lifetime: Lifetime;
   readonly #environment: InstanceEnvironment;
   #services: ServiceBindings | undefined;
+  #snapshot: InstanceSnapshot | undefined;
 
   constructor(
     installation: InstallationRecord,
@@ -59,6 +61,17 @@ export class Instance {
       changed: () => environment.changed(this),
       shutdownDeadline: environment.shutdownDeadline,
     });
+  }
+
+  get snapshot(): InstanceSnapshot {
+    const lifetime = this.lifetime.snapshot();
+    if (this.#snapshot?.lifetime !== lifetime)
+      this.#snapshot = Object.freeze({
+        installation: this.installation.id,
+        generation: this.generation,
+        lifetime,
+      });
+    return this.#snapshot!;
   }
 
   // A peer can cancel the layer synchronously. Enter setup in the same turn

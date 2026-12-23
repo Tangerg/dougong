@@ -43,8 +43,8 @@ const policy = {
 assertType<Authorizer>(policy.check);
 assertType<Authorizer>(policy.check.bind(policy));
 
-expectTypeOf<PlatformSnapshot['registrations'][string]>().toEqualTypeOf<
-  RegistrationSnapshot | undefined
+expectTypeOf<PlatformSnapshot['registrations']>().toEqualTypeOf<
+  ReadonlyArray<RegistrationSnapshot>
 >();
 
 expectTypeOf<ActivationBlocker['code']>().toEqualTypeOf<

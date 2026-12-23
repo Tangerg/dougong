@@ -1,7 +1,7 @@
 import { createHost, definePlugin } from 'dougong';
 import { expect, it, vi } from 'vitest';
 import { createPlatform, memoryLoader, type RegistrationSnapshot } from '../src/index';
-import { add, emptyPlugin, fixture, select } from './fixtures';
+import { add, emptyPlugin, fixture, rowOf, select } from './fixtures';
 
 it('pairs installed origins with stopped, changing and running execution', async () => {
   const preparing = Promise.withResolvers<void>();
@@ -25,10 +25,10 @@ it('pairs installed origins with stopped, changing and running execution', async
   const origin = registration.snapshot?.activeOrigin;
   const snapshots: RegistrationSnapshot[] = [];
   using _subscription = platform.diagnostics.subscribe(() => {
-    const snapshot = platform.diagnostics.get().registrations.sample;
+    const snapshot = rowOf(platform.diagnostics.get(), 'sample');
     if (snapshot?.status === 'installed') snapshots.push(snapshot);
   });
-  const snapshot = () => platform.diagnostics.get().registrations.sample;
+  const snapshot = () => rowOf(platform.diagnostics.get(), 'sample');
   let transition: Promise<unknown> | undefined;
   try {
     expect(origin).toBeDefined();
@@ -95,27 +95,27 @@ it('keeps unread activations, Core changes and reused names in one current snaps
       code: 'MODULE_LOAD_FAILED',
     });
   const failed = platform.diagnostics.get();
-  expect(failed.registrations.first).toBe(first.snapshot);
-  expect(failed.registrations.second).toBe(second.snapshot);
-  expect(failed.registrations.stable).toBe(before.registrations.stable);
+  expect(rowOf(failed, 'first')).toBe(first.snapshot);
+  expect(rowOf(failed, 'second')).toBe(second.snapshot);
+  expect(rowOf(failed, 'stable')).toBe(rowOf(before, 'stable'));
 
   await host.start();
   await expect(platform.activate([second])).rejects.toMatchObject({ code: 'MODULE_LOAD_FAILED' });
-  expect(platform.diagnostics.get().registrations.stable?.execution).toBe('running');
+  expect(rowOf(platform.diagnostics.get(), 'stable')?.execution).toBe('running');
 
   await platform.activate([], { remove: [first] });
   const replacement = await select(platform, 'first', 'replacement', { version: '2.0.0' });
   await platform.activate([stable]);
   const current = platform.diagnostics.get();
-  expect(current.registrations.first).toBe(replacement.snapshot);
-  expect(current.registrations.first?.status).toBe('selected');
-  expect(failed.registrations.first?.status).toBe('failed');
+  expect(rowOf(current, 'first')).toBe(replacement.snapshot);
+  expect(rowOf(current, 'first')?.status).toBe('selected');
+  expect(rowOf(failed, 'first')?.status).toBe('failed');
 });
 
 it("retains a failed selection's diagnostic while removing its metadata", async () => {
   const { platform } = fixture();
   const registration = await select(platform, 'sample', 'missing');
-  expect(platform.diagnostics.get().registrations.sample).toMatchObject({
+  expect(rowOf(platform.diagnostics.get(), 'sample')).toMatchObject({
     status: 'selected',
     activeOrigin: undefined,
     execution: undefined,
@@ -124,7 +124,7 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
   await expect(platform.activate([registration])).rejects.toMatchObject({
     code: 'MODULE_LOAD_FAILED',
   });
-  const failed = platform.diagnostics.get().registrations.sample!;
+  const failed = rowOf(platform.diagnostics.get(), 'sample')!;
   expect(failed).toMatchObject({
     status: 'failed',
     activeOrigin: undefined,
@@ -132,10 +132,10 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
     error: { code: 'MODULE_LOAD_FAILED' },
   });
   expect(Object.isFrozen(failed)).toBe(true);
-  expect(platform.diagnostics.get().registrations.sample).toBe(failed);
+  expect(rowOf(platform.diagnostics.get(), 'sample')).toBe(failed);
   let removing: RegistrationSnapshot | undefined;
   using _subscription = platform.diagnostics.subscribe(() => {
-    const current = platform.diagnostics.get().registrations.sample;
+    const current = rowOf(platform.diagnostics.get(), 'sample');
     if (current?.status === 'removing') removing = current;
   });
   await platform.activate([], { remove: [registration] });
@@ -144,7 +144,7 @@ it("retains a failed selection's diagnostic while removing its metadata", async 
     execution: undefined,
   });
   expect(removing?.error).toBe(failed.error);
-  expect(platform.diagnostics.get().registrations.sample).toBeUndefined();
+  expect(rowOf(platform.diagnostics.get(), 'sample')).toBeUndefined();
   expect(failed.status).toBe('failed');
   await platform[Symbol.asyncDispose]();
 });
@@ -168,15 +168,15 @@ it('retains the previous failure during activation and clears it only after comm
   await expect(platform.activate([registration])).rejects.toMatchObject({
     code: 'MODULE_LOAD_FAILED',
   });
-  const failed = platform.diagnostics.get().registrations.sample!;
+  const failed = rowOf(platform.diagnostics.get(), 'sample')!;
   const retry: RegistrationSnapshot[] = [];
   using _subscription = platform.diagnostics.subscribe(() => {
-    retry.push(platform.diagnostics.get().registrations.sample!);
+    retry.push(rowOf(platform.diagnostics.get(), 'sample')!);
   });
   const activation = platform.activate([registration]);
   try {
     await entered.promise;
-    const activating = platform.diagnostics.get().registrations.sample!;
+    const activating = rowOf(platform.diagnostics.get(), 'sample')!;
     expect(activating).toMatchObject({
       status: 'activating',
       activeOrigin: undefined,
@@ -191,7 +191,7 @@ it('retains the previous failure during activation and clears it only after comm
   const progress = retry.filter((snapshot) => snapshot.status === 'activating');
   expect(progress.length).toBeGreaterThan(0);
   for (const snapshot of progress) expect(snapshot.error).toBe(failed.error);
-  expect(platform.diagnostics.get().registrations.sample).toMatchObject({
+  expect(rowOf(platform.diagnostics.get(), 'sample')).toMatchObject({
     status: 'installed',
     execution: 'stopped',
     error: undefined,
@@ -221,11 +221,11 @@ it("preserves a selected revision's failure when its previous execution is quara
   expect(previousOrigin).toBeDefined();
   const snapshots: RegistrationSnapshot[] = [];
   using _subscription = platform.diagnostics.subscribe(() => {
-    const snapshot = platform.diagnostics.get().registrations.sample;
+    const snapshot = rowOf(platform.diagnostics.get(), 'sample');
     if (snapshot) snapshots.push(snapshot);
   });
   await expect(host.stop()).rejects.toMatchObject({ code: 'HOST_QUARANTINED' });
-  const snapshot = platform.diagnostics.get().registrations.sample!;
+  const snapshot = rowOf(platform.diagnostics.get(), 'sample')!;
   expect(snapshot.status).toBe('quarantined');
   expect(snapshot.execution).toBe('quarantined');
   expect(snapshot.error).toBe(previousError);
@@ -304,7 +304,7 @@ it('projects selection changes and keeps earlier snapshots of the bound installa
   try {
     const registration = await select(platform, 'sample', 'sample');
     await platform.activate([registration]);
-    const snapshot = () => platform.diagnostics.get().registrations.sample!;
+    const snapshot = () => rowOf(platform.diagnostics.get(), 'sample')!;
     const installed = registration.selectedArtifact;
     const original = snapshot();
     expect(registration.snapshot).toBe(original);
@@ -322,7 +322,7 @@ it('projects selection changes and keeps earlier snapshots of the bound installa
     expect(registration.snapshot).toBe(snapshot());
     await platform.activate([], { remove: [registration] });
     expect(registration.snapshot).toBeUndefined();
-    expect(platform.diagnostics.get().registrations.sample).toBeUndefined();
+    expect(rowOf(platform.diagnostics.get(), 'sample')).toBeUndefined();
     expect(original).toMatchObject({
       status: 'installed',
       execution: 'stopped',
@@ -336,10 +336,11 @@ it('projects selection changes and keeps earlier snapshots of the bound installa
 
 it('reads Registration state inside an earlier Host listener', async () => {
   const host = createHost();
-  const observed: string[] = [];
+  const observed: Array<readonly [projected: string | undefined, committed: string | undefined]> =
+    [];
   using _subscription = host.diagnostics.subscribe(() => {
-    const execution = platform.diagnostics.get().registrations.sample?.execution;
-    if (execution) observed.push(execution);
+    const row = rowOf(platform.diagnostics.get(), 'sample');
+    if (row) observed.push([row.execution, host.installation(row.id)?.status]);
   });
   await using platform = createPlatform({
     id: 'registration-reader',
@@ -350,10 +351,12 @@ it('reads Registration state inside an earlier Host listener', async () => {
   const registration = await select(platform, 'sample', 'sample');
   await platform.activate([registration]);
   await host.start();
-  expect(observed).toContain('changing');
-  expect(observed.at(-1)).toBe('running');
+  for (const [projected, committed] of observed) expect(projected).toBe(committed);
+  expect(observed.map(([projected]) => projected)).toEqual(
+    expect.arrayContaining(['stopped', 'changing', 'running']),
+  );
   const snapshot = platform.diagnostics.get();
-  expect(snapshot.registrations.sample).toBe(registration.snapshot);
+  expect(rowOf(snapshot, 'sample')).toBe(registration.snapshot);
   expect(platform.diagnostics.get()).toBe(snapshot);
   await host.stop();
 });

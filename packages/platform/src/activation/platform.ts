@@ -193,7 +193,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         return registration.facade;
       });
       if (retired.length || this.#registrations.size !== previousSize)
-        this.#diagnostics.publishBefore(() => this.#operations.supersede(retired), retired);
+        this.#diagnostics.publish(() => this.#operations.supersede(retired));
       return Object.freeze(selected) as {
         readonly [Index in keyof typeof artifacts]: Registration<Reference>;
       };
@@ -225,6 +225,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       () => this.#beginActivation(roots(), removing, signal),
       signal,
     );
+    if (!operation) return undefined;
     try {
       const { load, authorize } = this.#delivery;
       const loaded = new Map(
@@ -261,7 +262,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       .join()
       .then(() => this.#execute(disposalCommand, () => this.#release()));
     this.#session.state = { phase: 'disposing' };
-    this.#diagnostics.publishBefore(() => cancellation.abort());
+    this.#diagnostics.publish(() => cancellation.abort());
     return this.#disposal;
   };
 
@@ -278,13 +279,15 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       plan.assertValid(this.#committedGraph());
     } catch (error) {
       const failure = Selection.recordFailure(plan.pendingSelections(), error);
-      this.#diagnostics.publish(plan);
+      this.#diagnostics.publish();
       throw failure;
     }
+    // An event nobody declares still checks the graph, but there is nothing to load, commit or report.
+    if (!plan.selections.size && !plan.removals.size) return undefined;
     const operation = this.#operations.start(plan, session, signal);
     try {
       // Disposal must own the operation before a notification can reenter it.
-      this.#diagnostics.publish(plan);
+      this.#diagnostics.publish();
       operation.signal.throwIfAborted();
       return operation;
     } catch (error) {
@@ -295,7 +298,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
 
   #finishActivation(operation: ActivationOperation<Reference>) {
     this.#operations.finish(operation);
-    this.#diagnostics.publish(operation.plan);
+    this.#diagnostics.publish();
   }
 
   async #commitActivation(
@@ -405,7 +408,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     this.#lastValidatedCommit = revision;
     if (plan.removals.size) {
       this.#commitRemovals(plan.removals);
-      this.#diagnostics.publishBefore(() => this.#operations.supersede(plan.removals));
+      this.#diagnostics.publish(() => this.#operations.supersede(plan.removals));
     }
   }
 
@@ -524,12 +527,9 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   #execute<T>(command: CoreCommand<Reference>, run: () => Promise<T>) {
     const operation = command.kind === 'activation' ? command.operation : undefined;
     return this.#queue.run(async () => {
-      // A sole activation already owns the visible progress of every selection it affects.
-      // The queue admits no other operations while this command runs.
-      const changesPriority = !operation || this.#operations.concurrent;
       this.#executing = command;
       try {
-        if (changesPriority) this.#diagnostics.publish(operation?.plan);
+        this.#diagnostics.publish();
         return await run();
       } finally {
         this.#executing = undefined;
@@ -538,8 +538,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
           this.#disposal = undefined;
           this.#session.state = activeSession();
         }
-        if (changesPriority && this.status !== 'disposed')
-          this.#diagnostics.publish(operation?.plan);
+        if (this.status !== 'disposed') this.#diagnostics.publish();
       }
     }, operation?.signal);
   }

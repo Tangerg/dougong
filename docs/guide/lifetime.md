@@ -62,7 +62,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 ## 诊断
 
-`host.diagnostics.get().installations` 只包含已提交的 Installation。`running` 行同时带 `generation` 与 `lifetime`，`stopped` 与 `quarantined` 行两者都为 `undefined`。任务数、中断数、借用数与未完成义务是资源事实的只读投影。
+`host.instances.get()` 列出 Host 仍拥有的每个 Instance，包括准备中和正在退出的代次。每行的 `lifetime` 是资源事实的只读投影，包含任务数、中断数、借用数与未完成义务。`installation` 与 `generation` 对应 `host.diagnostics.get().installations` 中已提交的行，该行只有在 Host 运行时才带 `generation`。
 
 ## 不可取消的外部操作
 

@@ -364,7 +364,7 @@ it('lends a contribution value synchronously until the lease is released', async
 
   let readDuringRelease: unknown;
   {
-    using _subscription = host.diagnostics.subscribe(() => {
+    using _subscription = host.instances.subscribe(() => {
       try {
         readDuringRelease = lease.value.title;
       } catch (error) {
@@ -486,7 +486,7 @@ it('keeps the borrowed value paired with its own publication during a reentrant 
   await host.start();
   const view = host.contributions(labels);
   const [before] = view.get();
-  using listener = host.diagnostics.subscribe(() => {
+  using listener = host.instances.subscribe(() => {
     listener[Symbol.dispose]();
     change.update({ title: 'second' });
   });
@@ -565,7 +565,7 @@ it('revokes a previous selection before a release can reenter a reader', async (
   const original = new WeakRef(previous[0]!.value);
   const observations: unknown[] = [];
   {
-    using _subscription = host.diagnostics.subscribe(() => {
+    using _subscription = host.instances.subscribe(() => {
       try {
         observations.push(previous[1]!.value());
       } catch (error) {
@@ -625,7 +625,7 @@ it('releases in-flight leases when a selector closes the retained view', async (
       expect(() => values[0]!.value).toThrow(
         expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
       );
-      expect(host.diagnostics.get().installations[0]!.lifetime!.foreground).toBe(0);
+      expect(host.instances.get()[0]!.lifetime.foreground).toBe(0);
       return values;
     },
     () => undefined,
@@ -676,7 +676,7 @@ it.each(['borrow', 'select'] as const)(
       expect(() => reader.get()).toThrow(
         expect.objectContaining({ code: 'CONTRIBUTION_UNAVAILABLE' }),
       );
-      expect(host.diagnostics.get().installations[0]!.lifetime!.foreground).toBe(0);
+      expect(host.instances.get()[0]!.lifetime.foreground).toBe(0);
     });
     expect(seen).toEqual(phase === 'borrow' ? [] : ['first']);
     expect(reader.get()[0]!.value.title).toBe('second');
@@ -745,7 +745,7 @@ it('keeps a newer selection when publication reenters the reader', async () => {
       return values;
     },
     () => {
-      heldAtNotification = host.diagnostics.get().installations[0]!.lifetime!.foreground;
+      heldAtNotification = host.instances.get()[0]!.lifetime.foreground;
       next = retained.get();
     },
   );
@@ -777,7 +777,7 @@ it.each(['borrow', 'discard'] as const)(
       },
     });
     await host.start();
-    const foreground = () => host.diagnostics.get().installations[0]!.lifetime!.foreground;
+    const foreground = () => host.instances.get()[0]!.lifetime.foreground;
     const atNotification: number[] = [];
     let discarding = false;
     using reader = retainContributions(
@@ -788,7 +788,7 @@ it.each(['borrow', 'discard'] as const)(
       },
       () => atNotification.push(foreground()),
     );
-    using observer = host.diagnostics.subscribe(() => {
+    using observer = host.instances.subscribe(() => {
       if (phase === 'discard' && !discarding) return;
       observer[Symbol.dispose]();
       publish();
@@ -1103,7 +1103,7 @@ it('publishes child contribution entries in committed order even when all values
   expect(await view.use(entry('second', 'owner'), (value) => value)).toBeUndefined();
 });
 
-it('closes incoming subscriptions before diagnostics can reenter shutdown', async () => {
+it('closes incoming subscriptions before an observer can reenter shutdown', async () => {
   const items = extensionPoint<number>('boundary.diagnostic-items');
   const notice = event<void>('boundary.diagnostic-event');
   let item!: Contribution<number>;
@@ -1137,7 +1137,7 @@ it('closes incoming subscriptions before diagnostics can reenter shutdown', asyn
   await host.start();
   listener.mockClear();
   let value = 0;
-  using subscription = host.diagnostics.subscribe(() => {
+  using subscription = host.instances.subscribe(() => {
     if (owner.status === 'changing') item.update(++value);
   });
   const change = host.change();
@@ -1362,10 +1362,9 @@ it('publishes dynamic contribution membership and Lifetime ownership before noti
   const items = host.contributions(point);
   const seen: Array<readonly [number, number]> = [];
   const observe = () => {
-    const { lifetime } = host.diagnostics.get().installations[0]!;
-    seen.push([lifetime!.publications, items.get().length]);
+    seen.push([host.instances.get()[0]!.lifetime.publications, items.get().length]);
   };
-  using _diagnostics = host.diagnostics.subscribe(observe);
+  using _instances = host.instances.subscribe(observe);
   using _items = items.subscribe(observe);
   const contribution = add();
   contribution[Symbol.dispose]();

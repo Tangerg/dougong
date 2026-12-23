@@ -1,6 +1,12 @@
 import { afterMilliseconds } from '../../../shared/test-support/deadline';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHost, definePlugin, type ContributionEntry, type HostSnapshot } from '../src';
+import {
+  createHost,
+  definePlugin,
+  type ContributionEntry,
+  type HostSnapshot,
+  type InstanceSnapshot,
+} from '../src';
 import { extensionPoint } from 'dougong/contracts';
 import { installPlugin } from '../../../shared/test-support/plugins';
 
@@ -18,6 +24,7 @@ it('seals terminal views after delivering the final committed snapshot', async (
     },
   });
   const diagnostics = host.diagnostics;
+  const instances = host.instances;
   const contributions = host.contributions(items);
   const snapshots: HostSnapshot[] = [];
   const values: ReadonlyArray<ContributionEntry>[] = [];
@@ -43,12 +50,14 @@ it('seals terminal views after delivering the final committed snapshot', async (
   });
 
   const final = diagnostics.get();
-  expect(final).toMatchObject({ status: 'quarantined', unresolved: [] });
+  expect(final.status).toBe('quarantined');
+  expect(instances.get()).toEqual([]);
   expect(snapshots.at(-1)).toBe(final);
   expect(final.error).toBeDefined();
   expect(values.at(-1)).toEqual([]);
   expect(contributions.get()).toBe(values.at(-1));
   expect(() => diagnostics.subscribe(() => {})).toThrow('disposed');
+  expect(() => instances.subscribe(() => {})).toThrow('disposed');
   expect(() => contributions.subscribe(() => {})).toThrow('sealed');
   await expect(
     contributions.use({ installation: 'original', key: 'item' }, () => {}),
@@ -108,7 +117,7 @@ it('delivers late shutdown progress before sealing observation without a new rev
       lifetime.defer(() => release.promise);
     },
   });
-  const diagnostics = host.diagnostics;
+  const { diagnostics, instances } = host;
   await host.start();
   const view = host.contributions(items);
   const [entry] = view.get();
@@ -117,8 +126,8 @@ it('delivers late shutdown progress before sealing observation without a new rev
   try {
     await vi.advanceTimersByTimeAsync(shutdownTimeoutMilliseconds);
     expect(await stopping).toMatchObject({ code: 'HOST_QUARANTINED' });
-    const revision = host.stateRevision;
-    expect(diagnostics.get().unresolved).toHaveLength(1);
+    const committed = diagnostics.get();
+    expect(instances.get()).toHaveLength(1);
     expect(() => host.contributions(items)).toThrow(
       expect.objectContaining({ code: 'HOST_QUARANTINED' }),
     );
@@ -127,19 +136,16 @@ it('delivers late shutdown progress before sealing observation without a new rev
     await expect(view.use(entry!, invoke)).rejects.toMatchObject({
       code: 'CONTRIBUTION_UNAVAILABLE',
     });
-    const snapshots: HostSnapshot[] = [];
-    using _subscription = diagnostics.subscribe(() => {
-      snapshots.push(diagnostics.get());
+    const snapshots: ReadonlyArray<InstanceSnapshot>[] = [];
+    using _subscription = instances.subscribe(() => {
+      snapshots.push(instances.get());
     });
     release.resolve();
     await vi.runAllTimersAsync();
-    expect(snapshots.at(-1)).toBe(diagnostics.get());
-    expect(diagnostics.get()).toMatchObject({
-      status: 'quarantined',
-      stateRevision: revision,
-      unresolved: [],
-    });
-    expect(() => diagnostics.subscribe(() => {})).toThrow('disposed');
+    expect(snapshots.at(-1)).toBe(instances.get());
+    expect(instances.get()).toEqual([]);
+    expect(diagnostics.get()).toBe(committed);
+    expect(() => instances.subscribe(() => {})).toThrow('disposed');
     expect(view.get()).toEqual([]);
     expect(() => view.retain(entry!)).toThrow(
       expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),

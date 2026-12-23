@@ -44,7 +44,7 @@ import {
   type PreparedTransition,
 } from '../composition/plan.js';
 import type { ChangeSet, Group, Installation } from '../composition/declarations.js';
-import type { HostSnapshot, HostStatus } from '../inspection/diagnostics.js';
+import type { HostSnapshot, HostStatus, InstanceSnapshot } from '../inspection/diagnostics.js';
 import type { ApplyResult, HostOptions } from './host-api.js';
 import type { CommittedState, HealthyState, NextCommittedState } from './committed-state.js';
 import { captureHostOptions } from './host-options.js';
@@ -52,6 +52,7 @@ import {
   installationStatus,
   projectHostSnapshot,
   projectQuarantinedGraph,
+  reuse,
 } from './host-snapshot.js';
 import { Instance, type InstanceEnvironment, type PreparationScope } from './instance.js';
 import { Retirements } from './retirements.js';
@@ -81,9 +82,9 @@ export class Engine {
     originOf: (record) => this.#requireHealthy().declarations.get(record)!.origin,
   };
   readonly #retirements: Retirements;
-  // Undefined requests a full projection. A graph change must release removed identities before the next read.
-  #changedInstallations: Set<InstallationRecord> | undefined;
-  readonly #publisher: SnapshotPublisher<HostSnapshot>;
+  // Commits and running work change at different rates, so each has its own view.
+  readonly #diagnostics: SnapshotPublisher<HostSnapshot>;
+  readonly #instances: SnapshotPublisher<ReadonlyArray<InstanceSnapshot>>;
   #state: CommittedState;
   #transition: ExecutionTransition | undefined;
   // Diagnostics of the last failed transition: a commit clears it, but never advances because of it.
@@ -124,8 +125,26 @@ export class Engine {
       declarations: graph.table<ResolvedInstallationDeclaration>(),
       phase: 'stopped',
     });
-    this.#publisher = new SnapshotPublisher(
-      (previous) => this.#snapshot(previous),
+    this.#diagnostics = new SnapshotPublisher<HostSnapshot>(
+      (previous) =>
+        projectHostSnapshot(
+          {
+            name: this.name,
+            status: this.status,
+            state: this.#state,
+            changing: this.#transition?.affected,
+            failure: this.#lastTransitionFailure,
+          },
+          previous,
+        ),
+      this.reportError,
+    );
+    this.#instances = new SnapshotPublisher<ReadonlyArray<InstanceSnapshot>>(
+      (previous) =>
+        reuse(
+          previous,
+          Array.from(this.#owned, (instance) => instance.snapshot),
+        ),
       this.reportError,
     );
     Object.freeze(this);
@@ -138,7 +157,10 @@ export class Engine {
     return this.#state.revision;
   }
   get diagnostics() {
-    return this.#publisher.view;
+    return this.#diagnostics.view;
+  }
+  get instances() {
+    return this.#instances.view;
   }
 
   installation(id: string): Installation | undefined {
@@ -285,7 +307,7 @@ export class Engine {
     // Diagnostics observers may register new contributions synchronously at transition ingress.
     const publishContributions = this.#contributions.deferPublication();
     try {
-      this.#notify(prepared.affected);
+      this.#notify();
       if (prepared.intent === 'start') transition.checkpoint();
       if (
         prepared.intent === 'change'
@@ -371,7 +393,7 @@ export class Engine {
         for (const record of prepared.affected) if (!previous.graph.has(record)) record.remove();
       batchSnapshotNotifications(() => {
         publishContributions();
-        this.#notify(prepared.affected);
+        this.#notify();
       });
     }
   }
@@ -486,8 +508,6 @@ export class Engine {
     const revision = previous.revision + 1;
     this.#state = Object.freeze({ ...next, revision });
     this.#lastTransitionFailure = failure;
-    // Only a different graph can invalidate the declaration positions used by diagnostics.
-    if (next.graph !== previous.graph) this.#changedInstallations = undefined;
     // Identity projections must be current before invalidation can reenter the Host.
     if (next.phase === 'quarantined') {
       for (const { id, origin, status } of next.graph.installations)
@@ -566,7 +586,7 @@ export class Engine {
     const { failures } = this.#state;
     batchSnapshotNotifications(() => {
       // Error accessors can read the Host. Publish the evidence and its unresolved obligations together.
-      this.#publisher.invalidate();
+      this.#diagnostics.invalidate();
       // Other releases can still be waiting when a deadline ends the command.
       const pending = this.#pendingRecordings;
       this.#pendingRecordings = undefined;
@@ -637,47 +657,17 @@ export class Engine {
     });
   }
 
-  #snapshot(previous?: HostSnapshot): HostSnapshot {
-    const snapshot = projectHostSnapshot(
-      {
-        name: this.name,
-        status: this.status,
-        state: this.#state,
-        changing: this.#transition?.affected,
-        owned: this.#owned,
-        failure: this.#lastTransitionFailure,
-      },
-      previous,
-      this.#changedInstallations,
-    );
-    (this.#changedInstallations ??= new Set()).clear();
-    return snapshot;
-  }
-
   #instanceChanged(instance: Instance) {
     if (instance.lifetime.phase === 'disposed') this.#owned.delete(instance);
-    const state = this.#state;
-    if (state.phase === 'quarantined') this.#notify();
-    else if (state.phase === 'running' && state.instances.get(instance.installation) === instance) {
-      this.#changedInstallations?.add(instance.installation);
-      // Task and borrow activity cannot retire Plans or close Host observation.
-      this.#publisher.invalidate();
-    }
+    if (this.#observationPhase === 'closed') return;
+    this.#instances.invalidate();
+    this.#sealObservationsWhenComplete();
   }
 
-  #notify(affected?: ReadonlySet<InstallationRecord>) {
+  #notify() {
     if (this.#observationPhase === 'closed') return;
-    if (affected?.size && this.#changedInstallations) {
-      const { byId } = this.#state.graph;
-      if (affected.size >= byId.size) this.#changedInstallations = undefined;
-      else {
-        // A transition spans two graphs. Only committed identities have a snapshot position.
-        for (const record of affected)
-          if (byId.get(record.id) === record) this.#changedInstallations.add(record);
-      }
-    }
     batchSnapshotNotifications(() => {
-      this.#publisher.invalidate();
+      this.#diagnostics.invalidate();
       this.#plans.publish();
     });
     this.#sealObservationsWhenComplete();
@@ -690,7 +680,8 @@ export class Engine {
     void Promise.resolve().then(() => {
       this.#observationPhase = 'closed';
       this.#contributions.sealHostViews();
-      this.#publisher[Symbol.dispose]();
+      this.#diagnostics[Symbol.dispose]();
+      this.#instances[Symbol.dispose]();
     });
   }
 }
