@@ -102,14 +102,14 @@ const platform = createPlatform({
   host: {
     ...host,
     async apply(plan, signal) {
-      await approve(plan.changes);
+      await approve(plan.changes, signal);
       await host.apply(plan, signal);
     },
   },
 });
 ```
 
-`plan.changes` 也包含[连带重启](./transactions.md)的插件。用其中的 `installation` 可以在 `platform.diagnostics` 中找到将要安装的构建。`approve` 抛出错误时什么都不改变，再次交付不会重新加载。等待审批期间 Host 有其他提交时，交付以 `PLAN_STALE` 拒绝，再次交付会重新审批。
+`plan.changes` 也包含[连带重启](./transactions.md)的插件。用其中的 `installation` 可以在 `platform.diagnostics` 中找到将要安装的构建。`signal` 在交付取消时中止。`approve` 抛出错误时什么都不改变，再次交付不会重新加载。等待审批期间 Host 有其他提交时，交付以 `PLAN_STALE` 拒绝，再次交付会重新审批。
 
 ## 状态与配置
 
