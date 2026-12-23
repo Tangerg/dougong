@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-// The tests run the source. This installs what npm would receive into an application of its own, so
-// a missing file or a declaration that does not compile fails here.
 import { execFileSync } from 'node:child_process';
 import { cpSync, globSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,7 +30,6 @@ try {
   const { packageManager } = workspace;
   const manifest = { private: true, type: 'module', packageManager, dependencies: packages };
   writeFileSync(join(application, 'package.json'), JSON.stringify(manifest));
-  // The packages find each other here instead of in the registry.
   writeFileSync(
     join(application, 'pnpm-workspace.yaml'),
     `overrides: ${JSON.stringify(packages)}\n`,

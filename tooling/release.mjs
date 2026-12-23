@@ -8,7 +8,6 @@ import workspace from '../package.json' with { type: 'json' };
 import { publishedDirectories, readManifest } from './packages.mjs';
 import { releaseChannel } from './publish.mjs';
 
-// Releases are tagged here and published by .github/workflows/release.yml from the pushed tag.
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const [version, ...extra] = process.argv.slice(2);
 if (!version || extra.length)
@@ -32,7 +31,6 @@ for (const directory of publishedDirectories) {
 
 run('pnpm', 'check');
 for (const directory of publishedDirectories) {
-  // The workspace runs its checks on the releases of Node.js that the packages support.
   const manifest = { ...readManifest(directory), version, engines: workspace.engines };
   writeFileSync(`${directory}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 }

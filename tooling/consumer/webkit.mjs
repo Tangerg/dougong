@@ -1,4 +1,4 @@
-// WebKit has no disposal symbols. Node.js does not let go of its own, so this hides them.
+// WebKit has no disposal symbols, and those of Node.js cannot be deleted.
 const {
   dispose: _dispose,
   asyncDispose: _asyncDispose,

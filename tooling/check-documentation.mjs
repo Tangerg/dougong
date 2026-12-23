@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-// The reference has to name everything a package exports, and exactly the error codes that exist.
 import { globSync, readFileSync } from 'node:fs';
 import { entrypointNames, publishedDirectories, readManifest } from './packages.mjs';
 

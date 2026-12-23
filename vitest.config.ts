@@ -1,5 +1,3 @@
-/// <reference types="vitest/config" />
-
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
@@ -14,7 +12,6 @@ const aliases = Object.entries(typeScriptConfiguration.compilerOptions.paths).ma
 );
 
 export default defineConfig({
-  // Resolve through TypeScript paths so tests cannot drift to stale dist artifacts.
   resolve: {
     alias: aliases,
   },
@@ -22,8 +19,6 @@ export default defineConfig({
   test: {
     include: ['packages/*/test/**/*.test.ts'],
 
-    // V8 flags require forked workers for the GC boundary used by retention tests.
-    pool: 'forks',
     execArgv: ['--expose-gc'],
 
     restoreMocks: true,

@@ -12,10 +12,6 @@ concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # CI runs every check directly; local Git hooks would repeat them.
-  HUSKY: '0'
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -40,7 +36,6 @@ jobs:
           JS
       - run: pnpm check
 
-  # Retention tests depend on the garbage collection of the oldest supported release of each line.
   test:
     needs: check
     if: ${{ !cancelled() && needs.check.outputs.versions != '' }}

@@ -6,16 +6,13 @@ on:
 
 permissions:
   contents: read
-  # npm trusted publishing exchanges the workflow identity for a token and signs provenance.
+  # Trusted publishing and provenance on npm need the identity of this workflow.
   id-token: write
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      HUSKY: '0'
-
     steps:
       - uses: actions/checkout@v7.0.1
 

@@ -3,8 +3,6 @@ import { createPlatform } from '@dougongjs/platform';
 import { createHost, definePlugin, DougongError, install, observe } from 'dougong';
 import { service } from 'dougong/contracts';
 
-// Uses every package together, the way an application installs them.
-
 function assertEqual(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${String(expected)}, found ${String(actual)}`);
 }
@@ -25,7 +23,6 @@ const greeter = definePlugin({
 });
 
 const host = createHost();
-// Only follows the Host if both use the same copy of the package.
 const status = computed(() => host.diagnostics.get().status);
 const statuses: string[] = [];
 status.subscribe(() => statuses.push(status.get()));

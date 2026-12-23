@@ -12,7 +12,6 @@ export function libraryBuild(manifest: {
     build: {
       target: 'es2024',
       lib: { entry: Object.fromEntries(entries), formats: ['es'] },
-      // An installed package supplies its subpaths as well.
       rollupOptions: {
         external: (id) => dependencies.some((name) => id === name || id.startsWith(`${name}/`)),
       },
