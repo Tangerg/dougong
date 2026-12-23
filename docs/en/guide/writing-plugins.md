@@ -38,6 +38,8 @@ const editor = definePlugin({
 | `configuration` | An optional schema for the configuration |
 | `setup(context, configuration)` | Starts the plugin. It can be asynchronous |
 
+`install` and `replace` record the declaration as it is at that moment. Changing the objects later has no effect.
+
 ## Contracts
 
 A Contract is identified by its kind and id. Two modules that create one with the same id have the same Contract, so begin the id with the name of your application or module. A Contract can share its name with its type, and a single import brings both.
@@ -60,7 +62,7 @@ const cache = definePlugin({
 ```
 
 - `host.plan` validates and transforms the configuration. If it is invalid, the whole change is refused and running plugins are not affected.
-- The configuration is copied when it is declared, and every start receives a copy of its own. Changing one does not affect the next start.
+- Every start receives a copy of its own. Changing it does not affect the next start.
 - Copies are made with `structuredClone`. A value that cannot be copied, such as a function, throws a `DataCloneError`. Pass functions and resources as Services.
 
 ## Extension points {#contributions}

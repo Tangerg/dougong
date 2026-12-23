@@ -35,7 +35,7 @@ Only the Host that made a plan can apply it. If there has been another commit in
 
 If a plugin fails to start, the Host stops what this command has started and runs the affected plugins again as they were declared before. The command rejects with `TRANSITION_FAILED`. Its `cause` is the original error, and `details.failures` tells which Installation each failure comes from. Nothing has been committed, so the same plan can be applied again.
 
-`plan`, `apply` and `start` take an `AbortSignal`. After an abort the Host returns to its previous state in the same way, and the command rejects with the reason of the abort.
+`plan`, `apply` and `start` take an `AbortSignal`. An abort counts until the commit, also while the Host is stopped. The Host returns to its previous state in the same way, and the command rejects with the reason of the abort.
 
 This only concerns the plugins. A request they have sent or a file they have written is not undone.
 

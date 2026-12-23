@@ -1,16 +1,22 @@
-import { assertPlugin, type AnyPlugin, type ConfigurationInput } from '../plugin/plugin.js';
+import {
+  capturePlugin,
+  type AnyPlugin,
+  type CapturedPlugin,
+  type ConfigurationInput,
+} from '../plugin/plugin.js';
+import { captureData } from './data.js';
 
 export type InstallationDeclaration<P extends AnyPlugin = AnyPlugin> = {
   readonly plugin: P;
-  // Where the Plugin comes from, for example a package revision. Diagnostics return it unchanged.
+  // Where the Plugin comes from, for example a package revision. Diagnostics show it to everyone.
   readonly origin?: unknown;
 } & (undefined extends ConfigurationInput<P>
   ? { readonly configuration?: ConfigurationInput<P> }
   : { readonly configuration: ConfigurationInput<P> });
 
-// What is installed under one id.
+// What is installed under one id. Edits, plans and commits share it, so nothing can change it.
 export interface Declaration {
-  readonly plugin: AnyPlugin;
+  readonly plugin: CapturedPlugin;
   readonly origin: unknown;
   // The input until a plan has validated it.
   readonly configuration: unknown;
@@ -43,19 +49,17 @@ export function replace<P extends AnyPlugin>(
 }
 
 export function configure(id: string, configuration: unknown): Edit {
-  return { kind: 'configure', id, configuration: structuredClone(configuration) };
+  return { kind: 'configure', id, configuration: captureData(configuration) };
 }
 
 export function remove(id: string): Edit {
   return { kind: 'remove', id };
 }
 
-// The copies stay what was declared, whatever the caller does with its objects.
 function capture({ plugin, origin, configuration }: InstallationDeclaration): Declaration {
-  assertPlugin(plugin);
-  return {
-    plugin,
-    origin: structuredClone(origin),
-    configuration: structuredClone(configuration),
-  };
+  return Object.freeze({
+    plugin: capturePlugin(plugin),
+    origin: captureData(origin),
+    configuration: captureData(configuration),
+  });
 }

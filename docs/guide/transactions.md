@@ -35,7 +35,7 @@ Plan 只能由产生它的 Host 执行。期间有其他提交时以 `PLAN_STALE
 
 启动失败时，Host 停止这次启动的插件，按原来的声明重新启动受影响的插件。命令以 `TRANSITION_FAILED` 拒绝，`cause` 是原始错误，`details.failures` 列出每个失败来自哪个 Installation。没有新的提交，所以同一个 Plan 可以再次执行。
 
-`plan`、`apply` 和 `start` 接受一个 `AbortSignal`。中止后同样恢复原状，命令以中止的原因拒绝。
+`plan`、`apply` 和 `start` 接受一个 `AbortSignal`。提交之前中止都有效，Host 没有运行时也一样。中止后同样恢复原状，命令以中止的原因拒绝。
 
 恢复只涉及插件。它们已经发出的请求或写入的文件不会撤回。
 

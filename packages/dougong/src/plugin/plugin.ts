@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { Provision, Service } from '../contracts.js';
+import type { Provision, Requirement, Service } from '../contracts.js';
 import { DougongError } from '../errors.js';
 import type { PluginContext, Requirements } from './context.js';
 
@@ -51,26 +51,56 @@ export function definePlugin<
   return plugin;
 }
 
-// A Plugin can come from a module that was loaded at run time, so its types prove nothing.
-export function assertPlugin(value: unknown): asserts value is AnyPlugin {
-  const plugin = value as Partial<AnyPlugin> | null | undefined;
-  const name = plugin?.name;
-  if (typeof name !== 'string' || !name) throw invalid('A Plugin needs a name');
-  if (typeof plugin?.setup !== 'function') throw invalid(`Plugin '${name}' has no setup function`);
-  if (plugin.configuration && typeof plugin.configuration['~standard']?.validate !== 'function')
-    throw invalid(`The configuration of Plugin '${name}' is not a Standard Schema`);
-  assertContracts(name, plugin.requires, ['service', 'optional', 'extensionPoint']);
-  assertContracts(name, plugin.provides, ['service']);
+// What Core reads of a Plugin, exactly once. Changing the declared object later has no effect.
+export interface CapturedPlugin {
+  readonly name: string;
+  readonly schema: StandardSchemaV1 | undefined;
+  readonly requires: readonly DeclaredContract[];
+  readonly provides: readonly DeclaredContract[];
+  readonly setup: AnyPlugin['setup'];
 }
 
-function assertContracts(
+// A Contract and the name that the Plugin has given it.
+export interface DeclaredContract {
+  readonly alias: string;
+  readonly kind: Requirement['kind'];
+  readonly id: string;
+}
+
+// Checks a Plugin where it arrives, for example right after its module was loaded.
+export function assertPlugin(value: unknown): asserts value is AnyPlugin {
+  capturePlugin(value);
+}
+
+// A Plugin can come from a module that was loaded at run time, so its types prove nothing.
+export function capturePlugin(value: unknown): CapturedPlugin {
+  const plugin = (value ?? {}) as Partial<AnyPlugin>;
+  const { name, configuration: schema, requires, provides, setup } = plugin;
+  if (typeof name !== 'string' || !name) throw invalid('A Plugin needs a name');
+  if (typeof setup !== 'function') throw invalid(`Plugin '${name}' has no setup function`);
+  if (schema && typeof schema['~standard']?.validate !== 'function')
+    throw invalid(`The configuration of Plugin '${name}' is not a Standard Schema`);
+  return Object.freeze({
+    name,
+    schema,
+    requires: captureContracts(name, requires, ['service', 'optional', 'extensionPoint']),
+    provides: captureContracts(name, provides, ['service']),
+    // A Plugin can be an object whose setup uses `this`.
+    setup: setup.bind(plugin),
+  });
+}
+
+function captureContracts(
   plugin: string,
   contracts: Requirements | undefined,
-  kinds: readonly string[],
-) {
-  for (const [alias, contract] of Object.entries(contracts ?? {}))
+  kinds: ReadonlyArray<Requirement['kind']>,
+): readonly DeclaredContract[] {
+  const captured = Object.entries(contracts ?? {}).map(([alias, contract]) => {
     if (typeof contract?.id !== 'string' || !kinds.includes(contract.kind))
       throw invalid(`'${alias}' of Plugin '${plugin}' is not a ${kinds.join(' or ')}`);
+    return Object.freeze({ alias, kind: contract.kind, id: contract.id });
+  });
+  return Object.freeze(captured);
 }
 
 function invalid(message: string) {

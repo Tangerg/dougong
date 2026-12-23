@@ -2,6 +2,12 @@
 
 Upgrade all Dougong packages of an application to the same version, and then run its type checks and tests.
 
+## From 0.25
+
+| Before | Now |
+| --- | --- |
+| Declarations follow later changes of the objects they came from | They are recorded in `install` and `replace` |
+
 ## From 0.24 and earlier
 
 0.25 has a new public API. The functions in `dougong/contracts` have not changed.

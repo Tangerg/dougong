@@ -3,6 +3,7 @@ import {
   createHost,
   definePlugin,
   install,
+  remove,
   replace,
   waitForResult,
   type PluginContext,
@@ -88,6 +89,23 @@ it('lets go of everything a replaced Instance held while the Host keeps running'
     false,
     [],
   ]);
+  await host.stop();
+});
+
+it('lets go of a borrowed Service with its Plugin, even if nobody asks the Host again', async () => {
+  const references: Record<string, WeakRef<object>> = {};
+  const host = await runningHost([
+    install('provider', {
+      plugin: definePlugin({
+        name: 'provider',
+        provides: { provided: Provided },
+        setup: () => ({ provided: tracked(references, 'service') }),
+      }),
+    }),
+  ]);
+  host.use(Provided, () => {});
+  await change(host, remove('provider'));
+  await expectCollected(references);
   await host.stop();
 });
 

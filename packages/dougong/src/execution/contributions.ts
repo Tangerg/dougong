@@ -1,4 +1,4 @@
-import { computed, signal, type Readable } from '@dougongjs/reactive';
+import { computed, signal } from '@dougongjs/reactive';
 import { DougongError } from '../errors.js';
 import { register, type LifetimeContext } from '../lifetime/lifetime.js';
 import type { Contribution, ContributionEntry, ContributionView } from '../plugin/context.js';
@@ -14,10 +14,10 @@ export interface Publication {
 export class Contributions {
   readonly view: ContributionView<unknown>;
   readonly #point: string;
-  readonly #available: Readable<Instances>;
+  readonly #available: () => Instances;
   readonly #setChange: (change: object) => void;
 
-  constructor(point: string, available: Readable<Instances>) {
+  constructor(point: string, available: () => Instances) {
     this.#point = point;
     this.#available = available;
     const [change, setChange] = signal({});
@@ -25,14 +25,14 @@ export class Contributions {
     const entries = computed(() => {
       change.get();
       const current: ContributionEntry<unknown>[] = [];
-      for (const { contributions } of available.get().values())
+      for (const { contributions } of available().values())
         for (const { entry } of contributions.get(point)?.values() ?? []) current.push(entry);
       return Object.freeze(current);
     }, sameEntries);
     this.view = Object.freeze({
       ...entries,
       use: ({ installation, key }, callback) => {
-        const instance = available.get().get(installation);
+        const instance = available().get(installation);
         const publication = instance?.contributions.get(point)?.get(key);
         if (!instance || !publication)
           throw new DougongError(
@@ -59,7 +59,7 @@ export class Contributions {
     const publication: Publication = { owner, entry: describe(value) };
     // The commit shows what an Instance contributes before it is available.
     const changed = () => {
-      if (this.#available.get().get(installation) === instance) this.#setChange({});
+      if (this.#available().get(installation) === instance) this.#setChange({});
     };
     const remove = register(owner, () => {
       contributions.set(this.#point, publications);

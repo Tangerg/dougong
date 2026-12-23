@@ -37,6 +37,23 @@ it('gives every execution its own copy of what was declared', async () => {
   ]);
 });
 
+it('shows a schema the declared input every time, even if the schema fills it in', async () => {
+  const inputs: unknown[] = [];
+  const { plugin } = recording<{ width?: number }>({
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate(input) {
+        inputs.push(structuredClone(input));
+        return { value: Object.assign(input as object, { width: 80 }) };
+      },
+    },
+  });
+  const edit = install('subject', { plugin, configuration: {} });
+  for (const host of [createHost(), createHost()]) await host.plan([edit]);
+  expect(inputs).toEqual([{}, {}]);
+});
+
 it('accepts data only, whether it is declared or comes from a schema', async () => {
   const functions = { onClick() {} };
   const { plugin } = recording<unknown>();

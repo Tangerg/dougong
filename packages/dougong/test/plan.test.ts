@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { configure, createHost, definePlugin, install, remove, replace } from 'dougong';
-import { optional, service } from 'dougong/contracts';
+import {
+  configure,
+  createHost,
+  definePlugin,
+  install,
+  remove,
+  replace,
+  type PluginContext,
+} from 'dougong';
+import { optional, service, type Provision, type Requirement } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Clock = service<{ readonly name: string }>('plan/clock');
@@ -139,13 +147,41 @@ it('belongs to one Host and to the commit it was made for', async () => {
   const second = await host.plan([install('second', { plugin: bystander })]);
   await host.apply(first);
 
-  for (const plan of [first, second, { ...(await host.plan([])) }])
+  // What a plan says about itself decides nothing.
+  const relabelled = Object.assign(second, { revision: host.diagnostics.get().revision });
+  for (const plan of [first, relabelled, { ...(await host.plan([])) }])
     await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_STALE' });
   await expect(createHost().apply(await host.plan([]))).rejects.toMatchObject({
     code: 'PLAN_STALE',
     details: {},
   });
   expect(host.diagnostics.get().installations).toHaveLength(1);
+});
+
+it('does what was declared, whatever happens to the declared objects afterwards', async () => {
+  const requires: Record<string, Requirement> = { clock: Clock };
+  const provides: Record<string, Provision> = { value: { ...Store } };
+  const plugin = {
+    name: 'store',
+    requires,
+    provides,
+    greeting: 'declared',
+    setup({ dependencies }: PluginContext) {
+      return { value: `${this.greeting} with ${JSON.stringify(dependencies)}` };
+    },
+  };
+  const host = createHost();
+  const plan = await host.plan([
+    install('clock', { plugin: clock() }),
+    install('store', { plugin }),
+  ]);
+  delete requires['clock'];
+  Object.assign(provides['value']!, Settings);
+  Object.assign(plugin, { name: 'changed', setup: () => ({}) });
+  await host.apply(plan);
+  await host.start();
+  expect(host.use(Store, (value) => value)).toBe('declared with {"clock":{"name":"clock"}}');
+  expect(host.diagnostics.get().installations).toMatchObject([{}, { pluginName: 'store' }]);
 });
 
 it('is refused when the Host changes while it is still being validated', async () => {

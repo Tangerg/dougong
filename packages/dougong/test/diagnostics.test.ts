@@ -142,7 +142,7 @@ it('shows what every Instance still holds, even while it starts or stops', async
 });
 
 it('shares nothing that one reader could change for the others', async () => {
-  const shared: unknown[] = [Clock, Panels];
+  const shared: unknown[] = [Clock, Panels, createHost().diagnostics.get().failures];
   const plugin = definePlugin({
     name: 'panel',
     requires: { clock: optional(Clock) },
@@ -151,11 +151,19 @@ it('shares nothing that one reader could change for the others', async () => {
       shared.push(metadata);
     },
   });
-  const host = await runningHost([install('panel', { plugin })]);
+  const release = { tags: ['stable'], self: {} };
+  release.self = release;
+  const origin = { release, digest: new Uint8Array([1]) };
+  const host = await runningHost([install('panel', { plugin, origin })]);
+  const failing = { name: 'failing', setup: () => Promise.reject(new Error('setup')) };
+  await expect(change(host, install('failing', { plugin: failing }))).rejects.toThrow('failing');
   const snapshot = host.diagnostics.get();
   const { installations, bindings, failures } = snapshot;
   shared.push(host.diagnostics, snapshot, installations, bindings, failures);
-  shared.push(installations[0], bindings[0]);
+  shared.push(installations[0], bindings[0], failures[0]);
+  const shown = installations[0]!.origin as typeof origin;
+  expect(shown).toEqual(origin);
+  shared.push(shown, shown.release, shown.release.tags);
   const panels = host.contributions(Panels);
   shared.push(panels, panels.get(), panels.get()[0]);
   expect(shared.filter((value) => !Object.isFrozen(value))).toEqual([]);

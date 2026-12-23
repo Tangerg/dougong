@@ -67,5 +67,5 @@ await host.stop();
 // + api 2.0.0
 // + worker 1.0.0
 // 3: api 2.0.0, worker 1.0.0
-// - api 2.0.0
 // - worker 1.0.0
+// - api 2.0.0

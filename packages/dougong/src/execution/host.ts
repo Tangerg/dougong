@@ -22,8 +22,9 @@ export interface HostLogRecord {
   readonly instance: InstanceMetadata;
 }
 
-// Runs Installations. Commands run one at a time. One that fails or is cancelled brings the
-// previous state back, and where that is impossible the Host is quarantined and stops everything.
+// Runs Installations. Commands run one at a time. One that fails, or is cancelled before it commits,
+// brings the previous state back, and where that is impossible the Host is quarantined and stops
+// everything.
 export interface Host {
   readonly plan: (edits: readonly Edit[], signal?: AbortSignal) => Promise<Plan>;
   readonly apply: (plan: Plan, signal?: AbortSignal) => Promise<void>;

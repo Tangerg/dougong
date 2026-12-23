@@ -38,6 +38,8 @@ const editor = definePlugin({
 | `configuration` | 可选的配置 schema |
 | `setup(context, configuration)` | 启动插件，可以是异步函数 |
 
+`install` 和 `replace` 记下声明当时的内容，之后修改传入的对象没有作用。
+
 ## Contract
 
 Contract 由种类和 id 确定。两个模块各自用同一个 id 创建，得到的是同一个 Contract，所以 id 要带上应用或模块的前缀。Contract 可以与它的类型同名，一次导入两者。
@@ -60,7 +62,7 @@ const cache = definePlugin({
 ```
 
 - schema 在 `host.plan` 时验证并转换配置，不合格时整个变更被拒绝，运行中的插件不受影响。
-- 配置在安装时复制，每次启动再得到自己的副本，修改它不影响下一次启动。
+- 每次启动得到自己的一份配置，修改它不影响下一次启动。
 - 复制使用 `structuredClone`，函数等不能复制的值会抛出 `DataCloneError`。把函数和资源作为 Service 传递。
 
 ## 扩展点 {#contributions}

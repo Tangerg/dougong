@@ -215,21 +215,26 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
     expect(new Set((plan as Plan).changes.map((item) => item.installation))).toEqual(affected);
 
     const before = ready();
-    const cancellation = random(8) ? undefined : new AbortController();
+    // Without anything to start or stop, a command is over so soon that few aborts are in time.
+    const cancellation = random(running ? 8 : 2) ? undefined : new AbortController();
     const applying = host
       .apply(plan as Plan, cancellation?.signal)
       .catch((reason: unknown) => reason);
+    let cancelled = false;
     if (cancellation) {
-      await pause();
-      await pause();
+      // From the moment the command begins until after it has ended.
+      for (let turns = random(12); turns; turns--) await undefined;
+      // Whoever aborts before the commit prevents it, whether the Host is running or not.
+      cancelled = host.diagnostics.get().status === 'changing';
       cancellation.abort();
     }
     const result = await applying;
     if (inPhase('failed').length) return result;
     const committed = result === undefined;
     const broken = [...affected].some((id) => next.get(id)?.fails === 'setup');
-    count(committed ? 'committed' : cancellation ? 'cancelled' : 'restored');
-    if (!cancellation) expect(committed).toBe(!running || !broken);
+    const kind = running ? 'cancelled' : 'cancelled while stopped';
+    count(committed ? 'committed' : cancelled ? kind : 'restored');
+    expect(committed).toBe(!cancelled && (!running || !broken));
     if (committed) declared = next;
     const after = ready();
     for (const [id, generation] of before) {
@@ -321,6 +326,6 @@ it('agrees with an independent model through random changes', { timeout: 60_000 
   // Every kind of outcome has to occur, otherwise the comparison proves little.
   expect([...outcomes.keys()].toSorted()).toEqual([
     ...['SERVICE_CONFLICT', 'SERVICE_CYCLE', 'SERVICE_MISSING'],
-    ...['cancelled', 'committed', 'quarantined', 'restored'],
+    ...['cancelled', 'cancelled while stopped', 'committed', 'quarantined', 'restored'],
   ]);
 });

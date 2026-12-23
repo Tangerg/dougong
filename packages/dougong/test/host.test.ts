@@ -107,6 +107,26 @@ describe('running', () => {
     expect(steps).toEqual(['-page', '-search', '-database', '+database', '+search', '+page']);
   });
 
+  it('is not limited by the length of a chain of dependencies', async () => {
+    const link = (index: number) => service<number>(`host/link ${index}`);
+    let released = 0;
+    const chain = Array.from({ length: 10_000 }, (_, index) => {
+      const plugin: AnyPlugin = {
+        name: 'link',
+        requires: index ? { previous: link(index - 1) } : {},
+        provides: { own: link(index) },
+        setup({ lifetime }: PluginContext) {
+          lifetime.defer(() => released++);
+          return { own: index };
+        },
+      };
+      return install(`${index}`, { plugin });
+    });
+    const host = await runningHost(chain.reverse());
+    await host.stop();
+    expect(released).toBe(chain.length);
+  });
+
   it('refuses a setup that does not return what it declared', async () => {
     const host = createHost();
     const plugin: AnyPlugin = { name: 'empty', provides: { database: Database }, setup() {} };
@@ -159,7 +179,7 @@ describe('a command that fails', () => {
       },
     });
     expect(steps).toEqual([
-      ...['-database', '+broken', '+new', '-broken', '-new'],
+      ...['-database', '+broken', '+new', '-new', '-broken'],
       ...['+database', 'page valid input database'],
     ]);
     expect(validate).toHaveBeenCalledOnce();
@@ -264,6 +284,21 @@ describe('cancellation', () => {
     const plan = await host.plan([remove('page'), ...installAll([recorded(steps, 'new')])]);
     await expect(host.apply(plan, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
     expect(steps).toEqual(['+page', '-page', '+page']);
+  });
+
+  it('has the same effect while nothing is running', async () => {
+    const host = createHost();
+    const before = host.diagnostics.get();
+    const plan = await host.plan(installAll([recorded([], 'page')]));
+    const controller = new AbortController();
+    const reason = new Error('the user left');
+    const applying = host.apply(plan, controller.signal);
+    expect(host.diagnostics.get().status).toBe('changing');
+    controller.abort(reason);
+    await expect(applying).rejects.toBe(reason);
+    expect(host.diagnostics.get()).toEqual(before);
+    await host.apply(plan);
+    expect(host.diagnostics.get()).toMatchObject({ revision: 1, installations: [{ id: 'page' }] });
   });
 
   it('comes too late once the command has committed', async () => {

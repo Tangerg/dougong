@@ -1,4 +1,5 @@
 import { DougongError } from '../errors.js';
+import { captureData } from './data.js';
 import type { Declaration, Declarations, Edit } from './edits.js';
 import { Graph, type Binding } from './graph.js';
 
@@ -8,7 +9,8 @@ export interface PlannedChange {
   readonly kind: 'installed' | 'updated' | 'removed' | 'restarted';
 }
 
-// What applying the edits would do. Only the Host that made it can apply it.
+// What applying the edits would do. Only the Host that made it can apply it, and the Host goes by
+// what it has kept, not by what this report says in the meantime.
 export interface Plan {
   // The commit this plan was made for. Another commit makes it stale.
   readonly revision: number;
@@ -16,21 +18,24 @@ export interface Plan {
   readonly bindings: readonly Binding[];
 }
 
+// What a commit consists of, apart from the Instances that run it.
 export interface Composition {
+  readonly phase: 'stopped' | 'running' | 'quarantined';
+  // Counts the commits.
+  readonly revision: number;
   readonly declarations: Declarations;
   readonly graph: Graph;
 }
 
-// Where a command leads, and the Installations it stops and starts on the way.
+// The commit a command leads to, and the Installations it stops and starts on the way.
 export interface Target extends Composition {
-  readonly running: boolean;
   readonly affected: ReadonlySet<string>;
 }
 
+// Changes what is declared and leaves the Host running or stopped, as it is.
 export async function compileTarget(
-  { declarations: current, graph: previous }: Composition,
+  { phase, revision, declarations: current, graph: previous }: Composition,
   edits: readonly Edit[],
-  running: boolean,
 ): Promise<Target> {
   const declarations = applyEdits(current, edits);
   const affected = new Set(
@@ -43,26 +48,30 @@ export async function compileTarget(
     if (declaration) declarations.set(id, await validate(id, declaration));
   }
   // A consumer binds its Services once, so it restarts with every provider it had or gets.
-  if (running)
+  if (phase === 'running')
     for (const id of affected)
       for (const consumers of [previous.consumersOf(id), graph.consumersOf(id)])
         for (const consumer of consumers) affected.add(consumer);
-  return { declarations, graph, running, affected };
+  return { phase, revision: revision + 1, declarations, graph, affected };
 }
 
-export function describeTarget(
-  revision: number,
-  current: Declarations,
-  { declarations, graph, affected }: Target,
-): Plan {
-  const changes = Array.from(affected, (installation): PlannedChange => {
-    const before = current.get(installation);
-    const after = declarations.get(installation);
+// Starts or stops everything and leaves what is declared as it is.
+export function compilePhase(
+  { revision, declarations, graph }: Composition,
+  phase: 'stopped' | 'running',
+): Target {
+  return { phase, revision: revision + 1, declarations, graph, affected: new Set(graph.order) };
+}
+
+export function describeTarget(current: Composition, target: Target): Plan {
+  const changes = Array.from(target.affected, (installation): PlannedChange => {
+    const before = current.declarations.get(installation);
+    const after = target.declarations.get(installation);
     if (!before) return { installation, kind: 'installed' };
     if (!after) return { installation, kind: 'removed' };
     return { installation, kind: before === after ? 'restarted' : 'updated' };
   });
-  return { revision, changes, bindings: graph.bindings };
+  return { revision: current.revision, changes, bindings: target.graph.bindings };
 }
 
 function applyEdits(current: Declarations, edits: readonly Edit[]) {
@@ -90,10 +99,11 @@ function applyEdits(current: Declarations, edits: readonly Edit[]) {
 }
 
 async function validate(id: string, declaration: Declaration): Promise<Declaration> {
-  const schema = declaration.plugin.configuration;
+  const { schema } = declaration.plugin;
   if (!schema) return declaration;
-  const result = await schema['~standard'].validate(declaration.configuration);
-  if (!result.issues) return { ...declaration, configuration: structuredClone(result.value) };
+  // Its own copy, because a validator may convert what it receives in place.
+  const result = await schema['~standard'].validate(structuredClone(declaration.configuration));
+  if (!result.issues) return { ...declaration, configuration: captureData(result.value) };
   const problems = result.issues.map(({ message }) => `  - ${message}`).join('\n');
   throw new DougongError(
     'CONFIGURATION_INVALID',

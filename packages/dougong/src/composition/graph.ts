@@ -8,18 +8,20 @@ export interface Binding {
   readonly provider: string | undefined;
 }
 
+type ProvidedBinding = Binding & { readonly provider: string };
+
 // Who provides each Service to whom. Follows from the declarations and never changes.
 export class Graph {
   // Declaration order, except that providers come before their consumers.
   readonly order: readonly string[];
   readonly bindings: readonly Binding[];
   readonly #providerOf = new Map<string, string>();
-  readonly #byConsumer: ReadonlyMap<string, readonly Binding[]>;
-  readonly #byProvider: ReadonlyMap<string | undefined, readonly Binding[]>;
+  readonly #byConsumer: ReadonlyMap<string, readonly ProvidedBinding[]>;
+  readonly #byProvider: ReadonlyMap<string, readonly ProvidedBinding[]>;
 
   constructor(declarations: Declarations) {
     for (const [id, { plugin }] of declarations)
-      for (const { id: contract } of Object.values(plugin.provides ?? {})) {
+      for (const { id: contract } of plugin.provides) {
         const other = this.#providerOf.get(contract);
         if (other !== undefined)
           throw new DougongError(
@@ -30,8 +32,9 @@ export class Graph {
         this.#providerOf.set(contract, id);
       }
     this.bindings = Object.freeze(this.#bind(declarations));
-    this.#byConsumer = Map.groupBy(this.bindings, ({ installation }) => installation);
-    this.#byProvider = Map.groupBy(this.bindings, ({ provider }) => provider);
+    const provided = this.bindings.filter(isProvided);
+    this.#byConsumer = Map.groupBy(provided, ({ installation }) => installation);
+    this.#byProvider = Map.groupBy(provided, ({ provider }) => provider);
     this.order = this.#sort(declarations.keys());
   }
 
@@ -39,8 +42,9 @@ export class Graph {
     return this.#providerOf.get(contract);
   }
 
-  providersOf(installation: string): readonly string[] {
-    return (this.#byConsumer.get(installation) ?? []).flatMap(({ provider }) => provider ?? []);
+  // The Services that an Installation gets. An optional one without a provider is not among them.
+  providedTo(installation: string): readonly ProvidedBinding[] {
+    return this.#byConsumer.get(installation) ?? [];
   }
 
   consumersOf(installation: string): readonly string[] {
@@ -50,7 +54,7 @@ export class Graph {
   #bind(declarations: Declarations) {
     const bindings: Binding[] = [];
     for (const [id, { plugin }] of declarations)
-      for (const { kind, id: contract } of Object.values(plugin.requires ?? {})) {
+      for (const { kind, id: contract } of plugin.requires) {
         if (kind === 'extensionPoint') continue;
         const provider = this.#providerOf.get(contract);
         if (provider === undefined && kind === 'service')
@@ -64,26 +68,41 @@ export class Graph {
     return bindings;
   }
 
+  // Goes from each Installation to its providers first. The Installations still to visit are a list
+  // instead of nested calls, so a long chain of dependencies cannot exhaust the call stack.
   #sort(installations: Iterable<string>) {
     const sorted = new Set<string>();
+    // From the first Installation to the current one, each needs the next.
     const path = new Set<string>();
-    const visit = (id: string) => {
-      if (sorted.has(id)) return;
-      if (path.has(id)) {
-        const visited = [...path];
-        const cycle = [...visited.slice(visited.indexOf(id)), id];
-        throw new DougongError(
-          'SERVICE_CYCLE',
-          `Installations depend on each other: ${cycle.join(' -> ')}`,
-          { details: { installations: cycle } },
-        );
+    const remaining = [...installations].reverse();
+    while (remaining.length) {
+      const id = remaining.at(-1)!;
+      if (sorted.has(id) || path.has(id)) {
+        // All of its providers have been visited.
+        path.delete(id);
+        sorted.add(id);
+        remaining.pop();
+        continue;
       }
       path.add(id);
-      for (const provider of this.providersOf(id)) visit(provider);
-      path.delete(id);
-      sorted.add(id);
-    };
-    for (const id of installations) visit(id);
+      for (const { provider } of this.providedTo(id).toReversed()) {
+        if (path.has(provider)) throw cyclic([...path], provider);
+        remaining.push(provider);
+      }
+    }
     return [...sorted];
   }
+}
+
+function isProvided(binding: Binding): binding is ProvidedBinding {
+  return binding.provider !== undefined;
+}
+
+function cyclic(path: readonly string[], repeated: string) {
+  const installations = [...path.slice(path.indexOf(repeated)), repeated];
+  return new DougongError(
+    'SERVICE_CYCLE',
+    `Installations depend on each other: ${installations.join(' -> ')}`,
+    { details: { installations } },
+  );
 }
