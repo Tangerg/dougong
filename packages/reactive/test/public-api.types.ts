@@ -15,7 +15,6 @@ expectTypeOf(setUser).toEqualTypeOf<(value: User) => void>();
 expectTypeOf(latestUser).toEqualTypeOf<() => User>();
 expectTypeOf(user).toExtend<Readable<Entity>>();
 expectTypeOf<Readable<Entity>>().not.toExtend<Readable<User>>();
-// A writer accepts exactly its signal's values, so a pair cannot be widened.
 expectTypeOf<ReturnType<typeof signal<User>>>().not.toExtend<ReturnType<typeof signal<Entity>>>();
 
 // @ts-expect-error Only the writer can change a signal.
@@ -32,7 +31,6 @@ expectTypeOf(
 expectTypeOf(batch(() => 7 as const)).toEqualTypeOf<7>();
 expectTypeOf(bridge(user)).toEqualTypeOf<readonly [value: Readable<User>, close: () => void]>();
 
-// Any object with the two methods is a source.
 expectTypeOf(
   bridge({ get: () => 1, subscribe: (listener: () => void) => (listener(), () => {}) }),
 ).toEqualTypeOf<readonly [value: Readable<number>, close: () => void]>();

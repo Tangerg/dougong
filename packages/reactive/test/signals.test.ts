@@ -113,13 +113,15 @@ describe('computed', () => {
 
   it('never calculates a branch that an earlier change switched away from', () => {
     const [value, setValue] = signal<string | undefined>('text');
-    const length = computed(() => value.get()!.length);
+    const measure = vi.fn(() => value.get()!.length);
+    const length = computed(measure);
     const report = computed(() => (value.get() === undefined ? 'none' : `${length.get()}`));
     const observed = vi.fn<() => void>();
     report.subscribe(observed);
     setValue(undefined);
     expect(report.get()).toBe('none');
     expect(observed).toHaveBeenCalledOnce();
+    expect(measure).toHaveBeenCalledOnce();
   });
 
   it('keeps the previous value when the given equality accepts the new one', () => {
@@ -178,15 +180,20 @@ describe('computed', () => {
     expect(calculate).toHaveBeenCalledTimes(2);
     setCount(4);
     expect(seen).toEqual([new RangeError('negative'), 2]);
+  });
 
-    // Subscribing to a failed value waits for its recovery.
-    setCount(-1);
+  it('announces the recovery to whoever subscribed to a failed value', () => {
+    const [count, setCount] = signal(-1);
+    const root = computed(() => {
+      if (count.get() < 0) throw new RangeError('negative');
+      return Math.sqrt(count.get());
+    });
+    const next = computed(() => root.get() + 1);
     const recovered = vi.fn<() => void>();
-    const failing = computed(() => root.get() + 1);
-    failing.subscribe(recovered);
+    next.subscribe(recovered);
     setCount(9);
     expect(recovered).toHaveBeenCalledOnce();
-    expect(failing.get()).toBe(4);
+    expect(next.get()).toBe(4);
   });
 
   it('recovers even if the first result after a failure is undefined', () => {
@@ -226,7 +233,6 @@ describe('computed', () => {
     expect(right.get()).toBe(2);
     expect(left.get()).toBe(1);
     expect(listener).toHaveBeenCalledOnce();
-    // The value from before does not hide a new cycle.
     setCyclic(true);
     expect(() => right.get()).toThrow('cannot depend on itself');
   });
@@ -343,8 +349,6 @@ describe('a listener that writes', () => {
   });
 });
 
-// Compares random graphs against plain recursive evaluation. Every calculation picks its sources by
-// value. Listeners write as well, and whoever a state concerns has to see it before the next one.
 it('agrees with direct evaluation for random graphs, writes and subscriptions', () => {
   let seed = 20261223;
   const random = (limit: number) => {
@@ -359,7 +363,6 @@ it('agrees with direct evaluation for random graphs, writes and subscriptions', 
       return { condition: pick(), whenOdd: pick(), whenEven: pick(), modulus: 2 + random(4) };
     });
     const nodes = signals.map(([value]) => value);
-    // A calculation can also ask for the latest write and gets the same.
     const reads = signals.map(([value, , latest], index) => (index % 2 ? latest : value.get));
     for (const shape of shapes) {
       const node = computed(() => {
@@ -382,30 +385,29 @@ it('agrees with direct evaluation for random graphs, writes and subscriptions', 
     const write = () => signals[random(signals.length)]![1](random(4));
 
     const subscriptions = new Map<number, () => void>();
-    // The state that listeners are told about, and those who still have to see it.
-    let state = current();
-    const missing = new Set<number>();
+    let announced = current();
+    const toldLater = new Set<number>();
     const told = new Set<number>();
     let feedback = 0;
     const enter = () => {
       const next = current();
-      if (`${next}` === `${state}`) return;
-      expect([...missing]).toEqual([]);
+      if (`${next}` === `${announced}`) return;
+      expect([...toldLater]).toEqual([]);
       for (const index of subscriptions.keys())
-        if (expected(index, next) !== expected(index, state)) missing.add(index);
+        if (expected(index, next) !== expected(index, announced)) toldLater.add(index);
       told.clear();
-      state = next;
+      announced = next;
       rounds++;
     };
     const listen = (index: number) => {
       enter();
       expect([...told]).not.toContain(index);
       told.add(index);
-      missing.delete(index);
+      toldLater.delete(index);
       if (!feedback) return;
       feedback--;
       write();
-      expect(current()).toEqual(state);
+      expect(current()).toEqual(announced);
       read(random(nodes.length));
     };
 
@@ -427,11 +429,10 @@ it('agrees with direct evaluation for random graphs, writes and subscriptions', 
         if (random(2)) write();
       });
       enter();
-      expect([...missing]).toEqual([]);
+      expect([...toldLater]).toEqual([]);
       told.clear();
       if (random(2)) read(index);
     }
   }
-  // Feedback has to occur, otherwise the comparison proves little.
   expect(rounds).toBeGreaterThan(60 * 45);
 });

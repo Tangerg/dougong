@@ -1,7 +1,10 @@
-// The protocol of every observable value. React reads one with useSyncExternalStore(value.subscribe, value.get).
 export interface Readable<T> {
+  /** Returns the same value until something changes. */
   readonly get: () => T;
-  // Runs the listener after each change, never for the current value. Returns the function that ends it.
+  /**
+   * Calls the listener after every change, never for the current value. Returns the function that
+   * ends the subscription.
+   */
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -11,17 +14,16 @@ interface Observer {
   invalidate(): void;
 }
 
-// Counts writes. A value remembers when it last changed, so nobody keeps an old one to notice that.
 let clock = 0;
 let batching = false;
-// What the running calculation reads.
-let reading: Set<Value<unknown>> | undefined;
-// What the running listeners write.
-let writing: Set<Source<unknown>> | undefined;
+let readByCalculation: Set<Value<unknown>> | undefined;
+let writtenByListeners: Set<Source<unknown>> | undefined;
 const waiting = new Set<Subscription>();
 
-// The owner decides by what it has written last. Everyone else gets the value, which stays the same
-// until all listeners know it.
+/**
+ * Returns a value, its setter and a function that reads the latest write. Writes take effect at
+ * once, except in a listener, where they wait until all listeners of the same change have run.
+ */
 export function signal<T>(
   initial: T,
 ): readonly [value: Readable<T>, set: (value: T) => void, latest: () => T] {
@@ -29,6 +31,11 @@ export function signal<T>(
   return [source.view(), (value) => source.set(value), () => source.latest()];
 }
 
+/**
+ * Derives a value from those that `calculate` reads. It is calculated after each change while it
+ * has subscribers, and otherwise when it is read. A result that `equals` the previous one, by
+ * default according to `Object.is`, is not a change.
+ */
 export function computed<T>(
   calculate: () => T,
   equals: (previous: T, next: T) => boolean = Object.is,
@@ -36,26 +43,23 @@ export function computed<T>(
   return new Computed(calculate, equals).view();
 }
 
-// Writes take effect at once. Listeners run when the outermost batch ends.
+/** Writes take effect at once. Listeners run once, when the outermost batch ends. */
 export function batch<T>(operation: () => T): T {
   if (batching) return operation();
   batching = true;
   try {
     return operation();
   } finally {
-    while (waiting.size) notify();
+    while (waiting.size) runRound();
     batching = false;
   }
 }
 
-// One round. All listeners see the same values, in whatever order they run, because what one of them
-// writes takes effect after the last one and begins the next round.
-function notify() {
-  // Before the first listener runs, which can change what a bridge reads.
-  for (const subscription of waiting) subscription.refresh();
-  const written = (writing = new Set());
+function runRound() {
+  for (const subscription of waiting) subscription.skipUnlessChanged();
+  const written = (writtenByListeners = new Set());
   for (const subscription of waiting) subscription.notify();
-  writing = undefined;
+  writtenByListeners = undefined;
   for (const source of written) source.apply();
 }
 
@@ -63,9 +67,14 @@ abstract class Value<T> {
   changedAt = clock;
   readonly #observers = new Set<Observer>();
 
-  // Brings the value and changedAt up to date.
   abstract refresh(): void;
   abstract read(): T;
+
+  get() {
+    readByCalculation?.add(this);
+    this.refresh();
+    return this.read();
+  }
 
   get observed() {
     return this.#observers.size > 0;
@@ -85,11 +94,7 @@ abstract class Value<T> {
 
   view(): Readable<T> {
     return Object.freeze({
-      get: () => {
-        reading?.add(this);
-        this.refresh();
-        return this.read();
-      },
+      get: () => this.get(),
       subscribe: (listener: () => void) => {
         const subscription = new Subscription(this, listener);
         return () => subscription.end();
@@ -113,17 +118,14 @@ class Source<T> extends Value<T> {
     return this.#value;
   }
 
-  // A computed value is for everyone, so it depends only on what everyone gets.
   latest() {
-    if (!reading) return this.#latest;
-    reading.add(this);
-    return this.#value;
+    return readByCalculation ? this.get() : this.#latest;
   }
 
   set(value: T) {
-    if (reading) throw new TypeError('A computed value cannot write a signal');
+    if (readByCalculation) throw new TypeError('A computed value cannot write a signal');
     this.#latest = value;
-    if (writing) writing.add(this);
+    if (writtenByListeners) writtenByListeners.add(this);
     else this.apply();
   }
 
@@ -139,11 +141,9 @@ class Computed<T> extends Value<T> implements Observer {
   readonly #calculate: () => T;
   readonly #equals: (previous: T, next: T) => boolean;
   #outcome: Outcome<T> | undefined;
-  // In reading order.
   #sources = new Set<Value<unknown>>();
   #checkedAt = -1;
-  // Observers have not been told about a change since the last check, so the next one concerns them.
-  #current = false;
+  #invalidated = true;
   #running = false;
 
   constructor(calculate: () => T, equals: (previous: T, next: T) => boolean) {
@@ -158,7 +158,7 @@ class Computed<T> extends Value<T> implements Observer {
     if (!this.#outcome || this.#sourcesChanged()) this.#recalculate();
     this.#running = false;
     this.#checkedAt = clock;
-    this.#current = true;
+    this.#invalidated = false;
   }
 
   read() {
@@ -168,7 +168,6 @@ class Computed<T> extends Value<T> implements Observer {
     return this.#outcome.value;
   }
 
-  // The first change ends the check: it may have switched away from the sources read after it.
   #sourcesChanged() {
     for (const source of this.#sources) {
       source.refresh();
@@ -179,8 +178,8 @@ class Computed<T> extends Value<T> implements Observer {
 
   #recalculate() {
     const previous = this.#sources;
-    const outer = reading;
-    reading = this.#sources = new Set();
+    const outer = readByCalculation;
+    readByCalculation = this.#sources = new Set();
     try {
       const value = this.#calculate();
       const last = this.#outcome;
@@ -188,7 +187,7 @@ class Computed<T> extends Value<T> implements Observer {
     } catch (error) {
       this.#change({ error });
     }
-    reading = outer;
+    readByCalculation = outer;
     if (!this.observed) return;
     for (const source of this.#sources) source.observe(this);
     for (const source of previous) if (!this.#sources.has(source)) source.unobserve(this);
@@ -200,8 +199,8 @@ class Computed<T> extends Value<T> implements Observer {
   }
 
   invalidate() {
-    if (!this.#current) return;
-    this.#current = false;
+    if (this.#invalidated) return;
+    this.#invalidated = true;
     this.invalidateObservers();
   }
 
@@ -225,7 +224,6 @@ class Subscription implements Observer {
   constructor(source: Value<unknown>, listener: () => void) {
     this.#source = source;
     this.#listener = listener;
-    // A computed value knows its sources only after it was calculated.
     source.refresh();
     this.#seenAt = source.changedAt;
     source.observe(this);
@@ -235,8 +233,7 @@ class Subscription implements Observer {
     waiting.add(this);
   }
 
-  // Its listener already knows a value that has not changed after all.
-  refresh() {
+  skipUnlessChanged() {
     this.#source.refresh();
     if (this.#source.changedAt === this.#seenAt) waiting.delete(this);
     this.#seenAt = this.#source.changedAt;
@@ -247,7 +244,6 @@ class Subscription implements Observer {
     try {
       this.#listener();
     } catch (error) {
-      // The writer did not cause this failure. It surfaces the way a failing DOM listener's does.
       void Promise.reject(error);
     }
   }

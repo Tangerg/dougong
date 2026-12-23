@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { bridge, computed, signal, type Readable } from '../src';
+import { batch, bridge, computed, signal, type Readable } from '../src';
 
 function externalSource<T>(initial: T) {
   let value = initial;
@@ -59,17 +59,20 @@ it('subscribes before it reads, so no change can fall in between', () => {
 it.each(['first', 'last'])(
   'shows all listeners the same, even if one that runs %s changes the source',
   (position) => {
-    const source = externalSource('old');
+    const source = externalSource('initial');
     const [value] = bridge(source);
     const [event, publish] = signal(0);
     const seen: string[] = [];
     const read = () => seen.push(value.get());
-    const write = () => source.set('new');
+    const write = () => source.set('later');
     for (const listener of position === 'first' ? [write, read] : [read, write])
       event.subscribe(listener);
-    publish(1);
-    expect(seen).toEqual(['old']);
-    expect(value.get()).toBe('new');
+    batch(() => {
+      publish(1);
+      source.set('announced');
+    });
+    expect(seen).toEqual(['announced']);
+    expect(value.get()).toBe('later');
   },
 );
 

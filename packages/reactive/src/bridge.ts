@@ -1,6 +1,9 @@
 import { computed, signal, type Readable } from './signals.js';
 
-// Computed values only follow signals of this module. A bridge follows any other source until it is closed.
+/**
+ * Lets computed values follow a source that does not come from this copy of the package. After
+ * `close` the value stays what it was.
+ */
 export function bridge<T>(source: Readable<T>): readonly [value: Readable<T>, close: () => void] {
   const [change, setChange] = signal({});
   const close = source.subscribe(() => setChange({}));
@@ -8,8 +11,10 @@ export function bridge<T>(source: Readable<T>): readonly [value: Readable<T>, cl
     change.get();
     return source.get();
   });
-  // From the start, even if nobody else listens. If it were only calculated when it is read, it would
-  // show one listener what another has just changed, before the others see it.
-  value.subscribe(() => {});
+  keepUpToDate(value);
   return [value, close];
+}
+
+function keepUpToDate(value: Readable<unknown>) {
+  value.subscribe(() => {});
 }
