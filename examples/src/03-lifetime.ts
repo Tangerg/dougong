@@ -1,4 +1,3 @@
-// A Lifetime owns what a Plugin opens. It ends the work first and then closes in reverse order.
 import { once } from 'node:events';
 import { createHost, definePlugin, install, type LifetimeContext } from 'dougong';
 import { service } from 'dougong/contracts';
@@ -17,7 +16,6 @@ const editor = definePlugin({
   name: 'editor',
   provides: { documents: Documents },
   setup({ lifetime }) {
-    // The window shows the index, so the index closes last.
     open(lifetime, 'index');
     open(lifetime, 'window');
     lifetime.spawn(async (signal) => {
@@ -27,7 +25,6 @@ const editor = definePlugin({
     });
     return {
       documents: {
-        // Each document has a Lifetime of its own, which can end before the editor does.
         open(name) {
           const document = lifetime.child(name);
           open(document, name);

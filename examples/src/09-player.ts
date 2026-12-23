@@ -1,4 +1,3 @@
-// A player asks its sources for every track anew, and a new track ends the one before.
 import { setImmediate } from 'node:timers/promises';
 import { signal, type Readable } from '@dougongjs/reactive';
 import {
@@ -11,7 +10,6 @@ import {
 import { extensionPoint, service } from 'dougong/contracts';
 
 interface Source {
-  // How well it can play the track. Zero means not at all.
   score(track: string): number;
   play(track: string, signal: AbortSignal): Promise<void>;
 }
@@ -48,7 +46,6 @@ const player = definePlugin({
           });
         });
       } catch (error) {
-        // The next track ended this one.
         if (!isCancellationReason(own.signal, error)) throw error;
       }
     }
@@ -56,7 +53,7 @@ const player = definePlugin({
   },
 });
 
-// Plays until the track is over. The library knows the short ones.
+const isEndless = (track: string) => track.startsWith('endless');
 const source = (score: (track: string) => number) =>
   definePlugin({
     name: 'source',
@@ -64,7 +61,7 @@ const source = (score: (track: string) => number) =>
       contributions.add(Sources, 'source', {
         score,
         async play(track, signal) {
-          if (!track.startsWith('endless')) return;
+          if (!isEndless(track)) return;
           await new Promise((_resolve, reject) =>
             signal.addEventListener('abort', () => reject(signal.reason)),
           );
@@ -77,7 +74,7 @@ const host = createHost();
 await host.apply(
   await host.plan([
     install('player', { plugin: player }),
-    install('library', { plugin: source((track) => (track.startsWith('endless') ? 0 : 1)) }),
+    install('library', { plugin: source((track) => (isEndless(track) ? 0 : 1)) }),
   ]),
 );
 await host.start();
@@ -86,7 +83,6 @@ const play = (track: string) => host.use(Player, (borrowed) => borrowed.play(tra
 
 await play('intro');
 await play('endless rain').catch((error: Error) => console.log(error.message));
-// The player reads its sources when it plays, so it keeps running when one is added.
 await host.apply(await host.plan([install('radio', { plugin: source(() => 2) })]));
 const rain = play('endless rain');
 await setImmediate();

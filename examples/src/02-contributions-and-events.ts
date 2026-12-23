@@ -1,4 +1,3 @@
-// An extension point collects what Plugins contribute. An event tells whoever listens right now.
 import { createHost, definePlugin, install, remove } from 'dougong';
 import { event, extensionPoint } from 'dougong/contracts';
 

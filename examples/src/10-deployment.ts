@@ -1,4 +1,3 @@
-// A deployment states which builds should run. The Platform finds the way there in one commit.
 import { createPlatform, type ArtifactInput, type Platform } from '@dougongjs/platform';
 import { createHost, DougongError, type PluginContext } from 'dougong';
 

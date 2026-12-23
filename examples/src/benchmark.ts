@@ -16,9 +16,9 @@ const Items = extensionPoint<number>('benchmark/items');
 const Tick = event<void>('benchmark/tick');
 const serviceOf = (index: number) => service<number>(`benchmark/${index}`);
 
+const chainLength = 10;
 const results: Record<string, Record<string, string>> = {};
 
-// The median of several rounds, in milliseconds.
 async function measure<T>(
   column: string,
   name: string,
@@ -34,17 +34,16 @@ async function measure<T>(
     times.push(performance.now() - started);
   }
   const median = times.toSorted((a, b) => a - b)[rounds >> 1]!;
-  (results[name] ??= {})[column] = median.toFixed(3);
+  (results[name] ??= {})[column] = `${median.toFixed(3)} ms`;
 }
 
 for (const count of [100, 2000]) {
   const column = `${count} plugins`;
   let context!: PluginContext;
-  // Chains of ten: every Plugin but the first of a chain needs the one before it.
   const plugins = Array.from({ length: count }, (_, index) =>
     definePlugin({
       name: `plugin-${index}`,
-      requires: index % 10 ? { previous: serviceOf(index - 1) } : {},
+      requires: index % chainLength ? { previous: serviceOf(index - 1) } : {},
       provides: { own: serviceOf(index) },
       setup(value) {
         context = value;

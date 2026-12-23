@@ -1,4 +1,3 @@
-// A change that fails leaves the application as it was before.
 import { configure, createHost, definePlugin, DougongError, install, type Edit } from 'dougong';
 import { service } from 'dougong/contracts';
 import { z } from 'zod';
@@ -36,9 +35,7 @@ async function change(...edits: readonly Edit[]) {
 
 await host.start();
 await change(install('cache', { plugin: cache, configuration: {} }));
-// A plan refuses a wrong configuration before anything stops.
 await change(configure('cache', { capacity: 0 }));
-// Here the larger cache runs already when the exporter fails.
 await change(configure('cache', { capacity: 128 }), install('exporter', { plugin: exporter }));
 await host.stop();
 

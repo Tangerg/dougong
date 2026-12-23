@@ -1,4 +1,3 @@
-// The Host shows what is installed, and what each Instance still holds.
 import { setTimeout } from 'node:timers/promises';
 import { createHost, definePlugin, install, waitForResult, type LifetimeSnapshot } from 'dougong';
 
@@ -27,7 +26,6 @@ await host.apply(await host.plan([install('search', { plugin: search })]));
 await host.start();
 
 const stopping = host.stop();
-// Stopping waits as long as it takes. Whoever does not want to can look at what is left.
 await waitForResult(AbortSignal.timeout(10), () => stopping).catch(() => {
   for (const { lifetime } of host.inspect()) console.log(describe(lifetime));
 });

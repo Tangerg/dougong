@@ -1,4 +1,3 @@
-// A Plugin from outside the application is known by its manifest and loaded when it is needed.
 import { allowPermissions, createPlatform } from '@dougongjs/platform';
 import { createHost, definePlugin } from 'dougong';
 import { extensionPoint } from 'dougong/contracts';
@@ -12,7 +11,6 @@ const exporter = (...formats: readonly string[]) =>
     },
   });
 
-// An application that downloads its Plugins passes importPlugin instead and selects them by URL.
 const modules = { 'exporter-1.js': exporter('PDF'), 'exporter-2.js': exporter('PDF', 'HTML') };
 
 const host = createHost();
@@ -54,7 +52,6 @@ show();
 await platform.deliver({ event: 'command:export' });
 show();
 
-// An update is chosen first and delivered when it suits the application.
 platform.select({
   revision: 'b',
   manifest: { ...manifest, version: '2.0.0' },

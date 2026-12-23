@@ -1,14 +1,11 @@
-// Every workspace has the same Plugins, but Services of its own.
 import { createHost, definePlugin, install, remove, type Edit } from 'dougong';
 import { service } from 'dougong/contracts';
 
 interface Store {
   readonly root: string;
 }
-// A family of Contracts: one type, and one id for each workspace.
 const storeOf = (workspace: string) => service<Store>(`examples/${workspace}/store`);
 
-// What belongs together is a list of edits.
 function workspace(name: string, root: string): Edit[] {
   const Store = storeOf(name);
   const store = definePlugin({

@@ -1,8 +1,6 @@
-// One Plugin provides a Service, another requires it, and the application borrows it.
 import { createHost, definePlugin, install } from 'dougong';
 import { service } from 'dougong/contracts';
 
-// A Contract is all that provider and consumer share. It can carry the name of its type.
 interface Clock {
   now(): string;
 }
@@ -23,7 +21,6 @@ const greeter = definePlugin({
 });
 
 const host = createHost();
-// The provider starts first, whatever the order of installation.
 const plan = await host.plan([
   install('greeter', { plugin: greeter }),
   install('clock', { plugin: clock }),

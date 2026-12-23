@@ -1,4 +1,3 @@
-// Runs every example and compares what it prints with the comment at its end.
 import { equal } from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';

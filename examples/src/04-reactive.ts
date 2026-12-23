@@ -1,4 +1,3 @@
-// A connection follows a value: when the address changes, it is closed and opened again.
 import { batch, computed, signal } from '@dougongjs/reactive';
 import { createHost, definePlugin, install, observe } from 'dougong';
 
@@ -21,7 +20,6 @@ const connection = definePlugin({
 const host = createHost();
 await host.apply(await host.plan([install('connection', { plugin: connection })]));
 await host.start();
-// Two writes, but only one new connection.
 batch(() => {
   setServer('edge.example');
   setAccount('bob');
