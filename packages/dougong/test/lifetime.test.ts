@@ -60,7 +60,7 @@ describe('disposal', () => {
     expect(again).toBe(disposal);
   });
 
-  it('takes over what work acquires while it ends, and nothing after that', async () => {
+  it('takes over what is acquired while it ends, and nothing after that', async () => {
     const { context } = await runningPlugin();
     const child = context.lifetime.child('connection');
     const connected = Promise.withResolvers<() => void>();
@@ -73,10 +73,12 @@ describe('disposal', () => {
     expect(() => child.spawn(() => {})).toThrow("Lifetime 'connection' is closed");
     await expect(child.track(() => {})).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
 
-    const close = vi.fn<() => void>();
+    const goodbye = vi.fn<() => void>();
+    const close = vi.fn(() => child.defer(goodbye));
     connected.resolve(close);
     await Promise.all([work, disposal]);
     expect(close).toHaveBeenCalledOnce();
+    expect(goodbye).toHaveBeenCalledOnce();
     expect(() => child.defer(close)).toThrow(
       expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
     );

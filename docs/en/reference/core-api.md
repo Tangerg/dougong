@@ -61,9 +61,11 @@ A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `Planne
 | `label` | Its name |
 | `phase` | A `LifetimePhase`: `active`, `disposing`, `disposed`, or `quarantined` if it could not release everything |
 | `work` | The amount of unfinished work |
-| `cleanups` | The number of cleanup functions that have not run |
+| `cleanups` | The number of cleanup functions that have not finished |
 | `error` | Why a cleanup failed |
-| `children` | The child Lifetimes |
+| `children` | The child Lifetimes that have not ended |
+
+A Lifetime that is `disposing` waits for its `children`, then for its `work`, and then for one cleanup function after the other. Without children and work, the one that was registered as number `cleanups` is running.
 
 ## Plugins
 

@@ -23,6 +23,8 @@ export interface ChildLifetime extends LifetimeContext {
 // A quarantined Lifetime could not release everything. It keeps what remains, and so does its parent.
 export type LifetimePhase = 'active' | 'disposing' | 'disposed' | 'quarantined';
 
+// What has not ended yet. A Lifetime that is disposing waits for its children, then for its work and
+// then for the cleanup it registered last.
 export interface LifetimeSnapshot {
   readonly label: string;
   readonly phase: LifetimePhase;
@@ -131,12 +133,16 @@ export class Lifetime implements ChildLifetime {
     if (this.#work) await new Promise<void>((resolve) => (this.#workEnded = resolve));
     // A child that is still holding something may use what this Lifetime owns.
     if (!errors.length) {
-      for (let cleanup = this.#cleanups.pop(); cleanup; cleanup = this.#cleanups.pop()) {
+      while (this.#cleanups.length) {
+        const last = this.#cleanups.length - 1;
+        const cleanup = this.#cleanups[last]!;
         try {
           await cleanup();
         } catch (error) {
           errors.push(error);
         }
+        // Not before it has ended, because it is what a stop is waiting for.
+        this.#cleanups.splice(last, 1);
       }
     }
     if (errors.length) {

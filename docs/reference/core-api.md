@@ -61,9 +61,11 @@
 | `label` | 名称 |
 | `phase` | `LifetimePhase`：`active`、`disposing`、`disposed`，或没能释放全部资源的 `quarantined` |
 | `work` | 尚未结束的工作数 |
-| `cleanups` | 尚未执行的清理函数数 |
+| `cleanups` | 尚未结束的清理函数数 |
 | `error` | 清理失败的原因 |
-| `children` | 子 Lifetime |
+| `children` | 尚未结束的子 Lifetime |
+
+`disposing` 的 Lifetime 先等 `children`，再等 `work`，最后逐个等待清理函数。前两者都没有时，正在运行的是按登记顺序的第 `cleanups` 个。
 
 ## 插件
 

@@ -167,7 +167,8 @@ it('shows what every Instance still holds, even while it starts or stops', async
   await vi.waitFor(() =>
     expect(host.inspect()).toMatchObject([
       {
-        lifetime: { phase: 'disposing', work: 0, children: [{ phase: 'disposing', cleanups: 0 }] },
+        // The last cleanup is still running, and everything waits for it.
+        lifetime: { phase: 'disposing', work: 0, children: [{ phase: 'disposing', cleanups: 1 }] },
       },
     ]),
   );
