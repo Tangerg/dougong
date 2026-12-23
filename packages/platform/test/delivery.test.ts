@@ -3,7 +3,10 @@ import { service } from 'dougong/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 import { install, remove } from 'dougong';
+import { defineManifest } from '@dougongjs/platform';
 import { build, installedModules, runningPlatform } from './fixtures';
+
+const dark = build('dark');
 
 describe('selection', () => {
   it('refuses an Artifact for another API, and with it everything selected in the same call', async () => {
@@ -162,14 +165,20 @@ describe('dependencies', () => {
 });
 
 it('shares a Host with the application and with other Platforms', async () => {
+  const plugin = { name: 'page', setup() {} };
+  // The application is free to use any id and any origin.
   const host = await runningHost([
-    install('page', { plugin: { name: 'page', setup() {} }, origin: 'the application' }),
+    install('page', { plugin, origin: { platform: 'extensions' } }),
+    install('extensions/page', { plugin, origin: { manifest: { name: 'page' } } }),
+    install('copy', { plugin, origin: { revision: '1', manifest: defineManifest(dark.manifest) } }),
   ]);
   const { platform: extensions } = await runningPlatform({ host });
   const { platform: themes } = await runningPlatform({ host, id: 'themes' });
-  for (const platform of [extensions, themes]) platform.select(build('dark'));
+  for (const platform of [extensions, themes]) platform.select(dark);
   await extensions.deliver({ event: 'startup' });
   await themes.deliver({ event: 'startup' });
   await extensions.deliver({ remove: ['page', 'dark'] });
-  expect(host.diagnostics.get().installations.map(({ id }) => id)).toEqual(['page', 'themes/dark']);
+  const ids = host.diagnostics.get().installations.map(({ id }) => id);
+  expect(ids).toEqual(['page', 'extensions/page', 'copy', 'themes/dark']);
+  expect(extensions.diagnostics.get()).toMatchObject([{ name: 'dark', installed: undefined }]);
 });

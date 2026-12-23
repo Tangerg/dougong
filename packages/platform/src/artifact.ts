@@ -16,9 +16,21 @@ export type ArtifactInput<Reference> = Omit<Artifact<Reference>, 'manifest'> & {
 
 // What an Installation remembers about the Artifact it was made from.
 export interface ArtifactOrigin {
-  readonly platform: string;
   readonly revision: string;
   readonly manifest: Manifest;
+}
+
+// An application can give its own Installations any origin, even one that looks similar.
+export function isArtifactOrigin(origin: unknown): origin is ArtifactOrigin {
+  const { revision, manifest } = (origin ?? {}) as Partial<ArtifactOrigin>;
+  const { name, version, dependencies } = (manifest ?? {}) as Partial<Manifest>;
+  return (
+    typeof revision === 'string'
+    && typeof name === 'string'
+    && typeof version === 'string'
+    && typeof dependencies === 'object'
+    && dependencies !== null
+  );
 }
 
 // Returns the Plugin that a module declares, or a Promise of it.

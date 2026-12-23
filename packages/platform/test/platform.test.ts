@@ -2,6 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createHost, definePlugin, remove, type AnyPlugin, type PluginContext } from 'dougong';
 import { describe, expect, it, vi } from 'vitest';
 import { allowPermissions, importPlugin } from '@dougongjs/platform';
+import { expectCollected } from '../../../shared/test-support/garbage';
 import { change } from '../../../shared/test-support/hosts';
 import { build, idle, installedModules, runningPlatform } from './fixtures';
 
@@ -236,6 +237,33 @@ describe('deliveries at the same time', () => {
     const stopping = host.stop();
     await expect(second).resolves.toBeUndefined();
     await stopping;
+  });
+
+  it('do what they were asked, even if the caller reuses its lists', async () => {
+    const { host, platform } = await runningPlatform();
+    platform.select(build('markdown'), build('theme'));
+    const names = ['markdown'];
+    const delivery = platform.deliver({ install: names });
+    names[0] = 'theme';
+    await delivery;
+    expect(installedModules(host)).toEqual(['markdown@1']);
+  });
+
+  it('leave nothing behind when they have ended', async () => {
+    const references: Record<string, WeakRef<object>> = {};
+    const { platform } = await runningPlatform({
+      configure() {
+        const failure = new Error('no settings');
+        references['failure'] = new WeakRef(failure);
+        throw failure;
+      },
+    });
+    platform.select(build('markdown'));
+    // An assertion would keep the error itself.
+    await platform.deliver({ event: 'startup' }).catch(() => {});
+    expect(references).toHaveProperty('failure');
+    await expectCollected(references);
+    expect(platform.diagnostics.get()).toMatchObject([{ name: 'markdown', installed: undefined }]);
   });
 
   it('fail when the application is running a command of its own', async () => {

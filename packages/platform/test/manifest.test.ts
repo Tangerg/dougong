@@ -25,6 +25,21 @@ it('keeps only what a manifest consists of', () => {
   expect(defineManifest(file)).toEqual(manifest);
 });
 
+it('stays what it is, whatever happens to the lists it was made from', () => {
+  const activation = ['startup'];
+  const permissions = ['files:read'];
+  const dependencies: Record<string, string> = { parser: '^1.0.0' };
+  const input = { name: 'markdown', version: '1.0.0', activation, permissions, dependencies };
+  const manifest = defineManifest(input);
+  const expected = structuredClone(manifest);
+  activation.pop();
+  permissions.push('network');
+  delete dependencies['parser'];
+  expect(manifest).toEqual(expected);
+  const shared = [manifest, manifest.activation, manifest.permissions, manifest.dependencies];
+  expect(shared.filter((value) => !Object.isFrozen(value))).toEqual([]);
+});
+
 it('names everything that is wrong', () => {
   const file = {
     name: '',

@@ -57,7 +57,7 @@ An `Artifact` is one build of a plugin and has three parts:
 | `permissions` | `[]` | The permissions it needs |
 | `dependencies` | `{}` | The plugins that have to be installed with it, and their version ranges |
 
-`select` takes an `ArtifactInput`. It uses `defineManifest` to check the `ManifestInput` and to fill in what is omitted. A build tool can call `defineManifest` earlier.
+`select` takes an `ArtifactInput`. It uses `defineManifest` to check and copy the `ManifestInput` and to fill in what is omitted. A build tool can call `defineManifest` earlier.
 
 ## Selecting and delivering
 

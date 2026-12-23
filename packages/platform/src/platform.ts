@@ -14,6 +14,7 @@ import {
 } from 'dougong';
 import {
   allowPermissions,
+  isArtifactOrigin,
   type Artifact,
   type ArtifactInput,
   type ArtifactOrigin,
@@ -68,11 +69,11 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   readonly #setSelected: (selected: ReadonlyMap<string, Artifact<Reference>>) => void;
   // An Artifact is authorized and loaded once, however many deliveries need it.
   readonly #plugins = new WeakMap<Artifact<Reference>, Promise<AnyPlugin>>();
-  // Ends when every delivery so far has ended.
-  #turn: Promise<unknown> = Promise.resolve();
+  // Ends when every delivery so far has ended. It does not keep how, or it would grow with each one.
+  #turn: Promise<void> = Promise.resolve();
 
   constructor(options: PlatformOptions<Reference>) {
-    this.#options = options;
+    this.#options = { ...options };
     [this.#selected, this.#setSelected] = signal<ReadonlyMap<string, Artifact<Reference>>>(
       new Map(),
     );
@@ -107,11 +108,13 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   readonly deliver = async (delivery: Delivery, signal = new AbortController().signal) => {
     const changes = this.#resolve(delivery);
     if (!changes.length) return;
+    // The caller may reuse its lists before the turn of this delivery has come.
+    const wanted = structuredClone(delivery);
     await this.#load(changes, signal);
     // Deliveries begin with independent events, but a Host runs only one command at a time.
     const turn = this.#turn;
-    const commit = waitForResult(signal, () => turn).then(() => this.#commit(delivery, signal));
-    this.#turn = Promise.allSettled([turn, commit]);
+    const commit = waitForResult(signal, () => turn).then(() => this.#commit(wanted, signal));
+    this.#turn = Promise.allSettled([turn, commit]).then(() => {});
     await commit;
   };
 
@@ -180,19 +183,19 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     const { revision, manifest } = artifact;
     const declaration = {
       plugin: plugins.get(change.name)!,
-      origin: { platform: this.#options.id, revision, manifest } satisfies ArtifactOrigin,
+      origin: { revision, manifest } satisfies ArtifactOrigin,
       configuration: this.#options.configure?.(artifact),
     };
     return change.kind === 'installed' ? install(id, declaration) : replace(id, declaration);
   }
 
-  // By name. The application and other Platforms can have Installations of their own in the Host.
+  // By name. The application and other Platforms can have Installations of their own in the Host. One
+  // of this Platform has the id that belongs to the name in its origin.
   #installed(): ReadonlyMap<string, ArtifactOrigin> {
     const installed = new Map<string, ArtifactOrigin>();
-    for (const { origin } of this.#options.host.diagnostics.get().installations) {
-      const artifact = origin as ArtifactOrigin | undefined;
-      if (artifact?.platform === this.#options.id) installed.set(artifact.manifest.name, artifact);
-    }
+    for (const { id, origin } of this.#options.host.diagnostics.get().installations)
+      if (isArtifactOrigin(origin) && id === this.#installationId(origin.manifest.name))
+        installed.set(origin.manifest.name, origin);
     return installed;
   }
 

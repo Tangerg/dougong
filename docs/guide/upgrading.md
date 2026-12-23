@@ -7,7 +7,8 @@
 | 以前 | 现在 |
 | --- | --- |
 | `use` 的回调返回 Promise 以外的可等待对象时，原样返回 | 返回它的 Promise，借用持续到它结束 |
-| 声明在安装之后仍随传入的对象变化 | 在 `install` 和 `replace` 时记下 |
+| 声明和清单在安装之后仍随传入的对象变化 | 在 `install`、`replace` 和 `select` 时记下 |
+| `ArtifactOrigin` 的 `platform` | 删除。Installation 的 id 以 Platform 的 `id` 开头 |
 
 ## 从 0.24 及更早的版本升级
 

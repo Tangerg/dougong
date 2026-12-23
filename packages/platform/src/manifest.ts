@@ -17,7 +17,8 @@ export interface Manifest {
 
 export type ManifestInput = Pick<Manifest, 'name' | 'version'> & Partial<Manifest>;
 
-// Checks a manifest and fills in what it leaves out.
+// Checks a manifest and fills in what it leaves out. The result stays what it is, whatever happens to
+// the lists it was made from.
 export function defineManifest({
   name,
   version,
@@ -39,7 +40,14 @@ export function defineManifest({
       'MANIFEST_INVALID',
       `The manifest of '${name}' is invalid: ${problems.join('; ')}`,
     );
-  return { name, version, apiVersion, activation, permissions, dependencies };
+  return Object.freeze({
+    name,
+    version,
+    apiVersion,
+    activation: Object.freeze([...activation]),
+    permissions: Object.freeze([...permissions]),
+    dependencies: Object.freeze({ ...dependencies }),
+  });
 }
 
 function isRange(value: unknown) {

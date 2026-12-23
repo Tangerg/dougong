@@ -57,7 +57,7 @@ await platform.deliver({ event: "command:export" });
 | `permissions` | `[]` | 需要的权限 |
 | `dependencies` | `{}` | 需要一起安装的插件及其版本范围 |
 
-`select` 接受 `ArtifactInput`，用 `defineManifest` 检查 `ManifestInput` 并补全省略的字段。构建工具可以提前调用 `defineManifest`。
+`select` 接受 `ArtifactInput`，用 `defineManifest` 检查并复制 `ManifestInput`，补全省略的字段。构建工具可以提前调用 `defineManifest`。
 
 ## 选择与交付
 

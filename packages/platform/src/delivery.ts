@@ -66,6 +66,7 @@ function findProblems(
   changes: ReadonlyMap<string, DeliveryChange>,
   installed: ReadonlyMap<string, ArtifactOrigin>,
 ): DependencyProblem[] {
+  if (!changes.size) return [];
   const manifests = new Map(Array.from(installed, ([name, { manifest }]) => [name, manifest]));
   for (const change of changes.values())
     if (change.kind === 'removed') manifests.delete(change.name);
