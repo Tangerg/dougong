@@ -30,7 +30,7 @@
 | Which build of an external plugin is wanted | Platform | `platform.diagnostics` | `platform.select`, `deselect` |
 | The application's own state | Whoever holds the setter | `get()` of the signal | The setter of the signal |
 
-Everything else follows from these facts and is not stored separately. A contribution, for example, is visible exactly while its Instance is committed. There is no separate step that publishes it.
+Everything else follows from these facts and is not stored separately. An entry of an extension point, for example, is visible exactly while the Instance that added it is committed.
 
 ## Boundaries
 

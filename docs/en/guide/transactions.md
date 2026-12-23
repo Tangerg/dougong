@@ -57,7 +57,7 @@ try {
 
 The stop continues after the timeout, and `host.inspect()` shows what it is waiting for.
 
-A Host that is starting cannot be stopped. Abort the `signal` you passed to `start` and wait for that to end. A plugin must not wait for `host.stop()` in its own work, because the stop waits for this work.
+A Host that is starting cannot be stopped. Abort the `signal` you passed to `start`, and wait until `start` has ended. A plugin must not wait for `host.stop()` in its own work, because the stop waits for this work.
 
 ## Quarantine {#quarantine}
 

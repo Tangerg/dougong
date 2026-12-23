@@ -94,7 +94,7 @@ await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [
 
 ## 按影响审批 {#approval}
 
-`authorize` 在加载之前决定一个构建能否使用。要根据一次交付的实际影响决定，就给 Platform 一个先审批再提交的 `host`：
+`authorize` 在加载之前决定一个构建能否使用。要根据一次交付的影响决定，就给 Platform 一个先审批再提交的 `host`：
 
 ```ts
 const platform = createPlatform({
@@ -113,7 +113,7 @@ const platform = createPlatform({
 
 ## 状态与配置
 
-`platform.diagnostics` 是一个 [`Readable`](./reactive.md#readable)，每个已选择或已安装的插件对应一个 `PluginSnapshot`：`name`、`installation`、`selected` 和 `installed`。`installed` 是 Host 中的 `ArtifactOrigin`，包含实际安装的 `revision` 和 `manifest`。运行状态和失败用 `installation` 在 `host.diagnostics` 中查找。
+`platform.diagnostics` 是一个 [`Readable`](./reactive.md#readable)，每个已选择或已安装的插件对应一个 `PluginSnapshot`：`name`、`installation`、`selected` 和 `installed`。`installed` 是 Host 中的 `ArtifactOrigin`，包含已安装的 `revision` 和 `manifest`。运行状态和失败用 `installation` 在 `host.diagnostics` 中查找。
 
 `configure` 选项只在安装和更新时调用。之后修改设置使用 Core 的编辑：`host.plan([configure("extensions/exporter", settings)])`。
 

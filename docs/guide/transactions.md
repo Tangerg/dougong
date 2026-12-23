@@ -57,7 +57,7 @@ try {
 
 超时后停止仍在继续，`host.inspect()` 说明它在等待什么。
 
-启动过程中不能调用 `stop`。中止传给 `start` 的 `signal`，等它结束即可。插件不要在自己的工作中等待 `host.stop()`，停止正在等待这项工作。
+启动过程中不能调用 `stop`。中止传给 `start` 的 `signal`，再等 `start` 结束。插件不要在自己的工作中等待 `host.stop()`，停止正在等待这项工作。
 
 ## 隔离 {#quarantine}
 

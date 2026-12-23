@@ -30,7 +30,7 @@
 | 想要外部插件的哪个版本 | Platform | `platform.diagnostics` | `platform.select`、`deselect` |
 | 应用自己的状态 | 持有写入函数的代码 | signal 的 `get()` | signal 的写入函数 |
 
-其他内容都由它们推导得出，不单独保存。例如贡献是否可见，取决于它的 Instance 是否已经提交，没有另外的“发布”步骤。
+其他内容都由它们推导得出，不单独保存。例如扩展点中的条目是否可见，只取决于添加它的 Instance 是否已经提交。
 
 ## 边界
 

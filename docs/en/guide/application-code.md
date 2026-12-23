@@ -21,7 +21,7 @@ const title = host.use(Settings, (settings) => settings.title);
 const results = await host.use(Search, (search) => search.query("dougong"));
 ```
 
-`host.use` passes the Service to the callback and returns its result. If the callback returns a Promise or something else that can be awaited, you get a Promise of it, and the loan lasts until that settles. A change that would stop the provider during the loan is refused with [`HOST_BUSY`](../reference/errors.md).
+`host.use` passes the Service to the callback and returns its result. If the callback returns a Promise or something else that can be awaited, you get a Promise of it, and the Service stays borrowed until that settles. Meanwhile, a change that would stop its provider is refused with [`HOST_BUSY`](../reference/errors.md).
 
 Do not keep the Service outside the callback, because its provider can be replaced at any time. If the Service is not available, `use` throws `SERVICE_UNAVAILABLE`. With `optional(Search)`, a running Host without a provider passes `undefined`.
 

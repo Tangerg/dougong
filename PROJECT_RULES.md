@@ -27,8 +27,7 @@ Artifact  --select-->   Platform      --deliver-->  edits for Core
 | `Delivery` | What is true of the Host afterwards, by event or by name | Platform |
 | `Platform` | The owner of which Artifact is selected for each name. It delivers through Core | Platform |
 
-Three words that used to mean "host" are now distinct, and must stay distinct in
-code, comments, error messages and documentation:
+Keep three words apart in code, comments, error messages and documentation:
 
 - **`Host`** — the Dougong execution boundary. A product may run several.
 - **application code** — the code that embeds Dougong and borrows Services through `host.use()`. Never called a host.
@@ -58,7 +57,7 @@ code, comments, error messages and documentation:
 - An Installation is identified by a string. A set of Installations is a list of ids that the application owns. Core has no groups, scopes or nested registries.
 - Stable Service dependencies are declared through `requires`; Core does not use a Service Locator, ambient scope, prototype-chain injection, or live Service proxy.
 - Static multi-instance capabilities use explicit Contract families. Execution-time tenant or workspace selection uses explicit Service parameters. A Host is an execution and ownership boundary, never a security sandbox. Untrusted code requires an actual isolation boundary such as a Worker with a constrained protocol, a sandboxed iframe, a process, or a Wasm runtime.
-- Resource ownership is structural and terminal resources detach from their owners. A retained handle must not keep a Host, Store, callback, payload, or completed task alive without a documented reason.
+- Resource ownership is structural and terminal resources detach from their owners. A retained handle must not keep a Host, callback, payload, or completed task alive without a documented reason.
 - Transactions expose only committed states. Setup declarations remain staged until their commit boundary, and failed changes roll back or fail closed rather than presenting mixed execution state as healthy.
 - Package and module dependencies point in one direction. `@dougongjs/reactive` depends on nothing. `dougong` contains the actual Core and keeps its state in Reactive signals; there is no second Core package or facade. `@dougongjs/platform` compiles delivery concerns into the public APIs of both, which are its peers, because a second copy of either would silently disagree with the first.
 - Physical source directories follow logical ownership. The responsibilities of Core are errors and contracts, lifetime, plugin, composition and execution, in this order, and each may only use the ones before it. The lint rules enforce this. Examples live under `examples/`; repository tooling lives under `tooling/`; test support that several packages share lives under `shared/test-support/`.
@@ -73,16 +72,6 @@ code, comments, error messages and documentation:
 - Platform owns only which Artifact is selected. What is installed is a fact of Core, read from the origin that each Installation carries. Authorization precedes loading, and both happen once for each Artifact. A delivery describes the wanted result, resolves it again when its turn to commit comes, and makes one Core Plan of all installations, updates and removals.
 - Facts live in signals, and everything else is computed from them. A value computed from anything else follows it from the start, so that it never depends on when somebody first reads it. All listeners of a change see the same values, so what one of them writes takes effect afterwards. The owner of a fact decides by its latest write, and everyone else is shown the value. Every observable value is a `Readable` with `get()` and `subscribe()`; do not add synonymous snapshot methods. A value keeps its identity until relevant state changes. A projection may invalidate or render, but may not originate a competing lifecycle transition. What a Lifetime still holds is inspected on demand and is not part of the committed state.
 
-## Simplicity and performance
-
-Apply Rob Pike's five rules of programming:
-
-1. You cannot tell where a program will spend its time. Bottlenecks appear in surprising places, so do not guess; prove them with profiling.
-2. Measure before tuning. Optimize only when measurements show that one part dominates the workload, then measure again and preserve a benchmark or behavioral guard when regression risk is meaningful.
-3. Fancy algorithms are slow when `n` is small, and `n` is usually small. Consider real input sizes, constants, allocation, and locality before choosing a theoretically better algorithm.
-4. Fancy algorithms are buggier than simple ones. Prefer simple algorithms and simple data structures unless evidence forces additional complexity.
-5. Data dominates. Choose representations and ownership structures that make the algorithms self-evident. In Pike's phrasing, “write stupid code that uses smart objects.”
-
 ## Working rules
 
 - Backward compatibility is not a goal during the current development stage. When a design changes, remove obsolete paths instead of adding compatibility layers, fallbacks, aliases, or migrations.
@@ -91,5 +80,6 @@ Apply Rob Pike's five rules of programming:
 - Prefer established, maintained libraries when they reduce total complexity or improve reliability. Check existing dependencies, documentation, and types before reimplementing functionality or adding another package.
 - Let practical evidence from real applications correct theory without weakening the invariants that keep the system understandable.
 - Use the [test guidelines](CONTRIBUTING.md#测试) when adding, reviewing, or removing coverage.
+- Document a public contract with `/** */`. TypeScript leaves `//` comments out of the declarations that applications read. Any other comment names a constraint from outside the repository; names, types and tests express the rest.
 - Keep documentation, public types, execution behavior, and lint rules consistent in the same change.
 - Treat repository-local usage as no evidence for or against a public API. This is a framework: judge exports and extension points by responsibility, abstraction quality, and downstream utility, not merely by whether this repository calls them.

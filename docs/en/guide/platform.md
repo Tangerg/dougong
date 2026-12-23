@@ -71,7 +71,7 @@ An `Artifact` is one build of a plugin and has three parts:
 | `install` | These plugins are installed |
 | `remove` | These plugins are not installed. This takes precedence over the other two |
 
-The plugins to install are brought to the selected build together with their dependencies. If the Host already matches, nothing happens, so you can simply deliver whenever the event occurs.
+The plugins to install are brought to the selected build together with their dependencies. If the Host already matches, nothing happens, so you can deliver whenever the event occurs.
 
 - **Update**: `select` the new build, and `deliver({ install: [name] })` when it suits you.
 - **Uninstall**: `deselect(name)`, then `deliver({ remove: [name] })`.
@@ -94,7 +94,7 @@ await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [
 
 ## Approving by effect {#approval}
 
-`authorize` decides before loading whether a build may be used. To decide by what a delivery would actually do, give the Platform a `host` that asks before it commits:
+`authorize` decides before loading whether a build may be used. To decide by what a delivery would do, give the Platform a `host` that asks before it commits:
 
 ```ts
 const platform = createPlatform({
@@ -113,7 +113,7 @@ const platform = createPlatform({
 
 ## State and configuration
 
-`platform.diagnostics` is a [`Readable`](./reactive.md#readable) with a `PluginSnapshot` for every plugin that is selected or installed: `name`, `installation`, `selected` and `installed`. `installed` is the `ArtifactOrigin` found in the Host, with the `revision` and `manifest` that are actually installed. Look up the `installation` in `host.diagnostics` for its status and failures.
+`platform.diagnostics` is a [`Readable`](./reactive.md#readable) with a `PluginSnapshot` for every plugin that is selected or installed: `name`, `installation`, `selected` and `installed`. `installed` is the `ArtifactOrigin` found in the Host, with the `revision` and `manifest` that are installed. Look up the `installation` in `host.diagnostics` for its status and failures.
 
 The `configure` option is only called to install or update. To change settings later, use the edit from Core: `host.plan([configure("extensions/exporter", settings)])`.
 

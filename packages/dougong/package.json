@@ -27,7 +27,7 @@
     "@dougongjs/reactive": "workspace:*",
     "@standard-schema/spec": "^1.1.0"
   },
-  "description": "Capability composition and structured lifetime kernel for JavaScript/TypeScript.",
+  "description": "Divides a TypeScript application into plugins and manages their dependencies, changes and resources.",
   "license": "MIT",
   "author": "Dougong contributors",
   "homepage": "https://tangerg.github.io/dougong/",

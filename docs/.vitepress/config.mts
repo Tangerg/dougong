@@ -28,7 +28,6 @@ type Locale = 'zh' | 'en';
 type Title = Readonly<Record<Locale, string>>;
 type Page = readonly [route: string, title: Title];
 
-// Both languages have the same pages in the same order.
 const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyArray<Page> }> = [
   {
     title: { zh: '指南', en: 'Guide' },
@@ -54,7 +53,6 @@ const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyA
   },
 ];
 
-// VitePress does not notice a page that is missing here or in one of the languages.
 const listed = sections.flatMap(({ pages }) => pages.map(([route]) => `${route}.md`));
 for (const directory of ['../', '../en/']) {
   const cwd = new URL(directory, import.meta.url);
@@ -140,7 +138,8 @@ export default defineConfig({
         },
         notFound: {
           title: 'Page not found',
-          quote: 'There is no document at this address — the link may be stale, or unwritten.',
+          quote:
+            'There is no page at this address. The link may be out of date, or the page may not be written yet.',
           linkLabel: 'Back to home',
           linkText: 'Back to home',
         },

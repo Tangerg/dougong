@@ -4,7 +4,7 @@
 npm install dougong
 ```
 
-下面的应用安装一个插件，借用它提供的服务，然后停止。
+下面的应用安装一个插件，借用它提供的 Service，然后停止。
 
 <!--@include: ../../packages/dougong/README.md#quickstart-->
 

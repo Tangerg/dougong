@@ -19,7 +19,7 @@
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json"
   },
-  "description": "Artifact selection, admission and lazy activation compiled into Dougong plans.",
+  "description": "Selects, authorizes and loads Dougong plugins that are not bundled with the application.",
   "license": "MIT",
   "author": "Dougong contributors",
   "homepage": "https://tangerg.github.io/dougong/",
@@ -34,9 +34,8 @@
   "keywords": [
     "plugin",
     "plugin-system",
-    "dependency-injection",
-    "lifetime",
-    "service-container",
+    "plugin-loader",
+    "dougong",
     "typescript"
   ],
   "publishConfig": {

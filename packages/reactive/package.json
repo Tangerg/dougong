@@ -32,11 +32,10 @@
     "url": "https://github.com/Tangerg/dougong/issues"
   },
   "keywords": [
-    "plugin",
-    "plugin-system",
-    "dependency-injection",
-    "lifetime",
-    "service-container",
+    "signals",
+    "reactive",
+    "computed",
+    "state",
     "typescript"
   ],
   "publishConfig": {

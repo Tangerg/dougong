@@ -36,7 +36,7 @@ The guides explain how to use the API. This page says what each export is.
 | `plan(edits, signal?)` | Checks a list of edits and returns a `Plan` |
 | `apply(plan, signal?)` | Carries out a `Plan` |
 | `start(signal?)`, `stop()` | Start and stop all plugins. They do nothing if the Host is already in that state |
-| `use(service, callback)` | Lends a Service to the callback and returns its result |
+| `use(service, callback)` | Borrows a Service during the callback and returns its result |
 | `contributions(point)` | Returns the `ContributionView` of an extension point |
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | Lists the Instances that still hold something |
