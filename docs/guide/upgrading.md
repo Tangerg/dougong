@@ -25,6 +25,10 @@ main 分支包含以下不兼容改动。
   - 插件已封闭、消费者仍在退出时，源的变化不再提前释放当前值的资源。
 - `bridge(owner, source)` 改为 `bridge(source)`，返回带标准释放方法的信号。由 Lifetime 管理时写 `lifetime.use(bridge(source))`。
 - 传给 `createPlatform` 的 `host` 应是 `createHost` 的返回值。Platform 不再检查包装过的 Host 返回的诊断订阅。
+- 激活只检查目标的依赖闭包，以及依赖本次更新或移除内容的已安装 Registration：
+  - 其他 Registration 的依赖问题不再阻止激活，没有匹配的事件总是兑现 `undefined`。激活依赖缺失的消费者即可补回它的依赖。
+  - `ActivationPreview.blockers` 先列依赖闭包的问题，再列已安装消费者的问题。
+- `dougong/advanced` 不再导出 `synchronousValues`，改用 `for…of` 或展开语法。`walkDependencies` 在进入节点时一次读完它的依赖。
 
 ## 已发布版本
 

@@ -56,24 +56,18 @@ it('rejects an asynchronous selection and returns its leases without leaking a r
   await host.stop();
 });
 
-it('returns every lease if the selection iterator fails after yielding a row', async () => {
+it('returns every lease if the selection fails after yielding a row', async () => {
   await using host = await contributingHost();
   await host.start();
   using selection = retainContributions(
     host.contributions(labels),
-    (rows) => {
-      const values = rows.values();
-      const first = values.next();
-      const next = vi
-        .fn<() => unknown>()
-        .mockReturnValueOnce(first)
-        .mockImplementationOnce(() => Promise.reject(new Error('late step')))
-        .mockReturnValue({ done: true });
-      return Object.defineProperty(values, 'next', { value: next });
+    function* (rows) {
+      yield rows[0]!;
+      throw new Error('selection failed');
     },
     () => undefined,
   );
-  expect(() => selection.get()).toThrow('Iterator steps must be synchronous');
+  expect(() => selection.get()).toThrow('selection failed');
   await host.stop();
 });
 

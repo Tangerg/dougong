@@ -53,6 +53,8 @@ Artifact 的配置是安装或更新该修订时的输入，不是持续覆盖 C
 
 准入顺序：Host 运行时按准备顺序，包括本 Platform 拥有的间接重启安装；Host 停止时按操作顺序。来源无效、API 不兼容或准入拒绝都在 setup 之前终止整次变更。直接调用 Host 或经其他 Platform 提交的命令不经过这个 Platform 的准入。
 
+激活检查目标的依赖闭包，以及依赖本次更新或移除内容的已安装 Registration。其余 Registration 不参与检查，它们的依赖问题不会阻止这次激活。
+
 `ActivationBlocker["code"]` 只包含发行依赖规划的四种错误：`REGISTRATION_DEPENDENCY_MISSING`、`REGISTRATION_DEPENDENCY_INCOMPATIBLE`、`REGISTRATION_DEPENDENCY_INACTIVE`、`REGISTRATION_CYCLE`。加载、权限和 Core 执行错误在各自的执行边界报告。
 
 Core 规划、最终准入、apply 或释放期间，新的选择与激活以 [`PLATFORM_BUSY`](errors.md) 拒绝。Plan 交给 Core 之后，释放 Platform 同样以 `PLATFORM_BUSY` 拒绝，避免回调等待自己。排队中的激活可以通过[同一份 Core 创建的信号](core-api.md#errors)撤回。无效信号会使 `activate` 在入队前以 `TypeError` 拒绝。

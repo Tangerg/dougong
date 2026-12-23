@@ -7,7 +7,7 @@ import {
 } from 'dougong';
 import { optional, service } from 'dougong/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { createPlatform, memoryLoader, type Platform } from '../src/index';
+import { createPlatform, memoryLoader, type Manifest, type Platform } from '../src/index';
 import { add, emptyPlugin, fixture, rowOf, select, valuePlugin, VALUE } from './fixtures';
 
 describe('activation compilation', () => {
@@ -274,6 +274,8 @@ describe('activation compilation', () => {
         manifest: { name: 'consumer', version: '2.0.0', dependencies: { dependency: '^2' } },
       }),
     ]);
+    // The installed consumer keeps its requirement until its own update is activated.
+    expect(platform.preview([dependency]).blockers).toHaveLength(1);
     const before = host.stateRevision;
     await platform.activate([consumer]);
     expect(host.stateRevision).toBe(before + 1);
@@ -361,12 +363,13 @@ describe('activation compilation', () => {
   it('returns all structural blockers in a data-only preview', async () => {
     const { platform } = fixture();
     const registration = await select(platform, 'root', 'root', {
-      dependencies: { absent: '*', other: '*' },
+      dependencies: { absent: '*', middle: '*' },
     });
+    await select(platform, 'middle', 'middle', { dependencies: { other: '*' } });
     const report = platform.preview([registration]);
     expect(report.blockers.map((item) => item.dependencyPath)).toEqual([
+      ['root', 'middle', 'other'],
       ['root', 'absent'],
-      ['root', 'other'],
     ]);
     await expect(platform.activate([registration])).rejects.toBeInstanceOf(AggregateError);
     await platform[Symbol.asyncDispose]();
@@ -393,21 +396,21 @@ describe('activation compilation', () => {
   });
 
   it('reports selected closure and unchanged consumer blockers together', async () => {
-    const { platform } = fixture([
-      ['dependency', emptyPlugin('dependency')],
-      ['consumer', emptyPlugin('consumer')],
-    ]);
+    const { platform } = fixture(
+      ['dependency', 'first', 'second'].map((name) => [name, emptyPlugin(name)]),
+    );
     const dependency = await select(platform, 'dependency', 'dependency');
-    const consumer = await select(platform, 'consumer', 'consumer', {
-      dependencies: { dependency: '^1' },
-    });
-    await platform.activate([consumer]);
+    const dependencies = { dependency: '^1' };
+    const first = await select(platform, 'first', 'first', { dependencies });
+    const second = await select(platform, 'second', 'second', { dependencies });
+    await platform.activate([first, second]);
     await platform.select([add(platform, 'dependency', 'dependency', '2.0.0')]);
     const next = await select(platform, 'next', 'next', { dependencies: { absent: '*' } });
     const report = platform.preview([dependency, next]);
-    expect(report.blockers.map((item) => item.code)).toEqual([
-      'REGISTRATION_DEPENDENCY_INCOMPATIBLE',
-      'REGISTRATION_DEPENDENCY_MISSING',
+    expect(report.blockers.map(({ code, dependencyPath }) => [code, dependencyPath])).toEqual([
+      ['REGISTRATION_DEPENDENCY_MISSING', ['next', 'absent']],
+      ['REGISTRATION_DEPENDENCY_INCOMPATIBLE', ['first', 'dependency']],
+      ['REGISTRATION_DEPENDENCY_INCOMPATIBLE', ['second', 'dependency']],
     ]);
     expect(platform.preview([next], { remove: [next] }).blockers).toEqual([
       expect.objectContaining({
@@ -870,7 +873,7 @@ it('does not mark an installed selected root as failed because another root fail
   await platform[Symbol.asyncDispose]();
 });
 
-it('rechecks retained dependencies on reuse after a direct Host change', async () => {
+it('leaves a dependency removed outside the Platform to the activation of its consumer', async () => {
   const { host, platform } = fixture(
     new Map(['provider', 'consumer', 'other'].map((name) => [name, emptyPlugin(name)])),
   );
@@ -879,56 +882,16 @@ it('rechecks retained dependencies on reuse after a direct Host change', async (
     dependencies: { provider: '*' },
   });
   const other = await select(platform, 'other', 'other');
-  await platform.activate([consumer, other]);
-  const revision = host.stateRevision;
-  expect(await platform.activate([other])).toBeUndefined();
-  expect(host.stateRevision).toBe(revision);
+  await platform.activate([consumer]);
   const change = host.change();
   change.remove(provider.installation!);
   await host.apply(await host.plan(change));
-  const preview = platform.preview([other]);
-  expect(preview.selections[0]?.action).toBe('reuse');
-  expect(preview.blockers).toMatchObject([
-    { code: 'REGISTRATION_DEPENDENCY_INACTIVE', dependencyPath: ['consumer', 'provider'] },
-  ]);
-  await expect(platform.activate([other])).rejects.toMatchObject({
-    code: 'REGISTRATION_DEPENDENCY_INACTIVE',
-  });
-  await expect(platform.activate('unmatched')).rejects.toMatchObject({
-    code: 'REGISTRATION_DEPENDENCY_INACTIVE',
-  });
-  await platform.activate([provider]);
   expect(platform.preview([other]).blockers).toEqual([]);
-  await platform[Symbol.asyncDispose]();
-});
-
-it('validates cycles in retained committed origins as well as the selected closure', async () => {
-  const { host, platform } = fixture([
-    ['existing', emptyPlugin('existing')],
-    ['new', emptyPlugin('new')],
-  ]);
-  const existing = await select(platform, 'existing', 'existing');
-  const next = await select(platform, 'new', 'new');
-  await platform.activate([existing]);
-  const change = host.change();
-  change.replace(existing.installation!, {
-    plugin: emptyPlugin('existing'),
-    origin: {
-      kind: 'artifact',
-      platformId: platform.id,
-      revision: 'external',
-      manifest: { name: 'existing', version: '1.0.0', dependencies: { existing: '*' } },
-    },
-  });
-  await host.apply(await host.plan(change));
-  expect(platform.preview([next]).blockers).toEqual([
-    expect.objectContaining({
-      code: 'REGISTRATION_CYCLE',
-      dependencyPath: ['existing', 'existing'],
-    }),
-  ]);
-  await expect(platform.activate([next])).rejects.toMatchObject({ code: 'REGISTRATION_CYCLE' });
-  await platform.activate([next], { remove: [existing] });
+  await platform.activate([other]);
+  expect(await platform.activate('unmatched')).toBeUndefined();
+  expect(provider.installation).toBeUndefined();
+  await platform.activate([consumer]);
+  expect(provider.snapshot?.status).toBe('installed');
   await platform[Symbol.asyncDispose]();
 });
 
@@ -961,26 +924,38 @@ it('reconciles contradictory committed metadata instead of validating dependenci
   await host.stop();
 });
 
-it('treats different dependency and trigger orders as the same committed descriptor', async () => {
-  const { host, platform } = fixture(
-    new Map(['a', 'b', 'sample'].map((name) => [name, emptyPlugin(name)])),
-  );
+it('compares a committed Manifest by content and not by order', async () => {
+  const host = createHost();
+  await using platform = createPlatform({
+    id: 'manifest-content',
+    host,
+    apiVersion: '1.0.0',
+    load: emptyPlugin,
+    authorize() {},
+  });
   for (const name of ['a', 'b']) await select(platform, name, name);
   const sample = await select(platform, 'sample', 'sample', {
     dependencies: { b: '*', a: '*' },
     activation: ['b', 'a'],
+    permissions: ['b', 'a'],
   });
   await platform.activate([sample]);
-  const change = host.change();
-  const origin = sample.snapshot!.activeOrigin!;
-  change.replace(sample.installation!, {
-    plugin: emptyPlugin('sample'),
-    origin: {
-      ...origin,
-      manifest: { ...origin.manifest, dependencies: { a: '*', b: '*' }, activation: ['a', 'b'] },
-    },
-  });
-  await host.apply(await host.plan(change));
-  expect(platform.preview([sample]).selections.at(-1)?.action).toBe('reuse');
-  await platform[Symbol.asyncDispose]();
+  const actionAfterCommitting = async (manifest: Partial<Manifest>) => {
+    const origin = sample.snapshot!.activeOrigin!;
+    const change = host.change();
+    change.replace(sample.installation!, {
+      plugin: emptyPlugin('sample'),
+      origin: { ...origin, manifest: { ...origin.manifest, ...manifest } },
+    });
+    await host.apply(await host.plan(change));
+    return platform.preview([sample]).selections.at(-1)?.action;
+  };
+  expect(
+    await actionAfterCommitting({
+      dependencies: { a: '*', b: '*' },
+      activation: ['a', 'b'],
+      permissions: ['a', 'b'],
+    }),
+  ).toBe('reuse');
+  expect(await actionAfterCommitting({ apiVersion: '^1' })).toBe('update');
 });

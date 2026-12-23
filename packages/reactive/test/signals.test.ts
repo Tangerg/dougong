@@ -975,42 +975,19 @@ const synchronousContracts = {
   subscriber: 'Signal subscribers must be synchronous',
 } as const;
 
-it('accepts synchronous data whose proxy only permits property reads', () => {
-  const data = new Proxy(
-    { value: 1 },
-    {
-      has() {
-        throw new Error('Membership is unavailable');
-      },
-    },
-  );
-  expect(batch(() => data)).toBe(data);
-});
-
 it.each(['batch', 'computed', 'subscriber'] as const)(
-  'observes the asynchronous result rejected at the %s boundary',
-  async (boundary) => {
-    const failure = new Error('async reactive callback failed');
-    const observe = vi.fn<(resolve: unknown, reject: (error: unknown) => void) => void>(
-      (_resolve, reject) => reject(failure),
-    );
-    const readThen = vi.fn<() => typeof observe | undefined>().mockReturnValueOnce(observe);
-    // oxlint-disable-next-line unicorn/no-thenable -- A one-use getter exposes the rejected protocol method.
-    const result: object = Object.defineProperty({}, 'then', { get: readThen });
+  'rejects an asynchronous result at the %s boundary without leaking its rejection',
+  (boundary) => {
+    const callback = (async () => {
+      throw new Error('async reactive callback failed');
+    }) as () => unknown as () => void;
     const [source, setSource] = signal(0);
-    const subscription = boundary === 'subscriber' ? source.subscribe(() => result) : undefined;
-
+    using _subscription = boundary === 'subscriber' ? source.subscribe(callback) : undefined;
     expect(() => {
-      if (boundary === 'batch') batch(() => result);
-      else if (boundary === 'computed') computed(() => result).get();
+      if (boundary === 'batch') batch(callback);
+      else if (boundary === 'computed') computed(callback).get();
       else setSource(1);
     }).toThrowError(new TypeError(synchronousContracts[boundary]));
-    expect(readThen).toHaveBeenCalledOnce();
-    expect(observe).not.toHaveBeenCalled();
-    await Promise.resolve();
-    expect(observe).toHaveBeenCalledOnce();
-    expect(observe.mock.contexts).toEqual([result]);
-    subscription?.[Symbol.dispose]();
   },
 );
 

@@ -112,7 +112,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   readonly diagnostics: SnapshotView<PlatformSnapshot>;
   readonly #catalog: ArtifactCatalog<Reference>;
   readonly #registrations = new Map<string, RegistrationRecord<Reference>>();
-  readonly #eventRoots = new Map<string, readonly RegistrationRecord<Reference>[]>();
   #members: ReadonlyArray<Registration<Reference>> | undefined;
   readonly #handles = new WeakMap<Registration<Reference>, RegistrationRecord<Reference>>();
   readonly #queue = new SerialQueue();
@@ -131,7 +130,6 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
   };
   readonly #placement = createCancellation();
   #executing: CoreCommand<Reference> | undefined;
-  #lastValidatedCommit: number | undefined;
   readonly #session = new PlatformSession();
   #ports: ReturnType<typeof capturePlatformOptions<Reference>> | undefined;
   // A rejected receipt can carry arbitrary application objects, including the Host.
@@ -182,14 +180,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
           const previous = registration.select(artifact);
           if (!previous) return registration.facade;
           retired.push(previous);
-          this.#invalidateEvents(previous.artifact);
         } else {
           registration = new RegistrationRecord(this.id, artifact, this.#registrationPort);
           this.#registrations.set(registration.name, registration);
           this.#members = undefined;
           this.#handles.set(registration.facade, registration);
         }
-        this.#invalidateEvents(artifact);
         return registration.facade;
       });
       if (retired.length || this.#registrations.size !== previousSize)
@@ -210,7 +206,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
       this.#registrations,
       roots(),
       this.#resolveRemoval(declaration.remove),
-    ).preview(this.#committedGraph());
+    ).preview();
   };
 
   readonly activate: Platform<Reference>['activate'] = async (target, options = {}) => {
@@ -276,13 +272,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const plan = new ActivationPlan(this.#registrations, roots, removing);
     try {
       if (roots.length) this.#placementSignal().throwIfAborted();
-      plan.assertValid(this.#committedGraph());
+      plan.assertValid();
     } catch (error) {
       const failure = Selection.recordFailure(plan.pendingSelections(), error);
       this.#diagnostics.publish();
       throw failure;
     }
-    // An event nobody declares still checks the graph, but there is nothing to load, commit or report.
     if (!plan.selections.size && !plan.removals.size) return undefined;
     const operation = this.#operations.start(plan, session, signal);
     try {
@@ -308,12 +303,12 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const activation = operation.plan;
     if (activation.selections.size) this.#placementSignal().throwIfAborted();
     operation.signal.throwIfAborted();
-    activation.assertValid(this.#committedGraph());
+    activation.assertValid();
     const { host, group, authorize } = this.#delivery;
     const pending = activation.pendingSelections();
     const removal = stageRemovals(host.change, activation.removals);
     if (!pending.length && !removal) {
-      this.#recordCommit(activation, host.stateRevision);
+      this.#commitRemovals(activation.removals);
       return undefined;
     }
     const change = removal ?? host.change();
@@ -329,7 +324,7 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
         authorizeArtifact(authorize, origin, 'activate', admissionSignal),
     );
     const result = await host.apply(corePlan, operation.handoff());
-    this.#recordCommit(activation, result.stateRevision);
+    this.#commitRemovals(activation.removals);
     return result;
   }
 
@@ -391,52 +386,25 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     const selections = Array.from(this.#registrations.values(), (record) => record.selection);
     const change = stageRemovals(ports.host.change, selections);
     if (change) await ports.host.apply(await ports.host.plan(change));
-    this.#commitRemovals(selections);
+    this.#dropRegistrations(selections);
     this.#catalog.clear();
     this.#session.state = { phase: 'disposed' };
     this.#ports = undefined;
     this.#diagnostics[Symbol.dispose]();
   }
 
-  #committedGraph() {
-    const revision = this.#delivery.host.stateRevision;
-    return { revision, validated: revision === this.#lastValidatedCommit };
+  #commitRemovals(removals: ReadonlySet<Selection<Reference>>) {
+    if (!removals.size) return;
+    this.#dropRegistrations(removals);
+    this.#diagnostics.publish(() => this.#operations.supersede(removals));
   }
 
-  #recordCommit(plan: ActivationPlan<Reference>, revision: number) {
-    // The receipt identifies the graph we checked, even if another Host command has since committed.
-    this.#lastValidatedCommit = revision;
-    if (plan.removals.size) {
-      this.#commitRemovals(plan.removals);
-      this.#diagnostics.publish(() => this.#operations.supersede(plan.removals));
-    }
-  }
-
-  #commitRemovals(selections: Iterable<Selection<Reference>>) {
-    for (const { registration, artifact } of selections) {
-      this.#invalidateEvents(artifact);
+  #dropRegistrations(selections: Iterable<Selection<Reference>>) {
+    this.#members = undefined;
+    for (const { registration } of selections) {
       this.#registrations.delete(registration.name);
-      this.#members = undefined;
       registration.remove();
     }
-  }
-
-  #invalidateEvents(artifact: Artifact<Reference>) {
-    if (!this.#eventRoots.size) return;
-    for (const event of artifact.origin.manifest.activation) this.#eventRoots.delete(event);
-  }
-
-  #matchEvent(event: string) {
-    const cached = this.#eventRoots.get(event);
-    if (cached) return cached;
-    const roots: RegistrationRecord<Reference>[] = [];
-    for (const registration of this.#registrations.values()) {
-      if (registration.selectedArtifact.origin.manifest.activation.includes(event))
-        roots.push(registration);
-    }
-    // A miss may be any caller-supplied string. Keep only events declared by live registrations.
-    if (roots.length) this.#eventRoots.set(event, roots);
-    return roots;
   }
 
   // Handles are captured on submission. An event matches the selections present when planning begins.
@@ -444,7 +412,10 @@ class DeliveryPlatform<Reference> implements Platform<Reference> {
     if (typeof target === 'string') {
       if (!isTrimmedText(target))
         throw new TypeError('Activation event must be a non-empty trimmed string');
-      return () => this.#matchEvent(target);
+      return () =>
+        [...this.#registrations.values()].filter(({ selectedArtifact }) =>
+          selectedArtifact.origin.manifest.activation.includes(target),
+        );
     }
     const roots = this.#resolveAll(target);
     return () => roots;

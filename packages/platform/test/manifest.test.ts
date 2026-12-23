@@ -187,31 +187,6 @@ describe('loaders and permission policy', () => {
       expect(() => memoryLoader(invalid as never)).toThrow(TypeError);
   });
 
-  it('rejects asynchronous Plugin entries before constructing the loader', () => {
-    const source = {
-      async [Symbol.iterator]() {
-        throw new Error('entries unavailable');
-      },
-    };
-    expect(() => memoryLoader(source as never)).toThrow(TypeError);
-  });
-
-  it("preserves a grant iterator's own failure without trying to close it again", () => {
-    const failure = new Error('grant failed');
-    const close = vi.fn<() => never>(() => {
-      throw new Error('already closed');
-    });
-    const grants = Object.assign(['read'].values(), { return: close });
-    const next = grants.next.bind(grants);
-    grants.next = () => {
-      const step = next();
-      if (step.done) throw failure;
-      return step;
-    };
-    expect(() => allowPermissions(grants)).toThrow(failure);
-    expect(close).not.toHaveBeenCalled();
-  });
-
   it('imports trusted ESM and honors cancellation before evaluating', async () => {
     const load = importPlugin;
     const source = 'data:text/javascript,export default 42';

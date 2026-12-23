@@ -1,11 +1,7 @@
+import satisfies from 'semver/functions/satisfies.js';
 import type { CancellationSignal } from 'dougong';
 import { walkDependencies } from 'dougong/advanced';
 import type { ArtifactOrigin } from '../artifacts/artifact.js';
-import {
-  manifestDependencies,
-  sameDependencyInputs,
-  type Manifest,
-} from '../artifacts/manifest.js';
 import type { Registration, RegistrationRecord, Selection } from './registration.js';
 import { PlatformError, artifactPlanningPhase } from '../errors/platform-error.js';
 import {
@@ -51,80 +47,32 @@ export interface ActivationOptions<Reference> extends ActivationPreviewOptions<R
   readonly signal?: CancellationSignal;
 }
 
-interface CommittedGraph {
-  readonly revision: number;
-  readonly validated: boolean;
-}
-
 export class ActivationPlan<Reference> {
   readonly selections: ReadonlySet<Selection<Reference>>;
   readonly removals: ReadonlySet<Selection<Reference>>;
   readonly #registrations: ReadonlyMap<string, RegistrationRecord<Reference>>;
-  readonly #parents: ReadonlyMap<string, string | undefined>;
-  readonly #rootBlockers: ReadonlyArray<ActivationBlocker>;
-  #checkedAgainst: number | undefined;
+  // Captured selections cannot change, so neither can the blockers among them.
+  readonly #closureBlockers: ReadonlyArray<ActivationBlocker>;
 
   constructor(
     registrations: ReadonlyMap<string, RegistrationRecord<Reference>>,
     roots: ReadonlyArray<RegistrationRecord<Reference>>,
     removing: ReadonlyArray<RegistrationRecord<Reference>> = [],
   ) {
-    const selections = new Set<Selection<Reference>>();
-    const blockers: ActivationBlocker[] = [];
-    const removals = new Set(removing.map((record) => record.selection));
-    const parents = new Map<string, string | undefined>();
-    const admitted = roots.filter((root) => {
-      if (!removals.has(root.selection)) return true;
-      blockers.push(
-        blocker(
-          registrationDependencyMissingCode,
-          `Activation requires removed Registration '${root.name}'`,
-          [root.name],
-        ),
-      );
-      return false;
-    });
-    walkDependencies(
-      admitted,
-      function* (registration) {
-        const { manifest } = registration.selectedArtifact.origin;
-        for (const { name } of manifestDependencies(manifest)) {
-          const dependency = registrations.get(name);
-          if (dependency && !removals.has(dependency.selection)) yield dependency;
-        }
-      },
-      {
-        enter(registration, parent) {
-          parents.set(registration.name, parent?.name);
-        },
-        leave(registration) {
-          selections.add(registration.selection);
-        },
-      },
-    );
-    this.selections = selections;
-    this.removals = removals;
+    this.removals = new Set(removing.map(({ selection }) => selection));
+    const closure = selectClosure(registrations, roots, this.removals);
+    this.selections = closure.selections;
+    this.#closureBlockers = closure.blockers;
     this.#registrations = registrations;
-    this.#parents = parents;
-    this.#rootBlockers = Object.freeze(blockers);
     Object.freeze(this);
-  }
-
-  *affected() {
-    yield* this.selections;
-    yield* this.removals;
   }
 
   // A different Core commit can change which selections need work while modules load.
   pendingSelections() {
-    const pending: Selection<Reference>[] = [];
-    for (const selection of this.selections) {
-      if (selection.action !== 'reuse') pending.push(selection);
-    }
-    return pending;
+    return [...this.selections].filter(({ action }) => action !== 'reuse');
   }
 
-  preview(graph: CommittedGraph): ActivationPreview {
+  preview(): ActivationPreview {
     return Object.freeze({
       removals: Object.freeze(
         Array.from(this.removals, ({ registration, revision }) =>
@@ -144,117 +92,120 @@ export class ActivationPlan<Reference> {
           }),
         ),
       ),
-      blockers: Object.freeze(this.#blockers(graph)),
+      blockers: Object.freeze(this.#blockers()),
     });
   }
 
-  assertValid(graph: CommittedGraph) {
-    // Captured selections cannot change. Only a Core commit can change the retained origins.
-    if (this.#checkedAgainst === graph.revision) return;
-    assertNoBlockers(this.#blockers(graph));
-    this.#checkedAgainst = graph.revision;
+  assertValid() {
+    const blockers = this.#blockers();
+    if (blockers.length) throw blockedActivation(blockers);
   }
 
-  // A new Artifact revision can require loading and admission without changing any dependency.
-  #preservesDependencies() {
-    if (this.removals.size) return false;
-    for (const { registration, artifact } of this.selections) {
-      const active = registration.activeOrigin;
-      if (!active || !sameDependencyInputs(active.manifest, artifact.origin.manifest)) return false;
+  // Other installed Registrations must accept what this activation changes. Which of them
+  // are installed can change until it commits.
+  #blockers() {
+    const blockers = [...this.#closureBlockers];
+    const versions = new Map<string, string | undefined>();
+    for (const { registration } of this.removals) versions.set(registration.name, undefined);
+    for (const { registration, artifact } of this.pendingSelections())
+      versions.set(registration.name, artifact.origin.manifest.version);
+    if (!versions.size) return blockers;
+    for (const { name: consumer, selection, activeOrigin } of this.#registrations.values()) {
+      if (!activeOrigin || this.selections.has(selection) || this.removals.has(selection)) continue;
+      const { dependencies } = activeOrigin.manifest;
+      for (const [name, version] of versions) {
+        const range = dependencies[name];
+        if (range === undefined || (version !== undefined && satisfies(version, range))) continue;
+        const path = [consumer, name];
+        blockers.push(dependencyBlocker(registrationDependencyInactiveCode, path, range, version));
+      }
     }
-    return true;
-  }
-
-  #blockers(graph: CommittedGraph) {
-    if (graph.validated && this.#preservesDependencies()) return [];
-    const candidate = new Map<string, Manifest>();
-    for (const registration of this.#registrations.values()) {
-      if (this.removals.has(registration.selection)) continue;
-      const origin = registration.activeOrigin;
-      if (origin) candidate.set(registration.name, origin.manifest);
-    }
-    for (const selection of this.selections)
-      candidate.set(selection.registration.name, selection.artifact.origin.manifest);
-    const blockers = [...this.#rootBlockers];
-    validateDependencies(candidate, this.#parents, blockers);
     return blockers;
   }
 }
 
-function validateDependencies(
-  candidate: ReadonlyMap<string, Manifest>,
-  parents: ReadonlyMap<string, string | undefined>,
-  blockers: ActivationBlocker[],
+function selectClosure<Reference>(
+  registrations: ReadonlyMap<string, RegistrationRecord<Reference>>,
+  roots: ReadonlyArray<RegistrationRecord<Reference>>,
+  removals: ReadonlySet<Selection<Reference>>,
 ) {
-  const dependencyPath = (name: string, dependency: string) => {
-    const path = [dependency, name];
-    for (let parent = parents.get(name); parent !== undefined; parent = parents.get(parent))
-      path.push(parent);
-    return path.reverse();
+  const selections = new Set<Selection<Reference>>();
+  const blockers: ActivationBlocker[] = [];
+  const parents = new Map<string, string | undefined>();
+  const available = (name: string) => {
+    const record = registrations.get(name);
+    return record && !removals.has(record.selection) ? record : undefined;
   };
+  for (const { name } of roots) {
+    if (available(name)) continue;
+    const message = `Activation requires removed Registration '${name}'`;
+    blockers.push(blocker(registrationDependencyMissingCode, message, [name]));
+  }
   walkDependencies(
-    candidate.keys(),
-    function* (name) {
-      const manifest = candidate.get(name)!;
-      for (const { name: dependencyName, range } of manifestDependencies(manifest)) {
-        const dependency = candidate.get(dependencyName);
-        if (!dependency) {
-          blockers.push(
-            blocker(
-              parents.has(name)
-                ? registrationDependencyMissingCode
-                : registrationDependencyInactiveCode,
-              `Registration '${name}' requires '${dependencyName}' to be installed`,
-              dependencyPath(name, dependencyName),
-            ),
-          );
-        } else {
-          if (!range.accepts(dependency.version))
-            blockers.push(
-              blocker(
-                registrationDependencyIncompatibleCode,
-                `Registration '${name}' requires '${dependencyName}' ${range.text}, candidate ${dependency.version}`,
-                dependencyPath(name, dependencyName),
-              ),
-            );
-          yield dependencyName;
-        }
-      }
-    },
+    roots.filter(({ name }) => available(name)),
+    ({ selectedArtifact }) =>
+      Object.keys(selectedArtifact.origin.manifest.dependencies)
+        .map((name) => available(name))
+        .filter((record) => record !== undefined),
     {
-      cycle(path) {
-        blockers.push(
-          blocker(
-            registrationCycleCode,
-            `Registration dependency cycle: ${path.join(' -> ')}`,
-            path,
-          ),
-        );
+      enter(record, parent) {
+        parents.set(record.name, parent?.name);
+      },
+      leave(record) {
+        selections.add(record.selection);
+      },
+      cycle(records) {
+        const path = records.map(({ name }) => name);
+        const message = `Registration dependency cycle: ${path.join(' -> ')}`;
+        blockers.push(blocker(registrationCycleCode, message, path));
       },
     },
   );
+  for (const { registration, artifact } of selections) {
+    for (const [name, range] of Object.entries(artifact.origin.manifest.dependencies)) {
+      const version = available(name)?.selectedArtifact.origin.manifest.version;
+      if (version !== undefined && satisfies(version, range)) continue;
+      const path = [name, registration.name];
+      for (let parent = parents.get(registration.name); parent; parent = parents.get(parent))
+        path.push(parent);
+      path.reverse();
+      blockers.push(dependencyBlocker(registrationDependencyMissingCode, path, range, version));
+    }
+  }
+  return { selections, blockers };
+}
+
+function dependencyBlocker(
+  missingCode: ActivationBlockerCode,
+  path: ReadonlyArray<string>,
+  range: string,
+  version: string | undefined,
+) {
+  const [consumer, dependency] = path.slice(-2);
+  const requirement = `Registration '${consumer}' requires '${dependency}'`;
+  return version === undefined
+    ? blocker(missingCode, `${requirement} to be installed`, path)
+    : blocker(
+        registrationDependencyIncompatibleCode,
+        `${requirement} ${range}, candidate ${version}`,
+        path,
+      );
 }
 
 function blocker(
-  code: ActivationBlocker['code'],
+  code: ActivationBlockerCode,
   message: string,
   dependencyPath: ReadonlyArray<string>,
 ): ActivationBlocker {
-  return Object.freeze({ code, message, dependencyPath: Object.freeze([...dependencyPath]) });
+  return Object.freeze({ code, message, dependencyPath: Object.freeze(dependencyPath) });
 }
 
-function assertNoBlockers(blockers: ReadonlyArray<ActivationBlocker>) {
-  if (!blockers.length) return;
+function blockedActivation(blockers: ReadonlyArray<ActivationBlocker>) {
   const errors = blockers.map(
-    (item) =>
-      new PlatformError(item.code, item.message, {
-        details: {
-          outcome: 'rejected',
-          phase: artifactPlanningPhase,
-          dependencyPath: item.dependencyPath,
-        },
+    ({ code, message, dependencyPath }) =>
+      new PlatformError(code, message, {
+        details: { outcome: 'rejected', phase: artifactPlanningPhase, dependencyPath },
       }),
   );
-  if (errors.length === 1) throw errors[0];
-  throw new AggregateError(errors, 'Activation is blocked');
+  return errors.length === 1 ? errors[0] : new AggregateError(errors, 'Activation is blocked');
 }

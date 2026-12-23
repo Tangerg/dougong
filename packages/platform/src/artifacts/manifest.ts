@@ -77,50 +77,23 @@ function checkIdentifiers(
   }
 }
 
-class VersionRange {
-  readonly text: string;
-  #matchingVersion: string | undefined;
-
-  constructor(value: unknown, field: string) {
-    if (!isTrimmedText(value) || validRange(value) === null)
-      invalid(`Manifest ${field} must be a valid semantic version range`);
-    this.text = value;
-  }
-
-  // A range is immutable. Keep one successful match without retaining providers or parse trees.
-  accepts(version: string) {
-    if (version === this.#matchingVersion) return true;
-    if (!satisfies(version, this.text)) return false;
-    this.#matchingVersion = version;
-    return true;
-  }
+function checkRange(value: unknown, field: string): asserts value is string {
+  if (!isTrimmedText(value) || validRange(value) === null)
+    invalid(`Manifest ${field} must be a valid semantic version range`);
 }
 
-function captureDependencies(values: Readonly<Record<string, unknown>>) {
-  const ranges = Object.entries(values).map(([name, value]) => {
+function checkDependencies(
+  values: Readonly<Record<string, unknown>>,
+): asserts values is Manifest['dependencies'] {
+  for (const [name, range] of Object.entries(values)) {
     if (!isRegistrationIdPart(name))
       invalid('Manifest dependency must have a trimmed Unicode name');
-    const range = new VersionRange(value, `dependencies[${JSON.stringify(name)}]`);
-    return { name, range };
-  });
-  return { dependencies: values as Manifest['dependencies'], ranges };
-}
-
-interface ManifestRules {
-  readonly api: VersionRange;
-  readonly dependencies: readonly { readonly name: string; readonly range: VersionRange }[];
-  dependencyKey?: string;
-  membership?: string;
-}
-
-const capturedManifests = new WeakMap<object, ManifestRules>();
-
-export function manifestDependencies(manifest: Manifest) {
-  return capturedManifests.get(manifest)!.dependencies;
+    checkRange(range, `dependencies[${JSON.stringify(name)}]`);
+  }
 }
 
 export function assertCompatibleManifest(apiVersion: string, manifest: Manifest) {
-  if (!capturedManifests.get(manifest)!.api.accepts(apiVersion)) {
+  if (!satisfies(apiVersion, manifest.apiVersion)) {
     throw new PlatformError(
       apiIncompatibleCode,
       `Artifact '${manifest.name}' requires API ${manifest.apiVersion}, Platform provides ${apiVersion}`,
@@ -128,41 +101,23 @@ export function assertCompatibleManifest(apiVersion: string, manifest: Manifest)
   }
 }
 
-// Compare by name without changing the declaration order used for traversal and errors.
-function dependencyKey(manifest: Manifest) {
-  const captured = capturedManifests.get(manifest)!;
-  return (captured.dependencyKey ??= JSON.stringify(
-    Object.keys(manifest.dependencies)
+// The order of events, permissions and dependencies has no meaning.
+function manifestKey(manifest: Manifest) {
+  const { name, version, apiVersion, activation, permissions, dependencies } = manifest;
+  return JSON.stringify([
+    name,
+    version,
+    apiVersion,
+    [...activation].sort(),
+    [...permissions].sort(),
+    Object.keys(dependencies)
       .sort()
-      .map((name) => [name, manifest.dependencies[name]]),
-  ));
-}
-
-export function sameDependencyInputs(left: Manifest, right: Manifest) {
-  return (
-    left === right
-    || (left.name === right.name
-      && left.version === right.version
-      && dependencyKey(left) === dependencyKey(right))
-  );
-}
-
-// Permissions and activation events are duplicate-free sets at capture.
-function membershipKey(manifest: Manifest) {
-  const captured = capturedManifests.get(manifest)!;
-  return (captured.membership ??= JSON.stringify([
-    [...manifest.permissions].sort(),
-    [...manifest.activation].sort(),
-  ]));
+      .map((dependency) => [dependency, dependencies[dependency]]),
+  ]);
 }
 
 export function sameManifest(left: Manifest, right: Manifest) {
-  return (
-    left === right
-    || (sameDependencyInputs(left, right)
-      && left.apiVersion === right.apiVersion
-      && membershipKey(left) === membershipKey(right))
-  );
+  return left === right || manifestKey(left) === manifestKey(right);
 }
 
 // semver's valid() trims its input, so a concrete version must already be trimmed text.
@@ -174,36 +129,25 @@ export function defineManifest(input: ManifestInput): Manifest {
   return captureManifest(input);
 }
 
+const capturedManifests = new WeakSet<object>();
+
 // Persisted origins arrive as data, not authored input, so every invalid manifest fails with one code.
 export function captureManifest(input: unknown): Manifest {
   if (input !== null && typeof input === 'object' && capturedManifests.has(input))
     return input as Manifest;
-  const {
-    name,
-    version,
-    apiVersion,
-    activation,
-    permissions,
-    dependencies: values,
-  } = readDeclaration(input);
+  const { name, version, apiVersion, activation, permissions, dependencies } =
+    readDeclaration(input);
   if (!isRegistrationIdPart(name))
     invalid('Manifest name must be a non-empty trimmed Unicode string');
   if (!isConcreteVersion(version)) invalid('Manifest version must be a valid semantic version');
-  const api = new VersionRange(apiVersion, 'apiVersion');
+  checkRange(apiVersion, 'apiVersion');
   checkIdentifiers(activation, 'activation');
   checkIdentifiers(permissions, 'permissions');
-  const { dependencies, ranges } = captureDependencies(values);
+  checkDependencies(dependencies);
   const captured = capturePlainRecord(
-    {
-      name,
-      version,
-      apiVersion: api.text,
-      activation,
-      permissions,
-      dependencies,
-    } satisfies Manifest,
+    { name, version, apiVersion, activation, permissions, dependencies } satisfies Manifest,
     'Manifest',
   );
-  capturedManifests.set(captured, { api, dependencies: ranges });
+  capturedManifests.add(captured);
   return captured;
 }

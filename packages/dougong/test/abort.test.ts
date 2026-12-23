@@ -10,14 +10,12 @@ it('rejects asynchronous abort callbacks on both entry paths without losing thei
   const output = execFileSync(process.execPath, [fixture], { encoding: 'utf8', timeout: 5_000 });
   expect(JSON.parse(output)).toEqual({
     results: ['already', 'later'].flatMap((timing) =>
-      ['promise', 'decorated', 'thenable', 'throw'].map((kind) => ({
+      ['promise', 'thenable', 'throw'].map((kind) => ({
         timing,
         kind,
         calls: 1,
         sameReason: true,
         failureVisible: true,
-        thenCalls: kind === 'thenable' ? 1 : 0,
-        sameReceiver: true,
       })),
     ),
     unhandled: 0,

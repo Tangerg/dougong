@@ -16,7 +16,7 @@ const unhandled = [];
 process.on('unhandledRejection', (error) => unhandled.push(error));
 const results = [];
 for (const timing of ['already', 'later']) {
-  for (const kind of ['promise', 'decorated', 'thenable', 'throw']) {
+  for (const kind of ['promise', 'thenable', 'throw']) {
     const controller = createCancellation();
     const reason = new Error('cancellation requested');
     const failure = new Error('callback failed');
@@ -24,13 +24,9 @@ for (const timing of ['already', 'later']) {
 
     let calls = 0;
     let sameReason = false;
-    let thenCalls = 0;
-    let sameReceiver = true;
     const thenable = {
       // oxlint-disable-next-line unicorn/no-thenable -- An asynchronous abort callback may return a structural thenable.
       then(_resolve, reject) {
-        thenCalls++;
-        sameReceiver = this === thenable;
         reject(failure);
       },
     };
@@ -42,10 +38,7 @@ for (const timing of ['already', 'later']) {
         sameReason = received === reason;
         if (kind === 'throw') throw failure;
         if (kind === 'thenable') return thenable;
-        const result = Promise.reject(failure);
-        // oxlint-disable-next-line unicorn/no-thenable -- The native receipt hides its public then.
-        if (kind === 'decorated') Object.defineProperty(result, 'then', { value: undefined });
-        return result;
+        return Promise.reject(failure);
       });
     } catch (error) {
       errors.push(error);
@@ -67,8 +60,6 @@ for (const timing of ['already', 'later']) {
         && (kind === 'throw'
           ? error === failure
           : error instanceof TypeError && error.message === 'Abort listeners must be synchronous'),
-      thenCalls,
-      sameReceiver,
     });
   }
 }

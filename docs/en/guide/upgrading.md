@@ -25,6 +25,10 @@ The main branch contains these breaking changes.
   - While a sealed plugin waits for its consumers to exit, a change of the source no longer releases the current resources early.
 - `bridge(owner, source)` becomes `bridge(source)` and returns a signal with a standard disposal method. Write `lifetime.use(bridge(source))` to give it to a Lifetime.
 - Pass the return value of `createHost` as the `host` option of `createPlatform`. The Platform no longer checks the diagnostic subscription returned by a wrapped Host.
+- An activation checks only the dependency closure of its targets and the installed Registrations that depend on what it updates or removes:
+  - Dependency problems elsewhere no longer block it, and an event nobody declares always resolves to `undefined`. Activate a consumer whose dependency is missing to bring the dependency back.
+  - `ActivationPreview.blockers` lists the problems of the dependency closure first, then those of installed consumers.
+- `dougong/advanced` no longer exports `synchronousValues`. Use `for…of` or spread syntax. `walkDependencies` reads all dependencies of a node when it enters the node.
 
 ## Released versions
 

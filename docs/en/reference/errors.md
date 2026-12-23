@@ -48,9 +48,9 @@ Once a Host is quarantined, each failure has its own entry in `host.diagnostics.
 | `PLATFORM_UNAVAILABLE` | Platform or Catalog is unavailable, or its destination is lost: the Host is quarantined or the Platform Group was removed. |
 | `PROVIDES_INVALID` | Check `details.installation` for the failing Installation. A Service mismatch names the first undeclared output alias, otherwise the first missing alias. An unreadable or malformed output preserves the capture error in `cause`. If a getter cancels the operation, its cancellation reason still counts as cancellation. An independent output error still fails preparation. |
 | `REGISTRATION_CYCLE` | Selected delivery dependencies contain a cycle. |
-| `REGISTRATION_DEPENDENCY_INACTIVE` | A required delivery dependency has no activatable selection. |
-| `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | A selected dependency version does not satisfy its Manifest range. |
-| `REGISTRATION_DEPENDENCY_MISSING` | A Manifest delivery dependency is missing. |
+| `REGISTRATION_DEPENDENCY_INACTIVE` | An installed Registration still depends on the one being removed. Keep the dependency, or remove the consumer with it. |
+| `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | A dependency's selected version does not satisfy the Manifest range of its consumer, which may be part of the activation or already installed. |
+| `REGISTRATION_DEPENDENCY_MISSING` | A Registration the activation needs does not exist, or the same activation removes it. |
 | `REGISTRATION_FOREIGN` | The Registration handle belongs to another Platform. |
 | `REGISTRATION_UNAVAILABLE` | The Registration is no longer selected in this Platform. |
 | `SELECTION_SUPERSEDED` | Selection changed while awaiting work; old results cannot overwrite it. |

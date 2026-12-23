@@ -62,7 +62,7 @@ class ActivationOperation<Reference> {
   }
 
   supersede(selection: Selection<Reference>) {
-    if (this.#cancellation.signal.aborted) return;
+    if (!this.statusFor(selection) || this.signal.aborted) return;
     this.#cancellation.abort(
       freezeAbortReason(
         new PlatformError(
@@ -75,10 +75,8 @@ class ActivationOperation<Reference> {
 }
 
 // Admission order determines the visible request until a command takes over Core.
-// Both diagnostics and supersession need the operations that captured this exact Selection.
 export class PendingActivations<Reference> {
   readonly #completions = new Map<ActivationOperation<Reference>, PromiseWithResolvers<void>>();
-  readonly #bySelection = new Map<Selection<Reference>, Set<ActivationOperation<Reference>>>();
 
   start(
     plan: ActivationPlan<Reference>,
@@ -87,20 +85,10 @@ export class PendingActivations<Reference> {
   ) {
     const operation = new ActivationOperation(plan, session, caller);
     this.#completions.set(operation, Promise.withResolvers<void>());
-    for (const selection of plan.affected()) {
-      const pending = this.#bySelection.get(selection);
-      if (pending) pending.add(operation);
-      else this.#bySelection.set(selection, new Set([operation]));
-    }
     return operation;
   }
 
   finish(operation: ActivationOperation<Reference>) {
-    for (const selection of operation.plan.affected()) {
-      const pending = this.#bySelection.get(selection)!;
-      pending.delete(operation);
-      if (!pending.size) this.#bySelection.delete(selection);
-    }
     const completion = this.#completions.get(operation)!;
     this.#completions.delete(operation);
     operation[Symbol.dispose]();
@@ -112,14 +100,15 @@ export class PendingActivations<Reference> {
   }
 
   statusFor(selection: Selection<Reference>) {
-    const first = this.#bySelection.get(selection)?.values().next().value;
-    return first?.statusFor(selection);
+    for (const operation of this.#completions.keys()) {
+      const status = operation.statusFor(selection);
+      if (status) return status;
+    }
+    return undefined;
   }
 
   supersede(selections: Iterable<Selection<Reference>>) {
-    for (const selection of selections) {
-      const pending = this.#bySelection.get(selection);
-      if (pending) for (const operation of pending) operation.supersede(selection);
-    }
+    for (const selection of selections)
+      for (const operation of this.#completions.keys()) operation.supersede(selection);
   }
 }

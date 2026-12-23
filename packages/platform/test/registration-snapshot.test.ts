@@ -239,11 +239,12 @@ it("preserves a selected revision's failure when its previous execution is quara
 });
 
 it('enumerates current command handles independently of historical snapshots', async () => {
-  const { platform } = fixture();
+  const { platform } = fixture([['module', emptyPlugin('sample')]]);
   const artifact = add(platform, 'sample', 'module');
   const [first] = await platform.select([artifact]);
   const previous = platform.registrations();
   expect(Object.isFrozen(previous)).toBe(true);
+  await platform.activate([first]);
   expect(platform.registrations()).toBe(previous);
   await platform.activate([], { remove: [first] });
   const [second] = await platform.select([artifact]);

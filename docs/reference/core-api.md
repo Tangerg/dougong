@@ -179,8 +179,7 @@ Host 有两个 `SnapshotView`。`get()` 读取稳定快照，`subscribe()` 接�
 | `recordFields<T>()(...keys)` | 从声明类型建立穷尽的字段集合，供 `capturePlainRecord` 使用；遗漏或多余字段在编译期报错 |
 | `captureSynchronousDisposer(handle, missing)` | 捕获登记句柄的同步释放方法，返回无参数释放函数。用 Promise 代替句柄会同步报错。登记若在稍后成功，框架会自动释放迟到的句柄 |
 | `assertSynchronous(value, message)` | 拒绝异步返回值并观察其结果，避免未处理拒绝 |
-| `synchronousValues(values, message)` | 从同步可迭代对象取得迭代器，仅读取一次原始 `next` 方法。异步迭代步骤会报错，提前关闭也遵循这一规则。迭代器产出的值本身可以是 Promise。 |
-| `walkDependencies(roots, dependencies, events)` | 对同步可迭代对象做深度优先遍历，调用 `enter`、`leave`，回边调用 `cycle(path)`。每个迭代器只取一次 `next` 方法。异步迭代步骤或非对象返回值会在访问相应根节点或依赖前抛出 `TypeError`。访问回调抛错时，按从内到外的顺序关闭迭代器，保留原始错误 |
+| `walkDependencies(roots, dependencies, events)` | 深度优先遍历依赖图，每个节点只进入和离开一次。进入时调用 `enter(value, parent)`，全部依赖离开后调用 `leave(value)`，遇到回边调用 `cycle(path)`。回调必须同步，否则抛出 `TypeError` |
 | `captureDataArray(input, label)` | 冻结稠密数组的浅拷贝，空位抛出带下标的 TypeError |
 | `isTrimmedText(value)` | 非空且首尾无空白的字符串，是各层共用的身份文本规则 |
 | `capturePluginDeclaration(input)` | 从未知输入捕获并验证 `AnyPlugin`，不执行 setup 或 schema |

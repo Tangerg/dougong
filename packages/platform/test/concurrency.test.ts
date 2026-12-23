@@ -224,12 +224,14 @@ describe('selection and activation races', () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const setup = vi.fn<() => void>();
+    const listed: number[] = [];
     const host = createHost();
     await using platform = createPlatform({
       id: 'remove-load',
       host,
       apiVersion: '1.0.0',
-      async load() {
+      async load(_reference: string, signal: CancellationSignal) {
+        signal.onAbort(() => void listed.push(platform.diagnostics.get().registrations.length));
         entered.resolve();
         await release.promise;
         return definePlugin({ name: 'sample', setup });
@@ -245,6 +247,8 @@ describe('selection and activation races', () => {
     await platform.activate([], { remove: [registration] });
     expect(await activation).toMatchObject({ code: 'SELECTION_SUPERSEDED' });
     expect(progress).toEqual(['activating', 'removing', undefined]);
+    // The cancelled Loader already sees the state that cancelled it.
+    expect(listed).toEqual([0]);
     release.resolve();
     await setImmediate();
     expect(registration.snapshot).toBeUndefined();
@@ -291,6 +295,32 @@ describe('selection and activation races', () => {
     } finally {
       release.resolve();
     }
+  });
+
+  it('supersedes every pending request for a replaced selection and no other', async () => {
+    const release = Promise.withResolvers<void>();
+    await using platform = createPlatform({
+      id: 'superseding',
+      host: createHost(),
+      apiVersion: '1.0.0',
+      async load(name: string) {
+        await release.promise;
+        return emptyPlugin(name);
+      },
+    });
+    const replaced = await select(platform, 'replaced', 'replaced');
+    const other = await select(platform, 'other', 'other');
+    const requests = Promise.allSettled([
+      platform.activate([replaced]),
+      platform.activate([replaced]),
+      platform.activate([other]),
+    ]);
+    await platform.select([add(platform, 'replaced', 'replaced', '2.0.0')]);
+    release.resolve();
+    const superseded = { status: 'rejected', reason: { code: 'SELECTION_SUPERSEDED' } };
+    expect(await requests).toMatchObject([superseded, superseded, { status: 'fulfilled' }]);
+    expect(replaced.snapshot?.status).toBe('selected');
+    expect(other.snapshot?.status).toBe('installed');
   });
 
   it('cancels before admission if a loading observer disposes the Platform', async () => {
@@ -375,16 +405,15 @@ describe('selection and activation races', () => {
     expect(dependency.snapshot?.activeOrigin?.revision).toBe('1.0.0');
   });
 
-  it('rechecks active registrations outside the admitted closure after loading', async () => {
+  it('refuses to remove a dependency whose consumer was installed while modules loaded', async () => {
     const gate = Promise.withResolvers<void>();
     const entered = Promise.withResolvers<void>();
-    const host = createHost();
-    const platform = createPlatform({
-      id: 'committed-origins',
-      host,
+    await using platform = createPlatform({
+      id: 'late-consumer',
+      host: createHost(),
       apiVersion: '1.0.0',
       async load(name: string) {
-        if (name === 'root') {
+        if (name === 'replacement') {
           entered.resolve();
           await gate.promise;
         }
@@ -395,25 +424,20 @@ describe('selection and activation races', () => {
     const consumer = await select(platform, 'consumer', 'consumer', {
       dependencies: { dependency: '*' },
     });
-    const root = await select(platform, 'root', 'root');
-    await platform.activate([consumer]);
-    const result = platform.activate([root]).catch((error: unknown) => error);
+    const replacement = await select(platform, 'replacement', 'replacement');
+    await platform.activate([dependency]);
+    const result = platform
+      .activate([replacement], { remove: [dependency] })
+      .catch((error: unknown) => error);
     await entered.promise;
-    try {
-      const change = host.change();
-      change.remove(dependency.installation!);
-      await host.apply(await host.plan(change));
-      gate.resolve();
-      expect(await result).toMatchObject({
-        code: 'REGISTRATION_DEPENDENCY_INACTIVE',
-        details: { dependencyPath: ['consumer', 'dependency'] },
-      });
-      expect(root.installation).toBeUndefined();
-    } finally {
-      gate.resolve();
-      await result;
-      await platform[Symbol.asyncDispose]();
-    }
+    await platform.activate([consumer]);
+    gate.resolve();
+    expect(await result).toMatchObject({
+      code: 'REGISTRATION_DEPENDENCY_INACTIVE',
+      details: { dependencyPath: ['consumer', 'dependency'] },
+    });
+    expect(replacement.installation).toBeUndefined();
+    expect(dependency.snapshot?.status).toBe('installed');
   });
 });
 

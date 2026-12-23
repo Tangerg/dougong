@@ -48,9 +48,9 @@ Host 隔离后，每个失败在 `host.diagnostics.get().error?.errors` 中各�
 | `PLATFORM_UNAVAILABLE` | Platform 或 Catalog 已不可用，或目标已失效：Host 已被隔离，或 Platform 的 Group 已被移除。 |
 | `PROVIDES_INVALID` | 通过 `details.installation` 定位出错的安装。服务与声明不符时，错误消息先指出首个未声明的输出别名，没有多余别名时指出首个缺失的别名。返回值无法读取或结构不合法时，`cause` 保留捕获输出时的原始错误。若读取期间发生取消，getter 抛出的本次取消原因仍按取消处理，独立的输出错误仍会导致准备失败。 |
 | `REGISTRATION_CYCLE` | 选择的发行依赖图包含循环。 |
-| `REGISTRATION_DEPENDENCY_INACTIVE` | 所需发行依赖没有可激活的选择。 |
-| `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | 依赖选择的版本不满足 Manifest 范围。 |
-| `REGISTRATION_DEPENDENCY_MISSING` | 缺少 Manifest 声明的发行依赖。 |
+| `REGISTRATION_DEPENDENCY_INACTIVE` | 已安装的 Registration 仍依赖正要移除的 Registration；保留依赖，或同时移除消费者。 |
+| `REGISTRATION_DEPENDENCY_INCOMPATIBLE` | 依赖的所选版本不满足消费者 Manifest 的范围；消费者可以是本次激活的目标，也可以是已安装的 Registration。 |
+| `REGISTRATION_DEPENDENCY_MISSING` | 激活需要的 Registration 不存在，或正被同一次激活移除。 |
 | `REGISTRATION_FOREIGN` | Registration 句柄属于另一个 Platform。 |
 | `REGISTRATION_UNAVAILABLE` | Registration 已不再被此 Platform 选择。 |
 | `SELECTION_SUPERSEDED` | 等待期间用户选择已更新；旧结果不能覆盖它。 |

@@ -53,6 +53,8 @@ Concurrent activations of one selection revision share a load. Retries can reuse
 
 Admission order: on a running Host, preparation order, including this Platform's indirectly restarted installations; on a stopped Host, operation order. An invalid origin, an incompatible API or a denied admission ends the whole change before setup. Commands submitted directly to the Host or through another Platform do not pass this Platform's admission.
 
+An activation checks the dependency closure of its targets and the installed Registrations that depend on what it updates or removes. Dependency problems elsewhere do not block it.
+
 `ActivationBlocker["code"]` contains only the four delivery dependency planning errors: `REGISTRATION_DEPENDENCY_MISSING`, `REGISTRATION_DEPENDENCY_INCOMPATIBLE`, `REGISTRATION_DEPENDENCY_INACTIVE` and `REGISTRATION_CYCLE`. Loading, permission and Core execution errors are reported at their own execution boundaries.
 
 During Core planning, final admission, apply or disposal, new selection and activation commands reject with [`PLATFORM_BUSY`](errors.md). After a Plan is handed to Core, disposing the Platform also rejects with `PLATFORM_BUSY` so callbacks cannot wait on themselves. A [signal from the same Core](core-api.md#errors) can withdraw a queued activation. An invalid signal makes `activate` reject with `TypeError` before queuing.
