@@ -323,7 +323,6 @@ describe('deliveries at the same time', () => {
       },
     });
     platform.select(build('markdown'));
-    // An assertion would keep the error itself.
     await platform.deliver({ event: 'startup' }).catch(() => {});
     expect(references).toHaveProperty('failure');
     await expectCollected(references);

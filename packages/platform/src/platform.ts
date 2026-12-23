@@ -30,27 +30,27 @@ import {
 import { defineManifest } from './manifest.js';
 
 export interface PlatformOptions<Reference> {
-  // Names the Platform and begins the ids of its Installations: `id/name`.
+  /** Begins the ids of its Installations: `id/name`. */
   readonly id: string;
   readonly host: Pick<Host, 'plan' | 'apply' | 'diagnostics'>;
-  // The version of the API that the application offers to Plugins.
+  /** The version of the API that the application offers to Plugins. */
   readonly apiVersion: string;
   readonly load: Loader<Reference>;
-  // Without it no Artifact may need a permission.
+  /** Without it, every Artifact that needs a permission is refused. */
   readonly authorize?: Authorizer<Reference>;
-  // Returns the configuration for a Plugin that is about to be installed or updated.
+  /** Returns the configuration of a Plugin that is about to be installed or updated. */
   readonly configure?: (artifact: Artifact<Reference>) => unknown;
 }
 
-// Delivers Plugins to a Host. It owns which build of each Plugin is wanted. What is installed is a
-// fact of the Host and always read from there.
 export interface Platform<Reference = unknown> {
-  // Chooses the builds that deliveries install from now on, one for each name.
+  /** Chooses the builds that deliveries install from now on, one for each name. */
   readonly select: (...artifacts: ReadonlyArray<ArtifactInput<Reference>>) => void;
   readonly deselect: (...names: readonly string[]) => void;
   readonly preview: (delivery: Delivery) => DeliveryPreview<Reference>;
-  // Authorizes and loads what is missing and commits all changes together. Several deliveries load
-  // at the same time and commit one by one, in the order in which they have loaded.
+  /**
+   * Authorizes and loads what is missing and commits all changes together. Several deliveries load
+   * at the same time and commit one by one, in the order in which they have loaded.
+   */
   readonly deliver: (delivery: Delivery, signal?: AbortSignal) => Promise<void>;
   readonly diagnostics: Readable<ReadonlyArray<PluginSnapshot<Reference>>>;
 }
@@ -67,10 +67,8 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   readonly #options: PlatformOptions<Reference>;
   readonly #selected: () => ReadonlyMap<string, Artifact<Reference>>;
   readonly #setSelected: (selected: ReadonlyMap<string, Artifact<Reference>>) => void;
-  // An Artifact is authorized and loaded once, however many deliveries need it.
   readonly #plugins = new WeakMap<Artifact<Reference>, Promise<AnyPlugin>>();
-  // Ends when every delivery so far has ended. It does not keep how, or it would grow with each one.
-  #turn: Promise<void> = Promise.resolve();
+  #deliveriesEnded: Promise<void> = Promise.resolve();
 
   constructor(options: PlatformOptions<Reference>) {
     this.#options = { ...options };
@@ -108,18 +106,15 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   readonly deliver = async (delivery: Delivery, signal = new AbortController().signal) => {
     const changes = this.#resolve(delivery);
     if (!changes.length) return;
-    // The caller may reuse its lists before the turn of this delivery has come.
     const wanted = structuredClone(delivery);
     await this.#load(changes, signal);
-    // Deliveries begin with independent events, but a Host runs only one command at a time.
-    const turn = this.#turn;
-    const commit = waitForResult(signal, () => turn).then(() => this.#commit(wanted, signal));
-    this.#turn = Promise.allSettled([turn, commit]).then(() => {});
+    const earlier = this.#deliveriesEnded;
+    const commit = waitForResult(signal, () => earlier).then(() => this.#commit(wanted, signal));
+    this.#deliveriesEnded = Promise.allSettled([earlier, commit]).then(() => {});
     await commit;
   };
 
   async #commit(delivery: Delivery, signal: AbortSignal) {
-    // Meanwhile others may have selected another Artifact or changed what is installed.
     const changes = this.#resolve(delivery);
     if (!changes.length) return;
     const plugins = await this.#load(changes, signal);
@@ -163,7 +158,6 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     if (known) return known;
     const plugin = this.#authorizeAndLoad(artifact);
     this.#plugins.set(artifact, plugin);
-    // The next delivery tries again.
     plugin.catch(() => this.#plugins.delete(artifact));
     return plugin;
   }
@@ -189,8 +183,6 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     return change.kind === 'installed' ? install(id, declaration) : replace(id, declaration);
   }
 
-  // By name. The application and other Platforms can have Installations of their own in the Host. One
-  // of this Platform has the id that belongs to the name in its origin.
   #installed(): ReadonlyMap<string, ArtifactOrigin> {
     const installed = new Map<string, ArtifactOrigin>();
     for (const { id, origin } of this.#options.host.diagnostics.get().installations)

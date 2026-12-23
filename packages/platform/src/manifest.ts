@@ -2,23 +2,21 @@ import valid from 'semver/functions/valid.js';
 import validRange from 'semver/ranges/valid.js';
 import { DougongError } from 'dougong';
 
-// Describes a Plugin before its module is loaded. It is data, usually a JSON file next to the module.
 export interface Manifest {
   readonly name: string;
   readonly version: string;
-  // The versions of the application's API that the Plugin works with.
+  /** The versions of the application's API that the Plugin works with. All of them if omitted. */
   readonly apiVersion: string;
-  // The events that install it.
+  /** The events that install it. Only `startup` if omitted. */
   readonly activation: readonly string[];
   readonly permissions: readonly string[];
-  // The names of the Plugins that have to be installed with it, and their versions.
+  /** The names of the Plugins that are installed with it, and the version ranges it works with. */
   readonly dependencies: Readonly<Record<string, string>>;
 }
 
 export type ManifestInput = Pick<Manifest, 'name' | 'version'> & Partial<Manifest>;
 
-// Checks a manifest and fills in what it leaves out. The result stays what it is, whatever happens to
-// the lists it was made from.
+/** Checks a manifest and returns a frozen copy that contains every field. */
 export function defineManifest({
   name,
   version,

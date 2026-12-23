@@ -10,7 +10,6 @@ declare const host: Host;
 const options = { id: 'extensions', host, apiVersion: '1.0.0' };
 const manifest = { name: 'markdown', version: '1.0.0' };
 
-// The loader decides what a reference is.
 const byUrl = createPlatform({ ...options, load: importPlugin });
 expectTypeOf(byUrl).toEqualTypeOf<Platform<string>>();
 byUrl.select({ revision: '1', manifest, reference: 'https://example.com/markdown.js' });
@@ -29,7 +28,6 @@ expectTypeOf(byLocation.diagnostics.get()[0]!.selected).toEqualTypeOf<
   Artifact<Location> | undefined
 >();
 
-// Nothing takes the place of what is removed.
 const change = byLocation.preview({ event: 'startup' }).changes[0]!;
 if (change.kind === 'removed') expectTypeOf(change).not.toHaveProperty('artifact');
 else expectTypeOf(change.artifact).toEqualTypeOf<Artifact<Location>>();

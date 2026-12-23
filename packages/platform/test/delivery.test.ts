@@ -166,7 +166,6 @@ describe('dependencies', () => {
 
 it('shares a Host with the application and with other Platforms', async () => {
   const plugin = { name: 'page', setup() {} };
-  // The application is free to use any id and any origin.
   const host = await runningHost([
     install('page', { plugin, origin: { platform: 'extensions' } }),
     install('extensions/page', { plugin, origin: { manifest: { name: 'page' } } }),

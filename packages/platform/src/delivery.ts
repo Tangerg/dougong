@@ -2,14 +2,13 @@ import satisfies from 'semver/functions/satisfies.js';
 import { DougongError } from 'dougong';
 import type { Artifact, ArtifactOrigin } from './artifact.js';
 
-// What is true of the Host afterwards.
+/** What is true of the Host afterwards. Artifacts are installed with their dependencies. */
 export interface Delivery {
-  // Every selected Artifact whose manifest lists this event is installed.
+  /** Every selected Artifact that lists this event in its `activation` is installed. */
   readonly event?: string;
-  // The selected Artifacts of these names are installed. Like the ones above, they bring their
-  // dependencies with them.
+  /** The selected Artifacts of these names are installed. */
   readonly install?: readonly string[];
-  // Nothing is installed under these names, even if something above asks for it.
+  /** Nothing is installed under these names, even if `event` or `install` asks for it. */
   readonly remove?: readonly string[];
 }
 
@@ -18,19 +17,17 @@ export type DeliveryChange<Reference = unknown> = { readonly name: string } & (
   | { readonly kind: 'removed' }
 );
 
-// A Plugin that would be without a dependency it can work with.
 export interface DependencyProblem {
   readonly name: string;
   readonly dependency: string;
   readonly range: string;
-  // The version it would find.
+  /** The version that would be installed, if any. */
   readonly version: string | undefined;
 }
 
 export interface DeliveryPreview<Reference = unknown> {
-  // Dependencies come before the Plugins that need them.
   readonly changes: ReadonlyArray<DeliveryChange<Reference>>;
-  // Nothing can be delivered while there are any.
+  /** While there are any, the delivery is refused. */
   readonly problems: readonly DependencyProblem[];
 }
 
@@ -75,8 +72,8 @@ function findProblems(
   const problems: DependencyProblem[] = [];
   for (const { name, dependencies } of manifests.values())
     for (const [dependency, range] of Object.entries(dependencies)) {
-      // A problem that existed before does not concern this delivery.
-      if (!changes.has(name) && !changes.has(dependency)) continue;
+      const existedBefore = !changes.has(name) && !changes.has(dependency);
+      if (existedBefore) continue;
       const version = manifests.get(dependency)?.version;
       if (version === undefined || !satisfies(version, range))
         problems.push({ name, dependency, range, version });
