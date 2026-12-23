@@ -143,6 +143,7 @@ it('belongs to one Host and to the commit it was made for', async () => {
     await expect(host.apply(plan)).rejects.toMatchObject({ code: 'PLAN_STALE' });
   await expect(createHost().apply(await host.plan([]))).rejects.toMatchObject({
     code: 'PLAN_STALE',
+    details: {},
   });
   expect(host.diagnostics.get().installations).toHaveLength(1);
 });

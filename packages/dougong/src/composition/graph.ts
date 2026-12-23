@@ -13,16 +13,12 @@ export class Graph {
   // Declaration order, except that providers come before their consumers.
   readonly order: readonly string[];
   readonly bindings: readonly Binding[];
-  readonly #positions = new Map<string, number>();
   readonly #providerOf = new Map<string, string>();
-  readonly #providersOf = new Map<string, Set<string>>();
-  readonly #consumersOf = new Map<string, Set<string>>();
+  readonly #byConsumer: ReadonlyMap<string, readonly Binding[]>;
+  readonly #byProvider: ReadonlyMap<string | undefined, readonly Binding[]>;
 
   constructor(declarations: Declarations) {
-    for (const [id, { plugin }] of declarations) {
-      this.#positions.set(id, this.#positions.size);
-      this.#providersOf.set(id, new Set());
-      this.#consumersOf.set(id, new Set());
+    for (const [id, { plugin }] of declarations)
       for (const { id: contract } of Object.values(plugin.provides ?? {})) {
         const other = this.#providerOf.get(contract);
         if (other !== undefined)
@@ -33,27 +29,22 @@ export class Graph {
           );
         this.#providerOf.set(contract, id);
       }
-    }
     this.bindings = Object.freeze(this.#bind(declarations));
+    this.#byConsumer = Map.groupBy(this.bindings, ({ installation }) => installation);
+    this.#byProvider = Map.groupBy(this.bindings, ({ provider }) => provider);
     this.order = this.#sort(declarations.keys());
-  }
-
-  // The place of an Installation in declaration order.
-  positionOf(installation: string): number {
-    return this.#positions.get(installation)!;
   }
 
   providerOf(contract: string): string | undefined {
     return this.#providerOf.get(contract);
   }
 
-  providersOf(installation: string): Iterable<string> {
-    return this.#providersOf.get(installation)!;
+  providersOf(installation: string): readonly string[] {
+    return (this.#byConsumer.get(installation) ?? []).flatMap(({ provider }) => provider ?? []);
   }
 
-  // Also answers for an Installation that only another graph contains.
-  consumersOf(installation: string): Iterable<string> {
-    return this.#consumersOf.get(installation) ?? [];
+  consumersOf(installation: string): readonly string[] {
+    return (this.#byProvider.get(installation) ?? []).map((binding) => binding.installation);
   }
 
   #bind(declarations: Declarations) {
@@ -62,10 +53,7 @@ export class Graph {
       for (const { kind, id: contract } of Object.values(plugin.requires ?? {})) {
         if (kind === 'extensionPoint') continue;
         const provider = this.#providerOf.get(contract);
-        if (provider !== undefined) {
-          this.#providersOf.get(id)!.add(provider);
-          this.#consumersOf.get(provider)!.add(id);
-        } else if (kind === 'service')
+        if (provider === undefined && kind === 'service')
           throw new DougongError(
             'SERVICE_MISSING',
             `'${id}' requires Service '${contract}', which nothing provides`,

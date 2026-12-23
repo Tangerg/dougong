@@ -13,16 +13,13 @@ import { DougongError, type Failure } from '../errors.js';
 import { isCancellationReason, waitForResult } from '../lifetime/cancellation.js';
 import type { ContributionView } from '../plugin/context.js';
 import { Contributions } from './contributions.js';
-import { Events } from './events.js';
 import type { Host, HostOptions, HostSnapshot } from './host.js';
-import { Instance, type InstanceEnvironment, type Roster } from './instance.js';
-
-type Instances = ReadonlyMap<string, Instance>;
+import { Instance, type InstanceEnvironment, type Instances } from './instance.js';
 
 interface State extends Composition {
   readonly phase: 'stopped' | 'running' | 'quarantined';
   readonly revision: number;
-  // The committed Instances in declaration order. Only a running Host has any.
+  // The committed ones. Only a running Host has any.
   readonly instances: Instances;
 }
 
@@ -33,13 +30,15 @@ interface Command {
 
 // The only place that commits. What others can see follows from the committed state and the command
 // in progress, so nothing is announced or withdrawn separately.
-class Engine implements Host, Roster {
+class Engine implements Host {
   readonly diagnostics: Readable<HostSnapshot>;
   readonly #environment: InstanceEnvironment;
   readonly #state: Readable<State>;
   readonly #setState: (state: State) => void;
   readonly #command: Readable<Command | undefined>;
   readonly #setCommand: (command: Command | undefined) => void;
+  // Others can use a committed Instance until a command begins to stop it.
+  readonly #available: Readable<Instances>;
   readonly #failures: Readable<readonly Failure[]>;
   readonly #setFailures: (failures: readonly Failure[]) => void;
   readonly #contributions = new Map<string, Contributions>();
@@ -60,6 +59,12 @@ class Engine implements Host, Roster {
     });
     [this.#command, this.#setCommand] = signal<Command | undefined>(undefined);
     [this.#failures, this.#setFailures] = signal<readonly Failure[]>([]);
+    this.#available = computed(() => {
+      const { instances } = this.#state.get();
+      const command = this.#command.get();
+      if (!command) return instances;
+      return new Map([...instances].filter(([id]) => !command.affected.has(id)));
+    });
     this.diagnostics = computed(() => this.#describe(name));
     this.#environment = {
       hostName: name,
@@ -68,7 +73,7 @@ class Engine implements Host, Roster {
         if (onError) onError({ installation, error });
         else void Promise.reject(error);
       },
-      events: new Events(this),
+      available: this.#available,
       contributions: (point) => this.#contributionsTo(point),
       isCommitted: (instance) => this.#state.get().instances.get(instance.id) === instance,
     };
@@ -108,12 +113,12 @@ class Engine implements Host, Roster {
   };
 
   readonly use = <Result>({ kind, id }: Requirement, callback: (value: never) => Result) => {
-    const { phase, graph, instances } = this.#state.get();
+    const { phase, graph } = this.#state.get();
     const provider = graph.providerOf(id);
     if (kind === 'optional' && provider === undefined && phase === 'running')
       return callback(undefined as never);
-    const instance = provider === undefined ? undefined : instances.get(provider);
-    if (!instance || !this.isAvailable(instance))
+    const instance = provider === undefined ? undefined : this.#available.get().get(provider);
+    if (!instance)
       throw new DougongError('SERVICE_UNAVAILABLE', `Service '${id}' is not available`, {
         details: { contract: id },
       });
@@ -124,21 +129,6 @@ class Engine implements Host, Roster {
     this.#contributionsTo(id).view as ContributionView<T>;
 
   readonly inspect = () => Array.from(this.#owned, (instance) => instance.snapshot());
-
-  // Others can use a committed Instance until a command begins to stop it.
-  isAvailable(instance: Instance) {
-    return (
-      this.#state.get().instances.get(instance.id) === instance
-      && !this.#command.get()?.affected.has(instance.id)
-    );
-  }
-
-  arrange<Item extends { readonly instance: Instance }>(items: Iterable<Item>) {
-    const { graph } = this.#state.get();
-    return [...items]
-      .filter(({ instance }) => this.isAvailable(instance))
-      .sort((a, b) => graph.positionOf(a.instance.id) - graph.positionOf(b.instance.id));
-  }
 
   // Stops the affected Installations and starts them again as the target declares.
   async #run(status: Command['status'], target: Target, signal?: AbortSignal): Promise<void> {
@@ -234,15 +224,11 @@ class Engine implements Host, Roster {
   // Nothing stays available without a healthy state to return to. What still runs stops as well. The
   // command does not wait for that, because its caller may be using it.
   #quarantine(failures: readonly Failure[]) {
-    const state = this.#state.get();
-    const remaining = [...state.instances.values()].filter((instance) =>
-      this.isAvailable(instance),
-    );
     // Comes first, because whoever sees the new state can already wait for this.
-    this.#aftermath = this.#release(remaining).then((late) => {
+    this.#aftermath = this.#release(this.#available.get().values()).then((late) => {
       for (const { installation, error } of late) this.#environment.report(installation, error);
     });
-    this.#finish({ ...state, phase: 'quarantined', instances: new Map() }, failures);
+    this.#finish({ ...this.#state.get(), phase: 'quarantined', instances: new Map() }, failures);
     return this.#quarantineError();
   }
 
@@ -269,7 +255,8 @@ class Engine implements Host, Roster {
   }
 
   #contributionsTo(point: string) {
-    const contributions = this.#contributions.get(point) ?? new Contributions(point, this);
+    const contributions =
+      this.#contributions.get(point) ?? new Contributions(point, this.#available);
     this.#contributions.set(point, contributions);
     return contributions;
   }

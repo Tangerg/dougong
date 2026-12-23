@@ -137,6 +137,9 @@ describe('computed', () => {
     expect(even.get()).toBe(previous);
     expect(downstream).toHaveBeenCalledOnce();
     expect(listener).not.toHaveBeenCalled();
+    setItems([2, 4]);
+    setItems([2, 4, 5]);
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it('settles a diamond once and never shows a mixed state', () => {

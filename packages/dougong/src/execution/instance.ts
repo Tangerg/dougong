@@ -1,3 +1,4 @@
+import type { Readable } from '@dougongjs/reactive';
 import type { Declaration } from '../composition/edits.js';
 import { DougongError } from '../errors.js';
 import { Lifetime, register, type LifetimeContext } from '../lifetime/lifetime.js';
@@ -8,23 +9,20 @@ import type {
   PluginContext,
 } from '../plugin/context.js';
 import type { AnyPlugin } from '../plugin/plugin.js';
-import type { Contributions } from './contributions.js';
-import type { Events } from './events.js';
+import type { Contributions, Publication } from './contributions.js';
+import { emit, type Listener } from './events.js';
 import type { HostLogRecord, HostOptions, InstanceSnapshot } from './host.js';
 
-// Which Instances others can reach at the moment. The Engine decides.
-export interface Roster {
-  readonly isAvailable: (instance: Instance) => boolean;
-  // Keeps what belongs to available Instances, in declaration order.
-  readonly arrange: <Item extends { readonly instance: Instance }>(items: Iterable<Item>) => Item[];
-}
+// By the id of the Installation, in declaration order.
+export type Instances = ReadonlyMap<string, Instance>;
 
 // What an Instance needs from its Host.
 export interface InstanceEnvironment {
   readonly hostName: string;
   readonly log: HostOptions['log'];
   readonly report: (installation: string, error: unknown) => void;
-  readonly events: Events;
+  // The Instances that others can use at the moment.
+  readonly available: Readable<Instances>;
   readonly contributions: (point: string) => Contributions;
   readonly isCommitted: (instance: Instance) => boolean;
 }
@@ -34,7 +32,10 @@ export class Instance {
   readonly id: string;
   readonly generation: number;
   readonly lifetime: Lifetime;
+  // What it offers to others, by Contract. They reach it only through an available Instance.
   readonly services = new Map<string, unknown>();
+  readonly contributions = new Map<string, Map<string, Publication>>();
+  readonly listeners = new Map<string, Set<Listener>>();
   readonly #environment: InstanceEnvironment;
   readonly #providers = new Set<Instance>();
   readonly #consumers = new Set<Instance>();
@@ -124,7 +125,7 @@ export class Instance {
     { name, requires = {} }: AnyPlugin,
     providerOf: (contract: string) => Instance | undefined,
   ): PluginContext {
-    const { hostName, events, contributions } = this.#environment;
+    const { hostName, contributions } = this.#environment;
     const dependencies: Record<string, unknown> = {};
     for (const [alias, { kind, id }] of Object.entries(requires))
       dependencies[alias] =
@@ -139,8 +140,7 @@ export class Instance {
       dependencies: dependencies as PluginContext['dependencies'],
       lifetime: this.lifetime,
       events: {
-        on: ({ id }, receive, owner = this.lifetime) =>
-          register(owner, () => events.listen(id, { instance: this, owner, receive })),
+        on: ({ id }, receive, owner = this.lifetime) => this.#listen(id, { owner, receive }),
         emit: ({ id }, ...[payload]) => this.#emit(id, payload),
       },
       contributions: {
@@ -177,6 +177,15 @@ export class Instance {
     };
   }
 
+  #listen(event: string, listener: Listener) {
+    const listeners = this.listeners.get(event) ?? new Set();
+    return register(listener.owner, () => {
+      this.listeners.set(event, listeners);
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    });
+  }
+
   async #emit(event: string, payload: unknown) {
     if (!this.#environment.isCommitted(this))
       throw new DougongError(
@@ -184,7 +193,7 @@ export class Instance {
         `'${this.id}' can only emit '${event}' while it is running`,
         { details: { contract: event, installations: [this.id] } },
       );
-    await this.#environment.events.emit(event, payload);
+    await emit(this.#environment.available, event, payload);
   }
 
   #logger(instance: InstanceMetadata): Logger {

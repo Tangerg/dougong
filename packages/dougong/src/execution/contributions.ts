@@ -1,44 +1,46 @@
-import { computed, signal } from '@dougongjs/reactive';
+import { computed, signal, type Readable } from '@dougongjs/reactive';
 import { DougongError } from '../errors.js';
 import { register, type LifetimeContext } from '../lifetime/lifetime.js';
 import type { Contribution, ContributionEntry, ContributionView } from '../plugin/context.js';
-import type { Instance, Roster } from './instance.js';
+import type { Instance, Instances } from './instance.js';
 
-interface Publication {
-  readonly instance: Instance;
+export interface Publication {
   readonly owner: LifetimeContext;
   entry: ContributionEntry<unknown>;
 }
 
-// What has been contributed to one extension point.
+// One extension point. Each Instance keeps what it contributes, and the view shows it all in
+// declaration order.
 export class Contributions {
   readonly view: ContributionView<unknown>;
   readonly #point: string;
-  readonly #roster: Roster;
+  readonly #available: Readable<Instances>;
   readonly #setChange: (change: object) => void;
-  readonly #publications = new Map<string, Publication>();
 
-  constructor(point: string, roster: Roster) {
+  constructor(point: string, available: Readable<Instances>) {
     this.#point = point;
-    this.#roster = roster;
+    this.#available = available;
     const [change, setChange] = signal({});
     this.#setChange = setChange;
     const entries = computed(() => {
       change.get();
-      return Object.freeze(roster.arrange(this.#publications.values()).map(({ entry }) => entry));
+      const current: ContributionEntry<unknown>[] = [];
+      for (const { contributions } of available.get().values())
+        for (const { entry } of contributions.get(point)?.values() ?? []) current.push(entry);
+      return Object.freeze(current);
     }, sameEntries);
     this.view = Object.freeze({
       ...entries,
       use: ({ installation, key }, callback) => {
-        const publication = this.#publications.get(nameOf(installation, key));
-        if (!publication || !roster.isAvailable(publication.instance))
+        const instance = available.get().get(installation);
+        const publication = instance?.contributions.get(point)?.get(key);
+        if (!instance || !publication)
           throw new DougongError(
             'CONTRIBUTION_UNAVAILABLE',
             `'${installation}' does not contribute '${key}' to '${point}'`,
             { details: { contract: point, installations: [installation] } },
           );
-        const { instance, owner, entry } = publication;
-        return instance.borrow(owner, () => callback(entry.value));
+        return instance.borrow(publication.owner, () => callback(publication.entry.value));
       },
     } satisfies ContributionView<unknown>);
   }
@@ -49,22 +51,23 @@ export class Contributions {
     value: unknown,
     owner: LifetimeContext,
   ): Contribution<unknown> {
-    const name = nameOf(instance.id, key);
-    if (this.#publications.has(name))
-      throw new TypeError(`'${instance.id}' already contributes '${key}' to '${this.#point}'`);
-    const describe = (current: unknown) =>
-      Object.freeze({ installation: instance.id, key, value: current });
-    const publication: Publication = { instance, owner, entry: describe(value) };
+    const { id: installation, contributions } = instance;
+    const publications = contributions.get(this.#point) ?? new Map<string, Publication>();
+    if (publications.has(key))
+      throw new TypeError(`'${installation}' already contributes '${key}' to '${this.#point}'`);
+    const describe = (current: unknown) => Object.freeze({ installation, key, value: current });
+    const publication: Publication = { owner, entry: describe(value) };
     // The commit shows what an Instance contributes before it is available.
     const changed = () => {
-      if (this.#roster.isAvailable(instance)) this.#setChange({});
+      if (this.#available.get().get(installation) === instance) this.#setChange({});
     };
     const remove = register(owner, () => {
-      this.#publications.set(name, publication);
+      contributions.set(this.#point, publications);
+      publications.set(key, publication);
       return () => {
         // The key may name a later contribution by now.
-        if (this.#publications.get(name) !== publication) return;
-        this.#publications.delete(name);
+        if (publications.get(key) !== publication) return;
+        publications.delete(key);
         changed();
       };
     });
@@ -78,11 +81,6 @@ export class Contributions {
       },
     };
   }
-}
-
-// A Map can only compare the pair as text. JSON keeps two different pairs from becoming equal.
-function nameOf(installation: string, key: string) {
-  return JSON.stringify([installation, key]);
 }
 
 function sameEntries(
