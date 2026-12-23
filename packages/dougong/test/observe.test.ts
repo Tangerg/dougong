@@ -20,10 +20,10 @@ function recorder() {
 }
 
 it('gives each value its own Lifetime and skips values that arrive while one ends', async () => {
-  const { host, context } = await runningPlugin();
+  const { context } = await runningPlugin();
   const [value, setValue] = signal('a');
   const { steps, observer } = recorder();
-  observe(context.lifetime, value, observer);
+  const stop = observe(context.lifetime, value, observer);
   expect(steps).toEqual(['+a']);
 
   setValue('b');
@@ -35,9 +35,9 @@ it('gives each value its own Lifetime and skips values that arrive while one end
   await pause();
   expect(steps).toEqual(['+a', '-a', '+c']);
 
-  const stopping = host.stop();
+  const ended = stop();
   setValue('late');
-  await stopping;
+  await ended;
   expect(steps).toEqual(['+a', '-a', '+c', '-c']);
 });
 

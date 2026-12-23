@@ -223,6 +223,9 @@ describe('computed', () => {
     expect(right.get()).toBe(2);
     expect(left.get()).toBe(1);
     expect(listener).toHaveBeenCalledOnce();
+    // The value from before does not hide a new cycle.
+    setCyclic(true);
+    expect(() => right.get()).toThrow('cannot depend on itself');
   });
 
   it('cannot write a signal', () => {
