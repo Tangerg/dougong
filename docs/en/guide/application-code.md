@@ -48,7 +48,7 @@ function Menu() {
 }
 ```
 
-`get()` returns the same object until something changes. While nobody has subscribed, a view keeps the last content it returned until the next read.
+`get()` returns the same object until something changes.
 
 ## Diagnostics {#diagnostics}
 
