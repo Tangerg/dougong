@@ -19,6 +19,11 @@ The main branch contains these breaking changes.
 - `shutdownDeadline` bounds one wait instead of every Lifetime. Child Lifetimes that leave with their Instance share its deadline, so one hang produces a single `SHUTDOWN_TIMEOUT`.
 - Every entry of `LifetimeSnapshot.unresolved` has a numeric `id`, including `shutdown`, and entries follow the order in which they failed.
 - The listeners and contributions of one Instance are published in registration order. Registrations of the root Lifetime no longer come before those of its children.
+- `observe` moves from `@dougongjs/reactive` to `dougong`. Its first argument must be a Core Lifetime; a hand-made `{ child, defer, spawn }` is no longer accepted. [Usage](./lifetime.md#observe)
+  - Replace a custom owner with `context.lifetime`. The callback receives the child Lifetime of the current value. Pass it as the last argument of contributions and listeners that belong to that value, for example `contributions.add(point, key, value, lifetime)`.
+  - The type parameters of `Observer` are now `Observer<T, Result>`. `ObservationOwner`, `ObservationTask`, `BridgeOwner` and the `CancellationSignal` exported by Reactive are gone.
+  - While a sealed plugin waits for its consumers to exit, a change of the source no longer releases the current resources early.
+- `bridge(owner, source)` becomes `bridge(source)` and returns a signal with a standard disposal method. Write `lifetime.use(bridge(source))` to give it to a Lifetime.
 - Pass the return value of `createHost` as the `host` option of `createPlatform`. The Platform no longer checks the diagnostic subscription returned by a wrapped Host.
 
 ## Released versions

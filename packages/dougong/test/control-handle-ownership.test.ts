@@ -4,6 +4,7 @@ import type { Resource } from '../src/lifetime/resource';
 import { ContributionRegistry } from '../src/contributions/contribution-registry';
 import { EventHub } from '../src/events/event-hub';
 import { Lifetime } from '../src/lifetime/lifetime';
+import { observe } from '../src/lifetime/observe';
 import { Publications } from '../src/lifetime/publications';
 import { event, extensionPoint } from '../src/contracts/contracts';
 
@@ -43,7 +44,9 @@ it.each(adoptionMethods)(
     const items = extensionPoint<number>('owned/items');
     const registry = new ContributionRegistry(() => undefined);
     const contribution = registry.scope(owner, publications, 'owner').add(items, 'item', 1);
-    const handles = [task, deferred, interruption, subscription, contribution];
+    const readable = { get: () => 1, subscribe: () => ({ [Symbol.dispose]() {} }) };
+    const observation = observe(owner.createContext(), readable, () => {});
+    const handles = [task, deferred, interruption, subscription, contribution, observation];
     publications.commit();
     const signal = await entered.promise;
     const before = owner.snapshot();
@@ -77,6 +80,7 @@ it.each(adoptionMethods)(
       interruption[Symbol.dispose]();
       subscription[Symbol.dispose]();
       contribution[Symbol.dispose]();
+      await observation[Symbol.asyncDispose]();
 
       expect(cleanup).toHaveBeenCalledOnce();
       expect(interrupt).not.toHaveBeenCalled();

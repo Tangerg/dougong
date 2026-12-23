@@ -5,6 +5,7 @@ import { expectCollected } from '../../../shared/test-support/garbage';
 import { event, extensionPoint, service } from '../src/contracts/contracts';
 import type { Resource } from '../src/lifetime/resource';
 import { Lifetime, type ChildLifetime, type LifetimeContext } from '../src/lifetime/lifetime';
+import { observe } from '../src/lifetime/observe';
 import { Publications } from '../src/lifetime/publications';
 import { EventHub } from '../src/events/event-hub';
 import type { ContributionView } from '../src/contributions/contribution-view';
@@ -19,6 +20,7 @@ const HANDLE_KINDS = [
   'cleanup',
   'interrupt',
   'child',
+  'observation',
   'contribution',
   'listener',
   'subscription',
@@ -385,6 +387,14 @@ async function retainedHandle(kind: (typeof HANDLE_KINDS)[number]) {
         void childPayload;
       });
       handles.set('child', child);
+      const observerPayload = payload('observer payload');
+      const observed = { get: () => 1, subscribe: () => ({ [Symbol.dispose]() {} }) };
+      handles.set(
+        'observation',
+        observe(context.lifetime, observed, () => {
+          void observerPayload;
+        }),
+      );
       handles.set(
         'contribution',
         context.contributions.add(point, 'payload', payload('contribution payload')),

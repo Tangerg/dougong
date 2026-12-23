@@ -3,6 +3,7 @@ import {
   createHost,
   definePlugin,
   DougongError,
+  observe,
   RecordedFailure,
   retainContributions,
   type ChildLifetime,
@@ -10,7 +11,7 @@ import {
 } from 'dougong';
 import { ACTIONS, GREETING, OPTIONAL_REMOTE, REMOTE } from './contracts.mjs';
 import { waitForResult } from 'dougong/advanced';
-import { bridge, computed, observe, signal } from '@dougongjs/reactive';
+import { bridge, computed, signal } from '@dougongjs/reactive';
 import { createPlatform, memoryLoader } from '@dougongjs/platform';
 
 // Packing can break entry points and the single Core module that every package shares.
@@ -110,7 +111,7 @@ const [source, setSource] = signal(2);
 assert(!('set' in source), 'A shared signal exposes its writer');
 const updates: number[] = [];
 owner.use(source.subscribe(() => updates.push(source.get())));
-const local = bridge(owner, source);
+const local = owner.use(bridge(source));
 const doubled = computed(() => local.get() * 2);
 setSource(3);
 assert(doubled.get() === 6, 'Packed reactive cannot bridge a signal into a Lifetime');

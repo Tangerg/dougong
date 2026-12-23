@@ -26,7 +26,7 @@ All examples live in root-level `examples/src` and consume public package entryp
 - [01 · Service and stable borrowing](https://github.com/Tangerg/dougong/blob/main/examples/src/01-service.ts)
 - [02 · Events and contributions](https://github.com/Tangerg/dougong/blob/main/examples/src/02-extension-event.ts)
 - [03 · Structured resources](https://github.com/Tangerg/dougong/blob/main/examples/src/03-lifetime.ts)
-- [04 · Reactive generations](https://github.com/Tangerg/dougong/blob/main/examples/src/04-reactive.ts)
+- [04 · Resources rebuilt for each value](https://github.com/Tangerg/dougong/blob/main/examples/src/04-reactive.ts)
 
 ## Stage 2 · Composition {#stage-2}
 

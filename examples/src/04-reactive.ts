@@ -1,5 +1,5 @@
-import { createHost, definePlugin } from 'dougong';
-import { batch, computed, observe, signal } from '@dougongjs/reactive';
+import { createHost, definePlugin, observe } from 'dougong';
+import { batch, computed, signal } from '@dougongjs/reactive';
 import type { ExampleResult } from './example.ts';
 
 export async function reactiveLifetime(): Promise<ExampleResult> {

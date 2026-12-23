@@ -731,6 +731,31 @@ const verifyResultTypes = (
   >();
 };
 void verifyResultTypes;
+
+const verifyObservationTypes = (
+  lifetime: core.LifetimeContext,
+  count: core.Readable<number>,
+  host: core.Host,
+  mixedResult: () => number | Promise<number>,
+) => {
+  const observation = core.observe(lifetime, count, (value, child) => {
+    expectTypeOf(value).toEqualTypeOf<number>();
+    expectTypeOf(child).toEqualTypeOf<core.ChildLifetime>();
+  });
+  expectTypeOf(observation).toEqualTypeOf<AsyncDisposable>();
+  core.observe(lifetime, host.diagnostics, (snapshot) => snapshot.status);
+  const numeric: core.Observer<number, number> = (value) => value;
+  core.observe(lifetime, count, numeric);
+  // @ts-expect-error Observers register ownership synchronously; async work belongs to the child.
+  core.observe(lifetime, count, async () => {});
+  // @ts-expect-error Every possible result must stay within the synchronous boundary.
+  core.observe(lifetime, count, mixedResult);
+  // @ts-expect-error A default observer result is still a synchronous contract.
+  core.observe<number>(lifetime, count, async () => {});
+  // @ts-expect-error An explicitly declared observer cannot return an async result either.
+  assertType<core.Observer<number>>(async () => {});
+};
+void verifyObservationTypes;
 expectTypeOf<core.ChildLifetime>().toExtend<AsyncDisposable>();
 expectTypeOf<core.LifetimeContext>().not.toHaveProperty(Symbol.asyncDispose);
 

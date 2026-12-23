@@ -11,21 +11,6 @@ if (typeof Symbol.dispose !== 'symbol' || typeof Symbol.asyncDispose !== 'symbol
   );
 }
 
-// The caller already requested this registration. Reject the protocol violation now,
-// but release any handle that arrives later. A failed late release surfaces independently.
-export function rejectRegistration(
-  result: unknown,
-  protocol: typeof Symbol.dispose | typeof Symbol.asyncDispose,
-  message: string,
-): never {
-  rejectInvalidResult(result, message, (handle) => {
-    const release = (handle as Partial<Disposable & AsyncDisposable> | null)?.[protocol];
-    if (typeof release !== 'function') return;
-    if (protocol === Symbol.dispose) return bindSynchronousDisposer(handle, release)();
-    return Reflect.apply(release, handle, []);
-  });
-}
-
 export function bindSynchronousDisposer(resource: unknown, dispose: () => void) {
   return () =>
     assertSynchronous(Reflect.apply(dispose, resource, []), 'Symbol.dispose must be synchronous');
@@ -33,6 +18,11 @@ export function bindSynchronousDisposer(resource: unknown, dispose: () => void) 
 
 export function captureSynchronousDisposer(handle: unknown, missing: string): () => void {
   const dispose = (handle as Partial<Disposable> | null)?.[Symbol.dispose];
-  if (typeof dispose !== 'function') rejectRegistration(handle, Symbol.dispose, missing);
-  return bindSynchronousDisposer(handle, dispose);
+  if (typeof dispose === 'function') return bindSynchronousDisposer(handle, dispose);
+  // The caller already requested this registration. Reject the protocol violation now,
+  // but release any handle that arrives later. A failed late release surfaces independently.
+  rejectInvalidResult(handle, missing, (late) => {
+    const release = (late as Partial<Disposable> | null)?.[Symbol.dispose];
+    if (typeof release === 'function') bindSynchronousDisposer(late, release)();
+  });
 }

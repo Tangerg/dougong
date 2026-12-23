@@ -19,7 +19,7 @@
   "scripts": {
     "build": "vite build && tsc"
   },
-  "description": "Zero-dependency signal, computed, batch and observe primitives.",
+  "description": "Zero-dependency signals, computed values and batched updates.",
   "license": "MIT",
   "author": "Dougong contributors",
   "homepage": "https://tangerg.github.io/dougong/",
@@ -41,8 +41,5 @@
   ],
   "publishConfig": {
     "access": "public"
-  },
-  "devDependencies": {
-    "dougong": "workspace:*"
   }
 }

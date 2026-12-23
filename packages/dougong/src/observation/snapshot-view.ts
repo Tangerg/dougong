@@ -74,7 +74,7 @@ export class SnapshotPublisher<T> implements Disposable {
 
   invalidate() {
     this.#requireActive();
-    this.#reader.invalidate();
+    this.#reader.dirty = true;
     this.#subscriptions?.invalidate();
   }
 
@@ -118,7 +118,7 @@ export class SnapshotPublisher<T> implements Disposable {
       const next = this.#reader.read(() => read(previous.value));
       if (next.outcome === 'error') {
         // Live views can try again. A sealed view must retain the terminal failure.
-        if (this.#binding) this.#reader.invalidate();
+        if (this.#binding) this.#reader.dirty = true;
         else this.#snapshot = { outcome: 'error', error: new RecordedFailure(next.error) };
         throw next.error;
       }

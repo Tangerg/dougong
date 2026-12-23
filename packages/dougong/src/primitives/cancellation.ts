@@ -1,6 +1,5 @@
 import { freezeAbortReason } from './abort-reason.js';
-import { assertSynchronous } from './async-result.js';
-import type { CancellationSignal as SignalProtocol } from './cancellation-signal.js';
+import { assertSynchronous, type SynchronousResult } from './async-result.js';
 import { reportUnhandledError } from './unhandled-error.js';
 
 export interface CancellationSource extends Disposable {
@@ -143,7 +142,7 @@ export class Cancellation implements Disposable {
 
 let ownerOf: (signal: CancellationSignal) => Cancellation;
 
-class CancellationSignal implements SignalProtocol {
+class CancellationSignal {
   readonly #owner: Cancellation;
 
   constructor(owner: Cancellation) {
@@ -174,8 +173,9 @@ class CancellationSignal implements SignalProtocol {
     if (this.aborted) throw this.reason;
   };
 
-  readonly onAbort: SignalProtocol['onAbort'] = (listener: Listener) =>
-    this.#owner.subscribe(listener);
+  readonly onAbort = <Result>(
+    listener: (reason: unknown) => SynchronousResult<Result>,
+  ): Disposable => this.#owner.subscribe(listener);
 }
 
 Object.freeze(CancellationSignal.prototype);

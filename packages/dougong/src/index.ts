@@ -56,6 +56,8 @@ export type {
 } from './inspection/diagnostics.js';
 export type { SnapshotView } from './observation/snapshot-view.js';
 export type { LifetimeContext, ChildLifetime } from './lifetime/lifetime.js';
+export { observe, type Observer } from './lifetime/observe.js';
+export type { Readable } from './primitives/readable.js';
 export type { Task, Cleanup, BackgroundTask } from './lifetime/obligations.js';
 export type {
   LifetimePhase,

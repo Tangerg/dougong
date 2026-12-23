@@ -26,7 +26,7 @@ The type argument of `acquire` is the factory's return type, and `Awaited<Result
 
 An external resource object has one Lifetime owner at a time; no other Lifetime can adopt it until it has been released successfully. Give a shared resource to one explicit Lifetime and pass access through Service parameters.
 
-Handles returned by `defer`, `interrupt`, Tasks, child Lifetimes, event listeners and contributions control only their original registration. `use` and `acquire` refuse to adopt such control handles; call the handle's standard disposal method to end it early.
+Handles returned by `defer`, `interrupt`, Tasks, child Lifetimes, observations, event listeners and contributions control only their original registration. `use` and `acquire` refuse to adopt such control handles; call the handle's standard disposal method to end it early.
 
 `Symbol.dispose` must complete synchronously; use `Symbol.asyncDispose` for asynchronous release. A synchronous disposal that returns a Promise or thenable is rejected with a TypeError, and the resource stays with its Lifetime.
 
@@ -53,6 +53,28 @@ The Host blocks access to all services before it inspects an application error, 
 A deadline belongs to one wait: the Engine waiting for an Instance to exit, or an application closing a child Lifetime. Children that leave with their parent share its deadline, so one hang produces a single `SHUTDOWN_TIMEOUT`. Expiry quarantines the Host.
 
 `LifetimeSnapshot.unresolved` lists outstanding obligations in the order they failed. `kind` names the sort of registration, and `id` is its number within that Lifetime. A `shutdown` entry means that a wait expired or that its alarm could not start. It clears when shutdown actually finishes. If releasing the alarm fails, the entry and the parent's resources remain.
+
+## Rebuilding resources for each value {#observe}
+
+`observe(lifetime, source, observer)` makes resources follow a changing value. Each value owns one child Lifetime, and its resources are released completely before any are created for the next value.
+
+```ts
+import { observe } from "dougong";
+
+observe(context.lifetime, endpoint, (url, lifetime) => {
+  const connection = lifetime.use(connect(url));
+  lifetime.spawn((signal) => connection.readUntilClosed(signal));
+});
+```
+
+`source` is any `Readable` with `get()` and `subscribe()`, such as a [signal](./reactive.md), a contribution view or `host.diagnostics`.
+
+- The first read and callback run synchronously. If either fails, the registered resources are released and the caller gets the original error.
+- Changes during a switch merge into the latest value. A value that is `Object.is`-equal to the current one keeps the live resources.
+- A later read or callback failure ends the observation and is reported once. A failed release follows [Failure and deadlines](#failure-and-deadlines), and nothing is created for the new value.
+- While a sealed plugin waits for its consumers to exit, the current resources stay available and stop following changes.
+- The callback must finish synchronously. Give asynchronous work to the child Lifetime it receives. Dispose the returned handle to end the observation early.
+- Changes caused by reads, callbacks and switches must converge. For example, every switch changes `host.instances`, so a plugin cannot observe that view of its own Host.
 
 ## Cancellation reasons {#cancellation}
 

@@ -26,7 +26,7 @@ pnpm examples:benchmark
 - [01 · Service 与稳定借用](https://github.com/Tangerg/dougong/blob/main/examples/src/01-service.ts)
 - [02 · 事件与贡献](https://github.com/Tangerg/dougong/blob/main/examples/src/02-extension-event.ts)
 - [03 · 结构化资源](https://github.com/Tangerg/dougong/blob/main/examples/src/03-lifetime.ts)
-- [04 · 响应式代次](https://github.com/Tangerg/dougong/blob/main/examples/src/04-reactive.ts)
+- [04 · 随值重建资源](https://github.com/Tangerg/dougong/blob/main/examples/src/04-reactive.ts)
 
 ## 第二段 · 组合 {#stage-2}
 

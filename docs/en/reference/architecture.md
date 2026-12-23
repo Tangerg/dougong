@@ -1,6 +1,6 @@
 # Architecture and design rationale
 
-Applications declare, plan and commit plugin changes through a Host. Platform compiles artifact selection and admission into that same execution path. Reactive can run independently or hand observation resources to a plugin Lifetime. [Package and execution diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
+Applications declare, plan and commit plugin changes through a Host. Platform compiles artifact selection and admission into that same execution path. Reactive manages values only and can run independently. `observe` in Core rebuilds plugin resources as those values change. [Package and execution diagrams](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
 
 ## Who owns each fact
 

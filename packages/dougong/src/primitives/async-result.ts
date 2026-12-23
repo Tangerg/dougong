@@ -20,12 +20,6 @@ export function onPromiseSettlement<T>(
   Reflect.apply(Promise.prototype.then, receipt, [fulfilled, rejected]);
 }
 
-// Ownership must be registered before the callback runs. Await also preserves native receipt semantics.
-export async function runDeferred<T>(operation: () => T): Promise<Awaited<T>> {
-  await Promise.resolve();
-  return await operation();
-}
-
 // Avoid a brand-check exception for ordinary data. Membership is only a hint: a Proxy can
 // reject reflection and still expose a valid value through its getter.
 function mayHaveThen(value: object) {

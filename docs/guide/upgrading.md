@@ -19,6 +19,11 @@ main 分支包含以下不兼容改动。
 - `shutdownDeadline` 约束一次等待，而不是每个 Lifetime。随 Instance 一起退出的子 Lifetime 共用同一个期限，一处挂起只产生一个 `SHUTDOWN_TIMEOUT`。
 - `LifetimeSnapshot.unresolved` 的每一项都有数值 `id`，包括 `shutdown`，并按失败的先后排列。
 - 一个 Instance 的监听和贡献按登记顺序发布，不再先发布根 Lifetime 的登记，再发布子 Lifetime 的登记。
+- `observe` 从 `@dougongjs/reactive` 移到 `dougong`，第一个参数必须是 Core 的 Lifetime，不再接受自行拼装的 `{ child, defer, spawn }`。[用法](./lifetime.md#observe)
+  - 自定义所有者改为传入 `context.lifetime`，回调收到当前值的子 Lifetime。属于这个值的贡献和监听把它作为最后一个参数，例如 `contributions.add(point, key, value, lifetime)`。
+  - `Observer` 的类型参数改为 `Observer<T, Result>`。`ObservationOwner`、`ObservationTask`、`BridgeOwner` 和 Reactive 导出的 `CancellationSignal` 已删除。
+  - 插件已封闭、消费者仍在退出时，源的变化不再提前释放当前值的资源。
+- `bridge(owner, source)` 改为 `bridge(source)`，返回带标准释放方法的信号。由 Lifetime 管理时写 `lifetime.use(bridge(source))`。
 - 传给 `createPlatform` 的 `host` 应是 `createHost` 的返回值。Platform 不再检查包装过的 Host 返回的诊断订阅。
 
 ## 已发布版本

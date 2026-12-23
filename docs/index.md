@@ -7,7 +7,7 @@ Dougong 用 TypeScript 声明插件依赖，让 Host 按依赖顺序启动插件
 - [快速开始](./guide/getting-started.md) · [核心概念](./guide/concepts.md) · [可执行示例](./examples.md)
 - [编写插件](./guide/writing-plugins.md) · [在应用中借用能力](./guide/application-code.md)
 - [管理生命周期与资源](./guide/lifetime.md) · [规划与提交变更](./guide/transactions.md)
-- [观察响应式状态](./guide/reactive.md) · [交付外部插件](./guide/platform.md)
+- [响应式状态](./guide/reactive.md) · [交付外部插件](./guide/platform.md)
 
 ## 查阅规范
 

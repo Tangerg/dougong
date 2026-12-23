@@ -1,14 +1,6 @@
-import type { CancellationSignal } from '../src/index';
 import { assertType, expectTypeOf } from 'vitest';
 import type * as reactive from '@dougongjs/reactive';
-import { batch, computed, observe, signal } from '@dougongjs/reactive';
-
-type NarrowOwner = {
-  readonly defer: reactive.ObservationOwner['defer'];
-  child(label: 'known'): AsyncDisposable;
-  readonly spawn: reactive.ObservationOwner['spawn'];
-};
-expectTypeOf<NarrowOwner>().not.toExtend<reactive.ObservationOwner>();
+import { batch, bridge, computed, signal } from '@dougongjs/reactive';
 
 interface Entity {
   readonly id: string;
@@ -22,32 +14,6 @@ expectTypeOf<ReturnType<typeof signal<User>>>().not.toExtend<ReturnType<typeof s
 expectTypeOf<ReturnType<typeof signal<Entity>>>().not.toExtend<ReturnType<typeof signal<User>>>();
 expectTypeOf<reactive.Signal<User>>().toExtend<reactive.Signal<Entity>>();
 expectTypeOf<reactive.Signal<Entity>>().not.toExtend<reactive.Signal<User>>();
-
-type MinimalChild = AsyncDisposable & { readonly value: string };
-expectTypeOf<
-  Parameters<reactive.Observer<number, MinimalChild>>[1]
->().toEqualTypeOf<MinimalChild>();
-expectTypeOf<
-  ReturnType<reactive.ObservationOwner<MinimalChild>['child']>
->().toEqualTypeOf<MinimalChild>();
-
-expectTypeOf<reactive.ObservationTask['result']>().toEqualTypeOf<PromiseLike<unknown>>();
-expectTypeOf<Parameters<reactive.ObservationOwner['spawn']>[0]>().toEqualTypeOf<
-  (signal: CancellationSignal) => void | PromiseLike<void>
->();
-
-interface ResultOwner {
-  readonly defer: reactive.ObservationOwner['defer'];
-  readonly child: reactive.ObservationOwner['child'];
-  readonly spawn: <T>(task: (signal: CancellationSignal) => T | PromiseLike<T>) => {
-    readonly result: Promise<{ readonly value: T }>;
-    [Symbol.asyncDispose](): Promise<void>;
-  };
-}
-
-expectTypeOf<ResultOwner>().toExtend<reactive.ObservationOwner>();
-
-expectTypeOf<ReturnType<typeof reactive.bridge<number>>>().toEqualTypeOf<reactive.Signal<number>>();
 
 expectTypeOf(batch(() => 7 as const)).toEqualTypeOf<7>();
 expectTypeOf(batch(() => {})).toEqualTypeOf<void>();
@@ -98,23 +64,9 @@ batch(mixedResult);
 computed(mixedResult);
 
 const [count] = signal(1);
-declare const observationOwner: reactive.ObservationOwner<MinimalChild>;
 
 expectTypeOf(count.subscribe(() => count.get())).toEqualTypeOf<Disposable>();
 expectTypeOf(count.subscribe(() => {})).toEqualTypeOf<Disposable>();
-expectTypeOf(observe(observationOwner, count, () => {})).toEqualTypeOf<AsyncDisposable>();
-expectTypeOf(
-  observe(observationOwner, count, (value, child) => value + child.value.length),
-).toEqualTypeOf<AsyncDisposable>();
-
-const noResultObserver: reactive.Observer<number, MinimalChild> = () => {};
-expectTypeOf(observe(observationOwner, count, noResultObserver)).toEqualTypeOf<AsyncDisposable>();
-declare const typedVoidObserver: (value: number, child: MinimalChild) => void;
-expectTypeOf(
-  observe<number, MinimalChild>(observationOwner, count, typedVoidObserver),
-).toEqualTypeOf<AsyncDisposable>();
-const numericObserver: reactive.Observer<number, MinimalChild, number> = (value) => value;
-expectTypeOf(observe(observationOwner, count, numericObserver)).toEqualTypeOf<AsyncDisposable>();
 
 // @ts-expect-error Subscriptions cannot join an async callback's continuation.
 count.subscribe(async () => {});
@@ -122,20 +74,12 @@ count.subscribe(async () => {});
 computed(() => count.get()).subscribe(() => pending);
 // @ts-expect-error Every possible subscription result must be synchronous.
 count.subscribe(mixedResult);
-// @ts-expect-error Observers register ownership synchronously; async work belongs to the child.
-observe(observationOwner, count, async () => {});
-// @ts-expect-error Structural Promise results cannot escape the synchronous observer boundary.
-observe(observationOwner, count, structuralResult);
-// @ts-expect-error An explicitly declared observer cannot return an async result either.
-assertType<reactive.Observer<number, MinimalChild>>(async () => {});
 // @ts-expect-error Explicit void cannot discard an asynchronous batch result.
 batch<void>(async () => {});
 // @ts-expect-error Explicit void cannot discard an asynchronous computed result.
 computed<void>(async () => {});
 // @ts-expect-error Explicit void cannot discard an asynchronous subscriber result.
 count.subscribe<void>(async () => {});
-// @ts-expect-error A default observer result is still a synchronous contract.
-observe<number, MinimalChild>(observationOwner, count, async () => {});
 // @ts-expect-error A composed boundary derives the same contract rather than weakening it to void.
 synchronousComposition<void>(async () => {});
 
@@ -175,7 +119,6 @@ expectTypeOf(computed(optionalSynchronousValue)).toEqualTypeOf<
   reactive.Signal<number | undefined>
 >();
 count.subscribe(() => ordinaryThenData);
-observe(observationOwner, count, () => ordinaryThenData);
 
 // @ts-expect-error A callable then is asynchronous even when it does not return PromiseLike.
 batch(() => completing);
@@ -183,24 +126,18 @@ batch(() => completing);
 computed(() => completing);
 // @ts-expect-error Subscribers cannot join a nonstandard thenable continuation.
 count.subscribe(() => completing);
-// @ts-expect-error Observer ownership must be registered before a thenable continuation.
-observe(observationOwner, count, () => completing);
 // @ts-expect-error An optional callable then still makes the callback potentially asynchronous.
 batch(() => optionalThen);
 // @ts-expect-error An optional callable then cannot extend dependency collection.
 computed(() => optionalThen);
 // @ts-expect-error An optional callable then cannot extend a notification.
 count.subscribe(() => optionalThen);
-// @ts-expect-error An optional callable then cannot extend ownership registration.
-observe(observationOwner, count, () => optionalThen);
 // @ts-expect-error The then property's callable branch remains asynchronous.
 batch(() => mixedThen);
 // @ts-expect-error A non-callable branch cannot hide the then property's callable branch.
 computed(() => mixedThen);
 // @ts-expect-error A callable then branch cannot extend a notification.
 count.subscribe(() => mixedThen);
-// @ts-expect-error A callable then branch cannot extend ownership registration.
-observe(observationOwner, count, () => mixedThen);
 // @ts-expect-error Optionality does not remove the then property's callable branch.
 batch(() => optionalMixedThen);
 // @ts-expect-error Optionality does not authorize asynchronous computed results.
@@ -211,16 +148,16 @@ batch(() => indexedThen);
 computed(() => indexedThen);
 // @ts-expect-error An indexed callable then cannot extend a notification.
 count.subscribe(() => indexedThen);
-// @ts-expect-error An indexed callable then cannot extend ownership registration.
-observe(observationOwner, count, () => indexedThen);
 // @ts-expect-error Every possible result must remain within the synchronous boundary.
 batch(mixedThenableResult);
 // @ts-expect-error Every computed result branch must finish before collection ends.
 computed(mixedThenableResult);
 // @ts-expect-error Every subscriber result branch must finish within the notification.
 count.subscribe(mixedThenableResult);
-// @ts-expect-error Every observer result branch must register ownership synchronously.
-observe(observationOwner, count, mixedThenableResult);
+
+const local = bridge(count);
+expectTypeOf(local).toEqualTypeOf<reactive.Signal<number> & Disposable>();
+expectTypeOf(count).not.toExtend<Disposable>();
 
 const [frozenSignal] = signal(1);
 // @ts-expect-error The writer is a separate capability.

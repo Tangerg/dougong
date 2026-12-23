@@ -7,7 +7,7 @@ Declare plugin dependencies in TypeScript. The Host starts plugins in dependency
 - [Getting started](./guide/getting-started.md) · [Core concepts](./guide/concepts.md) · [Runnable examples](./examples.md)
 - [Writing plugins](./guide/writing-plugins.md) · [Borrowing capabilities in an application](./guide/application-code.md)
 - [Managing lifetimes and resources](./guide/lifetime.md) · [Planning and applying changes](./guide/transactions.md)
-- [Observing reactive state](./guide/reactive.md) · [Delivering external plugins](./guide/platform.md)
+- [Reactive state](./guide/reactive.md) · [Delivering external plugins](./guide/platform.md)
 
 ## Reference
 

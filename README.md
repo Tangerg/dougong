@@ -14,7 +14,7 @@ TypeScript 插件装配内核：不可变计划、原子发布、结构化资源
 | `dougong` | 插件声明、执行计划、Host 与资源生命周期 |
 | `dougong/advanced` | Public composition primitives for downstream adapters |
 | `@dougongjs/platform` | Artifact catalog, selection, admission and activation |
-| `@dougongjs/reactive` | Independent signals, Readable bridge and owned observation |
+| `@dougongjs/reactive` | Independent signals, computed values and a Readable bridge |
 
 内核只有一条变更路径：`host.change()` → `host.plan(change)` → `host.apply(plan)`；start、stop 复用相同执行模型。服务和可执行贡献在调用期间借用，标准资源归 Lifetime 所有。清理失败保留消费者及其依赖，继续释放独立分支，并使整个 Host 终止可用性。隔离没有原地恢复入口；替换 Host 之前必须处理旧执行边界和外部资源，见[隔离后的应用处理](./docs/guide/transactions.md#quarantine)。
 

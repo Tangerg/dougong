@@ -26,7 +26,7 @@ lifetime.spawn((signal) => connection.readUntilClosed(signal));
 
 一个外部资源对象同一时刻只有一个 Lifetime 所有者；释放成功之前，其他 Lifetime 不能接管它。共享资源交给一个明确的 Lifetime，再通过 Service 参数传递使用权。
 
-`defer`、`interrupt`、Task、子 Lifetime、事件监听和贡献返回的句柄只控制原登记。`use` 与 `acquire` 拒绝接管这些控制句柄；直接调用句柄的标准释放方法即可提前结束。
+`defer`、`interrupt`、Task、子 Lifetime、观察、事件监听和贡献返回的句柄只控制原登记。`use` 与 `acquire` 拒绝接管这些控制句柄；直接调用句柄的标准释放方法即可提前结束。
 
 `Symbol.dispose` 必须同步完成，异步释放使用 `Symbol.asyncDispose`。同步释放返回 Promise 或 thenable 时以 TypeError 拒绝，资源仍归原 Lifetime。
 
@@ -53,6 +53,28 @@ Host 先隔离所有服务，再读取应用异常的属性，未结义务与 Ho
 截止时间属于一次等待：Engine 等待一个 Instance 退出，或应用显式关闭一个子 Lifetime。随父级一起退出的子级共用父级的截止时间，所以一处挂起只产生一个 `SHUTDOWN_TIMEOUT`。到期即隔离 Host。
 
 `LifetimeSnapshot.unresolved` 按失败的先后列出未完成的义务。`kind` 是登记的种类，`id` 是它在该 Lifetime 中的登记编号。`shutdown` 表示一次等待已经到期，或计时任务没能启动，实际退出结束时清除。若计时任务释放失败，记录会保留，父级资源也会保留。
+
+## 随值重建资源 {#observe}
+
+`observe(lifetime, source, observer)` 让资源跟随一个会变化的值。每个值拥有一个子 Lifetime，它的资源全部释放后，才为下一个值建立资源。
+
+```ts
+import { observe } from "dougong";
+
+observe(context.lifetime, endpoint, (url, lifetime) => {
+  const connection = lifetime.use(connect(url));
+  lifetime.spawn((signal) => connection.readUntilClosed(signal));
+});
+```
+
+`source` 是任何提供 `get()` 和 `subscribe()` 的 `Readable`，例如[信号](./reactive.md)、贡献视图或 `host.diagnostics`。
+
+- 首次读取和回调同步执行。失败时释放已登记的资源，并将原错误抛给调用方。
+- 切换期间的多次变化合并为最新值。新值与当前值按 `Object.is` 相等时保留现有资源。
+- 之后的读取或回调失败会结束这次观察，并报告一次。释放失败时按[失败与超时](#失败与超时)处理，不再为新值建立资源。
+- 插件已封闭、消费者仍在退出时，当前资源保持可用，不再跟随变化。
+- 回调必须同步完成，异步工作交给它收到的子 Lifetime。释放返回的句柄可以提前结束观察。
+- 读取、回调和切换引起的变化必须收敛。例如，每次切换都会改变 `host.instances`，插件不能观察自己所在 Host 的这个视图。
 
 ## 取消原因 {#cancellation}
 

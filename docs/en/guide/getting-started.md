@@ -12,7 +12,7 @@ This example starts a plugin, borrows its greeting Service synchronously to get 
 
 <!--@include: ../../../packages/dougong/README.md#quickstart-->
 
-Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive` for signals, observation and cross-copy bridges. Continue with [Core concepts](./concepts.md) and [Writing plugins](./writing-plugins.md).
+Add `@dougongjs/platform` for external plugin delivery and `@dougongjs/reactive` for signals, computed values and cross-copy bridges. Continue with [Core concepts](./concepts.md) and [Writing plugins](./writing-plugins.md).
 
 ## Runtime requirements
 

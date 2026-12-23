@@ -1,6 +1,6 @@
 # 架构与设计理由
 
-应用在 Host 上声明、规划并提交插件变更。Platform 将发行物的选择和准入编译成同一条执行路径。Reactive 可以独立使用，也能把一次观察所创建的资源交给插件的 Lifetime。[包依赖与执行流程图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
+应用在 Host 上声明、规划并提交插件变更。Platform 将发行物的选择和准入编译成同一条执行路径。Reactive 只管理值，可以独立使用。Core 的 `observe` 让插件资源跟随这些值重建。[包依赖与执行流程图](https://github.com/Tangerg/dougong/blob/main/engineering/architecture-map.md)
 
 ## 谁可以改变什么
 

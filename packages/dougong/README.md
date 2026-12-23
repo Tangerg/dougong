@@ -29,7 +29,7 @@ await host[Symbol.asyncDispose]();
 
 <!-- #endregion quickstart -->
 
-Use `host.change()`, `host.plan(change)` and `host.apply(plan)` for changes. Use `host.useSync` for a synchronous Service call and `host.use` when the callback may return a Promise. Borrow executable contributions with `ContributionView.use`. A retained contribution exposes its publication as `row.entry` and its borrowed value as `row.value`. Standard resources belong to `context.lifetime`. Declared dependencies live under `context.dependencies`.
+Use `host.change()`, `host.plan(change)` and `host.apply(plan)` for changes. Use `host.useSync` for a synchronous Service call and `host.use` when the callback may return a Promise. Borrow executable contributions with `ContributionView.use`. A retained contribution exposes its publication as `row.entry` and its borrowed value as `row.value`. Standard resources belong to `context.lifetime`. `observe(lifetime, readable, observer)` rebuilds resources each time a value changes. Declared dependencies live under `context.dependencies`.
 
 `host.diagnostics` reports commits and status. `host.instances` reports the resources each Instance still holds. Read either with `get()` and observe it with `subscribe()`. Successful transitions resolve with the state revision and affected installations; failures reject. Cleanup failure retains dependent resources while releasing independently safe branches. It quarantines the whole Host permanently: creating a replacement does not dispose old resources. Follow the [quarantine procedure](https://tangerg.github.io/dougong/en/guide/transactions#quarantine) before takeover.
 

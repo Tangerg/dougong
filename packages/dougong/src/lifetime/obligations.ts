@@ -1,7 +1,7 @@
 import { Cancellation, type CancellationSignal } from '../primitives/cancellation.js';
 import { isCancellationReason } from '../errors/dougong-error.js';
 import type { Awaitable, Resource } from './resource.js';
-import { rejectInvalidResult, runDeferred } from '../primitives/async-result.js';
+import { rejectInvalidResult } from '../primitives/async-result.js';
 import { bindSynchronousDisposer } from '../primitives/disposal-runtime.js';
 import { batchSnapshotNotifications } from '../observation/snapshot-view.js';
 
@@ -46,6 +46,12 @@ function captureDisposer(resource: Resource): () => Awaitable<void> {
   const synchronous = (resource as Partial<Disposable>)[Symbol.dispose];
   if (typeof synchronous !== 'function') rejectInvalidResult(resource, invalidResourceMessage);
   return bindSynchronousDisposer(resource, synchronous);
+}
+
+// Ownership must be registered before the callback runs. Await also preserves native receipt semantics.
+export async function runDeferred<T>(operation: () => T): Promise<Awaited<T>> {
+  await Promise.resolve();
+  return await operation();
 }
 
 export type Cleanup = () => Awaitable<unknown>;

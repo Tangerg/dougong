@@ -12,7 +12,7 @@ npm install dougong
 
 <!--@include: ../../packages/dougong/README.md#quickstart-->
 
-需要外部插件交付时添加 `@dougongjs/platform`；需要信号、观察与跨副本桥接时添加 `@dougongjs/reactive`。下一步阅读[核心概念](./concepts.md)和[编写插件](./writing-plugins.md)。
+需要外部插件交付时添加 `@dougongjs/platform`；需要信号、计算值与跨副本桥接时添加 `@dougongjs/reactive`。下一步阅读[核心概念](./concepts.md)和[编写插件](./writing-plugins.md)。
 
 ## 运行环境
 

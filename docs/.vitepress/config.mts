@@ -52,7 +52,7 @@ const sections: ReadonlyArray<{ readonly title: Title; readonly pages: ReadonlyA
       ['guide/application-code', { zh: '应用代码消费', en: 'Application code' }],
       ['guide/lifetime', { zh: '生命周期与资源', en: 'Lifetime and resources' }],
       ['guide/transactions', { zh: '事务与变更', en: 'Transactions and change' }],
-      ['guide/reactive', { zh: '响应式与观察', en: 'Reactive and observation' }],
+      ['guide/reactive', { zh: '响应式状态', en: 'Reactive state' }],
       ['guide/platform', { zh: '外部插件分发', en: 'External plugin delivery' }],
     ],
   },

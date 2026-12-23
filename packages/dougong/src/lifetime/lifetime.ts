@@ -7,7 +7,7 @@ import {
 import { DougongError, lifetimeDisposedCode } from '../errors/dougong-error.js';
 import { RecordedFailure, type ErrorSnapshot } from '../errors/recorded-failure.js';
 import { assertTrimmedText } from '../primitives/text.js';
-import { observeCompletion, onPromiseSettlement, runDeferred } from '../primitives/async-result.js';
+import { observeCompletion, onPromiseSettlement } from '../primitives/async-result.js';
 import { batchSnapshotNotifications } from '../observation/snapshot-view.js';
 import type {
   LifetimePhase,
@@ -20,6 +20,7 @@ import {
   TaskRecord,
   claimResource,
   markControlHandle,
+  runDeferred,
   throwReleaseFailure,
   type BackgroundTask,
   type Cleanup,
@@ -108,6 +109,12 @@ export class Lifetime {
       changed: options.changed,
       shutdownDeadline: options.shutdownDeadline,
     };
+  }
+
+  static of(context: LifetimeContext): Lifetime {
+    const lifetime = Lifetime.#contexts.get(context);
+    if (!lifetime) throw new TypeError('Expected a Dougong Lifetime');
+    return lifetime;
   }
 
   createContext(): LifetimeContext {

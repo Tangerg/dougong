@@ -1,6 +1,5 @@
 import type { Outcome } from './source-reader.js';
 import type { Readable } from './readable.js';
-import { assertListener } from './protocol.js';
 import { assertSynchronous, type SynchronousResult } from './async-result.js';
 import { NotificationQueue, type Subscribers } from './notification-queue.js';
 
@@ -14,8 +13,10 @@ export interface Signal<T> extends Readable<T> {
 }
 
 // Every signal view gains the brand here, after its ordinary members are checked.
-export function signalView<T>(view: Omit<Signal<T>, typeof dougongSignal>): Signal<T> {
-  return Object.freeze(view) as Signal<T>;
+export function signalView<T, Rights extends object = object>(
+  view: Omit<Signal<T>, typeof dougongSignal> & Rights,
+): Signal<T> & Rights {
+  return Object.freeze(view) as Signal<T> & Rights;
 }
 
 type Listener = () => void;
@@ -61,7 +62,7 @@ export function assertEffectAllowed(operation: string) {
 
 function captureListener(listener: Listener): Listener {
   assertEffectAllowed('subscribe');
-  assertListener(listener);
+  if (typeof listener !== 'function') throw new TypeError('Signal subscriber must be a function');
   return () => assertSynchronous(listener(), 'Signal subscribers must be synchronous');
 }
 
@@ -127,7 +128,7 @@ export class SignalNode<T> implements ReactiveNode {
     if (value !== noWrite) this.#publish(value);
   }
 
-  // A bridge must be readable when returned and inaccessible as soon as its owner exits.
+  // A disposed bridge must become unreadable at once, even inside a batch.
   publishNow(value: T) {
     this.#staged = noWrite;
     if (this.#publish(value)) observers.flush();

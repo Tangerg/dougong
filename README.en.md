@@ -14,7 +14,7 @@ Run your first plugin with the [getting started guide](./docs/en/guide/getting-s
 | `dougong` | Plugin declarations, plans, Host and Lifetime |
 | `dougong/advanced` | Public composition primitives for downstream adapters |
 | `@dougongjs/platform` | Artifact catalog, selection, admission and activation |
-| `@dougongjs/reactive` | Independent signals, Readable bridge and owned observation |
+| `@dougongjs/reactive` | Independent signals, computed values and a Readable bridge |
 
 The kernel has one mutation path: `host.change()` → `host.plan(change)` → `host.apply(plan)`. Start and stop use the same execution model. Services and executable contributions are borrowed for the duration of calls. Standard disposable resources belong to a Lifetime. Failed cleanup retains consumers and their dependencies, releases independent branches, and makes the whole Host permanently unavailable. Quarantine has no in-place recovery; replacement requires handling the old execution boundary and external resources. See [Application handling after quarantine](./docs/en/guide/transactions.md#quarantine).
 

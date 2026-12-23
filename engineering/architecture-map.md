@@ -42,9 +42,9 @@ flowchart TD
 | --- | --- |
 | 插件声明、配置、Service 绑定和 Plan 的影响范围 | [composition](../packages/dougong/src/composition) |
 | 执行准入、原子提交、恢复、隔离及代次的退出次序 | [execution](../packages/dougong/src/execution) |
-| 任务、借用和资源释放 | [lifetime](../packages/dougong/src/lifetime) |
+| 任务、借用、资源释放和随值重建 | [lifetime](../packages/dougong/src/lifetime) |
 | 贡献的发布值、事件投递与快照通知 | [contributions](../packages/dougong/src/contributions)、[events](../packages/dougong/src/events)、[observation](../packages/dougong/src/observation) |
 | Artifact 修订、Registration 选择、准入与加载 | [Platform](../packages/platform/src) |
-| 信号依赖、订阅、资源观察与替换 | [Reactive](../packages/reactive/src) |
+| 信号、计算值、批量更新和桥接 | [Reactive](../packages/reactive/src) |
 
 公开契约与工程验证各有入口。[架构设计](../docs/reference/architecture.md) · [测试准则](./testing.md) · [检查与发布](../docs/reference/guards.md)
