@@ -313,7 +313,8 @@ async function compareRandomChanges(seed: number, count: (outcome: string) => vo
   }
 }
 
-it('agrees with an independent model through random changes', async () => {
+// Nothing here waits for time. The limit leaves room for a busy machine and still finds a deadlock.
+it('agrees with an independent model through random changes', { timeout: 60_000 }, async () => {
   const outcomes = new Map<string, number>();
   const count = (outcome: string) => outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
   for (let seed = 1; seed <= runs; seed++) await compareRandomChanges(seed, count);

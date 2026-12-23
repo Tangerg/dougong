@@ -227,6 +227,17 @@ describe('deliveries at the same time', () => {
     await slow;
   });
 
+  it('have nothing left to commit when an earlier one has done it', async () => {
+    const { host, platform } = await runningPlatform();
+    platform.select(build('markdown'));
+    const first = platform.deliver({ event: 'startup' });
+    const second = platform.deliver({ event: 'startup' });
+    await first;
+    const stopping = host.stop();
+    await expect(second).resolves.toBeUndefined();
+    await stopping;
+  });
+
   it('fail when the application is running a command of its own', async () => {
     const host = createHost();
     const setup = Promise.withResolvers<void>();

@@ -118,6 +118,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   async #commit(delivery: Delivery, signal: AbortSignal) {
     // Meanwhile others may have selected another Artifact or changed what is installed.
     const changes = this.#resolve(delivery);
+    if (!changes.length) return;
     const plugins = await this.#load(changes, signal);
     const edits = changes.map((change) => this.#edit(change, plugins));
     const { host } = this.#options;

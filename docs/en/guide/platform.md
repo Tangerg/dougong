@@ -88,7 +88,7 @@ await Promise.allSettled(changes.map(({ name }) => platform.deliver({ install: [
 
 - An Artifact is authorized and loaded once. If that failed, the next delivery tries again.
 - Several deliveries load at the same time, and the first one that has loaded commits first. If their order matters, wait for one before you start the next.
-- If a command of the application meets a commit, whichever comes second is refused with `HOST_BUSY`.
+- If a command of the application meets a commit, whichever comes second is refused with `HOST_BUSY` or `PLAN_STALE`.
 - The `signal` ends loading and waiting. Once the commit has begun, the Host [returns to its previous state](./transactions.md#execution).
 - The `setup` of a plugin must not wait for a delivery, because the commit waits for that `setup`.
 

@@ -22,10 +22,10 @@ export class DougongError extends Error {
   constructor(
     code: string,
     message: string,
-    { cause, details = {} }: ErrorOptions & { readonly details?: ErrorDetails } = {},
+    options: ErrorOptions & { readonly details?: ErrorDetails } = {},
   ) {
-    super(message, cause === undefined ? undefined : { cause });
+    super(message, options);
     this.code = code;
-    this.details = details;
+    this.details = options.details ?? {};
   }
 }

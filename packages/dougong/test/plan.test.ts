@@ -16,7 +16,6 @@ describe('a composition that cannot run', () => {
   const setup = vi.fn<() => never>();
   // Only two of them form the cycle.
   const cyclic = [
-    { name: 'settings', provides: { settings: Settings }, setup },
     { name: 'outside', requires: { store: Store }, setup },
     {
       name: 'left',
@@ -25,6 +24,7 @@ describe('a composition that cannot run', () => {
       setup,
     },
     { name: 'right', requires: { store: Store }, provides: { clock: Clock }, setup },
+    { name: 'settings', provides: { settings: Settings }, setup },
   ] as const;
 
   it.each([

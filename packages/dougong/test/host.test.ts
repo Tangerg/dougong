@@ -67,7 +67,9 @@ describe('running', () => {
     await host.start();
     expect(steps).toEqual(['+database', '+search', '+page']);
     await host.stop();
+    const stopped = host.diagnostics.get();
     await host.stop();
+    expect(host.diagnostics.get()).toBe(stopped);
     expect(steps.slice(3)).toEqual(['-page', '-search', '-database']);
   });
 
@@ -441,18 +443,24 @@ describe('quarantine', () => {
     const host = await runningHost(
       installAll([
         recorded(steps, 'broken', { stop: () => Promise.reject(new Error('cleanup')) }),
-        recorded(steps, 'other', { stop: () => setImmediate() }),
+        recorded(steps, 'other', {
+          start: ({ lifetime }) =>
+            lifetime.signal.addEventListener('abort', () => steps.push('abort')),
+          stop: () => setImmediate(),
+        }),
       ]),
     );
     let stopping: Promise<void> | undefined;
     host.diagnostics.subscribe(() => {
-      if (host.diagnostics.get().status === 'quarantined') stopping = host.stop();
+      if (host.diagnostics.get().status !== 'quarantined') return;
+      steps.push('quarantined');
+      stopping = host.stop();
     });
     await expect(change(host, remove('broken'))).rejects.toMatchObject({
       code: 'HOST_QUARANTINED',
     });
     await stopping;
-    expect(steps).toEqual(['+broken', '+other', '-other']);
+    expect(steps).toEqual(['+broken', '+other', 'quarantined', 'abort', '-other']);
   });
 
   it('collects a cleanup that fails while other setups are still ending', async () => {
