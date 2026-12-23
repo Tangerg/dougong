@@ -87,7 +87,7 @@ const palette = definePlugin({
 
 Read `value` directly to display it. To call a function in it, go through `use`, so that the plugin that contributed it cannot stop halfway.
 
-## Events
+## Events {#events}
 
 `events.on(event, listener)` registers a listener and returns the function that removes it. The listener takes effect when the start has succeeded and ends when the plugin stops.
 

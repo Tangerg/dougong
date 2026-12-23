@@ -40,7 +40,7 @@ stop();
 
 同一次变化的所有监听者看到相同的值，与订阅的先后无关。一个监听者写入的值，等其他监听者都运行之后才生效，然后再通知一轮。在此之前 `get()` 仍返回原来的值，写入者自己读到的也是。
 
-所有者要在自己写过的内容上继续计算时，使用第三个函数：
+这期间多次写入同一个 signal 时，最后一次有效。所有者要在自己写过的内容上继续计算，就用第三个函数读取：
 
 ```ts
 const [log, setLog, latestLog] = signal<readonly string[]>([]);
@@ -48,6 +48,8 @@ const append = (line: string) => setLog([...latestLog(), line]);
 ```
 
 在 `computed` 的计算函数中，它与 `get()` 相同，因为结果是给所有人看的。
+
+值只说明现在怎样。每发生一次都要处理的动作，用 [Event](./writing-plugins.md#events) 传递。
 
 ## 桥接 {#bridge}
 

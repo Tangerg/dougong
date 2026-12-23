@@ -40,7 +40,7 @@ An error that a listener throws becomes an unhandled Promise rejection. It does 
 
 All listeners of a change see the same values, in whatever order they have subscribed. What a listener writes takes effect after the others have run as well, and then begins another round of notifications. Until then `get()` returns the previous value, also to the listener that has written.
 
-An owner that builds on what it has written uses the third function:
+If a signal is written several times in the meantime, the last write counts. An owner that builds on what it has written reads it with the third function:
 
 ```ts
 const [log, setLog, latestLog] = signal<readonly string[]>([]);
@@ -48,6 +48,8 @@ const append = (line: string) => setLog([...latestLog(), line]);
 ```
 
 In the calculation of a `computed` value it is the same as `get()`, because everyone sees the result.
+
+A value only tells how things are now. Use an [Event](./writing-plugins.md#events) for whatever has to be handled each time it happens.
 
 ## Bridging {#bridge}
 

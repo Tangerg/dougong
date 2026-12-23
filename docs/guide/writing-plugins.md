@@ -87,7 +87,7 @@ const palette = definePlugin({
 
 直接读取 `value` 适合显示。执行其中的函数时用 `use`，这样贡献它的插件不会中途停止。
 
-## 事件
+## 事件 {#events}
 
 `events.on(event, listener)` 登记监听，返回取消函数。启动成功后才开始接收，插件停止时自动取消。
 
