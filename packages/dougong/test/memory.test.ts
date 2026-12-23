@@ -92,18 +92,22 @@ it('lets go of everything a replaced Instance held while the Host keeps running'
   await host.stop();
 });
 
-it('lets go of a borrowed Service with its Plugin, even if nobody asks the Host again', async () => {
+it('lets go of what others have used of a Plugin, even if nobody asks the Host again', async () => {
   const references: Record<string, WeakRef<object>> = {};
   const host = await runningHost([
     install('provider', {
       plugin: definePlugin({
         name: 'provider',
         provides: { provided: Provided },
-        setup: () => ({ provided: tracked(references, 'service') }),
+        setup({ contributions }) {
+          contributions.add(Panels, 'panel', tracked(references, 'contribution'));
+          return { provided: tracked(references, 'service') };
+        },
       }),
     }),
   ]);
   host.use(Provided, () => {});
+  host.contributions(Panels).get();
   await change(host, remove('provider'));
   await expectCollected(references);
   await host.stop();
@@ -124,7 +128,9 @@ it('lets go of what a running Plugin has finished with', async () => {
     await waitForResult(lifetime.signal, () => hold('awaited'));
     await lifetime.spawn(() => task)();
     events.on(Changed, () => listener)();
-    contributions.add(Panels, 'panel', value).remove();
+    const panel = contributions.add(Panels, 'panel', value);
+    host.contributions(Panels).get();
+    panel.remove();
     const child = lifetime.child('window');
     references['child'] = new WeakRef(child);
     child.defer(() => cleanup);

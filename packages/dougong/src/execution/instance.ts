@@ -22,7 +22,7 @@ export interface InstanceEnvironment {
   readonly report: (installation: string, error: unknown) => void;
   // The Instances that others can use at the moment.
   readonly available: () => Instances;
-  readonly contributions: (point: string) => Contributions;
+  readonly contributions: Contributions;
   readonly isCommitted: (instance: Instance) => boolean;
 }
 
@@ -136,7 +136,7 @@ export class Instance {
       },
       contributions: {
         add: ({ id }, key, value, owner = this.lifetime) =>
-          contributions(id).add(this, key, value, owner),
+          contributions.add(this, id, key, value, owner),
       },
       logger: this.#logger(metadata),
       metadata,
@@ -145,7 +145,7 @@ export class Instance {
 
   // The view that everyone shares, except that these subscriptions belong to this Instance.
   #view(point: string): ContributionView<unknown> {
-    const { view } = this.#environment.contributions(point);
+    const view = this.#environment.contributions.view(point);
     return {
       ...view,
       subscribe: (listener) =>

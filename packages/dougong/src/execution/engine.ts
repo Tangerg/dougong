@@ -45,7 +45,6 @@ class Engine implements Host {
   // Every decision goes by the last transition. A calculation gets the one that everyone sees.
   readonly #state: () => State;
   readonly #setState: (state: State) => void;
-  readonly #contributions = new Map<string, Contributions>();
   readonly #targets = new WeakMap<Plan, Target>();
   // Starting, committed and stopping Instances, from the oldest to the newest. One leaves when it has
   // released everything.
@@ -65,6 +64,7 @@ class Engine implements Host {
       command: undefined,
     });
     this.diagnostics = computed(() => describe(name, this.#state()));
+    const available = () => availableIn(this.#state());
     this.#environment = {
       hostName: name,
       log,
@@ -72,8 +72,8 @@ class Engine implements Host {
         if (onError) onError({ installation, error });
         else void Promise.reject(error);
       },
-      available: () => availableIn(this.#state()),
-      contributions: (point) => this.#contributionsTo(point),
+      available,
+      contributions: new Contributions(available),
       isCommitted: (instance) => this.#state().instances.get(instance.id) === instance,
     };
   }
@@ -123,7 +123,7 @@ class Engine implements Host {
   };
 
   readonly contributions = <T>({ id }: ExtensionPoint<T>) =>
-    this.#contributionsTo(id).view as ContributionView<T>;
+    this.#environment.contributions.view(id) as ContributionView<T>;
 
   readonly inspect = () => Array.from(this.#owned, (instance) => instance.snapshot());
 
@@ -253,14 +253,6 @@ class Engine implements Host {
     }
     await Promise.all(releases);
     return failures;
-  }
-
-  #contributionsTo(point: string) {
-    const known = this.#contributions.get(point);
-    if (known) return known;
-    const contributions = new Contributions(point, this.#environment.available);
-    this.#contributions.set(point, contributions);
-    return contributions;
   }
 
   #healthy(): State {

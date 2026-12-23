@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createHost,
   definePlugin,
@@ -8,6 +8,7 @@ import {
   type Contribution,
   type ContributionOperations,
   type ContributionView,
+  type Host,
   type LifetimeContext,
 } from 'dougong';
 import { extensionPoint } from 'dougong/contracts';
@@ -76,6 +77,8 @@ it('changes in place and only for its own extension point', async () => {
   panel.remove();
   expect(listener).not.toHaveBeenCalled();
   expect(commands.get()).toBe(before);
+  // A component asks for it whenever it renders.
+  expect(host.contributions(Commands)).toBe(commands);
 
   open.update('Open…');
   expect(valuesOf(commands)).toEqual(['Open…', 'Close']);
@@ -84,7 +87,7 @@ it('changes in place and only for its own extension point', async () => {
   expect(listener).toHaveBeenCalledOnce();
 });
 
-it('shows everyone what a commit brought, even if a listener changes it at once', async () => {
+describe('a listener that changes what a commit has just brought', () => {
   let open!: Contribution<string>;
   const plugin = definePlugin({
     name: 'one',
@@ -92,16 +95,41 @@ it('shows everyone what a commit brought, even if a listener changes it at once'
       open = contributions.add(Commands, 'open', 'Open');
     },
   });
-  const host = createHost();
-  await change(host, install('one', { plugin }));
-  const commands = host.contributions(Commands);
-  const seen: string[][] = [];
-  host.diagnostics.subscribe(() => {
-    if (host.diagnostics.get().status === 'running') open.update('Open…');
+  async function startedWith(listeners: (host: Host) => ReadonlyArray<() => void>) {
+    const host = createHost();
+    await change(host, install('one', { plugin }));
+    for (const listener of listeners(host))
+      host.diagnostics.subscribe(() => {
+        if (host.diagnostics.get().status === 'running') listener();
+      });
+    await host.start();
+    return host;
+  }
+  const write = () => open.update('Open…');
+
+  it('lets everyone who follows the contributions see both', async () => {
+    const seen: string[][] = [];
+    await startedWith((host) => {
+      const commands = host.contributions(Commands);
+      commands.subscribe(() => seen.push(valuesOf(commands)));
+      return [write];
+    });
+    expect(seen).toEqual([['Open'], ['Open…']]);
   });
-  commands.subscribe(() => seen.push(valuesOf(commands)));
-  await host.start();
-  expect(seen).toEqual([['Open'], ['Open…']]);
+
+  it.each(['first', 'last'])(
+    'is not ahead of others that only read, if it runs %s',
+    async (position) => {
+      const seen: string[][] = [];
+      const host = await startedWith((started) => {
+        // Nobody has asked for these contributions before.
+        const read = () => seen.push(valuesOf(started.contributions(Commands)));
+        return position === 'first' ? [write, read] : [read, write];
+      });
+      expect(seen).toEqual([['Open']]);
+      expect(valuesOf(host.contributions(Commands))).toEqual(['Open…']);
+    },
+  );
 });
 
 it('names one contribution by its key until it is removed', async () => {
