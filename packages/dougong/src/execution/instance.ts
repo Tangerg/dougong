@@ -119,6 +119,8 @@ export class Instance {
         kind === 'extensionPoint' ? this.#view(id) : this.providers.get(id)?.services.get(id),
       ]),
     );
+    // Without `dispose`, because only the Engine may stop an Instance.
+    const { signal, defer, child, track, spawn } = this.lifetime;
     const metadata: InstanceMetadata = Object.freeze({
       hostName,
       installationId: this.id,
@@ -127,7 +129,7 @@ export class Instance {
     });
     return {
       dependencies: dependencies as PluginContext['dependencies'],
-      lifetime: this.lifetime,
+      lifetime: { signal, defer, child, track, spawn },
       events: {
         on: ({ id }, receive, owner = this.lifetime) => this.#listen(id, { owner, receive }),
         emit: ({ id }, ...[payload]) => this.#emit(id, payload),

@@ -123,6 +123,12 @@ describe('disposal', () => {
   });
 });
 
+it('gives a Plugin no way to end its own Instance', async () => {
+  const { context } = await runningPlugin();
+  expect(context.lifetime).not.toHaveProperty('dispose');
+  expect(context.lifetime.child('window')).toHaveProperty('dispose');
+});
+
 describe('work', () => {
   it('returns its result and its failure to the caller of track only', async () => {
     const onError = vi.fn<() => void>();
