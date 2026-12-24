@@ -133,23 +133,12 @@ export class Lifetime implements ChildLifetime {
   }
 
   async #release(children: ReadonlyArray<Promise<void>>) {
-    const childErrors: unknown[] = [];
-    for (const outcome of await Promise.allSettled(children))
-      if (outcome.status === 'rejected') childErrors.push(outcome.reason);
-    if (this.#work) await new Promise<void>((resolve) => (this.#workEnded = resolve));
-    const errors = childErrors.length ? childErrors : await this.#runCleanups();
-    if (errors.length) {
-      this.#phase = 'quarantined';
-      this.#error = combineErrors(errors, `Lifetime '${this.#label}' could not release everything`);
-      throw this.#error;
-    }
-    this.#phase = 'disposed';
-    if (this.#parent) this.#parent.#children.delete(this);
-  }
-
-  async #runCleanups() {
     const errors: unknown[] = [];
-    while (this.#cleanups.length) {
+    for (const outcome of await Promise.allSettled(children))
+      if (outcome.status === 'rejected') errors.push(outcome.reason);
+    if (this.#work) await new Promise<void>((resolve) => (this.#workEnded = resolve));
+    const childrenReleased = !errors.length;
+    while (childrenReleased && this.#cleanups.length) {
       const last = this.#cleanups.length - 1;
       const cleanup = this.#cleanups[last]!;
       try {
@@ -159,7 +148,13 @@ export class Lifetime implements ChildLifetime {
       }
       this.#cleanups.splice(last, 1);
     }
-    return errors;
+    if (errors.length) {
+      this.#phase = 'quarantined';
+      this.#error = combineErrors(errors, `Lifetime '${this.#label}' could not release everything`);
+      throw this.#error;
+    }
+    this.#phase = 'disposed';
+    if (this.#parent) this.#parent.#children.delete(this);
   }
 }
 

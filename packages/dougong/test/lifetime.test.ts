@@ -73,15 +73,17 @@ describe('disposal', () => {
     expect(() => child.spawn(() => {})).toThrow("Lifetime 'connection' is closed");
     await expect(child.track(() => {})).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
 
-    const goodbye = vi.fn<() => void>();
+    const goodbyeSent = Promise.withResolvers<void>();
+    const goodbye = vi.fn(() => goodbyeSent.promise);
     const close = vi.fn(() => child.defer(goodbye));
     connected.resolve(close);
+    await pause();
+    const late = goodbyeSent.promise.then(() => child.defer(close));
+    goodbyeSent.resolve();
+    await expect(late).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
     await Promise.all([work, disposal]);
     expect(close).toHaveBeenCalledOnce();
     expect(goodbye).toHaveBeenCalledOnce();
-    expect(() => child.defer(close)).toThrow(
-      expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
-    );
   });
 
   it('attempts every cleanup and keeps what a failed child may still use', async () => {
