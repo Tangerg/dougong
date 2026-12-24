@@ -1,10 +1,10 @@
+import { captureCloneable, capturePlainData, type PlainData } from '../data.js';
 import {
   capturePlugin,
   type AnyPlugin,
   type CapturedPlugin,
   type ConfigurationInput,
 } from '../plugin/plugin.js';
-import { captureCloneable, capturePlainData, type PlainData } from './data.js';
 
 declare const madeByCore: unique symbol;
 

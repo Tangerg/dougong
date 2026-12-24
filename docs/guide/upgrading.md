@@ -8,6 +8,7 @@
 | --- | --- |
 | 手写 `Edit`，或者复制后改写它 | 调用 `install`、`replace`、`configure` 或 `remove`。其他对象以 `TypeError` 拒绝 |
 | 配置中有共享内存，或者 `Blob`、`CryptoKey` 这样的平台对象 | 抛出 `DataCloneError`。把它们作为 Service 传递 |
+| `requires`、`provides` 或 Manifest 的 `dependencies` 是数组、`Map` 或类的实例 | 使用普通对象，否则以 `PLUGIN_INVALID` 或 `MANIFEST_INVALID` 拒绝 |
 
 ## 从更早的版本升级
 

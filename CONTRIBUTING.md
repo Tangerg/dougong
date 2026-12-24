@@ -15,7 +15,7 @@ pnpm docs:dev
 | 目录 | 职责 |
 | --- | --- |
 | `packages/reactive` | 可以观察的值，没有依赖 |
-| `packages/dougong/src/contracts.ts`、`errors.ts` | Contract 与错误，其他目录的基础 |
+| `packages/dougong/src/contracts.ts`、`errors.ts`、`data.ts` | Contract、错误和对外部数据的复制，其他目录的基础 |
 | `packages/dougong/src/lifetime` | 工作与资源的归属、随值重建、取消 |
 | `packages/dougong/src/plugin` | 插件声明，以及 `setup` 得到什么 |
 | `packages/dougong/src/composition` | 编辑、依赖图和规划，只计算，不执行 |

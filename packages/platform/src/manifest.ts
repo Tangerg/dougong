@@ -27,31 +27,44 @@ export function defineManifest({
   permissions = [],
   dependencies = {},
 }: ManifestInput): Manifest {
+  const manifest = Object.freeze({
+    name,
+    version,
+    apiVersion,
+    activation: copyList(activation),
+    permissions: copyList(permissions),
+    dependencies: copyRecord(dependencies),
+  });
   const problems = [
     (typeof name !== 'string' || !name) && 'name must be a non-empty string',
-    !valid(version) && 'version must be a semantic version',
+    !isVersion(version) && 'version must be a semantic version',
     !isRange(apiVersion) && 'apiVersion must be a version range',
-    !isTextList(activation) && 'activation must be a list of strings',
-    !isTextList(permissions) && 'permissions must be a list of strings',
-    !isRangeMap(dependencies) && 'dependencies must map names to version ranges',
+    !isTextList(manifest.activation) && 'activation must be a list of strings',
+    !isTextList(manifest.permissions) && 'permissions must be a list of strings',
+    !isRangeMap(manifest.dependencies) && 'dependencies must map names to version ranges',
   ].filter((problem) => problem !== false);
   if (problems.length)
     throw new DougongError(
       'MANIFEST_INVALID',
       `The manifest of '${name}' is invalid: ${problems.join('; ')}`,
     );
-  return Object.freeze({
-    name,
-    version,
-    apiVersion,
-    activation: Object.freeze([...activation]),
-    permissions: Object.freeze([...permissions]),
-    dependencies: Object.freeze({ ...dependencies }),
-  });
+  return manifest;
 }
 
 export function isInRange(version: string, range: string) {
   return satisfies(version, range, { includePrerelease: true });
+}
+
+function copyList(list: readonly string[]): readonly string[] {
+  return Array.isArray(list) ? Object.freeze([...list]) : list;
+}
+
+function copyRecord(record: Readonly<Record<string, string>>) {
+  return isPlainObject(record) ? Object.freeze({ ...record }) : record;
+}
+
+function isVersion(value: unknown) {
+  return typeof value === 'string' && valid(value) !== null;
 }
 
 function isRange(value: unknown) {
@@ -59,10 +72,15 @@ function isRange(value: unknown) {
 }
 
 function isRangeMap(value: unknown) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  return Object.values(value).every(isRange);
+  return isPlainObject(value) && Object.values(value).every(isRange);
 }
 
 function isTextList(value: unknown) {
-  return Array.isArray(value) && [...value].every((item) => typeof item === 'string');
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
 }

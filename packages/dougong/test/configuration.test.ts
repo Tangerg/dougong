@@ -9,6 +9,7 @@ import {
   replace,
   type InstallationDeclaration,
 } from 'dougong';
+import { readableOnce } from '../../../shared/test-support/fields';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 function recording<T>(configuration?: StandardSchemaV1<T, T>) {
@@ -165,10 +166,9 @@ it.each([
 });
 
 it('gives the setup what the schema returned and refuses what it rejected', async () => {
+  const issues = [{ message: 'Expected text' }, { message: 'Expected more', path: ['name'] }];
   const validate = vi.fn((input: unknown) =>
-    typeof input === 'string'
-      ? { value: input.trim() }
-      : { issues: [{ message: 'Expected text' }, { message: 'Expected more', path: ['name'] }] },
+    readableOnce(typeof input === 'string' ? { value: input.trim() } : { issues }),
   );
   const { plugin, received } = recording<string>({
     '~standard': { version: 1, vendor: 'test', validate },
@@ -181,10 +181,7 @@ it('gives the setup what the schema returned and refuses what it rejected', asyn
   await expect(host.plan([configure('subject', 42), neverValidated])).rejects.toMatchObject({
     code: 'CONFIGURATION_INVALID',
     message: expect.stringContaining('Expected text'),
-    details: {
-      installations: ['subject'],
-      issues: [{ message: 'Expected text' }, { message: 'Expected more', path: ['name'] }],
-    },
+    details: { installations: ['subject'], issues },
   });
   await change(host, install('unrelated', { plugin: recording<void>().plugin }));
   await change(host, remove('unrelated'));

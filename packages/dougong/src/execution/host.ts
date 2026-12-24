@@ -1,9 +1,9 @@
 import type { Readable } from '@dougongjs/reactive';
-import type { PlainData } from '../composition/data.js';
 import type { Edit } from '../composition/edits.js';
 import type { Binding } from '../composition/graph.js';
 import type { Plan } from '../composition/plan.js';
 import type { ExtensionPoint, OptionalService, Service } from '../contracts.js';
+import type { PlainData } from '../data.js';
 import type { Failure } from '../errors.js';
 import type { LifetimeSnapshot } from '../lifetime/lifetime.js';
 import type { Borrowed, ContributionView, InstanceMetadata, Logger } from '../plugin/context.js';

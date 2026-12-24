@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Provision, Requirement, Service } from '../contracts.js';
+import { isPlainObject } from '../data.js';
 import { DougongError } from '../errors.js';
 import type { PluginContext, Requirements } from './context.js';
 
@@ -70,30 +71,34 @@ export function assertPlugin(value: unknown): asserts value is AnyPlugin {
 
 export function capturePlugin(value: unknown): CapturedPlugin {
   const plugin = (value ?? {}) as Partial<AnyPlugin>;
-  const { name, configuration: schema, requires, provides, setup } = plugin;
+  const { name, configuration: schema, requires = {}, provides = {}, setup } = plugin;
   if (typeof name !== 'string' || !name) throw invalid('A Plugin needs a name');
   if (typeof setup !== 'function') throw invalid(`Plugin '${name}' has no setup function`);
   const standard = schema?.['~standard'];
-  if (schema && typeof standard?.validate !== 'function')
+  const validate = standard?.validate;
+  if (schema !== undefined && typeof validate !== 'function')
     throw invalid(`The configuration of Plugin '${name}' is not a Standard Schema`);
+  const kinds = ['service', 'optional', 'extensionPoint'] as const;
   return Object.freeze({
     name,
-    validate: standard?.validate.bind(standard),
-    requires: captureContracts(name, requires, ['service', 'optional', 'extensionPoint']),
-    provides: captureContracts(name, provides, ['service']),
+    validate: validate?.bind(standard),
+    requires: captureContracts(`'requires' of Plugin '${name}'`, requires, kinds),
+    provides: captureContracts(`'provides' of Plugin '${name}'`, provides, ['service']),
     setup: setup.bind(plugin),
   });
 }
 
 function captureContracts(
-  plugin: string,
-  contracts: Requirements | undefined,
+  field: string,
+  contracts: Requirements,
   kinds: ReadonlyArray<Requirement['kind']>,
 ): readonly DeclaredContract[] {
-  const captured = Object.entries(contracts ?? {}).map(([alias, contract]) => {
-    if (typeof contract?.id !== 'string' || !kinds.includes(contract.kind))
-      throw invalid(`'${alias}' of Plugin '${plugin}' is not a ${kinds.join(' or ')}`);
-    return Object.freeze({ alias, kind: contract.kind, id: contract.id });
+  if (!isPlainObject(contracts)) throw invalid(`${field} is not a plain object`);
+  const captured = Object.entries(contracts).map(([alias, contract]) => {
+    const { kind, id } = (contract ?? {}) as Partial<Requirement>;
+    if (typeof id !== 'string' || !kind || !kinds.includes(kind))
+      throw invalid(`'${alias}' in ${field} is not a ${kinds.join(' or ')}`);
+    return Object.freeze({ alias, kind, id });
   });
   return Object.freeze(captured);
 }

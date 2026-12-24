@@ -1,5 +1,5 @@
+import { captureCloneable, type PlainData } from '../data.js';
 import { DougongError } from '../errors.js';
-import { captureCloneable, type PlainData } from './data.js';
 import { captureEdits, type Declaration, type Declarations, type Edit } from './edits.js';
 import { Graph, type Binding } from './graph.js';
 
@@ -134,12 +134,13 @@ async function validate(
 ): Promise<() => unknown> {
   if (!plugin.validate) return copyConfiguration;
   const result = await plugin.validate(copyConfiguration());
-  if (!result.issues) return captureCloneable(result.value);
-  const problems = result.issues.map(({ message }) => `  - ${message}`).join('\n');
+  const { issues } = result;
+  if (!issues) return captureCloneable(result.value);
+  const problems = issues.map(({ message }) => `  - ${message}`).join('\n');
   throw new DougongError(
     'CONFIGURATION_INVALID',
     `The configuration of '${id}' is invalid:\n${problems}`,
-    { details: { installations: [id], issues: result.issues } },
+    { details: { installations: [id], issues } },
   );
 }
 

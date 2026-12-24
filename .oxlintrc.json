@@ -43,7 +43,7 @@
       "rules": {
         "no-restricted-imports": [
           "error",
-          { "patterns": [{ "regex": "^\\./", "message": "Errors and contracts come first." }] }
+          { "patterns": [{ "regex": "^\\./", "message": "Errors, contracts and data are first." }] }
         ]
       }
     },
