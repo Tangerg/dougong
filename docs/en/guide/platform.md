@@ -63,7 +63,7 @@ A version range also contains the prereleases in it: `^1.0.0` contains `1.1.0-be
 
 ## Selecting and delivering
 
-`platform.select(...artifacts)` decides which build to install from now on, one for each name. It only checks the manifest and the API version. It does not run plugin code or change the Host. `platform.deselect(...names)` withdraws the choice.
+`platform.select(...artifacts)` decides which build to install from now on, one for each name. Two of them in one call throw a `TypeError`. It only checks the manifest and the API version. It does not run plugin code or change the Host. `platform.deselect(...names)` withdraws the choice.
 
 `platform.deliver(delivery, signal?)` makes the Host match the `Delivery`:
 

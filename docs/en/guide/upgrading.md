@@ -2,6 +2,12 @@
 
 Upgrade all Dougong packages of an application to the same version, and then run its type checks and tests.
 
+## From 0.30
+
+| Before | Now |
+| --- | --- |
+| Of two builds of one name in one `platform.select`, the last one is selected | It throws a `TypeError` |
+
 ## From 0.29
 
 | Before | Now |

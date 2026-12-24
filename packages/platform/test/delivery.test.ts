@@ -24,6 +24,13 @@ describe('selection', () => {
     expect(() => platform.select(numbered)).toThrow("The revision of 'markdown' is not a string");
   });
 
+  it('refuses two builds of one name, because either could be meant', async () => {
+    const { platform } = await runningPlatform();
+    const select = () => platform.select(build('markdown', '1'), build('markdown', '2'));
+    expect(select).toThrow("'markdown' is selected twice in one call");
+    expect(platform.diagnostics.get()).toEqual([]);
+  });
+
   it('counts a prerelease like any other version', async () => {
     const { host, platform } = await runningPlatform({ apiVersion: '2.1.0-beta.1' });
     platform.select(

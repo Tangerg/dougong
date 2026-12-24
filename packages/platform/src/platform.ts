@@ -91,10 +91,11 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
 
   readonly select = (...artifacts: ReadonlyArray<ArtifactInput<Reference>>) => {
     const { apiVersion } = this.#options;
-    const selected = new Map(this.#selected());
+    const chosen = new Map<string, Artifact<Reference>>();
     for (const { revision, manifest: input, reference } of artifacts) {
       const manifest = defineManifest(input);
       const { name } = manifest;
+      if (chosen.has(name)) throw new TypeError(`'${name}' is selected twice in one call`);
       if (typeof revision !== 'string')
         throw new TypeError(`The revision of '${name}' is not a string`);
       if (!isInRange(apiVersion, manifest.apiVersion))
@@ -102,9 +103,9 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
           'API_INCOMPATIBLE',
           `'${name}' needs API ${manifest.apiVersion}, but this is ${apiVersion}`,
         );
-      selected.set(name, Object.freeze({ revision, manifest, reference }));
+      chosen.set(name, Object.freeze({ revision, manifest, reference }));
     }
-    this.#setSelected(selected);
+    this.#setSelected(new Map([...this.#selected(), ...chosen]));
   };
 
   readonly deselect = (...names: readonly string[]) => {

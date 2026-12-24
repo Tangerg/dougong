@@ -63,7 +63,7 @@ await platform.deliver({ event: "command:export" });
 
 ## 选择与交付
 
-`platform.select(...artifacts)` 决定以后安装哪个构建，每个名称一个。它只检查 Manifest 和 API 版本，不执行插件代码，也不改变 Host。`platform.deselect(...names)` 取消选择。
+`platform.select(...artifacts)` 决定以后安装哪个构建，每个名称一个，一次给出两个会抛出 `TypeError`。它只检查 Manifest 和 API 版本，不执行插件代码，也不改变 Host。`platform.deselect(...names)` 取消选择。
 
 `platform.deliver(delivery, signal?)` 让 Host 符合 `Delivery` 的描述：
 
