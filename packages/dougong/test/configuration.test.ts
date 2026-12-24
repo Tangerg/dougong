@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { expect, it, vi } from 'vitest';
-import { configure, createHost, definePlugin, install, remove } from 'dougong';
+import { configure, createHost, definePlugin, install, remove, replace } from 'dougong';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 function recording<T>(configuration?: StandardSchemaV1<T, T>) {
@@ -21,7 +21,6 @@ it('gives every execution its own copy of what was declared', async () => {
   input.names.push('late');
   origin.release = 2;
   const host = await runningHost([edit]);
-  if (edit.kind === 'install') (edit.declaration.configuration as typeof input).names.push('late');
   expect(host.diagnostics.get().installations).toMatchObject([{ origin: { release: 1 } }]);
   received[0]!.names.push('changed by the Plugin');
   received[0]!.since.setFullYear(2000);
@@ -37,6 +36,51 @@ it('gives every execution its own copy of what was declared', async () => {
     { names: ['second'], since: new Date(1) },
   ]);
 });
+
+function rewriteLimits(target: object) {
+  for (const part of Object.values(target))
+    if (typeof part === 'object' && part) rewriteLimits(part);
+  Reflect.set(target, 'limit', 2);
+}
+
+it.each(['first', 'last'])(
+  'goes by what was declared, even if a slow validator runs %s and the edits are changed meanwhile',
+  async (position) => {
+    const validated: unknown[] = [];
+    const { plugin, received } = recording<{ limit: number }>({
+      '~standard': {
+        version: 1,
+        vendor: 'test',
+        validate(value) {
+          validated.push(value);
+          return { value: value as { limit: number } };
+        },
+      },
+    });
+    const validation = Promise.withResolvers<{ value: undefined }>();
+    const slow = recording<undefined>({
+      '~standard': { version: 1, vendor: 'test', validate: () => validation.promise },
+    });
+    const before = { plugin, configuration: { limit: 0 } };
+    const host = await runningHost([install('replaced', before), install('configured', before)]);
+    const configuration = { limit: 1 };
+    const edits = [
+      install('installed', { plugin, configuration }),
+      replace('replaced', { plugin, configuration }),
+      configure('configured', configuration),
+    ];
+    const planning = host.plan(
+      edits.toSpliced(position === 'first' ? 0 : 3, 0, install('slow', { plugin: slow.plugin })),
+    );
+    rewriteLimits({ configuration, edits });
+    validation.resolve({ value: undefined });
+    await host.apply(await planning);
+
+    const declared = [{ limit: 1 }, { limit: 1 }, { limit: 1 }];
+    expect(validated.slice(2)).toEqual(declared);
+    expect(received.slice(2)).toEqual(declared);
+  },
+);
 
 it('shows a schema the declared input every time, even if the schema fills it in', async () => {
   const inputs: unknown[] = [];
@@ -77,10 +121,12 @@ it('gives the setup what the schema returned and refuses what it rejected', asyn
   const { plugin, received } = recording<string>({
     '~standard': { version: 1, vendor: 'test', validate },
   });
-  const host = await runningHost([install('subject', { plugin, configuration: ' text ' })]);
+  const refused = install('subject', { plugin, configuration: 42 as never });
+  const host = await runningHost([refused, configure('subject', ' text ')]);
   expect(received).toEqual(['text']);
 
-  await expect(host.plan([configure('subject', 42)])).rejects.toMatchObject({
+  const neverValidated = install('later', { plugin, configuration: 'later' });
+  await expect(host.plan([configure('subject', 42), neverValidated])).rejects.toMatchObject({
     code: 'CONFIGURATION_INVALID',
     message: expect.stringContaining('Expected text'),
     details: {

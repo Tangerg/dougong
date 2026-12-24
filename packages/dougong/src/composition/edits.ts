@@ -4,7 +4,7 @@ import {
   type CapturedPlugin,
   type ConfigurationInput,
 } from '../plugin/plugin.js';
-import { capturePlainData, type PlainData } from './data.js';
+import { captureCloneable, capturePlainData, type PlainData } from './data.js';
 
 /**
  * Every execution gets a copy of the configuration, so this can be any data that `structuredClone`
@@ -21,7 +21,7 @@ export type InstallationDeclaration<P extends AnyPlugin = AnyPlugin> = {
 export interface Declaration {
   readonly plugin: CapturedPlugin;
   readonly origin: PlainData;
-  readonly configuration: unknown;
+  readonly copyConfiguration: () => unknown;
 }
 
 export type Declarations = ReadonlyMap<string, Declaration>;
@@ -29,7 +29,7 @@ export type Declarations = ReadonlyMap<string, Declaration>;
 export type Edit = { readonly id: string } & (
   | { readonly kind: 'install'; readonly declaration: Declaration }
   | { readonly kind: 'replace'; readonly declaration: Declaration }
-  | { readonly kind: 'configure'; readonly configuration: unknown }
+  | { readonly kind: 'configure'; readonly copyConfiguration: () => unknown }
   | { readonly kind: 'remove' }
 );
 
@@ -50,7 +50,7 @@ export function replace<P extends AnyPlugin>(
 }
 
 export function configure(id: string, configuration: unknown): Edit {
-  return { kind: 'configure', id, configuration: structuredClone(configuration) };
+  return { kind: 'configure', id, copyConfiguration: captureCloneable(configuration) };
 }
 
 export function remove(id: string): Edit {
@@ -61,6 +61,6 @@ function capture({ plugin, origin, configuration }: InstallationDeclaration): De
   return Object.freeze({
     plugin: capturePlugin(plugin),
     origin: capturePlainData(origin, 'origin'),
-    configuration: structuredClone(configuration),
+    copyConfiguration: captureCloneable(configuration),
   });
 }

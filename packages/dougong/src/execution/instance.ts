@@ -55,10 +55,10 @@ export class Instance {
   }
 
   setup(): Promise<void> {
-    const { plugin, configuration } = this.#declaration;
+    const { plugin, copyConfiguration } = this.#declaration;
     return this.lifetime.track(async () => {
       const context = this.#context();
-      const output = await plugin.setup(context as never, structuredClone(configuration) as never);
+      const output = await plugin.setup(context as never, copyConfiguration() as never);
       const services = (output ?? {}) as Readonly<Record<string, unknown>>;
       for (const { alias, id: contract } of plugin.provides) {
         if (!(alias in services))

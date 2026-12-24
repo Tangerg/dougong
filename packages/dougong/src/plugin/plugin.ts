@@ -52,7 +52,7 @@ export function definePlugin<
 
 export interface CapturedPlugin {
   readonly name: string;
-  readonly schema: StandardSchemaV1 | undefined;
+  readonly validate: StandardSchemaV1.Props['validate'] | undefined;
   readonly requires: readonly DeclaredContract[];
   readonly provides: readonly DeclaredContract[];
   readonly setup: AnyPlugin['setup'];
@@ -73,11 +73,12 @@ export function capturePlugin(value: unknown): CapturedPlugin {
   const { name, configuration: schema, requires, provides, setup } = plugin;
   if (typeof name !== 'string' || !name) throw invalid('A Plugin needs a name');
   if (typeof setup !== 'function') throw invalid(`Plugin '${name}' has no setup function`);
-  if (schema && typeof schema['~standard']?.validate !== 'function')
+  const standard = schema?.['~standard'];
+  if (schema && typeof standard?.validate !== 'function')
     throw invalid(`The configuration of Plugin '${name}' is not a Standard Schema`);
   return Object.freeze({
     name,
-    schema,
+    validate: standard?.validate.bind(standard),
     requires: captureContracts(name, requires, ['service', 'optional', 'extensionPoint']),
     provides: captureContracts(name, provides, ['service']),
     setup: setup.bind(plugin),

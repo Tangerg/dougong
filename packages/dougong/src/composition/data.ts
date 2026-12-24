@@ -3,6 +3,11 @@ type Primitive = string | number | bigint | boolean | symbol | null | undefined;
 /** Data that can be frozen as a whole: primitives, and arrays and plain objects of them. */
 export type PlainData = Primitive | readonly PlainData[] | { readonly [key: string]: PlainData };
 
+export function captureCloneable(value: unknown): () => unknown {
+  const captured = structuredClone(value);
+  return () => structuredClone(captured);
+}
+
 export function capturePlainData(
   value: unknown,
   path: string,

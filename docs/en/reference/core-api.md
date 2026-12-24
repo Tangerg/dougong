@@ -41,6 +41,8 @@ The guides explain how to use the API. This page says what each export is.
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | Lists the Instances that still hold something |
 
+An `Edit` holds what was declared at the time. Its configuration is read with `copyConfiguration()`, which returns a new copy every time.
+
 A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `PlannedChange` has an `installation` and a `kind`. Its `previousOrigin` and `origin` say where the plugin comes from before and after. They are `undefined` when it is not installed or was declared without an origin. A restart also has `causes`, and each `RestartCause` consists of a `contract`, the `previousProvider` and the `provider`. An optional Service can be without one.
 
 ## Diagnostics

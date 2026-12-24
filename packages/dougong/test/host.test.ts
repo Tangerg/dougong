@@ -102,9 +102,12 @@ describe('running', () => {
         recorded(steps, 'other'),
       ]),
     );
-    steps.length = 0;
-    await change(host, replace('database', { plugin: database }));
-    expect(steps).toEqual(['-page', '-search', '-database', '+database', '+search', '+page']);
+    const edit = replace('database', { plugin: database });
+    for (const _ of ['once', 'again']) {
+      steps.length = 0;
+      await change(host, edit);
+      expect(steps).toEqual(['-page', '-search', '-database', '+database', '+search', '+page']);
+    }
   });
 
   it('is not limited by the length of a chain of dependencies', async () => {

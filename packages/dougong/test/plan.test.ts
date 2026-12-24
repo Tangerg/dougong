@@ -219,26 +219,34 @@ it('belongs to one Host and to the commit it was made for', async () => {
 it('does what was declared, whatever happens to the declared objects afterwards', async () => {
   const requires: Record<string, Requirement> = { clock: Clock };
   const provides: Record<string, Provision> = { value: { ...Store } };
+  const schema = {
+    version: 1,
+    vendor: 'test',
+    prefix: 'valid',
+    validate(value: unknown) {
+      return { value: `${this.prefix} ${String(value)}` };
+    },
+  } as const;
   const plugin = {
     name: 'store',
     requires,
     provides,
+    configuration: { '~standard': schema },
     greeting: 'declared',
-    setup({ dependencies }: PluginContext) {
-      return { value: `${this.greeting} with ${JSON.stringify(dependencies)}` };
+    setup({ dependencies }: PluginContext, configuration: string) {
+      return { value: `${this.greeting} ${configuration} ${JSON.stringify(dependencies)}` };
     },
   };
-  const host = createHost();
-  const plan = await host.plan([
+  const edits = [
     install('clock', { plugin: clock() }),
-    install('store', { plugin }),
-  ]);
+    install('store', { plugin, configuration: 'input' }),
+  ];
   delete requires['clock'];
   Object.assign(provides['value']!, Settings);
+  Object.assign(schema, { validate: () => ({ value: 'changed' }) });
   Object.assign(plugin, { name: 'changed', setup: () => ({}) });
-  await host.apply(plan);
-  await host.start();
-  expect(host.use(Store, (value) => value)).toBe('declared with {"clock":{"name":"clock"}}');
+  const host = await runningHost(edits);
+  expect(host.use(Store, (value) => value)).toBe('declared valid input {"clock":{"name":"clock"}}');
   expect(host.diagnostics.get().installations).toMatchObject([{}, { pluginName: 'store' }]);
 });
 

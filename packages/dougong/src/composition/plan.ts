@@ -1,5 +1,5 @@
 import { DougongError } from '../errors.js';
-import type { PlainData } from './data.js';
+import { captureCloneable, type PlainData } from './data.js';
 import type { Declaration, Declarations, Edit } from './edits.js';
 import { Graph, type Binding } from './graph.js';
 
@@ -54,7 +54,9 @@ export async function compileEdits(
   const graph = new Graph(declarations);
   for (const id of affected) {
     const declaration = declarations.get(id);
-    if (declaration) declarations.set(id, await validate(id, declaration));
+    if (!declaration) continue;
+    const copyConfiguration = await validate(id, declaration);
+    declarations.set(id, { ...declaration, copyConfiguration });
   }
   if (phase === 'running') addConsumers(affected, [previous, graph]);
   return { phase, revision: revision + 1, declarations, graph, affected };
@@ -120,17 +122,18 @@ function applyEdits(current: Declarations, edits: readonly Edit[]) {
       });
     if (edit.kind === 'replace') declarations.set(id, edit.declaration);
     else if (edit.kind === 'remove') declarations.delete(id);
-    else declarations.set(id, { ...installed, configuration: edit.configuration });
+    else declarations.set(id, { ...installed, copyConfiguration: edit.copyConfiguration });
   }
   return declarations;
 }
 
-async function validate(id: string, declaration: Declaration): Promise<Declaration> {
-  const { schema } = declaration.plugin;
-  const input = structuredClone(declaration.configuration);
-  if (!schema) return { ...declaration, configuration: input };
-  const result = await schema['~standard'].validate(input);
-  if (!result.issues) return { ...declaration, configuration: structuredClone(result.value) };
+async function validate(
+  id: string,
+  { plugin, copyConfiguration }: Declaration,
+): Promise<() => unknown> {
+  if (!plugin.validate) return copyConfiguration;
+  const result = await plugin.validate(copyConfiguration());
+  if (!result.issues) return captureCloneable(result.value);
   const problems = result.issues.map(({ message }) => `  - ${message}`).join('\n');
   throw new DougongError(
     'CONFIGURATION_INVALID',
