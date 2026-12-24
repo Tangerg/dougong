@@ -70,4 +70,4 @@ const [online, close] = bridge({
 const status = computed(() => (online.get() ? "online" : "offline"));
 ```
 
-`close` ends the subscription to the source, and the value stays what it was. In a plugin, write `lifetime.defer(close)`.
+The source is read whenever it announces a change. After `close` it is not read again, and the value stays what it was. In a plugin, write `lifetime.defer(close)`.

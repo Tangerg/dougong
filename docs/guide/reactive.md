@@ -70,4 +70,4 @@ const [online, close] = bridge({
 const status = computed(() => (online.get() ? "online" : "offline"));
 ```
 
-`close` 结束对来源的订阅，之后保持最后的值。在插件中写 `lifetime.defer(close)`。
+来源每次通知变化时读取它的值。`close` 之后不再读取来源，保持最后的值。在插件中写 `lifetime.defer(close)`。

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { batch, bridge, computed, signal, type Readable } from '../src';
 
 function externalSource<T>(initial: T) {
@@ -12,7 +12,7 @@ function externalSource<T>(initial: T) {
     },
     set(next: T) {
       value = next;
-      for (const listener of listeners) listener();
+      for (const listener of [...listeners]) listener();
     },
   };
 }
@@ -76,10 +76,46 @@ it.each(['first', 'last'])(
   },
 );
 
-it('keeps the value it had when it was closed, even if nobody had read it', () => {
-  const source = externalSource('last');
-  const [value, close] = bridge(source);
+describe('after it was closed', () => {
+  it('keeps the value it had, even if nobody had read it', () => {
+    const source = externalSource('last');
+    const [value, close] = bridge(source);
+    close();
+    source.set('later');
+    expect(value.get()).toBe('last');
+  });
+
+  it('keeps it in the middle of a batch', () => {
+    const source = externalSource('last');
+    const [value, close] = bridge(source);
+    batch(() => {
+      source.set('announced');
+      close();
+      source.set('later');
+    });
+    expect(value.get()).toBe('announced');
+  });
+
+  it('keeps it even if the source has not stopped calling', () => {
+    const source = externalSource('last');
+    source.subscribe(() => close());
+    const [value, close] = bridge(source);
+    source.set('later');
+    expect(value.get()).toBe('last');
+  });
+});
+
+it('treats an error of the source like a value', () => {
+  const offline = () => {
+    throw new Error('offline');
+  };
+  const source = externalSource<() => string>(offline);
+  const [value, close] = bridge({ get: () => source.get()(), subscribe: source.subscribe });
+  expect(() => value.get()).toThrow('offline');
+  source.set(() => 'online');
+  expect(value.get()).toBe('online');
+  source.set(offline);
   close();
-  source.set('later');
-  expect(value.get()).toBe('last');
+  source.set(() => 'online');
+  expect(() => value.get()).toThrow('offline');
 });
