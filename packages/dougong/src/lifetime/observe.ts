@@ -1,10 +1,12 @@
 import type { Readable } from '@dougongjs/reactive';
+import { isCancellationReason } from './cancellation.js';
 import type { ChildLifetime, LifetimeContext } from './lifetime.js';
 
 /**
  * Gives every value of the source a Lifetime of its own, which has ended before that of the next
  * value begins. Values that are replaced meanwhile are skipped. The returned function ends the
- * observation, and so does an error in the source or the observer.
+ * observation, and so does an error in the source or the observer. An error for the first value is
+ * thrown to the caller. A later one goes to `onError` of the Host.
  */
 export function observe<T>(
   lifetime: LifetimeContext,
@@ -22,13 +24,13 @@ export function observe<T>(
 
   async function replace() {
     try {
-      while (!Object.is(source.get(), current.value)) {
+      while (!scope.signal.aborted && !Object.is(source.get(), current.value)) {
         await current.lifetime.dispose();
-        if (scope.signal.aborted) return;
-        open();
+        if (!scope.signal.aborted) open();
       }
       replacing = false;
     } catch (error) {
+      if (isCancellationReason(scope.signal, error)) return;
       end();
       throw error;
     }
@@ -41,9 +43,9 @@ export function observe<T>(
   try {
     scope.defer(
       source.subscribe(() => {
-        if (replacing || scope.signal.aborted) return;
+        if (replacing || lifetime.signal.aborted) return;
         replacing = true;
-        scope.spawn(replace);
+        lifetime.spawn(replace);
       }),
     );
     open();

@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
-import { signal } from '@dougongjs/reactive';
+import { computed, signal } from '@dougongjs/reactive';
 import { expect, it, vi } from 'vitest';
 import { definePlugin, install, observe, remove, type ChildLifetime } from 'dougong';
 import { extensionPoint } from 'dougong/contracts';
@@ -65,6 +65,42 @@ it('ends through the returned function, even while it replaces a value', async (
   expect(onError).not.toHaveBeenCalled();
 });
 
+it('has nothing to report when it ends before it could replace a value', async () => {
+  const onError = vi.fn<() => void>();
+  const { host, context } = await runningPlugin({ onError });
+  const [value, setValue] = signal('a');
+  const source = computed(() => {
+    if (value.get() === 'broken') throw new Error('source');
+    return value.get();
+  });
+  const observer = vi.fn();
+  const stop = observe(context.lifetime, source, observer);
+  setValue('broken');
+  await stop();
+
+  setValue('a');
+  observe(context.lifetime, source, observer);
+  context.lifetime.signal.addEventListener('abort', () => setValue('broken'));
+  await host.stop();
+  expect(observer).toHaveBeenCalledTimes(2);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it('can be ended by the observer', async () => {
+  const onError = vi.fn<() => void>();
+  const { host, context } = await runningPlugin({ onError });
+  const [value, setValue] = signal('a');
+  const stop = observe(context.lifetime, value, (current, lifetime) => {
+    if (current === 'a') return;
+    void stop();
+    lifetime.signal.throwIfAborted();
+  });
+  setValue('b');
+  await pause();
+  expect(host.inspect()).toMatchObject([{ lifetime: { children: [] } }]);
+  expect(onError).not.toHaveBeenCalled();
+});
+
 it('follows a value that the observer changes itself', async () => {
   const { context } = await runningPlugin();
   const [value, setValue] = signal(0);
@@ -76,30 +112,36 @@ it('follows a value that the observer changes itself', async () => {
   await vi.waitFor(() => expect(steps).toEqual(['+0', '-0', '+1', '-1', '+2']));
 });
 
-it('ends when the source or the observer fails', async () => {
+it.each(['source', 'observer'])('ends when the %s fails', async (failing) => {
   const onError = vi.fn<() => void>();
   const { host, context } = await runningPlugin({ onError });
-  const failure = new Error('observer');
-  const [value, setValue] = signal('a');
-  const cleanup = vi.fn<() => void>();
-  const failing = (current: string, lifetime: ChildLifetime) => {
-    lifetime.defer(cleanup);
-    if (current === 'b') throw failure;
+  const error = new DOMException('Another operation ended', 'AbortError');
+  const [value, setValue] = signal('broken');
+  const fail = (part: string) => {
+    if (part === failing && value.get() === 'broken') throw error;
+  };
+  const source = computed(() => {
+    fail('source');
+    return value.get();
+  });
+  const opened = vi.fn();
+  const closed = vi.fn();
+  const observer = (_: string, lifetime: ChildLifetime) => {
+    opened();
+    lifetime.defer(closed);
+    fail('observer');
   };
 
-  setValue('b');
-  expect(() => observe(context.lifetime, value, failing)).toThrow(failure);
+  expect(() => observe(context.lifetime, source, observer)).toThrow(error);
   await pause();
-  expect(cleanup).toHaveBeenCalledTimes(1);
   expect(onError).not.toHaveBeenCalled();
 
   setValue('a');
-  observe(context.lifetime, value, failing);
-  setValue('b');
-  await vi.waitFor(() =>
-    expect(onError).toHaveBeenCalledExactlyOnceWith({ installation: 'subject', error: failure }),
-  );
-  expect(cleanup).toHaveBeenCalledTimes(3);
+  observe(context.lifetime, source, observer);
+  setValue('broken');
+  await pause();
+  expect(onError).toHaveBeenCalledExactlyOnceWith({ installation: 'subject', error });
+  expect(closed).toHaveBeenCalledTimes(opened.mock.calls.length);
   expect(host.inspect()).toMatchObject([{ lifetime: { children: [] } }]);
 });
 
