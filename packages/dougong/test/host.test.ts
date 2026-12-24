@@ -18,6 +18,7 @@ import { change, runningHost } from '../../../shared/test-support/hosts';
 const Database = service<string>('host/database');
 const Search = service<string>('host/search');
 const Commands = extensionPoint<string>('host/commands');
+const Closed = event<void>('host/closed');
 
 function recorded(
   steps: string[],
@@ -607,6 +608,33 @@ describe('quarantine', () => {
     });
     await host.stop();
     expect(steps).toContain('-database');
+  });
+
+  it('releases nothing under a listener that is still running, even if it has closed its Lifetime', async () => {
+    const steps: string[] = [];
+    let emit!: () => Promise<void>;
+    const window = recorded(steps, 'window', {
+      start({ events, lifetime }) {
+        const child = lifetime.child('window');
+        const close = async () => {
+          void child.dispose();
+          await expect(change(host, remove('broken'))).rejects.toMatchObject({
+            code: 'HOST_QUARANTINED',
+          });
+          await setImmediate();
+          expect(steps).not.toContain('-window');
+        };
+        events.on(Closed, close, child);
+        emit = () => events.emit(Closed);
+      },
+    });
+    const broken = recorded(steps, 'broken', {
+      stop: () => Promise.reject(new Error('cleanup')),
+    });
+    const host = await runningHost(installAll([window, broken]));
+    await emit();
+    await host.stop();
+    expect(steps).toContain('-window');
   });
 });
 

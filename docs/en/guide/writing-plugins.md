@@ -94,7 +94,7 @@ Read `value` directly to display it. To call a function in it, go through `use`,
 
 `events.emit(event, payload)` calls all listeners in the order of installation and waits until every one has finished. If any of them fail, it rejects with an `AggregateError`, and the others are not affected. A plugin cannot emit before its own start has succeeded and gets `INSTANCE_NOT_RUNNING` if it tries.
 
-Listeners and contributions belong to the whole plugin by default. Pass a [child Lifetime](./lifetime.md) as the last argument to end them together with it.
+Listeners and contributions belong to the plugin that registers them and end with it. Pass a [child Lifetime](./lifetime.md) as the last argument to end them earlier.
 
 ## Logging and metadata
 

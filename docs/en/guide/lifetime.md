@@ -23,10 +23,12 @@ const feed = definePlugin({
 | `spawn(task)` | Runs `task(signal)` in the background and returns the function that stops it. A failure goes to the `onError` of the Host |
 | `child(label)` | Creates a child Lifetime, which can end earlier with `dispose()` |
 
+The function that `spawn` returns, a `ChildLifetime`, the function that removes a listener and a `Contribution` can be called again at any time, so they still refer to what they have ended. Do not keep them longer than you need them.
+
 ## How a Lifetime ends
 
 1. It aborts `signal` and ends all child Lifetimes.
-2. It waits for the work in `setup`, `track` and `spawn`.
+2. It waits for the work in `setup`, `track` and `spawn`, and for listeners and borrowers that are still running.
 3. It runs the cleanup functions in reverse order, each after the one before has finished.
 
 JavaScript cannot terminate running code, so work has to observe `signal`. Work that ignores it keeps the stop waiting, see [stopping](./transactions.md#stop).

@@ -23,10 +23,12 @@ const feed = definePlugin({
 | `spawn(task)` | 在后台运行 `task(signal)`，返回停止它的函数。失败交给 Host 的 `onError` |
 | `child(label)` | 创建子 Lifetime，可以用 `dispose()` 提前结束 |
 
+`spawn` 返回的函数、`ChildLifetime`、监听的取消函数和 `Contribution` 可以重复调用，所以结束之后仍引用它们结束的东西。用完后不要继续保存它们。
+
 ## 停止的顺序
 
 1. 中止 `signal`，同时结束所有子 Lifetime。
-2. 等待 `setup`、`track` 和 `spawn` 中的工作结束。
+2. 等待 `setup`、`track` 和 `spawn` 中的工作结束，正在运行的监听和借用也一样。
 3. 按登记的相反顺序执行清理函数，前一个结束后才执行下一个。
 
 JavaScript 无法强行终止正在运行的代码，所以工作要观察 `signal`。不观察的工作会让停止一直等待，见[停止](./transactions.md#stop)。

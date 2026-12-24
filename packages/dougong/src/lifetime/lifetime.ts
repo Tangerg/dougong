@@ -158,14 +158,15 @@ export class Lifetime implements ChildLifetime {
   }
 }
 
-export function register({ signal }: LifetimeContext, add: () => () => void): () => void {
-  if (signal.aborted) throw closed('The Lifetime');
+export function register(owners: readonly LifetimeContext[], add: () => () => void): () => void {
+  const signals = owners.map(({ signal }) => signal);
+  if (signals.some(({ aborted }) => aborted)) throw closed('The Lifetime');
   const remove = add();
   const end = () => {
-    signal.removeEventListener('abort', end);
+    for (const signal of signals) signal.removeEventListener('abort', end);
     remove();
   };
-  signal.addEventListener('abort', end);
+  for (const signal of signals) signal.addEventListener('abort', end);
   return end;
 }
 

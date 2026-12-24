@@ -71,7 +71,7 @@ export class Contributions {
     const announceIfAvailable = () => {
       if (this.#available().get(installation) === instance) this.#announcePublications();
     };
-    const remove = register(owner, () => {
+    const remove = register([instance.lifetime, owner], () => {
       contributions.set(address, publication);
       return () => {
         if (contributions.get(address) !== publication) return;

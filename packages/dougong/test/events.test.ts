@@ -8,7 +8,7 @@ import {
   type LifetimeContext,
 } from 'dougong';
 import { event, service } from 'dougong/contracts';
-import { change, runningHost } from '../../../shared/test-support/hosts';
+import { change, runningHost, runningPlugin } from '../../../shared/test-support/hosts';
 
 const Opened = event<string>('events/opened');
 
@@ -91,6 +91,10 @@ it('reaches and accepts nobody who is not running', async () => {
 
   await host.stop();
   await expect(events.emit(Opened, 'late')).rejects.toMatchObject({ code: 'INSTANCE_NOT_RUNNING' });
+  const { context: other } = await runningPlugin();
+  expect(() => events.on(Opened, () => {}, other.lifetime)).toThrow(
+    expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
+  );
 });
 
 it('skips a listener that an earlier one removed', async () => {
@@ -172,6 +176,7 @@ it('holds the Instance of a listener until it has finished', async () => {
   const finish = Promise.withResolvers<void>();
   const { host, events } = await runningEmitter([listening('listener', () => finish.promise)]);
   const emission = events.emit(Opened, 'file');
+  expect(host.inspect()).toMatchObject([{ lifetime: { work: 1 } }, { lifetime: { work: 0 } }]);
   await expect(change(host, remove('listener'))).rejects.toMatchObject({
     code: 'HOST_BUSY',
     details: { installations: ['listener'] },

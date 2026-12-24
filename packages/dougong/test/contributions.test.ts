@@ -211,6 +211,7 @@ it('lends the current value and holds its Plugin until the borrower has finished
 
   const finish = Promise.withResolvers<string>();
   const borrowing = commands.use(entry!, () => finish.promise);
+  expect(host.inspect()).toMatchObject([{ lifetime: { work: 1, children: [{ work: 1 }] } }]);
   await expect(change(host, remove('one'))).rejects.toMatchObject({ code: 'HOST_BUSY' });
   const disposal = child.dispose();
   expect(() => commands.use(entry!, () => {})).toThrow(

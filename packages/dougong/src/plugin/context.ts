@@ -39,8 +39,8 @@ export type EventArguments<T> = [T] extends [void] ? [payload?: T] : [payload: T
 
 export interface EventOperations {
   /**
-   * The listener takes effect when the setup is committed. It ends with the Lifetime, by default
-   * that of the Plugin, or earlier through the returned function.
+   * The listener takes effect when the setup is committed. It ends with the Plugin, or earlier with
+   * the given Lifetime or through the returned function.
    */
   readonly on: <T>(
     event: Event<T>,
@@ -83,9 +83,8 @@ export interface Contribution<T> {
 
 export interface ContributionOperations {
   /**
-   * The contribution appears when the setup is committed. It ends with the Lifetime, by default
-   * that of the Plugin, or earlier through `remove`. Its key is unique for this Installation and
-   * point.
+   * The contribution appears when the setup is committed. It ends with the Plugin, or earlier with
+   * the given Lifetime or through `remove`. Its key is unique for this Installation and point.
    */
   readonly add: <T>(
     point: ExtensionPoint<T>,

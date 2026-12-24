@@ -6,6 +6,7 @@ import {
   remove,
   replace,
   waitForResult,
+  type LifetimeContext,
   type PluginContext,
 } from 'dougong';
 import { event, extensionPoint, service } from 'dougong/contracts';
@@ -13,7 +14,7 @@ import { expectCollected } from '../../../shared/test-support/garbage';
 import { change, runningHost, runningPlugin } from '../../../shared/test-support/hosts';
 
 const Provided = service<object>('memory/provided');
-const Longlived = service<object>('memory/long-lived');
+const Window = service<LifetimeContext>('memory/window');
 const Panels = extensionPoint<object>('memory/panels');
 const Changed = event<object>('memory/changed');
 
@@ -29,28 +30,31 @@ it('lets go of everything a replaced Instance held while the Host keeps running'
     const hold = (name: string) => tracked(references, name);
     return definePlugin({
       name: 'subject',
-      requires: { provider: Longlived, panels: Panels },
+      requires: { window: Window, panels: Panels },
       provides: { provided: Provided },
       setup(context) {
         const { dependencies, lifetime, events, contributions } = context;
         references['context'] = new WeakRef(context);
-        const [listener, subscriber, cleanup] = [
+        const [listener, guest, subscriber, cleanup] = [
           hold('listener'),
+          hold('listener of the window'),
           hold('subscriber'),
           hold('cleanup'),
         ];
         events.on(Changed, () => listener);
+        events.on(Changed, () => guest, dependencies.window);
         dependencies.panels.subscribe(() => subscriber);
         lifetime.defer(() => cleanup);
         contributions.add(Panels, 'panel', hold('contribution'));
+        contributions.add(Panels, 'title', hold('title of the window'), dependencies.window);
         return { provided: hold('service') };
       },
     });
   };
-  const provider = definePlugin({
-    name: 'provider',
-    provides: { provider: Longlived },
-    setup: () => ({ provider: {} }),
+  const windows = definePlugin({
+    name: 'windows',
+    provides: { window: Window },
+    setup: ({ lifetime }) => ({ window: lifetime.child('window') }),
   });
   const consumer = definePlugin({
     name: 'consumer',
@@ -58,7 +62,7 @@ it('lets go of everything a replaced Instance held while the Host keeps running'
     setup() {},
   });
   const host = await runningHost([
-    install('provider', { plugin: provider }),
+    install('windows', { plugin: windows }),
     install('subject', { plugin: subject() }),
     install('consumer', { plugin: consumer }),
   ]);

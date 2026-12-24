@@ -94,7 +94,7 @@ const palette = definePlugin({
 
 `events.emit(event, payload)` 按安装顺序调用所有监听者，等它们全部结束。有监听者失败时以 `AggregateError` 拒绝，其他监听者不受影响。插件启动成功之前不能发出事件，否则得到 `INSTANCE_NOT_RUNNING`。
 
-监听和贡献默认属于整个插件。最后一个参数可以传入一个[子 Lifetime](./lifetime.md)，让它们随之提前结束。
+监听和贡献属于登记它们的插件，随它结束。最后一个参数可以传入一个[子 Lifetime](./lifetime.md)，让它们提前结束。
 
 ## 日志与元数据
 

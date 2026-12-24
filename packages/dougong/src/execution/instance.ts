@@ -88,8 +88,10 @@ export class Instance {
       end();
       return result;
     }
-    const joined = owner.signal.aborted ? result : owner.track(() => result);
-    return joined.finally(end) as Borrowed<Result>;
+    const { signal } = owner;
+    const ownerWaits = signal !== this.lifetime.signal && !signal.aborted;
+    const work = () => (ownerWaits ? owner.track(() => result) : result);
+    return this.lifetime.track(work).finally(end) as Borrowed<Result>;
   }
 
   snapshot(): InstanceSnapshot {
@@ -137,7 +139,7 @@ export class Instance {
     return {
       ...view,
       subscribe: (listener) =>
-        register(this.lifetime, () =>
+        register([this.lifetime], () =>
           view.subscribe(() => {
             try {
               listener();
@@ -151,7 +153,7 @@ export class Instance {
 
   #listen(event: string, listener: Listener) {
     const listeners = this.listeners.get(event) ?? new Set();
-    return register(listener.owner, () => {
+    return register([this.lifetime, listener.owner], () => {
       this.listeners.set(event, listeners);
       listeners.add(listener);
       return () => {
