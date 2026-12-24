@@ -172,16 +172,14 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   #pluginOf(artifact: Artifact<Reference>): Promise<AnyPlugin> {
     const known = this.#plugins.get(artifact);
     if (known) return known;
-    const plugin = this.#authorizeAndLoad(artifact);
+    const { authorize, load } = this.#options;
+    const plugin = Promise.resolve(artifact)
+      .then(authorize)
+      .then(() => load(artifact.reference))
+      .then(capturePlugin);
     this.#plugins.set(artifact, plugin);
     plugin.catch(() => this.#plugins.delete(artifact));
     return plugin;
-  }
-
-  async #authorizeAndLoad(artifact: Artifact<Reference>): Promise<AnyPlugin> {
-    const { authorize, load } = this.#options;
-    await authorize(artifact);
-    return capturePlugin(await load(artifact.reference));
   }
 
   #edit(change: DeliveryChange<Reference>, plugins: ReadonlyMap<string, AnyPlugin>): Edit {

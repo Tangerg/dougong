@@ -34,8 +34,11 @@ export function isArtifactOrigin(origin: unknown): origin is ArtifactOrigin {
 /** Returns the declaration of the Plugin, or a Promise of it. */
 export type Loader<Reference> = (reference: Reference) => unknown;
 
-/** Throws or rejects to refuse an Artifact. Nothing restricts its code once it is loaded. */
-export type Authorizer<Reference> = (artifact: Artifact<Reference>) => unknown;
+/**
+ * Throws or rejects to refuse an Artifact, and returns nothing: a verdict such as `false` would be
+ * ignored. Nothing restricts the code of an Artifact once it is loaded.
+ */
+export type Authorizer<Reference> = (artifact: Artifact<Reference>) => void | PromiseLike<void>;
 
 /** Returns the default export of an ES module. */
 export async function importPlugin(url: string): Promise<unknown> {

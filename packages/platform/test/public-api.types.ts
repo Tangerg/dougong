@@ -21,12 +21,19 @@ byUrl.select({ manifest, reference: 'https://example.com/markdown.js' });
 const byLocation = createPlatform({
   ...options,
   load: (reference: Location) => import(reference.path),
-  authorize: (artifact) => expectTypeOf(artifact).toEqualTypeOf<Artifact<Location>>(),
+  authorize(artifact) {
+    expectTypeOf(artifact).toEqualTypeOf<Artifact<Location>>();
+  },
   configure: (artifact) => artifact.reference.path,
 });
 expectTypeOf(byLocation.diagnostics.get()[0]!.selected).toEqualTypeOf<
   Artifact<Location> | undefined
 >();
+
+// @ts-expect-error A verdict would be ignored. An Authorizer throws to refuse.
+createPlatform({ ...options, load: importPlugin, authorize: () => false });
+// @ts-expect-error The same is true of a verdict that comes later.
+createPlatform({ ...options, load: importPlugin, authorize: async () => false });
 
 const change = byLocation.preview({ event: 'startup' }).changes[0]!;
 if (change.kind === 'removed') expectTypeOf(change).not.toHaveProperty('artifact');

@@ -384,6 +384,20 @@ describe('deliveries at the same time', () => {
     for (const callback of [authorize, load]) expect(callback).toHaveBeenCalledTimes(3);
   });
 
+  it('load an Artifact once, even if the application starts one while it authorizes', async () => {
+    let nested: Promise<void> | undefined;
+    const authorize = vi.fn(() => {
+      if (authorize.mock.calls.length === 1) nested = platform.deliver({ event: 'startup' });
+    });
+    const load = vi.fn(idle);
+    const { platform } = await runningPlatform({ authorize, load });
+    platform.select(build('markdown'));
+    await platform.deliver({ event: 'startup' });
+    await nested;
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   it('do not wait for modules that another one loads', async () => {
     const { host, platform } = await runningPlatform({
       load: (reference) => (reference === 'slow@1' ? new Promise(() => {}) : idle(reference)),

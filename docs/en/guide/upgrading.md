@@ -9,6 +9,7 @@ Upgrade all Dougong packages of an application to the same version, and then run
 | `value` is installed after `assertPlugin(value)` has checked it | Install the declaration that `capturePlugin(value)` returns |
 | `lifetime.track(work)` always returns a Promise | Like `use`, it returns or throws synchronously if `work` does. If the Lifetime is closed, it throws `LIFETIME_DISPOSED` at once |
 | A listener or a callback of `use` that closes its own child Lifetime right away can `await` the `dispose()` | The child Lifetime always waits for the callback, so the callback can no longer wait for it. Use `lifetime.spawn(() => child.dispose())` |
+| An `authorize` that returns `false` lets the plugin pass | The type no longer allows a return value. Throw an error to refuse |
 | The type `Borrowed` | `CallbackResult` |
 
 ## From earlier versions
