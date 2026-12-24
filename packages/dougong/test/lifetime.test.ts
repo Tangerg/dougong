@@ -9,26 +9,33 @@ describe('disposal', () => {
     const { host, context } = await runningPlugin();
     const { lifetime } = context;
     const steps: string[] = [];
-    const finish = Promise.withResolvers<void>();
+    const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     lifetime.defer(() => steps.push('first cleanup'));
     lifetime.defer(async () => {
-      await pause();
       steps.push('second cleanup');
+      await pause();
+      steps.push('its end');
     });
     const child = lifetime.child('child');
     child.defer(() => steps.push('child cleanup'));
-    const work = lifetime.track(async (signal) => {
+    void lifetime.track(async (signal) => {
       signal.addEventListener('abort', () => steps.push('abort'));
-      await finish.promise;
-      steps.push('work');
+      await first.promise;
+      steps.push('first work');
+    });
+    void lifetime.track(async () => {
+      await second.promise;
+      steps.push('second work');
     });
 
     const stopping = host.stop();
     await pause();
-    expect(steps).toEqual(['abort', 'child cleanup']);
-    finish.resolve();
-    await Promise.all([stopping, work]);
-    expect(steps).toEqual(['abort', 'child cleanup', 'work', 'second cleanup', 'first cleanup']);
+    first.resolve();
+    await pause();
+    expect(steps).toEqual(['abort', 'child cleanup', 'first work']);
+    second.resolve();
+    await stopping;
+    expect(steps.slice(3)).toEqual(['second work', 'second cleanup', 'its end', 'first cleanup']);
   });
 
   it('closes a child alone and then lets it go', async () => {
@@ -52,10 +59,7 @@ describe('disposal', () => {
     const child = context.lifetime.child('child');
     let again: Promise<void> | undefined;
     child.signal.addEventListener('abort', () => (again = child.dispose()));
-    let disposal: Promise<void> | undefined;
-    await child.track(() => {
-      disposal = child.dispose();
-    });
+    const { disposal } = child.track(() => ({ disposal: child.dispose() }));
     await disposal;
     expect(again).toBe(disposal);
   });
@@ -70,8 +74,8 @@ describe('disposal', () => {
     expect(() => child.child('late')).toThrow(
       expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
     );
-    expect(() => child.spawn(() => {})).toThrow("Lifetime 'connection' is closed");
-    await expect(child.track(() => {})).rejects.toMatchObject({ code: 'LIFETIME_DISPOSED' });
+    for (const begin of [child.track, child.spawn])
+      expect(() => begin(() => {})).toThrow("Lifetime 'connection' is closed");
 
     const goodbyeSent = Promise.withResolvers<void>();
     const goodbye = vi.fn(() => goodbyeSent.promise);
@@ -138,13 +142,14 @@ describe('work', () => {
     const { context } = await runningPlugin({ onError });
     const { lifetime } = context;
     const failure = new Error('work');
-    await expect(lifetime.track(() => 42)).resolves.toBe(42);
+    expect(lifetime.track(() => 42)).toBe(42);
+    await expect(lifetime.track(() => Promise.resolve(42))).resolves.toBe(42);
     await expect(lifetime.track(() => Promise.reject(failure))).rejects.toBe(failure);
-    await expect(
+    expect(() =>
       lifetime.track(() => {
         throw failure;
       }),
-    ).rejects.toBe(failure);
+    ).toThrow(failure);
     expect(onError).not.toHaveBeenCalled();
   });
 

@@ -16,10 +16,11 @@ export async function emit(
     for (const listener of instance.listeners.get(event) ?? []) calls.push({ instance, listener });
   const results = await Promise.allSettled(
     calls.map(async ({ instance, listener }) => {
+      const { owner, receive } = listener;
       const stillAvailable = available().get(instance.id) === instance;
-      const stillListening = instance.listeners.get(event)?.has(listener);
+      const stillListening = instance.listeners.get(event)?.has(listener) && !owner.signal.aborted;
       if (stillAvailable && stillListening)
-        await instance.borrow(listener.owner, () => listener.receive(payload as never));
+        await instance.borrow(owner, () => receive(payload as never));
     }),
   );
   const errors = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));

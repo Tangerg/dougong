@@ -1,4 +1,5 @@
 import { combineErrors, DougongError } from '../errors.js';
+import { runToEnd, type CallbackResult } from './callback.js';
 import { isCancellationReason } from './cancellation.js';
 
 export type Cleanup = () => unknown;
@@ -13,7 +14,7 @@ export interface LifetimeContext {
   readonly defer: (cleanup: Cleanup) => void;
   readonly child: (label: string) => ChildLifetime;
   /** Runs work that the Lifetime waits for. Its result and its failure belong to the caller. */
-  readonly track: <T>(work: (signal: AbortSignal) => T) => Promise<Awaited<T>>;
+  readonly track: <T>(work: (signal: AbortSignal) => T) => CallbackResult<T>;
   /**
    * Runs the task in the background, once this call has returned. Its failure goes to `onError` of
    * the Host. The returned function aborts the task and waits for its end.
@@ -64,8 +65,7 @@ export class Lifetime implements ChildLifetime {
   readonly signal = this.#controller.signal;
 
   readonly defer = (cleanup: Cleanup) => {
-    if (this.#phase === 'disposed' || this.#phase === 'quarantined')
-      throw closed(`Lifetime '${this.#label}'`);
+    if (this.#phase === 'disposed' || this.#phase === 'quarantined') throw this.#closed();
     this.#cleanups.push(cleanup);
   };
 
@@ -76,14 +76,15 @@ export class Lifetime implements ChildLifetime {
     return child;
   };
 
-  readonly track = async <T>(work: (signal: AbortSignal) => T): Promise<Awaited<T>> => {
+  readonly track = <T>(work: (signal: AbortSignal) => T): CallbackResult<T> => {
     this.#requireActive();
     this.#work++;
-    try {
-      return await work(this.signal);
-    } finally {
-      if (--this.#work === 0) this.#workEnded?.();
-    }
+    return runToEnd(
+      () => work(this.signal),
+      () => {
+        if (--this.#work === 0) this.#workEnded?.();
+      },
+    );
   };
 
   readonly spawn = (task: (signal: AbortSignal) => unknown) => {
@@ -129,7 +130,11 @@ export class Lifetime implements ChildLifetime {
   }
 
   #requireActive() {
-    if (this.#phase !== 'active') throw closed(`Lifetime '${this.#label}'`);
+    if (this.#phase !== 'active') throw this.#closed();
+  }
+
+  #closed() {
+    return new DougongError('LIFETIME_DISPOSED', `Lifetime '${this.#label}' is closed`);
   }
 
   async #release(children: ReadonlyArray<Promise<void>>) {
@@ -156,20 +161,4 @@ export class Lifetime implements ChildLifetime {
     this.#phase = 'disposed';
     if (this.#parent) this.#parent.#children.delete(this);
   }
-}
-
-export function register(owners: readonly LifetimeContext[], add: () => () => void): () => void {
-  const signals = owners.map(({ signal }) => signal);
-  if (signals.some(({ aborted }) => aborted)) throw closed('The Lifetime');
-  const remove = add();
-  const end = () => {
-    for (const signal of signals) signal.removeEventListener('abort', end);
-    remove();
-  };
-  for (const signal of signals) signal.addEventListener('abort', end);
-  return end;
-}
-
-function closed(lifetime: string) {
-  return new DougongError('LIFETIME_DISPOSED', `${lifetime} is closed`);
 }

@@ -1,8 +1,8 @@
 import type { Declaration } from '../composition/edits.js';
 import { DougongError } from '../errors.js';
-import { Lifetime, register, type LifetimeContext } from '../lifetime/lifetime.js';
+import { runToEnd, type CallbackResult } from '../lifetime/callback.js';
+import { Lifetime, type LifetimeContext } from '../lifetime/lifetime.js';
 import type {
-  Borrowed,
   ContributionView,
   InstanceMetadata,
   Logger,
@@ -72,26 +72,24 @@ export class Instance {
     });
   }
 
-  borrow<Result>(owner: LifetimeContext, use: () => Result): Borrowed<Result> {
-    this.#borrowed++;
+  borrow<Result>(owner: LifetimeContext, use: () => Result): CallbackResult<Result> {
+    return this.#trackIn(owner, () => {
+      this.#borrowed++;
+      return runToEnd(use, () => {
+        this.#borrowed--;
+      });
+    }) as CallbackResult<Result>;
+  }
+
+  register(owner: LifetimeContext, add: () => () => void): () => void {
+    const remove = this.#trackIn(owner, add);
+    const signals = [this.lifetime.signal, owner.signal];
     const end = () => {
-      this.#borrowed--;
+      for (const signal of signals) signal.removeEventListener('abort', end);
+      remove();
     };
-    let result: Borrowed<Result>;
-    try {
-      result = adopt(use());
-    } catch (error) {
-      end();
-      throw error;
-    }
-    if (!(result instanceof Promise)) {
-      end();
-      return result;
-    }
-    const { signal } = owner;
-    const ownerWaits = signal !== this.lifetime.signal && !signal.aborted;
-    const work = () => (ownerWaits ? owner.track(() => result) : result);
-    return this.lifetime.track(work).finally(end) as Borrowed<Result>;
+    for (const signal of signals) signal.addEventListener('abort', end);
+    return end;
   }
 
   snapshot(): InstanceSnapshot {
@@ -100,6 +98,12 @@ export class Instance {
       generation: this.generation,
       lifetime: this.lifetime.snapshot(),
     };
+  }
+
+  #trackIn<Result>(owner: LifetimeContext, work: () => Result): CallbackResult<Result> {
+    const { signal, track } = this.lifetime;
+    if (owner.signal === signal) return track(work);
+    return owner.track(() => track(work)) as CallbackResult<Result>;
   }
 
   #context(): PluginContext {
@@ -139,7 +143,7 @@ export class Instance {
     return {
       ...view,
       subscribe: (listener) =>
-        register([this.lifetime], () =>
+        this.register(this.lifetime, () =>
           view.subscribe(() => {
             try {
               listener();
@@ -152,10 +156,9 @@ export class Instance {
   }
 
   #listen(event: string, listener: Listener) {
-    const listeners = this.listeners.get(event) ?? new Set();
-    return register([this.lifetime, listener.owner], () => {
-      this.listeners.set(event, listeners);
-      listeners.add(listener);
+    return this.register(listener.owner, () => {
+      const listeners = this.listeners.get(event) ?? new Set();
+      this.listeners.set(event, listeners.add(listener));
       return () => {
         if (listeners.delete(listener) && !listeners.size) this.listeners.delete(event);
       };
@@ -184,9 +187,4 @@ export class Instance {
       error: write('error'),
     };
   }
-}
-
-export function adopt<Result>(result: Result): Borrowed<Result> {
-  const then = (result as Partial<PromiseLike<unknown>> | null | undefined)?.then;
-  return (typeof then === 'function' ? Promise.resolve(result) : result) as Borrowed<Result>;
 }

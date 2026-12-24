@@ -93,7 +93,7 @@ These types help to write generic code:
 | `Requirements`, `Provisions` | `requires` and `provides` |
 | `ResolvedRequirement`, `ResolvedRequirements` | The dependencies that `setup` receives |
 | `ProvidedServices` | What `setup` has to return |
-| `Borrowed` | What `use` returns: the result of the callback, or a Promise of it if it can be awaited |
+| `CallbackResult` | What `use` and `track` return: the result of the callback, or a Promise of it if it can be awaited |
 | `EventArguments`, `Cleanup` | The payload argument of an event, and a cleanup function |
 | `Readable` | The same type as in `@dougongjs/reactive` |
 

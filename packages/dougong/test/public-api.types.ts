@@ -46,6 +46,7 @@ const directory = core.definePlugin({
     // @ts-expect-error A contribution has the type of its extension point.
     contributions.add(Panels, 'panel', { id: '1' });
 
+    expectTypeOf(lifetime.track(() => 1)).toEqualTypeOf<number>();
     expectTypeOf(lifetime.track(() => Promise.resolve(1))).toEqualTypeOf<Promise<number>>();
     expectTypeOf(lifetime.spawn(() => {})).toEqualTypeOf<() => Promise<void>>();
     return { directory: { id: '1' } };
@@ -114,7 +115,7 @@ declare const query: Query;
 expectTypeOf(host.use(Users, () => query)).toEqualTypeOf<Promise<readonly User[]>>();
 expectTypeOf(
   host.contributions(Panels).use({ installation: 'directory', key: 'panel' }, () => query),
-).toEqualTypeOf<core.Borrowed<Query>>();
+).toEqualTypeOf<core.CallbackResult<Query>>();
 expectTypeOf(host.contributions(Panels)).toEqualTypeOf<core.ContributionView<User>>();
 expectTypeOf(host.contributions(Panels).get()).toEqualTypeOf<
   readonly core.ContributionEntry<User>[]

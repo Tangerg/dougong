@@ -1,6 +1,6 @@
 import { computed, signal, type Readable } from '@dougongjs/reactive';
 import { DougongError } from '../errors.js';
-import { register, type LifetimeContext } from '../lifetime/lifetime.js';
+import type { LifetimeContext } from '../lifetime/lifetime.js';
 import type { Contribution, ContributionEntry, ContributionView } from '../plugin/context.js';
 import type { Instance, Instances } from './instance.js';
 
@@ -44,7 +44,7 @@ export class Contributions {
       use: ({ installation, key }, callback) => {
         const instance = this.#available().get(installation);
         const publication = instance?.contributions.get(addressOf(point, key));
-        if (!instance || !publication)
+        if (!instance || !publication || publication.owner.signal.aborted)
           throw new DougongError(
             'CONTRIBUTION_UNAVAILABLE',
             `'${installation}' does not contribute '${key}' to '${point}'`,
@@ -64,14 +64,14 @@ export class Contributions {
   ): Contribution<unknown> {
     const { id: installation, contributions } = instance;
     const address = addressOf(point, key);
-    if (contributions.has(address))
-      throw new TypeError(`'${installation}' already contributes '${key}' to '${point}'`);
     const describe = (current: unknown) => Object.freeze({ installation, key, value: current });
     const publication: Publication = { point, owner, entry: describe(value) };
     const announceIfAvailable = () => {
       if (this.#available().get(installation) === instance) this.#announcePublications();
     };
-    const remove = register([instance.lifetime, owner], () => {
+    const remove = instance.register(owner, () => {
+      if (contributions.has(address))
+        throw new TypeError(`'${installation}' already contributes '${key}' to '${point}'`);
       contributions.set(address, publication);
       return () => {
         if (contributions.get(address) !== publication) return;

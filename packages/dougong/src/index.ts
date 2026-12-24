@@ -28,7 +28,6 @@ export {
   type Provisions,
 } from './plugin/plugin.js';
 export type {
-  Borrowed,
   Contribution,
   ContributionEntry,
   ContributionOperations,
@@ -42,6 +41,7 @@ export type {
   ResolvedRequirement,
   ResolvedRequirements,
 } from './plugin/context.js';
+export type { CallbackResult } from './lifetime/callback.js';
 export type {
   ChildLifetime,
   Cleanup,

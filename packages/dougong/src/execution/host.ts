@@ -5,8 +5,9 @@ import type { Plan } from '../composition/plan.js';
 import type { ExtensionPoint, OptionalService, Service } from '../contracts.js';
 import type { PlainData } from '../data.js';
 import type { Failure } from '../errors.js';
+import type { CallbackResult } from '../lifetime/callback.js';
 import type { LifetimeSnapshot } from '../lifetime/lifetime.js';
-import type { Borrowed, ContributionView, InstanceMetadata, Logger } from '../plugin/context.js';
+import type { ContributionView, InstanceMetadata, Logger } from '../plugin/context.js';
 
 export interface HostOptions {
   readonly name?: string;
@@ -38,11 +39,11 @@ export interface Host {
    * refuses to stop the providing Plugin.
    */
   readonly use: {
-    <T, Result>(service: Service<T>, callback: (value: T) => Result): Borrowed<Result>;
+    <T, Result>(service: Service<T>, callback: (value: T) => Result): CallbackResult<Result>;
     <T, Result>(
       service: OptionalService<T>,
       callback: (value: T | undefined) => Result,
-    ): Borrowed<Result>;
+    ): CallbackResult<Result>;
   };
   readonly contributions: <T>(point: ExtensionPoint<T>) => ContributionView<T>;
   readonly diagnostics: Readable<HostSnapshot>;

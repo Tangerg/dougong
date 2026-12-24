@@ -11,11 +11,12 @@ import {
 } from '../composition/plan.js';
 import type { ExtensionPoint, Requirement } from '../contracts.js';
 import { combineErrors, DougongError, type Failure } from '../errors.js';
+import { adopt } from '../lifetime/callback.js';
 import { isCancellationReason, waitForResult } from '../lifetime/cancellation.js';
 import type { ContributionView } from '../plugin/context.js';
 import { Contributions } from './contributions.js';
 import type { Host, HostOptions, HostSnapshot } from './host.js';
-import { adopt, Instance, type InstanceEnvironment, type Instances } from './instance.js';
+import { Instance, type InstanceEnvironment, type Instances } from './instance.js';
 
 interface State extends Composition {
   readonly committed: Instances;

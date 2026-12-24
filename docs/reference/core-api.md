@@ -93,7 +93,7 @@
 | `Requirements`、`Provisions` | `requires` 与 `provides` |
 | `ResolvedRequirement`、`ResolvedRequirements` | `setup` 得到的依赖 |
 | `ProvidedServices` | `setup` 必须返回的值 |
-| `Borrowed` | `use` 返回的值。回调的结果可以等待时，是它的 Promise |
+| `CallbackResult` | `use` 和 `track` 返回的值。回调的结果可以等待时，是它的 Promise |
 | `EventArguments`、`Cleanup` | 事件的负载参数，清理函数 |
 | `Readable` | 与 `@dougongjs/reactive` 导出的相同 |
 

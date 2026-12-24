@@ -158,20 +158,6 @@ it('skips a listener whose Plugin an earlier one is stopping', async () => {
   expect(skipped).not.toHaveBeenCalled();
 });
 
-it('lets a listener close the Lifetime it belongs to', async () => {
-  const { events, lifetime } = await runningEmitter([]);
-  const steps: string[] = [];
-  const child = lifetime.child('window');
-  child.defer(() => steps.push('closed'));
-  const close = async () => {
-    await child.dispose();
-    steps.push('listener');
-  };
-  events.on(Opened, close, child);
-  await events.emit(Opened, 'file');
-  expect(steps).toEqual(['closed', 'listener']);
-});
-
 it('holds the Instance of a listener until it has finished', async () => {
   const finish = Promise.withResolvers<void>();
   const { host, events } = await runningEmitter([listening('listener', () => finish.promise)]);

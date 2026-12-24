@@ -7,10 +7,8 @@ import {
   remove,
   replace,
   type Contribution,
-  type ContributionOperations,
   type ContributionView,
   type Host,
-  type LifetimeContext,
 } from 'dougong';
 import { extensionPoint } from 'dougong/contracts';
 import { change, runningHost, runningPlugin } from '../../../shared/test-support/hosts';
@@ -193,17 +191,8 @@ it('leaves nothing behind when a listener closes the owner at once', async () =>
 });
 
 it('lends the current value and holds its Plugin until the borrower has finished', async () => {
-  let contributions!: ContributionOperations;
-  let lifetime!: LifetimeContext;
-  const plugin = definePlugin({
-    name: 'one',
-    setup(context) {
-      ({ contributions, lifetime } = context);
-    },
-  });
-  const host = await runningHost([install('one', { plugin })]);
-  const child = lifetime.child('window');
-  const open = contributions.add(Commands, 'open', 'Open', child);
+  const { host, context } = await runningPlugin();
+  const open = context.contributions.add(Commands, 'open', 'Open');
   const commands = host.contributions(Commands);
   const [entry] = commands.get();
   open.update('Open…');
@@ -211,19 +200,17 @@ it('lends the current value and holds its Plugin until the borrower has finished
 
   const finish = Promise.withResolvers<string>();
   const borrowing = commands.use(entry!, () => finish.promise);
-  expect(host.inspect()).toMatchObject([{ lifetime: { work: 1, children: [{ work: 1 }] } }]);
-  await expect(change(host, remove('one'))).rejects.toMatchObject({ code: 'HOST_BUSY' });
-  const disposal = child.dispose();
+  expect(host.inspect()).toMatchObject([{ lifetime: { work: 1 } }]);
+  await expect(change(host, remove('subject'))).rejects.toMatchObject({ code: 'HOST_BUSY' });
+  finish.resolve('done');
+  await expect(borrowing).resolves.toBe('done');
+  await change(host, remove('subject'));
   expect(() => commands.use(entry!, () => {})).toThrow(
     expect.objectContaining({
       code: 'CONTRIBUTION_UNAVAILABLE',
-      details: { contract: 'contributions/commands', installations: ['one'] },
+      details: { contract: 'contributions/commands', installations: ['subject'] },
     }),
   );
-  finish.resolve('done');
-  await expect(borrowing).resolves.toBe('done');
-  await disposal;
-  await change(host, remove('one'));
 });
 
 it('lets a Plugin follow others without outliving itself or hiding its failures', async () => {

@@ -1,5 +1,6 @@
 import type { Readable } from '@dougongjs/reactive';
 import type { Event, ExtensionPoint, OptionalService, Requirement, Service } from '../contracts.js';
+import type { CallbackResult } from '../lifetime/callback.js';
 import type { LifetimeContext } from '../lifetime/lifetime.js';
 
 export type Requirements = Readonly<Record<string, Requirement>>;
@@ -69,12 +70,8 @@ export interface ContributionView<T> extends Readable<readonly ContributionEntry
   readonly use: <Result>(
     entry: Pick<ContributionEntry<T>, 'installation' | 'key'>,
     callback: (value: T) => Result,
-  ) => Borrowed<Result>;
+  ) => CallbackResult<Result>;
 }
-
-/** The result of a callback, or a Promise of it if it can be awaited. */
-export type Borrowed<Result> =
-  Result extends PromiseLike<unknown> ? Promise<Awaited<Result>> : Result;
 
 export interface Contribution<T> {
   readonly update: (value: T) => void;
