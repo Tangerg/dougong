@@ -29,7 +29,7 @@ export class Instance {
   readonly providers: ReadonlyMap<string, Instance>;
   readonly lifetime: Lifetime;
   readonly services = new Map<string, unknown>();
-  readonly contributions = new Map<string, Map<string, Publication>>();
+  readonly contributions = new Map<string, Publication>();
   readonly listeners = new Map<string, Set<Listener>>();
   readonly #declaration: Declaration;
   readonly #environment: InstanceEnvironment;
@@ -154,7 +154,9 @@ export class Instance {
     return register(listener.owner, () => {
       this.listeners.set(event, listeners);
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        if (listeners.delete(listener) && !listeners.size) this.listeners.delete(event);
+      };
     });
   }
 

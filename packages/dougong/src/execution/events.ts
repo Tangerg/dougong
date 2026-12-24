@@ -17,7 +17,7 @@ export async function emit(
   const results = await Promise.allSettled(
     calls.map(async ({ instance, listener }) => {
       const stillAvailable = available().get(instance.id) === instance;
-      const stillListening = instance.listeners.get(event)!.has(listener);
+      const stillListening = instance.listeners.get(event)?.has(listener);
       if (stillAvailable && stillListening)
         await instance.borrow(listener.owner, () => listener.receive(payload as never));
     }),

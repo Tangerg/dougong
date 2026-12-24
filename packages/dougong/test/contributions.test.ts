@@ -1,3 +1,4 @@
+import { computed } from '@dougongjs/reactive';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createHost,
@@ -51,6 +52,29 @@ it('appears with the commit and disappears as soon as a command begins to stop i
   expect(seen).toEqual([['print'], ['save', 'print'], ['save', 'print', 'quit'], []]);
 });
 
+it('shows what a setup has changed once it has succeeded, and nothing if it fails', async () => {
+  const host = await runningHost([install('one', { plugin: contributing('one', 'open') })]);
+  const commands = host.contributions(Commands);
+  const seen: string[][] = [];
+  commands.subscribe(() => seen.push(valuesOf(commands)));
+  const during: string[][] = [];
+  const printing = (outcome: () => Promise<void>) =>
+    definePlugin({
+      name: 'two',
+      async setup({ contributions }) {
+        contributions.add(Commands, 'print', 'print').update('print…');
+        during.push(valuesOf(commands));
+        await outcome();
+      },
+    });
+  const failing = printing(() => Promise.reject(new Error('setup')));
+  await expect(change(host, install('two', { plugin: failing }))).rejects.toThrow('two');
+  expect(seen).toEqual([]);
+  await change(host, install('two', { plugin: printing(() => Promise.resolve()) }));
+  expect(during).toEqual([['open'], ['open']]);
+  expect(seen).toEqual([['open', 'print…']]);
+});
+
 it('never blocks a command by being displayed', async () => {
   const host = await runningHost([install('one', { plugin: contributing('one', 'open') })]);
   const commands = host.contributions(Commands);
@@ -70,7 +94,7 @@ it('changes in place and only for its own extension point', async () => {
   const commands = host.contributions(Commands);
   const before = commands.get();
   const listener = vi.fn<() => void>();
-  commands.subscribe(listener);
+  for (const source of [commands, computed(() => valuesOf(commands))]) source.subscribe(listener);
 
   const panel = contributions.add(Panels, 'open', 'Panel');
   panel.update('Other panel');
@@ -83,7 +107,7 @@ it('changes in place and only for its own extension point', async () => {
   expect(valuesOf(commands)).toEqual(['Open…', 'Close']);
   expect(commands.get()[1]).toBe(before[1]);
   expect(before[0]).toMatchObject({ value: 'Open' });
-  expect(listener).toHaveBeenCalledOnce();
+  expect(listener).toHaveBeenCalledTimes(2);
 });
 
 describe('a listener that changes what a commit has just brought', () => {
@@ -136,6 +160,7 @@ it('names one contribution by its key until it is removed', async () => {
   const commands = host.contributions(Commands);
   const child = lifetime.child('window');
   expect(commands.get()).toEqual([]);
+  contributions.add(extensionPoint('contributions'), 'commands/open', 'elsewhere');
   const first = contributions.add(Commands, 'open', 'first', child);
   expect(valuesOf(commands)).toEqual(['first']);
   expect(() => contributions.add(Commands, 'open', 'second')).toThrow(

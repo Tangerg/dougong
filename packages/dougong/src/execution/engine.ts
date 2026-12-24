@@ -35,6 +35,7 @@ class Engine implements Host {
   readonly #state: () => State;
   readonly #setState: (state: State) => void;
   readonly #targets = new WeakMap<Plan, Target>();
+  readonly #views = new WeakMap<object, ContributionView<unknown>>();
   readonly #unreleased = new Set<Instance>();
   #generation = 0;
   #quarantineStop: Promise<void> | undefined;
@@ -109,8 +110,11 @@ class Engine implements Host {
     return instance.borrow(instance.lifetime, () => callback(instance.services.get(id) as never));
   };
 
-  readonly contributions = <T>({ id }: ExtensionPoint<T>) =>
-    this.#environment.contributions.view(id) as ContributionView<T>;
+  readonly contributions = <T>(point: ExtensionPoint<T>) => {
+    const view = this.#views.get(point) ?? this.#environment.contributions.view(point.id);
+    this.#views.set(point, view);
+    return view as ContributionView<T>;
+  };
 
   readonly inspect = () => Array.from(this.#unreleased, (instance) => instance.snapshot());
 

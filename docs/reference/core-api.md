@@ -37,7 +37,7 @@
 | `apply(plan, signal?)` | 执行 `Plan` |
 | `start(signal?)`、`stop()` | 启动、停止全部插件。已经处于该状态时什么都不做 |
 | `use(service, callback)` | 在回调期间借用 Service，返回回调的结果 |
-| `contributions(point)` | 返回扩展点的 `ContributionView` |
+| `contributions(point)` | 返回扩展点的 `ContributionView`。同一个 Contract 对象得到同一个视图 |
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | 列出仍持有资源的 Instance |
 

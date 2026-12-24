@@ -4,29 +4,55 @@ import { register, type LifetimeContext } from '../lifetime/lifetime.js';
 import type { Contribution, ContributionEntry, ContributionView } from '../plugin/context.js';
 import type { Instance, Instances } from './instance.js';
 
+type Entries = readonly ContributionEntry<unknown>[];
+
 export interface Publication {
+  readonly point: string;
   readonly owner: LifetimeContext;
   entry: ContributionEntry<unknown>;
 }
 
-interface Point {
-  readonly view: ContributionView<unknown>;
+/** What is visible at one point. It is kept as long as the same publications are visible there. */
+interface Group {
+  readonly publications: readonly Publication[];
+  readonly entries: Readable<Entries>;
   readonly announceUpdate: () => void;
 }
 
+type Groups = ReadonlyMap<string, Group>;
+
+const noEntries: Entries = Object.freeze([]);
+
 export class Contributions {
   readonly #available: () => Instances;
-  readonly #published: Readable<ReadonlyMap<string, readonly Publication[]>>;
-  readonly #announcePublished: () => void;
-  readonly #points = new Map<string, Point>();
+  readonly #visible: Readable<Groups>;
+  readonly #announcePublications: () => void;
+  #groups: Groups = new Map();
 
   constructor(available: () => Instances) {
     this.#available = available;
-    [this.#published, this.#announcePublished] = announced(() => groupByPoint(available()));
+    [this.#visible, this.#announcePublications] = announced(
+      () => (this.#groups = groupByPoint(available(), this.#groups)),
+    );
   }
 
   view(point: string): ContributionView<unknown> {
-    return this.#point(point).view;
+    const follow = () => computed(() => this.#visible.get().get(point)?.entries.get() ?? noEntries);
+    return Object.freeze({
+      get: () => follow().get(),
+      subscribe: (listener) => follow().subscribe(listener),
+      use: ({ installation, key }, callback) => {
+        const instance = this.#available().get(installation);
+        const publication = instance?.contributions.get(addressOf(point, key));
+        if (!instance || !publication)
+          throw new DougongError(
+            'CONTRIBUTION_UNAVAILABLE',
+            `'${installation}' does not contribute '${key}' to '${point}'`,
+            { details: { contract: point, installations: [installation] } },
+          );
+        return instance.borrow(publication.owner, () => callback(publication.entry.value));
+      },
+    } satisfies ContributionView<unknown>);
   }
 
   add(
@@ -37,20 +63,19 @@ export class Contributions {
     owner: LifetimeContext,
   ): Contribution<unknown> {
     const { id: installation, contributions } = instance;
-    const publications = contributions.get(point) ?? new Map<string, Publication>();
-    if (publications.has(key))
+    const address = addressOf(point, key);
+    if (contributions.has(address))
       throw new TypeError(`'${installation}' already contributes '${key}' to '${point}'`);
     const describe = (current: unknown) => Object.freeze({ installation, key, value: current });
-    const publication: Publication = { owner, entry: describe(value) };
+    const publication: Publication = { point, owner, entry: describe(value) };
     const announceIfAvailable = () => {
-      if (this.#available().get(installation) === instance) this.#announcePublished();
+      if (this.#available().get(installation) === instance) this.#announcePublications();
     };
     const remove = register(owner, () => {
-      contributions.set(point, publications);
-      publications.set(key, publication);
+      contributions.set(address, publication);
       return () => {
-        if (publications.get(key) !== publication) return;
-        publications.delete(key);
+        if (contributions.get(address) !== publication) return;
+        contributions.delete(address);
         announceIfAvailable();
       };
     });
@@ -58,38 +83,44 @@ export class Contributions {
     return {
       remove,
       update: (next) => {
-        const { announceUpdate } = this.#point(point);
         publication.entry = describe(next);
-        announceUpdate();
+        this.#groups.get(point)?.announceUpdate();
       },
     };
   }
+}
 
-  #point(id: string): Point {
-    const known = this.#points.get(id);
-    if (known) return known;
-    const [entries, announceUpdate] = announced(() => {
-      const publications = this.#published.get().get(id) ?? [];
-      return Object.freeze(publications.map(({ entry }) => entry));
-    }, sameEntries);
-    const view = Object.freeze({
-      ...entries,
-      use: ({ installation, key }, callback) => {
-        const instance = this.#available().get(installation);
-        const publication = instance?.contributions.get(id)?.get(key);
-        if (!instance || !publication)
-          throw new DougongError(
-            'CONTRIBUTION_UNAVAILABLE',
-            `'${installation}' does not contribute '${key}' to '${id}'`,
-            { details: { contract: id, installations: [installation] } },
-          );
-        return instance.borrow(publication.owner, () => callback(publication.entry.value));
-      },
-    } satisfies ContributionView<unknown>);
-    const point = { view, announceUpdate };
-    this.#points.set(id, point);
-    return point;
+function addressOf(point: string, key: string) {
+  return JSON.stringify([point, key]);
+}
+
+function groupByPoint(instances: Instances, previous: Groups): Groups {
+  const visible = new Map<string, Publication[]>();
+  for (const { contributions } of instances.values())
+    for (const publication of contributions.values()) {
+      const publications = visible.get(publication.point);
+      if (publications) publications.push(publication);
+      else visible.set(publication.point, [publication]);
+    }
+  const groups = new Map<string, Group>();
+  for (const [point, publications] of visible) {
+    const known = previous.get(point);
+    const unchanged = known && sameItems(known.publications, publications);
+    groups.set(point, unchanged ? known : createGroup(publications));
   }
+  return groups;
+}
+
+function createGroup(publications: readonly Publication[]): Group {
+  const [entries, announceUpdate] = announced(
+    () => Object.freeze(publications.map(({ entry }) => entry)),
+    sameItems,
+  );
+  return { publications, entries, announceUpdate };
+}
+
+function sameItems<Item>(previous: readonly Item[], next: readonly Item[]) {
+  return previous.length === next.length && previous.every((item, index) => item === next[index]);
 }
 
 /** Follows data outside of signals from the start. Whoever changes the data has to announce it. */
@@ -104,22 +135,4 @@ function announced<T>(
   }, equals);
   value.subscribe(() => {});
   return [value, () => setChange({})];
-}
-
-function groupByPoint(instances: Instances): ReadonlyMap<string, readonly Publication[]> {
-  const groups = new Map<string, Publication[]>();
-  for (const { contributions } of instances.values())
-    for (const [point, publications] of contributions) {
-      const group = groups.get(point) ?? [];
-      for (const publication of publications.values()) group.push(publication);
-      groups.set(point, group);
-    }
-  return groups;
-}
-
-function sameEntries(
-  previous: readonly ContributionEntry<unknown>[],
-  next: readonly ContributionEntry<unknown>[],
-) {
-  return previous.length === next.length && previous.every((entry, index) => entry === next[index]);
 }

@@ -7,6 +7,7 @@ Upgrade all Dougong packages of an application to the same version, and then run
 | Before | Now |
 | --- | --- |
 | The `configuration` is read from an `Edit` | Call its `copyConfiguration()`, which returns a new copy every time |
+| `host.contributions` returns the same view object for all extension points with the same id | It does so for the same Contract object. Different view objects show the same content |
 
 ## From earlier versions
 

@@ -100,8 +100,28 @@ it('lets go of what others have used of a Plugin, even if nobody asks the Host a
     }),
   ]);
   host.use(Provided, () => {});
-  host.contributions(Panels).get();
+  const panels = host.contributions(Panels);
+  panels.subscribe(() => {})();
+  expect(panels.get()).toHaveLength(1);
   await change(host, remove('provider'));
+  await expectCollected(references);
+  expect(panels.get()).toEqual([]);
+  await host.stop();
+});
+
+it('keeps nothing for an extension point that nobody uses any more', async () => {
+  const { host, context } = await runningPlugin();
+  const references: Record<string, WeakRef<object>> = {};
+  (() => {
+    const Window = extensionPoint<object>('memory/window');
+    const view = host.contributions(Window);
+    references['view'] = new WeakRef(view);
+    const stopFollowing = view.subscribe(() => view.get());
+    const title = context.contributions.add(Window, 'title', tracked(references, 'title'));
+    title.update(tracked(references, 'next title'));
+    title.remove();
+    stopFollowing();
+  })();
   await expectCollected(references);
   await host.stop();
 });

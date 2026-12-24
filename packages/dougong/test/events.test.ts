@@ -98,9 +98,10 @@ it('skips a listener that an earlier one removed', async () => {
   const owned = vi.fn<() => void>();
   const removed = vi.fn<() => void>();
   const child = lifetime.child('window');
-  events.on(Opened, () => {
+  const removeItself = events.on(Opened, () => {
     void child.dispose();
     remove();
+    removeItself();
   });
   events.on(Opened, owned, child);
   const remove = events.on(Opened, removed);
@@ -110,6 +111,17 @@ it('skips a listener that an earlier one removed', async () => {
   expect(() => events.on(Opened, owned, child)).toThrow(
     expect.objectContaining({ code: 'LIFETIME_DISPOSED' }),
   );
+});
+
+it('reaches a listener even if an earlier one is removed twice', async () => {
+  const { events } = await runningEmitter([]);
+  const remove = events.on(Opened, () => {});
+  remove();
+  const listener = vi.fn<(file: string) => void>();
+  events.on(Opened, listener);
+  remove();
+  await events.emit(Opened, 'file');
+  expect(listener).toHaveBeenCalledExactlyOnceWith('file');
 });
 
 it('skips a listener whose Plugin an earlier one is stopping', async () => {
