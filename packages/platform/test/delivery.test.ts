@@ -18,6 +18,12 @@ describe('selection', () => {
     expect(platform.diagnostics.get()).toEqual([]);
   });
 
+  it('refuses a revision that could not be compared, such as a number in a JSON file', async () => {
+    const { platform } = await runningPlatform();
+    const numbered = { ...build('markdown'), revision: 1 as unknown as string };
+    expect(() => platform.select(numbered)).toThrow("The revision of 'markdown' is not a string");
+  });
+
   it('counts a prerelease like any other version', async () => {
     const { host, platform } = await runningPlatform({ apiVersion: '2.1.0-beta.1' });
     platform.select(

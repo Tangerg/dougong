@@ -21,7 +21,9 @@ import {
   type Loader,
 } from './artifact.js';
 import {
+  captureDelivery,
   previewDelivery,
+  type CapturedDelivery,
   type Delivery,
   type DeliveryChange,
   type DeliveryPreview,
@@ -64,14 +66,23 @@ export interface PluginSnapshot<Reference = unknown> {
 
 class ArtifactPlatform<Reference> implements Platform<Reference> {
   readonly diagnostics: Readable<ReadonlyArray<PluginSnapshot<Reference>>>;
-  readonly #options: PlatformOptions<Reference>;
+  readonly #options: Required<PlatformOptions<Reference>>;
   readonly #selected: () => ReadonlyMap<string, Artifact<Reference>>;
   readonly #setSelected: (selected: ReadonlyMap<string, Artifact<Reference>>) => void;
   readonly #plugins = new WeakMap<Artifact<Reference>, Promise<AnyPlugin>>();
   #deliveriesEnded: Promise<void> = Promise.resolve();
 
   constructor(options: PlatformOptions<Reference>) {
-    this.#options = { ...options };
+    const { id, host, apiVersion, load } = options;
+    const { authorize = allowPermissions(), configure = () => undefined } = options;
+    this.#options = {
+      id,
+      host,
+      apiVersion,
+      load: load.bind(options),
+      authorize: authorize.bind(options),
+      configure: configure.bind(options),
+    };
     [, this.#setSelected, this.#selected] = signal<ReadonlyMap<string, Artifact<Reference>>>(
       new Map(),
     );
@@ -84,6 +95,8 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     for (const { revision, manifest: input, reference } of artifacts) {
       const manifest = defineManifest(input);
       const { name } = manifest;
+      if (typeof revision !== 'string')
+        throw new TypeError(`The revision of '${name}' is not a string`);
       if (!isInRange(apiVersion, manifest.apiVersion))
         throw new DougongError(
           'API_INCOMPATIBLE',
@@ -100,13 +113,12 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     this.#setSelected(selected);
   };
 
-  readonly preview = (delivery: Delivery) =>
-    previewDelivery(delivery, this.#selected(), this.#installed());
+  readonly preview = (delivery: Delivery) => this.#preview(captureDelivery(delivery));
 
   readonly deliver = async (delivery: Delivery, signal = new AbortController().signal) => {
-    const changes = this.#resolve(delivery);
+    const wanted = captureDelivery(delivery);
+    const changes = this.#resolve(wanted);
     if (!changes.length) return;
-    const wanted = structuredClone(delivery);
     await this.#load(changes, signal);
     const earlier = this.#deliveriesEnded;
     const commit = waitForResult(signal, () => earlier).then(() => this.#commit(wanted, signal));
@@ -114,8 +126,8 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     await commit;
   };
 
-  async #commit(delivery: Delivery, signal: AbortSignal) {
-    const changes = this.#resolve(delivery);
+  async #commit(wanted: CapturedDelivery, signal: AbortSignal) {
+    const changes = this.#resolve(wanted);
     if (!changes.length) return;
     const plugins = await this.#load(changes, signal);
     const edits = changes.map((change) => this.#edit(change, plugins));
@@ -123,8 +135,12 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     await host.apply(await host.plan(edits, signal), signal);
   }
 
-  #resolve(delivery: Delivery) {
-    const { changes, problems } = this.preview(delivery);
+  #preview(wanted: CapturedDelivery) {
+    return previewDelivery(wanted, this.#selected(), this.#installed());
+  }
+
+  #resolve(wanted: CapturedDelivery) {
+    const { changes, problems } = this.#preview(wanted);
     if (!problems.length) return changes;
     const messages = problems.map(({ name, dependency, range, version = 'none' }) => {
       return `'${name}' needs '${dependency}' ${range} and would find ${version}`;
@@ -163,7 +179,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   }
 
   async #authorizeAndLoad(artifact: Artifact<Reference>): Promise<AnyPlugin> {
-    const { authorize = allowPermissions(), load } = this.#options;
+    const { authorize, load } = this.#options;
     await authorize(artifact);
     const plugin = await load(artifact.reference);
     assertPlugin(plugin);
@@ -178,7 +194,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     const declaration = {
       plugin: plugins.get(change.name)!,
       origin: { revision, manifest } satisfies ArtifactOrigin,
-      configuration: this.#options.configure?.(artifact),
+      configuration: this.#options.configure(artifact),
     };
     return change.kind === 'installed' ? install(id, declaration) : replace(id, declaration);
   }

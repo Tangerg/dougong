@@ -5,12 +5,20 @@ import {
   install,
   remove,
   type AnyPlugin,
+  type Host,
   type Plan,
   type PluginContext,
 } from 'dougong';
 import { optional, service } from 'dougong/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { allowPermissions, importPlugin } from '@dougongjs/platform';
+import {
+  allowPermissions,
+  createPlatform,
+  importPlugin,
+  type Artifact,
+  type Delivery,
+  type PlatformOptions,
+} from '@dougongjs/platform';
 import { expectCollected } from '../../../shared/test-support/garbage';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 import { build, idle, installedModules, runningPlatform } from './fixtures';
@@ -213,6 +221,49 @@ it('lets the application approve a delivery by everything it would do', async ()
   ]);
 });
 
+it('takes its options from any object that has them', async () => {
+  class Extensions implements PlatformOptions<string> {
+    readonly host: Host;
+    readonly #version = '1.0.0';
+    readonly #received: unknown[] = [];
+    constructor(host: Host) {
+      this.host = host;
+    }
+    get id() {
+      return 'extensions';
+    }
+    get apiVersion() {
+      return this.#version;
+    }
+    authorize({ reference }: Artifact<string>) {
+      this.#received.push(`authorize ${reference}`);
+    }
+    load(reference: string): AnyPlugin {
+      this.#received.push(`load ${reference}`);
+      const setup = (_: never, configuration: unknown) => this.#received.push(configuration);
+      return {
+        name: reference,
+        setup: (context, configuration) => void setup(context, configuration),
+      };
+    }
+    configure({ reference }: Artifact<string>) {
+      return `${reference} for ${this.#version}`;
+    }
+    received() {
+      return this.#received;
+    }
+  }
+  const extensions = new Extensions(await runningHost([]));
+  const platform = createPlatform(extensions);
+  platform.select(build('markdown', '1', { permissions: ['files:read'] }));
+  await platform.deliver({ event: 'startup' });
+  expect(extensions.received()).toEqual([
+    'authorize markdown@1',
+    'load markdown@1',
+    'markdown@1 for 1.0.0',
+  ]);
+});
+
 it('delivers what was selected just before, even while listeners are being told', async () => {
   const { host, platform } = await runningPlatform();
   let delivery: Promise<void> | undefined;
@@ -303,14 +354,34 @@ describe('deliveries at the same time', () => {
     await stopping;
   });
 
-  it('do what they were asked, even if the caller reuses its lists', async () => {
+  it('do what they were asked, however the request is made and whatever happens to it', async () => {
     const { host, platform } = await runningPlatform();
-    platform.select(build('markdown'), build('theme'));
-    const names = ['markdown'];
-    const delivery = platform.deliver({ install: names });
-    names[0] = 'theme';
+    const [opened, never] = [{ activation: ['open'] }, { activation: [] }];
+    platform.select(build('legacy'), build('theme', '1', never), build('parser', '1', opened));
+    platform.select(build('markdown', '1', never));
+    await platform.deliver({ install: ['legacy'] });
+    const reads: string[] = [];
+    const [wanted, unwanted] = [['markdown'], ['legacy']];
+    class Request implements Delivery {
+      get event() {
+        reads.push('event');
+        return 'open';
+      }
+      get install() {
+        reads.push('install');
+        return wanted;
+      }
+      get remove() {
+        reads.push('remove');
+        return unwanted;
+      }
+    }
+    const delivery = platform.deliver(new Request());
+    wanted[0] = 'theme';
+    unwanted.pop();
     await delivery;
-    expect(installedModules(host)).toEqual(['markdown@1']);
+    expect(installedModules(host)).toEqual(['parser@1', 'markdown@1']);
+    expect(reads.toSorted()).toEqual(['event', 'install', 'remove']);
   });
 
   it('leave nothing behind when they have ended', async () => {

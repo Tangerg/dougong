@@ -39,7 +39,8 @@ class Engine implements Host {
   #generation = 0;
   #quarantineStop: Promise<void> | undefined;
 
-  constructor({ name = 'host', log, onError }: HostOptions) {
+  constructor(options: HostOptions) {
+    const { name = 'host', log, onError } = options;
     [, this.#setState, this.#state] = signal<State>({
       phase: 'stopped',
       revision: 0,
@@ -53,9 +54,9 @@ class Engine implements Host {
     const available = () => availableIn(this.#state());
     this.#environment = {
       hostName: name,
-      log,
+      log: log?.bind(options),
       report: (installation, error) => {
-        if (onError) onError({ installation, error });
+        if (onError) onError.call(options, { installation, error });
         else void Promise.reject(error);
       },
       available,

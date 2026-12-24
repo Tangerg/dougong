@@ -12,6 +12,12 @@ export interface Delivery {
   readonly remove?: readonly string[];
 }
 
+export interface CapturedDelivery {
+  readonly event: string | undefined;
+  readonly install: readonly string[];
+  readonly remove: readonly string[];
+}
+
 export type DeliveryChange<Reference = unknown> = { readonly name: string } & (
   | { readonly kind: 'installed' | 'updated'; readonly artifact: Artifact<Reference> }
   | { readonly kind: 'removed' }
@@ -31,8 +37,12 @@ export interface DeliveryPreview<Reference = unknown> {
   readonly problems: readonly DependencyProblem[];
 }
 
+export function captureDelivery({ event, install = [], remove = [] }: Delivery): CapturedDelivery {
+  return { event, install: [...install], remove: [...remove] };
+}
+
 export function previewDelivery<Reference>(
-  { event, install = [], remove = [] }: Delivery,
+  { event, install, remove }: CapturedDelivery,
   selected: ReadonlyMap<string, Artifact<Reference>>,
   installed: ReadonlyMap<string, ArtifactOrigin>,
 ): DeliveryPreview<Reference> {

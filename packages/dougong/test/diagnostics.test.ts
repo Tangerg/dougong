@@ -1,5 +1,13 @@
 import { expect, it, vi } from 'vitest';
-import { createHost, definePlugin, install, remove, type HostLogRecord } from 'dougong';
+import {
+  createHost,
+  definePlugin,
+  install,
+  remove,
+  type Failure,
+  type HostLogRecord,
+  type HostOptions,
+} from 'dougong';
 import { extensionPoint, optional, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
@@ -197,11 +205,28 @@ it('shares nothing that one reader could change for the others', async () => {
   expect(shared.filter((value) => !Object.isFrozen(value))).toEqual([]);
 });
 
-it('passes log records on together with the Instance that wrote them', async () => {
-  const records: HostLogRecord[] = [];
+it('passes log records and failures on to the object that wants them', async () => {
+  class Telemetry implements HostOptions {
+    readonly #records: HostLogRecord[] = [];
+    readonly #failures: Failure[] = [];
+    get name() {
+      return 'editor';
+    }
+    log(record: HostLogRecord) {
+      this.#records.push(record);
+    }
+    onError(failure: Failure) {
+      this.#failures.push(failure);
+    }
+    received() {
+      return { records: this.#records, failures: this.#failures };
+    }
+  }
+  const failure = new Error('background');
   const plugin = definePlugin({
     name: 'plugin',
-    setup({ logger, metadata }) {
+    setup({ lifetime, logger, metadata }) {
+      lifetime.spawn(() => Promise.reject(failure));
       logger.info('started', { port: 80 });
       logger.error(new Error('port'));
       expect(metadata).toEqual({
@@ -212,12 +237,15 @@ it('passes log records on together with the Instance that wrote them', async () 
       });
     },
   });
-  const host = createHost({ name: 'editor', log: (record) => void records.push(record) });
-  await change(host, install('subject', { plugin }));
-  await host.start();
+  const telemetry = new Telemetry();
+  const host = await runningHost([install('subject', { plugin })], telemetry);
+  await host.stop();
   const instance = { installationId: 'subject', generation: 1 };
-  expect(records).toMatchObject([
-    { level: 'info', message: 'started', details: [{ port: 80 }], instance },
-    { level: 'error', message: new Error('port'), details: [], instance },
-  ]);
+  expect(telemetry.received()).toMatchObject({
+    records: [
+      { level: 'info', message: 'started', details: [{ port: 80 }], instance },
+      { level: 'error', message: new Error('port'), details: [], instance },
+    ],
+    failures: [{ installation: 'subject', error: failure }],
+  });
 });
