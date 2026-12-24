@@ -19,6 +19,7 @@ import {
   type Delivery,
   type PlatformOptions,
 } from '@dougongjs/platform';
+import { readableOnce } from '../../../shared/test-support/fields';
 import { expectCollected } from '../../../shared/test-support/garbage';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 import { build, idle, installedModules, runningPlatform } from './fixtures';
@@ -90,7 +91,7 @@ describe('loading', () => {
     ]);
     expect(installedModules(host)).toEqual([]);
 
-    delete modules['broken@1'];
+    modules['broken@1'] = readableOnce(idle('broken@1'));
     await platform.deliver({ event: 'startup' });
     expect(installedModules(host)).toEqual(['remote@1', 'broken@1', 'theme@1']);
     expect(load).toHaveBeenCalledTimes(5);
@@ -141,6 +142,37 @@ describe('installing', () => {
     width = 100;
     await platform.deliver({ event: 'startup' });
     expect(received).toEqual([80, 100]);
+  });
+
+  it('reads a declaration once for all Installations that it makes', async () => {
+    const Parser = service<string>('platform/parser');
+    const received: string[] = [];
+    const schema = {
+      version: 1,
+      vendor: 'test',
+      validate: (width: unknown) => ({ value: `${width} columns` }),
+    } as const;
+    const load = vi.fn(() =>
+      readableOnce({
+        name: 'markdown',
+        configuration: readableOnce({ '~standard': readableOnce(schema) }),
+        requires: readableOnce({ parser: readableOnce({ ...optional(Parser) }) }),
+        provides: readableOnce({ markdown: readableOnce({ ...service('platform/markdown') }) }),
+        setup(_: never, configuration: string) {
+          received.push(configuration);
+          return { markdown: configuration };
+        },
+      }),
+    );
+    let width = 80;
+    const { platform } = await runningPlatform({ load, configure: () => width++ });
+    platform.select(build('markdown'));
+    const deliver = () => platform.deliver({ event: 'startup' });
+    await Promise.all([deliver(), deliver()]);
+    await platform.deliver({ remove: ['markdown'] });
+    await deliver();
+    expect(load).toHaveBeenCalledOnce();
+    expect(received).toEqual(['80 columns', '81 columns']);
   });
 
   it('keeps the running build when its update fails', async () => {

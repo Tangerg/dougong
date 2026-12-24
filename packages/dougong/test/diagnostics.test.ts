@@ -182,8 +182,10 @@ it('shows what every Instance still holds, even while it starts or stops', async
 
 it('shares nothing that one reader could change for the others', async () => {
   const shared: unknown[] = [Clock, Panels, createHost().diagnostics.get().failures];
+  const validate = (value: unknown) => ({ value });
   const plugin = definePlugin({
     name: 'panel',
+    configuration: { '~standard': { version: 1, vendor: 'test', validate } },
     requires: { clock: optional(Clock) },
     setup({ contributions, metadata }) {
       contributions.add(Panels, 'panel', 'Files');

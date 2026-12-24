@@ -8,7 +8,7 @@
 | --- | --- |
 | `createHost(options?)` | 创建一个停止的 `Host` |
 | `definePlugin(plugin)` | 原样返回声明，帮助推断类型 |
-| `assertPlugin(value)` | 检查运行时取得的值是不是插件声明，不是则抛出 `PLUGIN_INVALID` |
+| `capturePlugin(value)` | 检查运行时取得的插件声明，返回冻结的副本。不是插件声明时抛出 `PLUGIN_INVALID` |
 | `install(id, declaration)`、`replace(id, declaration)`、`configure(id, configuration)`、`remove(id)` | 描述[变更](../guide/transactions.md)中的一个 `Edit` |
 | `observe(lifetime, source, observer)` | [随值重建资源](../guide/lifetime.md#observe) |
 | `waitForResult(signal, start)` | 等待 `start(signal)` 的结果，中止时不再等待 |

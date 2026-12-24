@@ -19,7 +19,7 @@ export class Graph {
 
   constructor(declarations: Declarations) {
     for (const [id, { plugin }] of declarations)
-      for (const { id: contract } of plugin.provides) {
+      for (const { id: contract } of Object.values(plugin.provides)) {
         const other = this.#providerOf.get(contract);
         if (other !== undefined)
           throw new DougongError(
@@ -51,7 +51,7 @@ export class Graph {
   #bind(declarations: Declarations) {
     const bindings: Binding[] = [];
     for (const [id, { plugin }] of declarations)
-      for (const { kind, id: contract } of plugin.requires) {
+      for (const { kind, id: contract } of Object.values(plugin.requires)) {
         if (kind === 'extensionPoint') continue;
         const provider = this.#providerOf.get(contract);
         if (provider === undefined && kind === 'service')

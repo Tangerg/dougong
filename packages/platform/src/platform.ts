@@ -1,6 +1,6 @@
 import { computed, signal, type Readable } from '@dougongjs/reactive';
 import {
-  assertPlugin,
+  capturePlugin,
   DougongError,
   install,
   remove,
@@ -181,9 +181,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
   async #authorizeAndLoad(artifact: Artifact<Reference>): Promise<AnyPlugin> {
     const { authorize, load } = this.#options;
     await authorize(artifact);
-    const plugin = await load(artifact.reference);
-    assertPlugin(plugin);
-    return plugin;
+    return capturePlugin(await load(artifact.reference));
   }
 
   #edit(change: DeliveryChange<Reference>, plugins: ReadonlyMap<string, AnyPlugin>): Edit {

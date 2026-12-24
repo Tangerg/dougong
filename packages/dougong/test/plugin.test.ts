@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { definePlugin, install, type AnyPlugin, type PluginContext } from 'dougong';
+import { capturePlugin, definePlugin, install, type AnyPlugin, type PluginContext } from 'dougong';
 import { event, extensionPoint, optional, service } from 'dougong/contracts';
 import { readableOnce } from '../../../shared/test-support/fields';
 import { runningHost } from '../../../shared/test-support/hosts';
@@ -30,7 +30,21 @@ it.each([
   );
 });
 
-it('reads a declaration only once, so that it keeps what it has checked', async () => {
+it('captures everything that a loaded Plugin declares', () => {
+  const declared = { name: 'store', requires: { clock: Clock }, provides: { store: Store } };
+  const standard = { version: 1, vendor: 'test' };
+  const validate = (value: unknown) => ({ value });
+  const configuration = { '~standard': { ...standard, validate } };
+  expect(capturePlugin({ ...declared, configuration, setup })).toMatchObject({
+    ...declared,
+    configuration: { '~standard': standard },
+  });
+});
+
+it.each([
+  ['when it is installed', (plugin: AnyPlugin) => plugin],
+  ['when it is captured', capturePlugin],
+])('reads a declaration only once, %s, and keeps what it has checked', async (_, prepare) => {
   const clock = definePlugin({
     name: 'clock',
     provides: { clock: Clock },
@@ -51,7 +65,7 @@ it('reads a declaration only once, so that it keeps what it has checked', async 
     }),
   });
   const declaration = readableOnce({
-    plugin: store,
+    plugin: prepare(store),
     origin: readableOnce({ release: 1 }),
     configuration: readableOnce({ size: 2 }),
   });

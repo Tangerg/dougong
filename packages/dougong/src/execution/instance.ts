@@ -60,7 +60,7 @@ export class Instance {
       const context = this.#context();
       const output = await plugin.setup(context as never, copyConfiguration() as never);
       const services = (output ?? {}) as Readonly<Record<string, unknown>>;
-      for (const { alias, id: contract } of plugin.provides) {
+      for (const [alias, { id: contract }] of Object.entries(plugin.provides)) {
         if (!(alias in services))
           throw new DougongError(
             'PROVIDES_INVALID',
@@ -110,7 +110,7 @@ export class Instance {
     const { hostName, contributions } = this.#environment;
     const { name, requires } = this.#declaration.plugin;
     const dependencies = Object.fromEntries(
-      requires.map(({ alias, kind, id }) => [
+      Object.entries(requires).map(([alias, { kind, id }]) => [
         alias,
         kind === 'extensionPoint' ? this.#view(id) : this.providers.get(id)?.services.get(id),
       ]),

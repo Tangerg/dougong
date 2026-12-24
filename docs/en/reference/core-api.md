@@ -8,7 +8,7 @@ The guides explain how to use the API. This page says what each export is.
 | --- | --- |
 | `createHost(options?)` | Creates a stopped `Host` |
 | `definePlugin(plugin)` | Returns the declaration unchanged and helps to infer its types |
-| `assertPlugin(value)` | Checks that a value obtained at run time is a plugin declaration, and throws `PLUGIN_INVALID` if not |
+| `capturePlugin(value)` | Checks a plugin declaration obtained at run time and returns a frozen copy. Throws `PLUGIN_INVALID` if the value is not one |
 | `install(id, declaration)`, `replace(id, declaration)`, `configure(id, configuration)`, `remove(id)` | Describe one `Edit` of a [change](../guide/transactions.md) |
 | `observe(lifetime, source, observer)` | [Follows a value](../guide/lifetime.md#observe) with resources |
 | `waitForResult(signal, start)` | Waits for the result of `start(signal)` until the signal aborts |

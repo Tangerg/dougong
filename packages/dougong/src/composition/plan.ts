@@ -94,7 +94,7 @@ function findCauses(
   current: Composition,
   { graph, affected }: Target,
 ): RestartCause[] {
-  return plugin.requires.flatMap(({ kind, id: contract }) => {
+  return Object.values(plugin.requires).flatMap(({ kind, id: contract }) => {
     if (kind === 'extensionPoint') return [];
     const previousProvider = current.graph.providerOf(contract);
     const provider = graph.providerOf(contract);
@@ -132,8 +132,8 @@ async function validate(
   id: string,
   { plugin, copyConfiguration }: Declaration,
 ): Promise<() => unknown> {
-  if (!plugin.validate) return copyConfiguration;
-  const result = await plugin.validate(copyConfiguration());
+  if (!plugin.configuration) return copyConfiguration;
+  const result = await plugin.configuration['~standard'].validate(copyConfiguration());
   const { issues } = result;
   if (!issues) return captureCloneable(result.value);
   const problems = issues.map(({ message }) => `  - ${message}`).join('\n');

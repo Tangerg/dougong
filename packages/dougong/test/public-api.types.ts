@@ -81,6 +81,7 @@ const annotated = core.definePlugin({
 
 core.install('directory', { plugin: directory });
 core.install('parsed', { plugin: parsed, configuration: '42' });
+core.install('loaded', { plugin: core.capturePlugin(JSON.parse('{}')), configuration: '42' });
 core.replace('annotated', { plugin: annotated, configuration: { id: '1' }, origin: 'v1' });
 // @ts-expect-error The input of the schema is a string.
 core.install('parsed', { plugin: parsed, configuration: 42 });

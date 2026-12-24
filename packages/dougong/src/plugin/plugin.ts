@@ -32,7 +32,7 @@ type SetupResult<P extends Provisions> = {} extends P ? void : ProvidedServices<
 
 export interface AnyPlugin {
   readonly name: string;
-  readonly configuration?: StandardSchemaV1;
+  readonly configuration?: StandardSchemaV1 | undefined;
   readonly requires?: Requirements;
   readonly provides?: Provisions;
   readonly setup: (context: never, configuration: never) => unknown;
@@ -51,56 +51,53 @@ export function definePlugin<
   return plugin;
 }
 
-export interface CapturedPlugin {
-  readonly name: string;
-  readonly validate: StandardSchemaV1.Props['validate'] | undefined;
-  readonly requires: readonly DeclaredContract[];
-  readonly provides: readonly DeclaredContract[];
-  readonly setup: AnyPlugin['setup'];
+export interface CapturedPlugin extends AnyPlugin {
+  readonly requires: Requirements;
+  readonly provides: Provisions;
 }
 
-export interface DeclaredContract {
-  readonly alias: string;
-  readonly kind: Requirement['kind'];
-  readonly id: string;
-}
-
-export function assertPlugin(value: unknown): asserts value is AnyPlugin {
-  capturePlugin(value);
-}
-
+/**
+ * Reads a declaration that was loaded, checks it and returns a frozen copy. Install the copy, because
+ * the value itself can change. Throws `PLUGIN_INVALID` if the value does not declare a Plugin.
+ */
 export function capturePlugin(value: unknown): CapturedPlugin {
   const plugin = (value ?? {}) as Partial<AnyPlugin>;
-  const { name, configuration: schema, requires = {}, provides = {}, setup } = plugin;
+  const { name, configuration, requires = {}, provides = {}, setup } = plugin;
   if (typeof name !== 'string' || !name) throw invalid('A Plugin needs a name');
   if (typeof setup !== 'function') throw invalid(`Plugin '${name}' has no setup function`);
-  const standard = schema?.['~standard'];
-  const validate = standard?.validate;
-  if (schema !== undefined && typeof validate !== 'function')
-    throw invalid(`The configuration of Plugin '${name}' is not a Standard Schema`);
   const kinds = ['service', 'optional', 'extensionPoint'] as const;
   return Object.freeze({
     name,
-    validate: validate?.bind(standard),
+    configuration: captureSchema(name, configuration),
     requires: captureContracts(`'requires' of Plugin '${name}'`, requires, kinds),
     provides: captureContracts(`'provides' of Plugin '${name}'`, provides, ['service']),
     setup: setup.bind(plugin),
   });
 }
 
-function captureContracts(
+function captureSchema(name: string, schema: StandardSchemaV1 | undefined) {
+  if (schema === undefined) return undefined;
+  const standard = (schema?.['~standard'] ?? {}) as StandardSchemaV1.Props;
+  const { version, vendor, validate } = standard;
+  if (typeof validate !== 'function')
+    throw invalid(`The configuration of Plugin '${name}' is not a Standard Schema`);
+  const props = Object.freeze({ version, vendor, validate: validate.bind(standard) });
+  return Object.freeze({ '~standard': props });
+}
+
+function captureContracts<Kind extends Requirement['kind']>(
   field: string,
   contracts: Requirements,
-  kinds: ReadonlyArray<Requirement['kind']>,
-): readonly DeclaredContract[] {
+  kinds: readonly Kind[],
+): Readonly<Record<string, { readonly kind: Kind; readonly id: string }>> {
   if (!isPlainObject(contracts)) throw invalid(`${field} is not a plain object`);
   const captured = Object.entries(contracts).map(([alias, contract]) => {
-    const { kind, id } = (contract ?? {}) as Partial<Requirement>;
+    const { kind, id } = (contract ?? {}) as { readonly kind?: Kind; readonly id?: unknown };
     if (typeof id !== 'string' || !kind || !kinds.includes(kind))
       throw invalid(`'${alias}' in ${field} is not a ${kinds.join(' or ')}`);
-    return Object.freeze({ alias, kind, id });
+    return [alias, Object.freeze({ kind, id })] as const;
   });
-  return Object.freeze(captured);
+  return Object.freeze(Object.fromEntries(captured));
 }
 
 function invalid(message: string) {

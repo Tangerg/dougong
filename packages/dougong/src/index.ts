@@ -19,7 +19,7 @@ export type { PlainData } from './data.js';
 export type { Binding } from './composition/graph.js';
 export type { Plan, PlannedChange, RestartCause } from './composition/plan.js';
 export {
-  assertPlugin,
+  capturePlugin,
   definePlugin,
   type AnyPlugin,
   type ConfigurationInput,
