@@ -23,6 +23,8 @@ await host.apply(plan);
 
 `origin` 由所有读取者共享，所以只能由基本值、数组和普通对象组成，其他值抛出 `TypeError`。例如，日期要写成时间戳或文本。
 
+编辑只能由这四个函数产生，手写或复制的对象以 `TypeError` 拒绝。同一个编辑可以使用多次，也可以用于多个 Host。
+
 `host.plan` 检查依赖并验证配置，不启动也不停止任何插件。`plan.changes` 列出受影响的 Installation：`kind` 是 `installed`、`updated`、`removed` 或 `restarted`，`previousOrigin` 和 `origin` 是变更前后的来源。
 
 `restarted` 表示它自己没有变化，但必须重新取得一些 Service。`causes` 逐个列出它们的 `contract`、以前的 `previousProvider` 和以后的 `provider`。两者相同时，是这个提供者要重新启动，它在 `changes` 中的那一项说明原因。

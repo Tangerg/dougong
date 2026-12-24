@@ -41,7 +41,7 @@
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | 列出仍持有资源的 Instance |
 
-`Edit` 记下声明当时的内容。其中的配置用 `copyConfiguration()` 读取，每次得到一份新的副本。
+`Edit` 记下声明当时的内容，只能由上面的函数产生。其中的配置用 `copyConfiguration()` 读取，每次得到一份新的副本。
 
 `Plan` 包含 `revision`、`changes` 和 `bindings`。`changes` 中每个 `PlannedChange` 有 `installation`、`kind`，以及插件变更前后的来源 `previousOrigin` 和 `origin`。没有安装或没有写明来源时，它们是 `undefined`。重启的还有 `causes`，每个 `RestartCause` 包含 `contract`、`previousProvider` 和 `provider`，可选的 Service 可能没有提供者。
 
@@ -99,7 +99,7 @@
 
 ## 错误 {#errors}
 
-Dougong 抛出的错误是 `DougongError`，用 [`code`](./errors.md) 区分，`cause` 是原始错误。`details` 的类型是 `ErrorDetails`：
+应用可以处理的错误是 `DougongError`，用 [`code`](./errors.md) 区分，`cause` 是原始错误。`details` 的类型是 `ErrorDetails`：
 
 | 字段 | 含义 |
 | --- | --- |

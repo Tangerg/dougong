@@ -11,6 +11,8 @@ try {
 
 A cancellation rejects with `signal.reason` and has no code. Errors thrown by plugins and callbacks are never replaced. They only become the `cause` when a command fails.
 
+Using the API in a wrong way throws a `TypeError`, and a configuration that cannot be copied throws a `DataCloneError`. They have no code either.
+
 ## Planning
 
 | Code | When |

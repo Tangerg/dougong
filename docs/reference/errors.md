@@ -11,6 +11,8 @@ try {
 
 取消以 `signal.reason` 拒绝，不使用错误码。插件和回调自己抛出的错误不会被替换，只在命令失败时作为 `cause`。
 
+用错 API 时抛出 `TypeError`，配置不能复制时抛出 `DataCloneError`。它们也没有错误码。
+
 ## 规划
 
 | 错误码 | 何时出现 |

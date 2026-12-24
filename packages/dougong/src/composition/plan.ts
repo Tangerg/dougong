@@ -1,6 +1,6 @@
 import { DougongError } from '../errors.js';
 import { captureCloneable, type PlainData } from './data.js';
-import type { Declaration, Declarations, Edit } from './edits.js';
+import { captureEdits, type Declaration, type Declarations, type Edit } from './edits.js';
 import { Graph, type Binding } from './graph.js';
 
 export type PlannedChange = {
@@ -45,8 +45,9 @@ export interface Target extends Composition {
 
 export async function compileEdits(
   { phase, revision, declarations: current, graph: previous }: Composition,
-  edits: readonly Edit[],
+  given: readonly Edit[],
 ): Promise<Target> {
+  const edits = captureEdits(given);
   const declarations = applyEdits(current, edits);
   const affected = new Set(
     edits.map(({ id }) => id).filter((id) => declarations.get(id) !== current.get(id)),

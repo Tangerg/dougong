@@ -41,7 +41,7 @@ The guides explain how to use the API. This page says what each export is.
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | Lists the Instances that still hold something |
 
-An `Edit` holds what was declared at the time. Its configuration is read with `copyConfiguration()`, which returns a new copy every time.
+An `Edit` holds what was declared at the time, and only the functions above make one. Its configuration is read with `copyConfiguration()`, which returns a new copy every time.
 
 A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `PlannedChange` has an `installation` and a `kind`. Its `previousOrigin` and `origin` say where the plugin comes from before and after. They are `undefined` when it is not installed or was declared without an origin. A restart also has `causes`, and each `RestartCause` consists of a `contract`, the `previousProvider` and the `provider`. An optional Service can be without one.
 
@@ -99,7 +99,7 @@ These types help to write generic code:
 
 ## Errors {#errors}
 
-Errors from Dougong are of the class `DougongError`. Their [`code`](./errors.md) tells them apart, and `cause` is the original error. The type of `details` is `ErrorDetails`:
+Errors that an application can handle are of the class `DougongError`. Their [`code`](./errors.md) tells them apart, and `cause` is the original error. The type of `details` is `ErrorDetails`:
 
 | Field | Meaning |
 | --- | --- |

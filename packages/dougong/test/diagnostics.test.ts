@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import {
+  configure,
   createHost,
   definePlugin,
   install,
@@ -189,6 +190,10 @@ it('shares nothing that one reader could change for the others', async () => {
       shared.push(metadata);
     },
   });
+  const partsOf = (value: unknown): unknown[] =>
+    typeof value === 'object' && value ? [value, ...Object.values(value).flatMap(partsOf)] : [];
+  for (const edit of [install('panel', { plugin }), configure('panel', 1), remove('panel')])
+    shared.push(...partsOf(edit));
   const release = { tags: ['stable'], self: {} };
   release.self = release;
   const origin = {

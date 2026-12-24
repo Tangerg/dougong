@@ -6,6 +6,8 @@ import {
 } from '../plugin/plugin.js';
 import { captureCloneable, capturePlainData, type PlainData } from './data.js';
 
+declare const madeByCore: unique symbol;
+
 /**
  * Every execution gets a copy of the configuration, so this can be any data that `structuredClone`
  * can copy. The origin is shown to everyone, so it is data that nobody can change.
@@ -26,19 +28,27 @@ export interface Declaration {
 
 export type Declarations = ReadonlyMap<string, Declaration>;
 
-export type Edit = { readonly id: string } & (
+type Step = { readonly id: string } & (
   | { readonly kind: 'install'; readonly declaration: Declaration }
   | { readonly kind: 'replace'; readonly declaration: Declaration }
   | { readonly kind: 'configure'; readonly copyConfiguration: () => unknown }
   | { readonly kind: 'remove' }
 );
 
+/**
+ * One step of a change, as it was declared. Only `install`, `replace`, `configure` and `remove` make
+ * one. A Host refuses any other object, even a copy of an Edit.
+ */
+export type Edit = Step & { readonly [madeByCore]: true };
+
+const edits = new WeakSet<object>();
+
 /** Records the declaration as it is now. Changing its objects afterwards has no effect. */
 export function install<P extends AnyPlugin>(
   id: string,
   declaration: InstallationDeclaration<P>,
 ): Edit {
-  return { kind: 'install', id, declaration: capture(declaration) };
+  return make({ kind: 'install', id, declaration: capture(declaration) });
 }
 
 /** Exchanges the whole declaration, not only the Plugin. The Installation keeps its position. */
@@ -46,15 +56,30 @@ export function replace<P extends AnyPlugin>(
   id: string,
   declaration: InstallationDeclaration<P>,
 ): Edit {
-  return { kind: 'replace', id, declaration: capture(declaration) };
+  return make({ kind: 'replace', id, declaration: capture(declaration) });
 }
 
 export function configure(id: string, configuration: unknown): Edit {
-  return { kind: 'configure', id, copyConfiguration: captureCloneable(configuration) };
+  return make({ kind: 'configure', id, copyConfiguration: captureCloneable(configuration) });
 }
 
 export function remove(id: string): Edit {
-  return { kind: 'remove', id };
+  return make({ kind: 'remove', id });
+}
+
+export function captureEdits(given: readonly Edit[]): readonly Edit[] {
+  const captured = [...given];
+  const foreign = captured.findIndex((edit) => !edits.has(edit));
+  if (foreign >= 0)
+    throw new TypeError(
+      `Edit ${foreign} was not made by install, replace, configure or remove of this copy of dougong`,
+    );
+  return captured;
+}
+
+function make(step: Step): Edit {
+  edits.add(Object.freeze(step));
+  return step as Edit;
 }
 
 function capture({ plugin, origin, configuration }: InstallationDeclaration): Declaration {

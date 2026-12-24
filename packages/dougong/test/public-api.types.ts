@@ -99,6 +99,8 @@ expectTypeOf(acceptsAnyPlugin([directory, parsed, annotated], {})).toEqualTypeOf
 
 const host = core.createHost();
 expectTypeOf(host).toEqualTypeOf<core.Host>();
+// @ts-expect-error Only the functions of Core make an Edit.
+void host.plan([{ kind: 'remove', id: 'directory' }]);
 expectTypeOf(host.use(Users, (users) => users.length)).toEqualTypeOf<number>();
 expectTypeOf(host.use(Users, async (users) => users.length)).toEqualTypeOf<Promise<number>>();
 expectTypeOf(host.use(contracts.optional(Users), (users) => users?.length)).toEqualTypeOf<

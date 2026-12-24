@@ -6,6 +6,7 @@ import {
   install,
   remove,
   replace,
+  type Edit,
   type PluginContext,
 } from 'dougong';
 import {
@@ -15,6 +16,7 @@ import {
   type Provision,
   type Requirement,
 } from 'dougong/contracts';
+import { readableOnce } from '../../../shared/test-support/fields';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 const Clock = service<{ readonly name: string }>('plan/clock');
@@ -198,6 +200,27 @@ it('orders many layers of shared dependencies at once', async () => {
   );
   const { bindings } = await createHost().plan(edits.reverse());
   expect(bindings).toHaveLength(39 * 4);
+});
+
+it('is made only from edits of Core, and reads nothing of any others', async () => {
+  const host = await runningHost([install('subject', { plugin: bystander })]);
+  const earlier = await host.plan([remove('subject')]);
+  const edits = [
+    install('new', { plugin: bystander }),
+    replace('subject', { plugin: bystander }),
+    configure('subject', 1),
+    remove('subject'),
+  ];
+  const read = vi.fn<() => undefined>();
+  const written = Object.defineProperties({}, { kind: { get: read }, id: { get: read } });
+  for (const foreign of [...edits.map((edit) => ({ ...edit })), written, undefined])
+    await expect(host.plan([edits[0]!, foreign as Edit])).rejects.toThrow('Edit 1 was not made by');
+  expect(read).not.toHaveBeenCalled();
+  await expect(host.plan(readableOnce([edits[0]!]))).resolves.toMatchObject({
+    changes: [{ installation: 'new', kind: 'installed' }],
+  });
+  await host.apply(earlier);
+  expect(host.diagnostics.get().installations).toEqual([]);
 });
 
 it('belongs to one Host and to the commit it was made for', async () => {
