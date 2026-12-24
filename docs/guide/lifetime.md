@@ -33,6 +33,8 @@ const feed = definePlugin({
 
 JavaScript 无法强行终止正在运行的代码，所以工作要观察 `signal`。不观察的工作会让停止一直等待，见[停止](./transactions.md#stop)。
 
+工作和清理函数不要等待自己所在的 Lifetime 结束，否则两者一直互相等待。例如，监听可以调用它登记时传入的子 Lifetime 的 `dispose()`，但不要 `await`。
+
 停止开始后不能再建立子 Lifetime 或启动新的工作，否则抛出 `LIFETIME_DISPOSED`。`defer` 在最后一个清理函数结束之前仍然可用，这样正在结束的工作能交出刚刚得到的资源。
 
 ## 清理失败

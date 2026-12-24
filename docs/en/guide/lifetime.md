@@ -33,7 +33,9 @@ The function that `spawn` returns, a `ChildLifetime`, the function that removes 
 
 JavaScript cannot terminate running code, so work has to observe `signal`. Work that ignores it keeps the stop waiting, see [stopping](./transactions.md#stop).
 
-Once this has begun, no new child Lifetimes or work are accepted, and trying throws `LIFETIME_DISPOSED`. `defer` stays available until the last cleanup function has finished, so work that is still ending can hand over a resource it has just acquired.
+Work and cleanup functions must not wait for the end of their own Lifetime, because each would wait for the other. A listener, for example, can call the `dispose()` of the child Lifetime it was registered with, but must not `await` it.
+
+Once a Lifetime has begun to end, it accepts no new child Lifetimes or work, and trying throws `LIFETIME_DISPOSED`. `defer` stays available until the last cleanup function has finished, so work that is still ending can hand over a resource it has just acquired.
 
 ## When a cleanup fails
 

@@ -22,7 +22,7 @@ export interface LifetimeContext {
 }
 
 export interface ChildLifetime extends LifetimeContext {
-  /** Rejects if something could not be released. */
+  /** Its own work must not wait for this. Rejects if something could not be released. */
   readonly dispose: () => Promise<void>;
 }
 
