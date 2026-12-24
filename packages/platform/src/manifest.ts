@@ -1,7 +1,9 @@
+import satisfies from 'semver/functions/satisfies.js';
 import valid from 'semver/functions/valid.js';
 import validRange from 'semver/ranges/valid.js';
 import { DougongError } from 'dougong';
 
+/** Its ranges contain prereleases too: `1.1.0-beta.1` is in `^1.0.0`, and `2.0.0-beta.1` is not. */
 export interface Manifest {
   readonly name: string;
   readonly version: string;
@@ -31,7 +33,7 @@ export function defineManifest({
     !isRange(apiVersion) && 'apiVersion must be a version range',
     !isTextList(activation) && 'activation must be a list of strings',
     !isTextList(permissions) && 'permissions must be a list of strings',
-    !Object.values(dependencies).every(isRange) && 'dependencies must map names to version ranges',
+    !isRangeMap(dependencies) && 'dependencies must map names to version ranges',
   ].filter((problem) => problem !== false);
   if (problems.length)
     throw new DougongError(
@@ -48,8 +50,17 @@ export function defineManifest({
   });
 }
 
+export function isInRange(version: string, range: string) {
+  return satisfies(version, range, { includePrerelease: true });
+}
+
 function isRange(value: unknown) {
   return typeof value === 'string' && validRange(value) !== null;
+}
+
+function isRangeMap(value: unknown) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every(isRange);
 }
 
 function isTextList(value: unknown) {

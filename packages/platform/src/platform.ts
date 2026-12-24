@@ -1,5 +1,4 @@
 import { computed, signal, type Readable } from '@dougongjs/reactive';
-import satisfies from 'semver/functions/satisfies.js';
 import {
   assertPlugin,
   DougongError,
@@ -27,7 +26,7 @@ import {
   type DeliveryChange,
   type DeliveryPreview,
 } from './delivery.js';
-import { defineManifest } from './manifest.js';
+import { defineManifest, isInRange } from './manifest.js';
 
 export interface PlatformOptions<Reference> {
   /** Begins the ids of its Installations: `id/name`. */
@@ -49,7 +48,8 @@ export interface Platform<Reference = unknown> {
   readonly preview: (delivery: Delivery) => DeliveryPreview<Reference>;
   /**
    * Authorizes and loads what is missing and commits all changes together. Several deliveries load
-   * at the same time and commit one by one, in the order in which they have loaded.
+   * at the same time and commit one by one, in the order in which they have loaded. If their order
+   * matters, wait for one before you start the next.
    */
   readonly deliver: (delivery: Delivery, signal?: AbortSignal) => Promise<void>;
   readonly diagnostics: Readable<ReadonlyArray<PluginSnapshot<Reference>>>;
@@ -84,7 +84,7 @@ class ArtifactPlatform<Reference> implements Platform<Reference> {
     for (const { revision, manifest: input, reference } of artifacts) {
       const manifest = defineManifest(input);
       const { name } = manifest;
-      if (!satisfies(apiVersion, manifest.apiVersion))
+      if (!isInRange(apiVersion, manifest.apiVersion))
         throw new DougongError(
           'API_INCOMPATIBLE',
           `'${name}' needs API ${manifest.apiVersion}, but this is ${apiVersion}`,

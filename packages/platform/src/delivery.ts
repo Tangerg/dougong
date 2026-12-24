@@ -1,6 +1,6 @@
-import satisfies from 'semver/functions/satisfies.js';
 import { DougongError } from 'dougong';
 import type { Artifact, ArtifactOrigin } from './artifact.js';
+import { isInRange } from './manifest.js';
 
 /** What is true of the Host afterwards. Artifacts are installed with their dependencies. */
 export interface Delivery {
@@ -75,7 +75,7 @@ function findProblems(
       const existedBefore = !changes.has(name) && !changes.has(dependency);
       if (existedBefore) continue;
       const version = manifests.get(dependency)?.version;
-      if (version === undefined || !satisfies(version, range))
+      if (version === undefined || !isInRange(version, range))
         problems.push({ name, dependency, range, version });
     }
   return problems;

@@ -18,6 +18,16 @@ describe('selection', () => {
     expect(platform.diagnostics.get()).toEqual([]);
   });
 
+  it('counts a prerelease like any other version', async () => {
+    const { host, platform } = await runningPlatform({ apiVersion: '2.1.0-beta.1' });
+    platform.select(
+      build('parser', '1', { version: '1.1.0-beta.1' }),
+      build('markdown', '1', { apiVersion: '^2.0.0', dependencies: { parser: '^1.0.0' } }),
+    );
+    await platform.deliver({ event: 'startup' });
+    expect(installedModules(host)).toEqual(['parser@1', 'markdown@1']);
+  });
+
   it('changes nothing in the Host', async () => {
     const { host, platform } = await runningPlatform();
     platform.select(build('markdown'));
