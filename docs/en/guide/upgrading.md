@@ -7,6 +7,7 @@ Upgrade all Dougong packages of an application to the same version, and then run
 | Before | Now |
 | --- | --- |
 | An `Edit` is written by hand, or copied and changed | Call `install`, `replace`, `configure` or `remove`. Any other object is refused with a `TypeError` |
+| A configuration contains shared memory, or an object of the platform such as a `Blob` or a `CryptoKey` | It throws a `DataCloneError`. Pass it as a Service |
 
 ## From earlier versions
 

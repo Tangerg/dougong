@@ -9,8 +9,10 @@ import { captureCloneable, capturePlainData, type PlainData } from './data.js';
 declare const madeByCore: unique symbol;
 
 /**
- * Every execution gets a copy of the configuration, so this can be any data that `structuredClone`
- * can copy. The origin is shown to everyone, so it is data that nobody can change.
+ * Every execution gets a copy of the configuration. It can contain primitives (but no symbols),
+ * arrays, objects, maps, sets, dates, regular expressions, errors and binary data. Anything else,
+ * such as a function, shared memory or a `Blob`, belongs in a Service. The origin is shown to
+ * everyone, so it is data that nobody can change.
  */
 export type InstallationDeclaration<P extends AnyPlugin = AnyPlugin> = {
   readonly plugin: P;

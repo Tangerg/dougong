@@ -63,7 +63,8 @@ const cache = definePlugin({
 
 - `host.plan` validates and transforms the configuration. If it is invalid, the whole change is refused and running plugins are not affected.
 - Every start receives a copy of its own. Changing it does not affect the next start.
-- Copies are made with `structuredClone`. A value that cannot be copied, such as a function, throws a `DataCloneError`. Pass functions and resources as Services.
+- Copies are made with `structuredClone`. They can contain primitives (but no symbols), arrays, objects, `Map`, `Set`, dates, regular expressions, errors and binary data. An instance of a class becomes a plain object.
+- Anything else, such as a function, shared memory or a `Blob`, throws a `DataCloneError`. Pass it as a Service.
 
 ## Extension points {#contributions}
 

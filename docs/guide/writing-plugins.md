@@ -63,7 +63,8 @@ const cache = definePlugin({
 
 - schema 在 `host.plan` 时验证并转换配置，不合格时整个变更被拒绝，运行中的插件不受影响。
 - 每次启动得到自己的一份配置，修改它不影响下一次启动。
-- 复制使用 `structuredClone`，函数等不能复制的值会抛出 `DataCloneError`。把函数和资源作为 Service 传递。
+- 复制使用 `structuredClone`。可以使用基本值（`symbol` 除外）、数组、对象、`Map`、`Set`、日期、正则表达式、错误和二进制数据。类的实例复制后是普通对象。
+- 其他的值，例如函数、共享内存和 `Blob`，会抛出 `DataCloneError`。把它们作为 Service 传递。
 
 ## 扩展点 {#contributions}
 

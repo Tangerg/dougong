@@ -1,6 +1,14 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { expect, it, vi } from 'vitest';
-import { configure, createHost, definePlugin, install, remove, replace } from 'dougong';
+import {
+  configure,
+  createHost,
+  definePlugin,
+  install,
+  remove,
+  replace,
+  type InstallationDeclaration,
+} from 'dougong';
 import { change, runningHost } from '../../../shared/test-support/hosts';
 
 function recording<T>(configuration?: StandardSchemaV1<T, T>) {
@@ -14,27 +22,38 @@ function recording<T>(configuration?: StandardSchemaV1<T, T>) {
 }
 
 it('gives every execution its own copy of what was declared', async () => {
-  const { plugin, received } = recording<{ readonly names: string[]; readonly since: Date }>();
-  const input = { names: ['first'], since: new Date(0) };
+  const declared = () => ({ names: ['first'], since: new Date(0), bytes: Uint8Array.of(1) });
+  const spoil = ({ names, since, bytes }: ReturnType<typeof declared>) => {
+    names.push('changed');
+    since.setFullYear(2000);
+    bytes[0] = 9;
+  };
+  const received: unknown[] = [];
+  const plugin = definePlugin({
+    name: 'subject',
+    setup(_, configuration: ReturnType<typeof declared>) {
+      received.push(structuredClone(configuration));
+      spoil(configuration);
+    },
+  });
   const origin = { release: 1 };
-  const edit = install('subject', { plugin, origin, configuration: input });
-  input.names.push('late');
+  const configuration = declared();
+  const installing = install('subject', { plugin, origin, configuration });
+  const configuring = configure('subject', configuration);
+  spoil(configuration);
   origin.release = 2;
-  const host = await runningHost([edit]);
-  expect(host.diagnostics.get().installations).toMatchObject([{ origin: { release: 1 } }]);
-  received[0]!.names.push('changed by the Plugin');
-  received[0]!.since.setFullYear(2000);
-  await host.stop();
-  await host.start();
-  const next = { names: ['second'], since: new Date(1) };
-  const configured = configure('subject', next);
-  next.names.push('late');
-  await change(host, configured);
-
-  expect(received.slice(1)).toEqual([
-    { names: ['first'], since: new Date(0) },
-    { names: ['second'], since: new Date(1) },
-  ]);
+  for (const host of [createHost(), createHost()]) {
+    await change(host, installing);
+    for (let start = 0; start < 2; start++) {
+      await host.start();
+      await host.stop();
+    }
+    await change(host, configuring);
+    await host.start();
+    expect(host.diagnostics.get().installations).toMatchObject([{ origin: { release: 1 } }]);
+    await host.stop();
+  }
+  expect(received).toEqual(Array.from({ length: 6 }, declared));
 });
 
 function rewriteLimits(target: object) {
@@ -99,17 +118,50 @@ it('shows a schema the declared input every time, even if the schema fills it in
   expect(inputs).toEqual([{}, {}]);
 });
 
-it('accepts data only, whether it is declared or comes from a schema', async () => {
-  const functions = { onClick() {} };
+it('copies all kinds of JavaScript data', async () => {
+  const declared: unknown[] = [
+    [undefined, null, true, 1, 1n, 'text'],
+    [Object(true), Object(1), Object(1n), Object('text')],
+    Object.assign([], { length: 2, 1: { nested: true } }),
+    new Map([[{ key: 1 }, new Set([new Date(0), /pattern/giu])]]),
+    new TypeError('failed'),
+    [new ArrayBuffer(2), new DataView(new ArrayBuffer(2)), Uint8Array.of(1, 2, 3).subarray(1)],
+  ];
+  declared.push(declared);
+  const { plugin, received } = recording<unknown>();
+  await runningHost([install('subject', { plugin, configuration: declared })]);
+  expect(received).toStrictEqual([declared]);
+});
+
+it.each([
+  ['a function', () => {}],
+  ['shared memory', new SharedArrayBuffer(1)],
+  ['a view of shared memory', new DataView(new SharedArrayBuffer(1))],
+  ['an object of the platform', new Blob(['text'])],
+])('refuses %s, wherever it is declared or returned by a schema', async (_, value) => {
   const { plugin } = recording<unknown>();
-  expect(() => install('subject', { plugin, configuration: functions })).toThrow(
-    expect.objectContaining({ name: 'DataCloneError' }),
-  );
-  const transforming = recording<unknown>({
-    '~standard': { version: 1, vendor: 'test', validate: () => ({ value: functions }) },
+  let output: unknown = 'text';
+  const { plugin: transforming } = recording<unknown>({
+    '~standard': { version: 1, vendor: 'test', validate: () => ({ value: output }) },
   });
-  const edit = install('subject', { plugin: transforming.plugin, configuration: 'text' });
-  await expect(createHost().plan([edit])).rejects.toMatchObject({ name: 'DataCloneError' });
+  const host = await runningHost([install('subject', { plugin: transforming })]);
+  const before = host.diagnostics.get();
+  const earlier = await host.plan([remove('subject')]);
+  const circular = new Set<unknown>([value]);
+  circular.add(circular);
+  const inError = new Error('failed', { cause: value });
+  const inMaps = [new Map([[value, 'as a key']]), new Map([['circular', circular]])];
+  const refused = expect.objectContaining({ name: 'DataCloneError' });
+  for (const configuration of [value, { list: [value] }, ...inMaps, inError]) {
+    const declaration: InstallationDeclaration = { plugin, configuration };
+    expect(() => install('new', declaration)).toThrow(refused);
+    expect(() => replace('subject', declaration)).toThrow(refused);
+    expect(() => configure('subject', configuration)).toThrow(refused);
+    output = configuration;
+    await expect(host.plan([configure('subject', 'text')])).rejects.toEqual(refused);
+  }
+  expect(host.diagnostics.get()).toBe(before);
+  await host.apply(earlier);
 });
 
 it('gives the setup what the schema returned and refuses what it rejected', async () => {
