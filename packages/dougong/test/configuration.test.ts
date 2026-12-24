@@ -21,6 +21,7 @@ it('gives every execution its own copy of what was declared', async () => {
   input.names.push('late');
   origin.release = 2;
   const host = await runningHost([edit]);
+  if (edit.kind === 'install') (edit.declaration.configuration as typeof input).names.push('late');
   expect(host.diagnostics.get().installations).toMatchObject([{ origin: { release: 1 } }]);
   received[0]!.names.push('changed by the Plugin');
   received[0]!.since.setFullYear(2000);

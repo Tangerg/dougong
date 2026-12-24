@@ -76,14 +76,14 @@ describe('a composition that cannot run', () => {
 
 it('applies edits in order and shows their combined effect', async () => {
   const host = await runningHost([
-    install('clock', { plugin: clock() }),
-    install('reader', { plugin: reader }),
-    install('bystander', { plugin: bystander }),
+    install('clock', { plugin: clock(), origin: 'old' }),
+    install('reader', { plugin: reader, origin: 'same' }),
+    install('bystander', { plugin: bystander, origin: { release: 1 } }),
   ]);
 
   const plan = await host.plan([
     remove('clock'),
-    install('new clock', { plugin: clock('new clock') }),
+    install('new clock', { plugin: clock('new clock'), origin: 'new' }),
     install('temporary', { plugin: bystander }),
     remove('temporary'),
     replace('bystander', { plugin: bystander, origin: { release: 2 } }),
@@ -91,12 +91,19 @@ it('applies edits in order and shows their combined effect', async () => {
   expect(plan).toEqual({
     revision: host.diagnostics.get().revision,
     changes: [
-      { installation: 'clock', kind: 'removed' },
-      { installation: 'new clock', kind: 'installed' },
-      { installation: 'bystander', kind: 'updated' },
+      { installation: 'clock', kind: 'removed', previousOrigin: 'old' },
+      { installation: 'new clock', kind: 'installed', origin: 'new' },
+      {
+        installation: 'bystander',
+        kind: 'updated',
+        previousOrigin: { release: 1 },
+        origin: { release: 2 },
+      },
       {
         installation: 'reader',
         kind: 'restarted',
+        previousOrigin: 'same',
+        origin: 'same',
         causes: [{ contract: 'plan/clock', previousProvider: 'clock', provider: 'new clock' }],
       },
     ],

@@ -41,7 +41,7 @@ The guides explain how to use the API. This page says what each export is.
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | Lists the Instances that still hold something |
 
-A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `PlannedChange` has an `installation` and a `kind`. A restart also has `causes`, and each `RestartCause` consists of a `contract`, the `previousProvider` and the `provider`. An optional Service can be without one.
+A `Plan` contains its `revision`, the `changes` and the `bindings`. Each `PlannedChange` has an `installation` and a `kind`. Its `previousOrigin` and `origin` say where the plugin comes from before and after. They are `undefined` when it is not installed or was declared without an origin. A restart also has `causes`, and each `RestartCause` consists of a `contract`, the `previousProvider` and the `provider`. An optional Service can be without one.
 
 ## Diagnostics
 
@@ -87,6 +87,7 @@ These types help to write generic code:
 | `Plugin`, `AnyPlugin` | A declaration with all its types, and the declaration of any plugin |
 | `InstallationDeclaration` | What `install` and `replace` accept |
 | `ConfigurationInput` | The configuration that a plugin accepts |
+| `PlainData` | What an `origin` can contain: primitives, and arrays and plain objects of them |
 | `Requirements`, `Provisions` | `requires` and `provides` |
 | `ResolvedRequirement`, `ResolvedRequirements` | The dependencies that `setup` receives |
 | `ProvidedServices` | What `setup` has to return |

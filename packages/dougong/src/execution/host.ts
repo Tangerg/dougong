@@ -1,4 +1,5 @@
 import type { Readable } from '@dougongjs/reactive';
+import type { PlainData } from '../composition/data.js';
 import type { Edit } from '../composition/edits.js';
 import type { Binding } from '../composition/graph.js';
 import type { Plan } from '../composition/plan.js';
@@ -63,7 +64,7 @@ export interface HostSnapshot {
 export interface InstallationSnapshot {
   readonly id: string;
   readonly pluginName: string;
-  readonly origin: unknown;
+  readonly origin: PlainData;
   readonly status: 'stopped' | 'running' | 'changing' | 'quarantined';
   /** The Instance that is running, if there is one. */
   readonly generation: number | undefined;

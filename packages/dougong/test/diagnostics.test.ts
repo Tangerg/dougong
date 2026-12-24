@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import {
   createHost,
@@ -7,6 +8,7 @@ import {
   type Failure,
   type HostLogRecord,
   type HostOptions,
+  type PlainData,
 } from 'dougong';
 import { extensionPoint, optional, service } from 'dougong/contracts';
 import { change, runningHost } from '../../../shared/test-support/hosts';
@@ -188,7 +190,12 @@ it('shares nothing that one reader could change for the others', async () => {
   });
   const release = { tags: ['stable'], self: {} };
   release.self = release;
-  const origin = { release, digest: new Uint8Array([1]) };
+  const origin = {
+    release,
+    foreign: runInNewContext('({ tags: ["beta"] })') as { readonly tags: readonly string[] },
+    parsed: JSON.parse('{ "__proto__": { "tags": ["alpha"] } }') as Record<string, PlainData>,
+    grouped: Object.groupBy(['nightly'], () => 'tags'),
+  };
   const host = await runningHost([install('panel', { plugin, origin })]);
   const failing = { name: 'failing', setup: () => Promise.reject(new Error('setup')) };
   await expect(change(host, install('failing', { plugin: failing }))).rejects.toThrow('failing');
@@ -198,11 +205,23 @@ it('shares nothing that one reader could change for the others', async () => {
   shared.push(installations[0], bindings[0], failures[0]);
   const shown = installations[0]!.origin as typeof origin;
   expect(shown).toEqual(origin);
-  shared.push(shown, shown.release, shown.release.tags);
+  shared.push(shown, shown.release, shown.release.tags, shown.foreign.tags, shown.parsed);
   const panels = host.contributions(Panels);
   shared.push(panels, panels.get(), panels.get()[0]);
   shared.push(host.contributions(extensionPoint('diagnostics/unused')).get());
   expect(shared.filter((value) => !Object.isFrozen(value))).toEqual([]);
+});
+
+it('refuses an origin with a part that a reader could change', () => {
+  const plugin = { name: 'panel', setup() {} };
+  const parts = [
+    ...[new Date(0), new Map(), new Uint8Array(1), new URL('https://example.com')],
+    () => {},
+  ];
+  for (const part of parts) {
+    const origin = { release: [part] } as unknown as PlainData;
+    expect(() => install('panel', { plugin, origin })).toThrow("'origin.release.0' is neither");
+  }
 });
 
 it('passes log records and failures on to the object that wants them', async () => {

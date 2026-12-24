@@ -41,7 +41,7 @@
 | `diagnostics` | `Readable<HostSnapshot>` |
 | `inspect()` | 列出仍持有资源的 Instance |
 
-`Plan` 包含 `revision`、`changes` 和 `bindings`。`changes` 中每个 `PlannedChange` 有 `installation` 和 `kind`。重启的还有 `causes`，每个 `RestartCause` 包含 `contract`、`previousProvider` 和 `provider`，可选的 Service 可能没有提供者。
+`Plan` 包含 `revision`、`changes` 和 `bindings`。`changes` 中每个 `PlannedChange` 有 `installation`、`kind`，以及插件变更前后的来源 `previousOrigin` 和 `origin`。没有安装或没有写明来源时，它们是 `undefined`。重启的还有 `causes`，每个 `RestartCause` 包含 `contract`、`previousProvider` 和 `provider`，可选的 Service 可能没有提供者。
 
 ## 诊断
 
@@ -87,6 +87,7 @@
 | `Plugin`、`AnyPlugin` | 类型完整的声明，与任意插件的声明 |
 | `InstallationDeclaration` | `install` 与 `replace` 接受的声明 |
 | `ConfigurationInput` | 插件接受的配置 |
+| `PlainData` | `origin` 可以使用的数据：基本值，以及由它们组成的数组和普通对象 |
 | `Requirements`、`Provisions` | `requires` 与 `provides` |
 | `ResolvedRequirement`、`ResolvedRequirements` | `setup` 得到的依赖 |
 | `ProvidedServices` | `setup` 必须返回的值 |

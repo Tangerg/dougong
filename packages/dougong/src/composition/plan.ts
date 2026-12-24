@@ -1,9 +1,15 @@
 import { DougongError } from '../errors.js';
-import { captureData } from './data.js';
+import type { PlainData } from './data.js';
 import type { Declaration, Declarations, Edit } from './edits.js';
 import { Graph, type Binding } from './graph.js';
 
-export type PlannedChange = { readonly installation: string } & (
+export type PlannedChange = {
+  readonly installation: string;
+  /** Where its Plugin came from until now. Undefined if it was not installed or did not say. */
+  readonly previousOrigin: PlainData;
+  /** Where its Plugin comes from afterwards. Undefined if it is removed or does not say. */
+  readonly origin: PlainData;
+} & (
   | { readonly kind: 'installed' | 'updated' | 'removed' }
   | { readonly kind: 'restarted'; readonly causes: readonly RestartCause[] }
 );
@@ -71,10 +77,11 @@ export function describeTarget(current: Composition, target: Target): Plan {
   const changes = Array.from(target.affected, (installation): PlannedChange => {
     const before = current.declarations.get(installation);
     const after = target.declarations.get(installation);
-    if (!before) return { installation, kind: 'installed' };
-    if (!after) return { installation, kind: 'removed' };
-    if (before !== after) return { installation, kind: 'updated' };
-    return { installation, kind: 'restarted', causes: findCauses(after, current, target) };
+    const change = { installation, previousOrigin: before?.origin, origin: after?.origin };
+    if (!before) return { ...change, kind: 'installed' };
+    if (!after) return { ...change, kind: 'removed' };
+    if (before !== after) return { ...change, kind: 'updated' };
+    return { ...change, kind: 'restarted', causes: findCauses(after, current, target) };
   });
   return { revision: current.revision, changes, bindings: target.graph.bindings };
 }
@@ -120,10 +127,10 @@ function applyEdits(current: Declarations, edits: readonly Edit[]) {
 
 async function validate(id: string, declaration: Declaration): Promise<Declaration> {
   const { schema } = declaration.plugin;
-  if (!schema) return declaration;
-  // Some validators convert their input in place, and this one is frozen.
-  const result = await schema['~standard'].validate(structuredClone(declaration.configuration));
-  if (!result.issues) return { ...declaration, configuration: captureData(result.value) };
+  const input = structuredClone(declaration.configuration);
+  if (!schema) return { ...declaration, configuration: input };
+  const result = await schema['~standard'].validate(input);
+  if (!result.issues) return { ...declaration, configuration: structuredClone(result.value) };
   const problems = result.issues.map(({ message }) => `  - ${message}`).join('\n');
   throw new DougongError(
     'CONFIGURATION_INVALID',

@@ -83,10 +83,12 @@ function expectedChange(
   before: Declarations,
   after: Declarations,
 ): PlannedChange {
+  const previous = before.get(installation);
   const declaration = after.get(installation);
-  if (!before.has(installation)) return { installation, kind: 'installed' };
-  if (!declaration) return { installation, kind: 'removed' };
-  if (declaration !== before.get(installation)) return { installation, kind: 'updated' };
+  const origins = { previousOrigin: previous?.origin, origin: declaration?.origin };
+  if (!previous) return { installation, kind: 'installed', ...origins };
+  if (!declaration) return { installation, kind: 'removed', ...origins };
+  if (declaration !== previous) return { installation, kind: 'updated', ...origins };
   const causes = declaration.requires
     .map(({ contract }) => ({
       contract,
@@ -96,7 +98,7 @@ function expectedChange(
     .filter(
       ({ previousProvider, provider }) => previousProvider !== provider || affected.has(provider!),
     );
-  return { installation, kind: 'restarted', causes };
+  return { installation, kind: 'restarted', ...origins, causes };
 }
 
 function randomDeclaration(id: string, step: number, declared: Declarations, random: Random) {

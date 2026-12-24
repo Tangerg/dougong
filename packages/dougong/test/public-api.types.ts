@@ -87,6 +87,8 @@ core.install('parsed', { plugin: parsed, configuration: 42 });
 core.install('parsed', { plugin: parsed });
 // @ts-expect-error This Plugin takes no configuration.
 core.install('directory', { plugin: directory, configuration: 'unused' });
+// @ts-expect-error A reader could change this origin.
+core.install('directory', { plugin: directory, origin: { built: new Date() } });
 // @ts-expect-error An Installation needs an id.
 core.install({ plugin: directory });
 

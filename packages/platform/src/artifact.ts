@@ -14,10 +14,10 @@ export type ArtifactInput<Reference> = Omit<Artifact<Reference>, 'manifest'> & {
 };
 
 /** The origin of the Installations that a Platform makes. */
-export interface ArtifactOrigin {
+export type ArtifactOrigin = {
   readonly revision: string;
   readonly manifest: Manifest;
-}
+};
 
 export function isArtifactOrigin(origin: unknown): origin is ArtifactOrigin {
   const { revision, manifest } = (origin ?? {}) as Partial<ArtifactOrigin>;

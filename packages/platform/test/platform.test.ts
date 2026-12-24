@@ -216,9 +216,59 @@ it('lets the application approve a delivery by everything it would do', async ()
   const provider = 'extensions/parser';
   const cause = { contract: 'platform/parser', previousProvider: undefined, provider };
   expect(approve).toHaveBeenLastCalledWith([
-    { installation: provider, kind: 'installed' },
+    {
+      installation: provider,
+      kind: 'installed',
+      origin: expect.objectContaining({ revision: '1' }),
+    },
     { installation: 'outline', kind: 'restarted', causes: [cause] },
   ]);
+});
+
+it('shows for approval the builds it will install, even if others are selected meanwhile', async () => {
+  const validating = Promise.withResolvers<void>();
+  const validation = Promise.withResolvers<{ readonly value: unknown }>();
+  const plugin = definePlugin<unknown>({
+    name: 'markdown',
+    configuration: {
+      '~standard': {
+        version: 1,
+        vendor: 'test',
+        validate() {
+          validating.resolve();
+          return validation.promise;
+        },
+      },
+    },
+    setup() {},
+  });
+  const host = await runningHost([]);
+  const approved: Array<Plan['changes']> = [];
+  const { platform } = await runningPlatform({
+    load: () => plugin,
+    host: {
+      ...host,
+      async apply(plan, signal) {
+        approved.push(plan.changes);
+        await host.apply(plan, signal);
+      },
+    },
+  });
+  platform.select(build('markdown', '1', { permissions: [] }));
+  const delivery = platform.deliver({ event: 'startup' });
+  await validating.promise;
+  platform.select(build('markdown', '2'));
+  validation.resolve({ value: undefined });
+  await delivery;
+  const [{ installed, selected } = {}] = platform.diagnostics.get();
+  expect([installed?.revision, selected?.revision]).toEqual(['1', '2']);
+  const origins = () => approved.map(([change]) => [change?.previousOrigin, change?.origin]);
+  expect(origins()).toEqual([[undefined, installed]]);
+
+  await platform.deliver({ event: 'startup' });
+  const [{ installed: updated } = {}] = platform.diagnostics.get();
+  expect(origins()[1]).toEqual([installed, updated]);
+  expect(updated?.revision).toBe('2');
 });
 
 it('takes its options from any object that has them', async () => {

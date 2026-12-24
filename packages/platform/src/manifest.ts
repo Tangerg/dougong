@@ -4,7 +4,7 @@ import validRange from 'semver/ranges/valid.js';
 import { DougongError } from 'dougong';
 
 /** Its ranges contain prereleases too: `1.1.0-beta.1` is in `^1.0.0`, and `2.0.0-beta.1` is not. */
-export interface Manifest {
+export type Manifest = {
   readonly name: string;
   readonly version: string;
   /** The versions of the application's API that the Plugin works with. All of them if omitted. */
@@ -14,7 +14,7 @@ export interface Manifest {
   readonly permissions: readonly string[];
   /** The names of the Plugins that are installed with it, and the version ranges it works with. */
   readonly dependencies: Readonly<Record<string, string>>;
-}
+};
 
 export type ManifestInput = Pick<Manifest, 'name' | 'version'> & Partial<Manifest>;
 

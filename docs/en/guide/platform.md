@@ -111,7 +111,9 @@ const platform = createPlatform({
 });
 ```
 
-`plan.changes` also lists the plugins that [restart because of it](./transactions.md). With their `installation` you find the build to be installed in `platform.diagnostics`. The `signal` aborts when the delivery is cancelled. If `approve` throws, nothing changes, and another delivery does not load the modules again. If the Host commits something else while you wait for the approval, the delivery is refused with `PLAN_STALE`, and the next one asks again.
+`plan.changes` also lists the plugins that [restart because of it](./transactions.md). The `previousOrigin` and `origin` of a change say where its plugin comes from before and after. For a plugin that the Platform installs this is an `ArtifactOrigin`, whose `revision` and `manifest` are the build that is about to be installed. Do not use `selected` from `platform.diagnostics` instead: it is the choice for later deliveries, and can change while you wait for the approval.
+
+The `signal` aborts when the delivery is cancelled. If `approve` throws, nothing changes, and another delivery does not load the modules again. If the Host commits something else while you wait for the approval, the delivery is refused with `PLAN_STALE`, and the next one asks again.
 
 ## State and configuration
 

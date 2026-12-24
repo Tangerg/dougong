@@ -15,6 +15,7 @@ export {
   type Edit,
   type InstallationDeclaration,
 } from './composition/edits.js';
+export type { PlainData } from './composition/data.js';
 export type { Binding } from './composition/graph.js';
 export type { Plan, PlannedChange, RestartCause } from './composition/plan.js';
 export {
