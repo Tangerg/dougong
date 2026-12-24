@@ -19,7 +19,7 @@ export function capturePlainData(
   const isList = Array.isArray(value);
   if (!isList && !isPlainObject(value))
     throw new TypeError(`'${path}' is neither a primitive, an array nor a plain object`);
-  const copy = isList ? [] : {};
+  const copy = isList ? Object.assign([], { length: value.length }) : {};
   copies.set(value, copy);
   for (const [key, item] of Object.entries(value))
     Object.defineProperty(copy, key, {

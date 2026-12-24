@@ -64,5 +64,5 @@ function isRangeMap(value: unknown) {
 }
 
 function isTextList(value: unknown) {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+  return Array.isArray(value) && [...value].every((item) => typeof item === 'string');
 }

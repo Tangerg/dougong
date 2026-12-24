@@ -5,6 +5,7 @@ import {
   definePlugin,
   install,
   remove,
+  replace,
   type Failure,
   type HostLogRecord,
   type HostOptions,
@@ -210,6 +211,34 @@ it('shares nothing that one reader could change for the others', async () => {
   shared.push(panels, panels.get(), panels.get()[0]);
   shared.push(host.contributions(extensionPoint('diagnostics/unused')).get());
   expect(shared.filter((value) => !Object.isFrozen(value))).toEqual([]);
+});
+
+it('shows an origin as it was declared, with its gaps and its shared parts', async () => {
+  const listOf = (length: number, items: Readonly<Record<number, PlainData>>) =>
+    Object.assign([] as PlainData[], { length }, items);
+  const lists = [
+    listOf(4, { 0: 'first' }),
+    listOf(4, {}),
+    listOf(3, { 0: undefined }),
+    listOf(4, { 1: 1, 2: undefined }),
+  ];
+  const origin = { lists, again: lists, self: {} };
+  origin.self = origin;
+  const plugin = { name: 'panel', setup() {} };
+  const host = createHost();
+  const installing = await host.plan([install('panel', { plugin, origin })]);
+  await host.apply(installing);
+
+  const shapeOf = (list: PlainData) => [(list as []).length, Object.keys(list as [])];
+  const shown = host.diagnostics.get().installations[0]!.origin as typeof origin;
+  expect(shown.lists.map(shapeOf)).toEqual(lists.map(shapeOf));
+  expect(shown.again).toBe(shown.lists);
+  expect(shown.self).toBe(shown);
+  expect(installing.changes[0]!.origin).toBe(shown);
+
+  const replacing = await host.plan([replace('panel', { plugin, origin: lists[0] })]);
+  expect(replacing.changes[0]!.previousOrigin).toBe(shown);
+  expect(shapeOf(replacing.changes[0]!.origin)).toEqual([4, ['0']]);
 });
 
 it('refuses an origin with a part that a reader could change', () => {

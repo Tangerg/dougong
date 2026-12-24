@@ -59,6 +59,12 @@ it('names everything that is wrong', () => {
   );
   const numbered = { name: 42, version: '1.0.0' };
   expect(() => defineManifest(numbered as unknown as ManifestInput)).toThrow('name must be');
+  const withGap = {
+    name: 'markdown',
+    version: '1.0.0',
+    activation: Object.assign([], { length: 1 }),
+  };
+  expect(() => defineManifest(withGap)).toThrow('activation must be');
   for (const dependencies of [null, true, ['^1.0.0']]) {
     const unmapped = { name: 'markdown', version: '1.0.0', dependencies };
     expect(() => defineManifest(unmapped as unknown as ManifestInput)).toThrow('dependencies must');
