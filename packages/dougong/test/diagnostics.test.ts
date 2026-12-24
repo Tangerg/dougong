@@ -193,6 +193,7 @@ it('shares nothing that one reader could change for the others', async () => {
   shared.push(shown, shown.release, shown.release.tags);
   const panels = host.contributions(Panels);
   shared.push(panels, panels.get(), panels.get()[0]);
+  shared.push(host.contributions(extensionPoint('diagnostics/unused')).get());
   expect(shared.filter((value) => !Object.isFrozen(value))).toEqual([]);
 });
 

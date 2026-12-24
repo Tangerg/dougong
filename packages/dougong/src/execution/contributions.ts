@@ -9,46 +9,24 @@ export interface Publication {
   entry: ContributionEntry<unknown>;
 }
 
-type Entries = readonly ContributionEntry<unknown>[];
+interface Point {
+  readonly view: ContributionView<unknown>;
+  readonly announceUpdate: () => void;
+}
 
 export class Contributions {
   readonly #available: () => Instances;
-  readonly #entries: Readable<ReadonlyMap<string, Entries>>;
-  readonly #setChange: (change: object) => void;
-  readonly #views = new Map<string, ContributionView<unknown>>();
+  readonly #published: Readable<ReadonlyMap<string, readonly Publication[]>>;
+  readonly #announcePublished: () => void;
+  readonly #points = new Map<string, Point>();
 
   constructor(available: () => Instances) {
-    const [change, setChange] = signal({});
     this.#available = available;
-    this.#setChange = setChange;
-    this.#entries = keepUpToDate(
-      computed(() => {
-        change.get();
-        return collectEntries(available());
-      }),
-    );
+    [this.#published, this.#announcePublished] = announced(() => groupByPoint(available()));
   }
 
   view(point: string): ContributionView<unknown> {
-    const known = this.#views.get(point);
-    if (known) return known;
-    const entries = keepUpToDate(computed(() => this.#entries.get().get(point) ?? [], sameEntries));
-    const view = Object.freeze({
-      ...entries,
-      use: ({ installation, key }, callback) => {
-        const instance = this.#available().get(installation);
-        const publication = instance?.contributions.get(point)?.get(key);
-        if (!instance || !publication)
-          throw new DougongError(
-            'CONTRIBUTION_UNAVAILABLE',
-            `'${installation}' does not contribute '${key}' to '${point}'`,
-            { details: { contract: point, installations: [installation] } },
-          );
-        return instance.borrow(publication.owner, () => callback(publication.entry.value));
-      },
-    } satisfies ContributionView<unknown>);
-    this.#views.set(point, view);
-    return view;
+    return this.#point(point).view;
   }
 
   add(
@@ -65,7 +43,7 @@ export class Contributions {
     const describe = (current: unknown) => Object.freeze({ installation, key, value: current });
     const publication: Publication = { owner, entry: describe(value) };
     const announceIfAvailable = () => {
-      if (this.#available().get(installation) === instance) this.#setChange({});
+      if (this.#available().get(installation) === instance) this.#announcePublished();
     };
     const remove = register(owner, () => {
       contributions.set(point, publications);
@@ -80,30 +58,68 @@ export class Contributions {
     return {
       remove,
       update: (next) => {
+        const { announceUpdate } = this.#point(point);
         publication.entry = describe(next);
-        announceIfAvailable();
+        announceUpdate();
       },
     };
   }
+
+  #point(id: string): Point {
+    const known = this.#points.get(id);
+    if (known) return known;
+    const [entries, announceUpdate] = announced(() => {
+      const publications = this.#published.get().get(id) ?? [];
+      return Object.freeze(publications.map(({ entry }) => entry));
+    }, sameEntries);
+    const view = Object.freeze({
+      ...entries,
+      use: ({ installation, key }, callback) => {
+        const instance = this.#available().get(installation);
+        const publication = instance?.contributions.get(id)?.get(key);
+        if (!instance || !publication)
+          throw new DougongError(
+            'CONTRIBUTION_UNAVAILABLE',
+            `'${installation}' does not contribute '${key}' to '${id}'`,
+            { details: { contract: id, installations: [installation] } },
+          );
+        return instance.borrow(publication.owner, () => callback(publication.entry.value));
+      },
+    } satisfies ContributionView<unknown>);
+    const point = { view, announceUpdate };
+    this.#points.set(id, point);
+    return point;
+  }
 }
 
-function keepUpToDate<T>(value: Readable<T>): Readable<T> {
+/** Follows data outside of signals from the start. Whoever changes the data has to announce it. */
+function announced<T>(
+  calculate: () => T,
+  equals?: (previous: T, next: T) => boolean,
+): readonly [value: Readable<T>, announce: () => void] {
+  const [change, setChange] = signal({});
+  const value = computed(() => {
+    change.get();
+    return calculate();
+  }, equals);
   value.subscribe(() => {});
-  return value;
+  return [value, () => setChange({})];
 }
 
-function collectEntries(instances: Instances): ReadonlyMap<string, Entries> {
-  const collected = new Map<string, ContributionEntry<unknown>[]>();
+function groupByPoint(instances: Instances): ReadonlyMap<string, readonly Publication[]> {
+  const groups = new Map<string, Publication[]>();
   for (const { contributions } of instances.values())
     for (const [point, publications] of contributions) {
-      const entries = collected.get(point) ?? [];
-      for (const { entry } of publications.values()) entries.push(entry);
-      collected.set(point, entries);
+      const group = groups.get(point) ?? [];
+      for (const publication of publications.values()) group.push(publication);
+      groups.set(point, group);
     }
-  for (const entries of collected.values()) Object.freeze(entries);
-  return collected;
+  return groups;
 }
 
-function sameEntries(previous: Entries, next: Entries) {
+function sameEntries(
+  previous: readonly ContributionEntry<unknown>[],
+  next: readonly ContributionEntry<unknown>[],
+) {
   return previous.length === next.length && previous.every((entry, index) => entry === next[index]);
 }
